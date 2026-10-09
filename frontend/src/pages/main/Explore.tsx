@@ -1,0 +1,178 @@
+import { useState, useEffect } from 'react';
+import { SlidersHorizontal, Search } from 'lucide-react';
+import SearchModal from '../../components/explore/SearchModal';
+import FilterModal from '../../components/explore/FilterModal';
+import CarCard, { Car } from '../../components/explore/CarCard';
+import BookingModal from '../../components/explore/BookingModal';
+import { searchAvailableCars } from '../../services/exploreService';
+
+export default function Explore() {
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  
+  const [location, setLocation] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [filters, setFilters] = useState<any>({});
+  
+  const [cars, setCars] = useState<Car[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+
+  const [bookingCar, setBookingCar] = useState<Car | null>(null);
+
+  const performSearch = async (loc: string, start: string, end: string, activeFilters: any = filters) => {
+    setLocation(loc);
+    setStartDate(start);
+    setEndDate(end);
+    setHasSearched(true);
+    
+    if (!loc || !start || !end) {
+      return; // Wait for full criteria
+    }
+
+    setLoading(true);
+    try {
+      const results = await searchAvailableCars(loc, start, end, activeFilters);
+      setCars(results);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApplyFilters = (newFilters: any) => {
+    setFilters(newFilters);
+    setIsFilterOpen(false);
+    if (location && startDate && endDate) {
+      performSearch(location, startDate, endDate, newFilters);
+    }
+  };
+
+  const formatSearchLabel = () => {
+    if (!location) return 'Start searching';
+    let label = location;
+    if (startDate) {
+      const s = new Date(startDate);
+      label += ` • ${s.getDate()} ${s.toLocaleString('default', { month: 'short' })}`;
+    }
+    return label;
+  };
+
+  return (
+    <div className="min-h-screen bg-[#1E1E1E] text-white">
+      {/* Sticky Header */}
+      <div className="sticky top-0 z-40 bg-[#1E1E1E]/90 backdrop-blur-md px-4 py-4 border-b border-gray-800">
+        <div className="flex items-center gap-3">
+          <button 
+            onClick={() => setIsSearchOpen(true)}
+            className="flex-1 bg-white rounded-full p-2 pl-4 pr-4 flex items-center shadow-lg transition-transform active:scale-95"
+          >
+            <Search size={20} className="text-black mr-3" />
+            <div className="flex flex-col items-start">
+              <span className="block text-[10px] text-gray-500 font-bold tracking-wider uppercase">Where?</span>
+              <span className="text-gray-900 font-semibold truncate text-sm">{formatSearchLabel()}</span>
+            </div>
+          </button>
+          
+          {hasSearched && (
+            <button 
+              onClick={() => setIsFilterOpen(true)}
+              className="w-14 h-14 bg-white rounded-full flex items-center justify-center shadow-lg text-black hover:bg-gray-50 transition-colors shrink-0 border border-gray-200"
+            >
+              <SlidersHorizontal size={22} />
+            </button>
+          )}
+        </div>
+      </div>
+      
+      {/* Main Content Area */}
+      <div className="p-4 sm:p-6 pb-8">
+        {!hasSearched ? (
+          <div className="flex flex-col items-center justify-center pt-24 text-center px-4">
+            <h1 className="text-3xl sm:text-4xl font-bold mb-4">Find your next ride</h1>
+            <p className="text-gray-400 mb-8 max-w-sm">Search by location and dates to find the best rental cars near you.</p>
+            <button 
+              onClick={() => setIsSearchOpen(true)}
+              className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-8 rounded-full transition-colors shadow-lg"
+            >
+              Start searching
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Search Criteria Validation */}
+            {(!location || !startDate || !endDate) ? (
+              <div className="text-center pt-20">
+                <p className="text-gray-400 text-lg">Please select a location and both pickup and return dates.</p>
+                <button 
+                  onClick={() => setIsSearchOpen(true)}
+                  className="mt-4 text-[#2B5CE0] font-bold underline"
+                >
+                  Complete Search Criteria
+                </button>
+              </div>
+            ) : (
+              <>
+                {loading ? (
+                  <div className="flex justify-center items-center h-64">
+                    <div className="w-10 h-10 border-4 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
+                  </div>
+                ) : (
+                  <>
+                    <h2 className="text-xl font-bold mb-6">Available near {location}</h2>
+                    
+                    {cars.length === 0 ? (
+                      <div className="text-center pt-16 bg-[#2A2A2A] rounded-2xl p-8 border border-gray-700">
+                        <h3 className="text-xl font-bold mb-2">No cars found</h3>
+                        <p className="text-gray-400 mb-6">Try changing your location, dates, or filters.</p>
+                        <button 
+                          onClick={() => { setIsFilterOpen(true); setIsSearchOpen(false); }}
+                          className="bg-gray-100 text-black font-semibold py-2.5 px-6 rounded-lg mr-3"
+                        >
+                          Change Filters
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {cars.map(car => (
+                          <CarCard 
+                            key={car.id} 
+                            car={car} 
+                            onBook={(c) => setBookingCar(c)} 
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+
+      <SearchModal 
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        onSearch={(loc, start, end) => performSearch(loc, start, end)}
+      />
+
+      <FilterModal 
+        isOpen={isFilterOpen}
+        onClose={() => setIsFilterOpen(false)}
+        onApply={handleApplyFilters}
+      />
+
+      {bookingCar && (
+        <BookingModal 
+          car={bookingCar}
+          startDate={startDate}
+          endDate={endDate}
+          onClose={() => setBookingCar(null)}
+        />
+      )}
+    </div>
+  );
+}

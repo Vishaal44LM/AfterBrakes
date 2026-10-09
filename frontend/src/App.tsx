@@ -2,6 +2,12 @@ import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Preloader from './pages/Preloader';
 import Auth from './pages/Auth';
+import MainLayout from './layouts/MainLayout';
+import Explore from './pages/main/Explore';
+import Bookings from './pages/main/Bookings';
+import Wishlists from './pages/main/Wishlists';
+import Profile from './pages/main/Profile';
+import PaymentPlaceholder from './pages/main/PaymentPlaceholder';
 
 function App() {
   const [loading, setLoading] = useState(true);
@@ -16,7 +22,21 @@ function App() {
     // Simulate preloader time
     const timer = setTimeout(() => {
       setLoading(false);
+      
+      // Request location natively from the browser as soon as the app loads
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            localStorage.setItem('userLat', position.coords.latitude.toString());
+            localStorage.setItem('userLng', position.coords.longitude.toString());
+          },
+          (error) => {
+            console.error('Location access denied or failed:', error);
+          }
+        );
+      }
     }, 2000);
+    
     return () => clearTimeout(timer);
   }, []);
 
@@ -28,7 +48,14 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/auth" element={<Auth />} />
-        <Route path="/" element={<Navigate to="/auth" replace />} />
+        <Route path="/payment" element={<PaymentPlaceholder />} />
+        <Route element={<MainLayout />}>
+          <Route path="/explore" element={<Explore />} />
+          <Route path="/bookings" element={<Bookings />} />
+          <Route path="/wishlists" element={<Wishlists />} />
+          <Route path="/profile" element={<Profile />} />
+        </Route>
+        <Route path="/" element={<Navigate to={localStorage.getItem('token') ? '/explore' : '/auth'} replace />} />
       </Routes>
     </BrowserRouter>
   );

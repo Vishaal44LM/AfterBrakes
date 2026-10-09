@@ -73,8 +73,7 @@ export default function Auth() {
       const token = res.data.token;
       localStorage.setItem('token', token);
       setSuccessMsg('Logged in successfully!');
-      // In a real app, redirect to dashboard or home
-      // window.location.href = '/dashboard';
+      window.location.href = '/explore';
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');
     } finally {
