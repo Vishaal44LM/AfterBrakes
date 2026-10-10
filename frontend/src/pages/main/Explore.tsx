@@ -2,23 +2,38 @@ import { useState, useEffect } from 'react';
 import { SlidersHorizontal, Search } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
-import CarCard, { Car } from '../../components/explore/CarCard';
+import DealerCard from '../../components/explore/DealerCard';
+import DealerView from '../../components/explore/DealerView';
+import CarDetailModal from '../../components/explore/CarDetailModal';
+import type { Car } from '../../components/explore/CarCard';
+import type { Dealer } from '../../services/exploreService';
 import BookingModal from '../../components/explore/BookingModal';
-import { searchAvailableCars } from '../../services/exploreService';
+import { searchDealers } from '../../services/exploreService';
 
 export default function Explore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   
-  const [location, setLocation] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [filters, setFilters] = useState<any>({});
+  const [location, setLocation] = useState(() => sessionStorage.getItem('explore_location') || '');
+  const [startDate, setStartDate] = useState(() => sessionStorage.getItem('explore_startDate') || '');
+  const [endDate, setEndDate] = useState(() => sessionStorage.getItem('explore_endDate') || '');
+  const [filters, setFilters] = useState<any>(() => JSON.parse(sessionStorage.getItem('explore_filters') || '{}'));
   
-  const [cars, setCars] = useState<Car[]>([]);
+  const [dealers, setDealers] = useState<Dealer[]>(() => JSON.parse(sessionStorage.getItem('explore_dealers') || '[]'));
   const [loading, setLoading] = useState(false);
-  const [hasSearched, setHasSearched] = useState(false);
+  const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
 
+  useEffect(() => {
+    sessionStorage.setItem('explore_location', location);
+    sessionStorage.setItem('explore_startDate', startDate);
+    sessionStorage.setItem('explore_endDate', endDate);
+    sessionStorage.setItem('explore_filters', JSON.stringify(filters));
+    sessionStorage.setItem('explore_dealers', JSON.stringify(dealers));
+    sessionStorage.setItem('explore_hasSearched', hasSearched.toString());
+  }, [location, startDate, endDate, filters, dealers, hasSearched]);
+
+  const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
+  const [detailCar, setDetailCar] = useState<Car | null>(null);
   const [bookingCar, setBookingCar] = useState<Car | null>(null);
 
   const performSearch = async (loc: string, start: string, end: string, activeFilters: any = filters) => {
@@ -33,8 +48,8 @@ export default function Explore() {
 
     setLoading(true);
     try {
-      const results = await searchAvailableCars(loc, start, end, activeFilters);
-      setCars(results);
+      const results = await searchDealers(loc, start, end, activeFilters);
+      setDealers(results);
     } catch (err) {
       console.error(err);
     } finally {
@@ -63,27 +78,24 @@ export default function Explore() {
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-40 bg-[#1E1E1E]/90 backdrop-blur-md px-4 py-4 border-b border-gray-800">
-        <div className="flex items-center gap-3">
+      <div className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-4 border-b border-gray-800">
+        <div className="flex items-center justify-center gap-3 max-w-[360px] mx-auto">
           <button 
             onClick={() => setIsSearchOpen(true)}
-            className="flex-1 bg-white rounded-full p-2 pl-4 pr-4 flex items-center shadow-lg transition-transform active:scale-95"
+            className="flex-1 bg-[#2A2A2A] border border-gray-700 rounded-full p-2 pl-4 pr-4 flex items-center shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-14"
           >
-            <Search size={20} className="text-black mr-3" />
-            <div className="flex flex-col items-start">
-              <span className="block text-[10px] text-gray-500 font-bold tracking-wider uppercase">Where?</span>
-              <span className="text-gray-900 font-semibold truncate text-sm">{formatSearchLabel()}</span>
+            <Search size={20} className="text-gray-400 mr-3 shrink-0" />
+            <div className="flex items-center overflow-hidden w-full h-full">
+              <span className="text-gray-200 font-semibold truncate text-[15px] w-full text-left">{formatSearchLabel()}</span>
             </div>
           </button>
           
-          {hasSearched && (
-            <button 
-              onClick={() => setIsFilterOpen(true)}
-              className="w-14 h-14 bg-white rounded-full flex items-center justify-center shadow-lg text-black hover:bg-gray-50 transition-colors shrink-0 border border-gray-200"
-            >
-              <SlidersHorizontal size={22} />
-            </button>
-          )}
+          <button 
+            onClick={() => setIsFilterOpen(true)}
+            className="w-14 h-14 bg-[#2A2A2A] border border-gray-700 rounded-full flex items-center justify-center shadow-lg text-gray-200 hover:bg-[#333333] transition-colors shrink-0"
+          >
+            <SlidersHorizontal size={20} />
+          </button>
         </div>
       </div>
       
@@ -91,7 +103,7 @@ export default function Explore() {
       <div className="p-4 sm:p-6 pb-8">
         {!hasSearched ? (
           <div className="flex flex-col items-center justify-center pt-24 text-center px-4">
-            <h1 className="text-3xl sm:text-4xl font-bold mb-4">Find your next ride</h1>
+            <h1 className="text-3xl sm:text-4xl font-bold mb-4">Find your ride</h1>
             <p className="text-gray-400 mb-8 max-w-sm">Search by location and dates to find the best rental cars near you.</p>
             <button 
               onClick={() => setIsSearchOpen(true)}
@@ -121,11 +133,14 @@ export default function Explore() {
                   </div>
                 ) : (
                   <>
-                    <h2 className="text-xl font-bold mb-6">Available near {location}</h2>
+                    <div className="mb-6">
+                      <span className="text-xs font-semibold text-gray-400 uppercase tracking-widest block mb-1">Available near</span>
+                      <h2 className="text-2xl font-bold text-white leading-tight">{location}</h2>
+                    </div>
                     
-                    {cars.length === 0 ? (
+                    {dealers.length === 0 ? (
                       <div className="text-center pt-16 bg-[#2A2A2A] rounded-2xl p-8 border border-gray-700">
-                        <h3 className="text-xl font-bold mb-2">No cars found</h3>
+                        <h3 className="text-xl font-bold mb-2">No car dealers found</h3>
                         <p className="text-gray-400 mb-6">Try changing your location, dates, or filters.</p>
                         <button 
                           onClick={() => { setIsFilterOpen(true); setIsSearchOpen(false); }}
@@ -135,12 +150,12 @@ export default function Explore() {
                         </button>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {cars.map(car => (
-                          <CarCard 
-                            key={car.id} 
-                            car={car} 
-                            onBook={(c) => setBookingCar(c)} 
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        {dealers.map(dealer => (
+                          <DealerCard 
+                            key={dealer.id} 
+                            dealer={dealer} 
+                            onClick={() => setSelectedDealer(dealer)} 
                           />
                         ))}
                       </div>
@@ -164,6 +179,24 @@ export default function Explore() {
         onClose={() => setIsFilterOpen(false)}
         onApply={handleApplyFilters}
       />
+
+      {selectedDealer && (
+        <DealerView 
+          dealer={selectedDealer}
+          onBack={() => setSelectedDealer(null)}
+          onCarClick={(car) => setDetailCar(car)}
+        />
+      )}
+
+      {detailCar && (
+        <CarDetailModal 
+          car={detailCar}
+          onClose={() => setDetailCar(null)}
+          onBook={() => {
+            setBookingCar(detailCar);
+          }}
+        />
+      )}
 
       {bookingCar && (
         <BookingModal 

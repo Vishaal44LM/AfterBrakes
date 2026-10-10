@@ -24,7 +24,7 @@ router.get(
     }
     
     try {
-      await generateAndSendOTP(user.email, user.id, true);
+      generateAndSendOTP(user.email, user.id, true).catch(console.error);
       res.redirect(`${FRONTEND_URL}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
     } catch (err) {
       res.redirect(`${FRONTEND_URL}/auth?error=FailedToSendGoogleOTP`);

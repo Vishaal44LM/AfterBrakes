@@ -8,6 +8,7 @@ import Bookings from './pages/main/Bookings';
 import Wishlists from './pages/main/Wishlists';
 import Profile from './pages/main/Profile';
 import PaymentPlaceholder from './pages/main/PaymentPlaceholder';
+import { WishlistProvider } from './context/WishlistContext';
 
 function App() {
   const [loading, setLoading] = useState(true);
@@ -45,19 +46,21 @@ function App() {
   }
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/auth" element={<Auth />} />
-        <Route path="/payment" element={<PaymentPlaceholder />} />
-        <Route element={<MainLayout />}>
-          <Route path="/explore" element={<Explore />} />
-          <Route path="/bookings" element={<Bookings />} />
-          <Route path="/wishlists" element={<Wishlists />} />
-          <Route path="/profile" element={<Profile />} />
-        </Route>
-        <Route path="/" element={<Navigate to={localStorage.getItem('token') ? '/explore' : '/auth'} replace />} />
-      </Routes>
-    </BrowserRouter>
+    <WishlistProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="/payment" element={<PaymentPlaceholder />} />
+          <Route element={<MainLayout />}>
+            <Route path="/explore" element={<Explore />} />
+            <Route path="/bookings" element={<Bookings />} />
+            <Route path="/wishlists" element={<Wishlists />} />
+            <Route path="/profile" element={<Profile />} />
+          </Route>
+          <Route path="/" element={<Navigate to={localStorage.getItem('token') ? '/explore' : '/auth'} replace />} />
+        </Routes>
+      </BrowserRouter>
+    </WishlistProvider>
   );
 }
 

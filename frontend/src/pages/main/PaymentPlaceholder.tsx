@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { CheckCircle2 } from 'lucide-react';
 
 export default function PaymentPlaceholder() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [showSuccess, setShowSuccess] = useState(false);
   const { state } = location;
 
   if (!state) {
@@ -16,8 +19,36 @@ export default function PaymentPlaceholder() {
 
   const { car, startDate, endDate, durationDays, estimatedTotal } = state;
 
+  const handlePay = () => {
+    const existing = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
+    const newBooking = {
+      id: Date.now().toString(),
+      ...state,
+      status: 'confirmed',
+      bookingDate: new Date().toISOString()
+    };
+    localStorage.setItem('ab_bookings', JSON.stringify([newBooking, ...existing]));
+    
+    setShowSuccess(true);
+    setTimeout(() => {
+      navigate('/bookings');
+    }, 2000);
+  };
+
+  if (showSuccess) {
+    return (
+      <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in">
+        <div className="w-20 h-20 bg-green-500/20 text-green-400 rounded-full flex items-center justify-center mb-6">
+          <CheckCircle2 size={48} />
+        </div>
+        <h1 className="text-3xl font-bold mb-2">Booking Confirmed!</h1>
+        <p className="text-gray-400 mb-8 max-w-sm">Your payment of ₹{estimatedTotal.toLocaleString()} was successful. The dealer has received your request.</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#1E1E1E] text-white font-sans flex flex-col">
+    <div className="min-h-screen bg-[#1E1E1E] text-white font-sans flex flex-col max-w-md mx-auto w-full relative shadow-2xl">
       <div className="p-4 flex items-center border-b border-gray-800">
         <button onClick={() => navigate(-1)} className="px-4 py-2 text-sm font-bold bg-gray-800 rounded-full hover:bg-gray-700 transition-colors">
           Back
@@ -52,20 +83,11 @@ export default function PaymentPlaceholder() {
           </div>
         </div>
 
-        <div className="bg-blue-900/20 border border-blue-800 p-5 rounded-2xl">
-          <h3 className="font-bold text-blue-400 mb-2">Payment Integration Upcoming</h3>
-          <p className="text-sm text-blue-200/70 leading-relaxed">
-            Online payment (Razorpay) will be enabled in a future phase. For now, this is a placeholder page to review your booking details. Your booking is NOT yet confirmed.
-          </p>
-        </div>
-
         <button 
-          onClick={() => {
-            alert("This will open Google Maps to the dealer's location in the future.");
-          }}
-          className="w-full bg-[#1E1E1E] border border-gray-600 hover:bg-gray-800 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center gap-3 text-lg"
+          onClick={handlePay}
+          className="w-full bg-[#2B5CE0] hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors shadow-md shadow-blue-900/20 text-xl"
         >
-          Show Directions to Dealer
+          Pay ₹{estimatedTotal.toLocaleString()}
         </button>
 
       </div>

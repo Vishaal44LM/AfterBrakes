@@ -1,0 +1,78 @@
+import { ArrowLeft, Search, Heart } from 'lucide-react';
+import type { Dealer } from '../../services/exploreService';
+import type { Car } from './CarCard';
+import { useWishlist } from '../../context/WishlistContext';
+
+export default function DealerView({ 
+  dealer, 
+  onBack, 
+  onCarClick 
+}: { 
+  dealer: Dealer; 
+  onBack: () => void; 
+  onCarClick: (car: Car) => void;
+}) {
+  const { isCarInWishlist, toggleWishlistCar } = useWishlist();
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#1E1E1E] overflow-y-auto animate-in fade-in slide-in-from-bottom-8">
+      {/* Sticky Header */}
+      <div className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-4 border-b border-gray-800 flex items-center gap-4">
+        <button onClick={onBack} className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors">
+          <ArrowLeft size={24} className="text-white" />
+        </button>
+        <div className="flex-1">
+          <h2 className="font-bold text-lg text-white truncate">{dealer.name}</h2>
+          <p className="text-sm text-gray-400">{dealer.location}</p>
+        </div>
+      </div>
+
+      <div className="p-4 sm:p-6 pb-24 max-w-5xl mx-auto">
+        <div className="mb-6 flex items-center gap-3 bg-[#2A2A2A] rounded-2xl px-4 py-3 border border-gray-700">
+          <Search size={20} className="text-gray-400" />
+          <input 
+            type="text"
+            placeholder={`Search in ${dealer.name}`}
+            className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+          {dealer.cars.map(car => (
+            <div 
+              key={car.id} 
+              className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 cursor-pointer group flex flex-col transition-transform hover:-translate-y-1"
+              onClick={() => onCarClick(car)}
+            >
+              <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">
+                 <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                 <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
+                   {car.fuelType}
+                 </div>
+                 <button
+                   onClick={(e) => {
+                     e.stopPropagation();
+                     toggleWishlistCar(car);
+                   }}
+                   className="absolute top-2 right-2 p-1.5 bg-black/30 hover:bg-black/50 rounded-full transition-colors backdrop-blur-md"
+                 >
+                   <Heart size={16} className={`transition-colors ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0] text-[#2B5CE0]' : 'text-white'}`} />
+                 </button>
+              </div>
+              <div className="p-3 flex-1 flex flex-col">
+                <h3 className="font-bold text-[15px] text-white leading-tight mb-1">{car.manufacturer} {car.model}</h3>
+                <p className="text-xs text-gray-400 mb-2">{car.transmission} • {car.seats} Seats</p>
+                <div className="mt-auto pt-2 flex items-center justify-between">
+                  <p className="font-bold text-base text-white">₹{car.pricePerDay}</p>
+                  <button className="px-4 py-1.5 rounded-lg font-bold text-sm bg-white text-black group-hover:bg-[#2B5CE0] group-hover:text-white transition-colors border border-gray-300 group-hover:border-[#2B5CE0]">
+                    Book
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

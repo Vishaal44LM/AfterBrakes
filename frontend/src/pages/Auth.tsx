@@ -11,7 +11,17 @@ export default function Auth() {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(60);
+
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    if (step === 'OTP' && resendCooldown > 0) {
+      timer = setInterval(() => {
+        setResendCooldown((prev) => prev - 1);
+      }, 1000);
+    }
+    return () => clearInterval(timer);
+  }, [step, resendCooldown]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -22,15 +32,14 @@ export default function Auth() {
 
     if (token) {
       localStorage.setItem('token', token);
-      setSuccessMsg('Logged in successfully!');
-      // Clean up URL
       window.history.replaceState({}, document.title, window.location.pathname);
+      window.location.href = '/explore';
     }
 
     if (googleOtp === 'true' && paramEmail) {
       setEmail(paramEmail);
       setStep('OTP');
-      setSuccessMsg('Google authenticated! An OTP was sent to your email.');
+      setResendCooldown(60);
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
@@ -51,7 +60,7 @@ export default function Auth() {
     try {
       const res = await axios.post(`${API_URL}/auth/send-otp`, { email });
       setStep('OTP');
-      setSuccessMsg('OTP sent to your email.');
+      setResendCooldown(60);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to send OTP. Please try again.');
     } finally {
@@ -72,12 +81,27 @@ export default function Auth() {
       // Assuming response contains a token
       const token = res.data.token;
       localStorage.setItem('token', token);
-      setSuccessMsg('Logged in successfully!');
       window.location.href = '/explore';
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0) return;
+    setError('');
+    
+    // Optimistic UI update for instant responsiveness
+    setResendCooldown(60);
+    
+    try {
+      await axios.post(`${API_URL}/auth/send-otp`, { email });
+    } catch (err: any) {
+      // Revert if API fails
+      setResendCooldown(0);
+      setError(err.response?.data?.message || 'Failed to resend OTP. Please try again.');
     }
   };
 
@@ -140,7 +164,6 @@ export default function Auth() {
                 <button 
                   onClick={() => {
                     setStep('EMAIL');
-                    setSuccessMsg('');
                     setError('');
                   }} 
                   className="text-white hover:text-gray-300 p-2 -ml-2 transition-colors"
@@ -152,7 +175,6 @@ export default function Auth() {
                     setStep('EMAIL'); 
                     setEmail(''); 
                     setOtp(''); 
-                    setSuccessMsg('');
                     setError('');
                   }} 
                   className="text-white hover:text-gray-300 p-2 -mr-2 transition-colors"
@@ -173,11 +195,6 @@ export default function Auth() {
           {error && (
             <div className="mb-6 text-red-500 text-sm font-medium text-center animate-in fade-in slide-in-from-top-1">
               {error}
-            </div>
-          )}
-          {successMsg && (
-            <div className="mb-6 text-[#2B5CE0] text-sm font-medium text-center animate-in fade-in slide-in-from-top-1">
-              {successMsg}
             </div>
           )}
 
@@ -264,6 +281,22 @@ export default function Auth() {
                   'Verify Code'
                 )}
               </button>
+
+              <div className="text-center pt-2">
+                {resendCooldown > 0 ? (
+                  <p className="text-sm text-gray-500 font-medium">
+                    Resend code in <span className="text-gray-300">{resendCooldown}s</span>
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResendOtp}
+                    className="text-sm text-white font-bold hover:underline"
+                  >
+                    Resend Code
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
