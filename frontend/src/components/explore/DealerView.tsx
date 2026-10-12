@@ -1,4 +1,5 @@
-import { ArrowLeft, Search, Heart } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { ArrowLeft, Search, Heart, X } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
 import { useWishlist } from '../../context/WishlistContext';
@@ -13,6 +14,34 @@ export default function DealerView({
   onCarClick: (car: Car) => void;
 }) {
   const { isCarInWishlist, toggleWishlistCar } = useWishlist();
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredCars = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return dealer.cars;
+
+    return dealer.cars.filter(car => {
+      const fullTitle = `${car.manufacturer} ${car.model}`.toLowerCase();
+      const manufacturer = car.manufacturer.toLowerCase();
+      const model = car.model.toLowerCase();
+      const fuel = (car.fuelType || '').toLowerCase();
+      const trans = (car.transmission || '').toLowerCase();
+      const year = (car.year || '').toString();
+      const seats = `${car.seats || ''} seater`;
+      const price = (car.pricePerDay || '').toString();
+
+      return (
+        fullTitle.includes(query) ||
+        manufacturer.includes(query) ||
+        model.includes(query) ||
+        fuel.includes(query) ||
+        trans.includes(query) ||
+        year.includes(query) ||
+        seats.includes(query) ||
+        price.includes(query)
+      );
+    });
+  }, [dealer.cars, searchQuery]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1E1E1E] overflow-y-auto animate-in fade-in slide-in-from-bottom-8">
@@ -28,63 +57,91 @@ export default function DealerView({
       </div>
 
       <div className="p-4 sm:p-6 pb-24 max-w-5xl mx-auto">
-        <div className="mb-6 flex items-center gap-3 bg-[#2A2A2A] rounded-2xl px-4 py-3 border border-gray-700">
-          <Search size={20} className="text-gray-400" />
+        <div className="mb-6 flex items-center gap-3 bg-[#2A2A2A] rounded-2xl px-4 py-3 border border-gray-700 focus-within:border-gray-500 transition-colors">
+          <Search size={20} className="text-gray-400 shrink-0" />
           <input 
             type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={`Search in ${dealer.name}`}
-            className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500"
+            className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500 text-sm sm:text-base"
           />
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-          {dealer.cars.map(car => (
-            <div 
-              key={car.id} 
-              className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 cursor-pointer group flex flex-col transition-transform hover:-translate-y-1"
-              onClick={() => onCarClick(car)}
+          {searchQuery && (
+            <button 
+              onClick={() => setSearchQuery('')}
+              className="p-1 rounded-full hover:bg-gray-700 text-gray-400 hover:text-white transition-colors shrink-0"
             >
-              <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">
-                 <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                 <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
-                   {car.fuelType}
-                 </div>
-                 <button
-                   onClick={(e) => {
-                     e.stopPropagation();
-                     toggleWishlistCar(car);
-                   }}
-                   className="absolute top-2 right-2 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
-                 >
-                   <Heart 
-                     size={18} 
-                     stroke="white" 
-                     strokeWidth={2.5} 
-                     className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
-                   />
-                 </button>
-              </div>
-              <div className="p-3 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="font-bold text-[15px] text-white leading-tight mb-1">{car.manufacturer} {car.model}</h3>
-                </div>
-
-                <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">
-                  <p className="font-bold text-base text-white">₹{car.pricePerDay}</p>
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onCarClick(car);
-                    }}
-                    className="px-4 py-1.5 rounded-lg font-bold text-sm bg-white text-black group-hover:bg-[#2B5CE0] group-hover:text-white transition-colors border border-gray-300 group-hover:border-[#2B5CE0]"
-                  >
-                    View
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
+              <X size={16} />
+            </button>
+          )}
         </div>
+
+        {filteredCars.length === 0 ? (
+          <div className="text-center py-16 px-4">
+            <div className="w-14 h-14 rounded-full bg-gray-800 flex items-center justify-center mx-auto mb-4 text-gray-400">
+              <Search size={24} />
+            </div>
+            <h3 className="text-lg font-bold text-white mb-1">No cars found</h3>
+            <p className="text-sm text-gray-400 max-w-xs mx-auto mb-4">
+              We couldn't find any cars matching "{searchQuery}" at {dealer.name}.
+            </p>
+            <button
+              onClick={() => setSearchQuery('')}
+              className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-full text-sm font-medium transition-colors"
+            >
+              Clear search
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+            {filteredCars.map(car => (
+              <div 
+                key={car.id} 
+                className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 cursor-pointer group flex flex-col transition-transform hover:-translate-y-1"
+                onClick={() => onCarClick(car)}
+              >
+                <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">
+                   <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                   <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
+                     {car.fuelType}
+                   </div>
+                   <button
+                     onClick={(e) => {
+                       e.stopPropagation();
+                       toggleWishlistCar(car);
+                     }}
+                     className="absolute top-2 right-2 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
+                   >
+                     <Heart 
+                       size={18} 
+                       stroke="white" 
+                       strokeWidth={2.5} 
+                       className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
+                     />
+                   </button>
+                </div>
+                <div className="p-3 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-bold text-[15px] text-white leading-tight mb-1">{car.manufacturer} {car.model}</h3>
+                  </div>
+
+                  <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">
+                    <p className="font-bold text-base text-white">₹{car.pricePerDay}</p>
+                    <button 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCarClick(car);
+                      }}
+                      className="px-4 py-1.5 rounded-lg font-bold text-sm bg-white text-black group-hover:bg-[#2B5CE0] group-hover:text-white transition-colors border border-gray-300 group-hover:border-[#2B5CE0]"
+                    >
+                      View
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
