@@ -215,13 +215,13 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     const pickupEligible = pickDist <= 5.0;
     const eligible = deliveryEligible && pickupEligible;
 
-    let message = 'Delivery & Pickup Available within 0–5 km of the rental dealer.';
+    let message = 'Available within 5 km of dealer.';
     if (!deliveryEligible && !pickupEligible) {
-      message = `Both delivery (${delDist} km) and return pickup (${pickDist} km) exceed 5 km limit.`;
+      message = `Exceeds 5 km limit (${delDist} km)`;
     } else if (!deliveryEligible) {
-      message = `Delivery location is ${delDist} km away (exceeds 5 km limit).`;
+      message = `Delivery exceeds 5 km limit (${delDist} km)`;
     } else if (!pickupEligible) {
-      message = `Return pickup location is ${pickDist} km away (exceeds 5 km limit).`;
+      message = `Return exceeds 5 km limit (${pickDist} km)`;
     }
 
     return {

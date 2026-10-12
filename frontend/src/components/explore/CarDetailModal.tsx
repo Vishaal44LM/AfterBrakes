@@ -141,10 +141,10 @@ export default function CarDetailModal({
 
             {eligibility.status === 'ineligible' && (
               <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
-                <div>
+                <div className="min-w-0 flex-1">
                   <span className="text-xs font-bold text-amber-400 block">Out of Delivery Range</span>
-                  <p className="text-[11px] text-gray-400 mt-0.5">
-                    {eligibility.message || 'Exceeds 5 km radius'} • Free self-pickup at dealer
+                  <p className="text-[11px] text-gray-400 mt-0.5 leading-snug">
+                    {eligibility.message || 'Exceeds 5 km limit'} • Self-pickup only
                   </p>
                 </div>
                 <button

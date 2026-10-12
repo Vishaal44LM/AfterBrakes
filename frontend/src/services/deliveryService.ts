@@ -78,13 +78,13 @@ export async function validateDeliveryEligibility(
       const pickEligible = pickDist <= 5.0;
       const eligible = delEligible && pickEligible;
       
-      let msg = 'Delivery & Pickup Available within 0–5 km of the rental dealer.';
+      let msg = 'Available within 5 km of dealer.';
       if (!delEligible && !pickEligible) {
-        msg = `Both delivery (${delDist} km) and return pickup (${pickDist} km) exceed 5 km limit.`;
+        msg = `Exceeds 5 km limit (${delDist} km)`;
       } else if (!delEligible) {
-        msg = `Delivery location is ${delDist} km away (exceeds 5 km limit).`;
+        msg = `Delivery exceeds 5 km limit (${delDist} km)`;
       } else if (!pickEligible) {
-        msg = `Return pickup location is ${pickDist} km away (exceeds 5 km limit).`;
+        msg = `Return exceeds 5 km limit (${pickDist} km)`;
       }
 
       return {

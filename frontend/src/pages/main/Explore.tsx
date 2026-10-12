@@ -17,6 +17,8 @@ export default function Explore() {
   const [location, setLocation] = useState(() => sessionStorage.getItem('explore_location') || '');
   const [startDate, setStartDate] = useState(() => sessionStorage.getItem('explore_startDate') || '');
   const [endDate, setEndDate] = useState(() => sessionStorage.getItem('explore_endDate') || '');
+  const [startTime, setStartTime] = useState(() => sessionStorage.getItem('explore_startTime') || '9:00 AM');
+  const [endTime, setEndTime] = useState(() => sessionStorage.getItem('explore_endTime') || '6:00 PM');
   const [filters, setFilters] = useState<any>(() => JSON.parse(sessionStorage.getItem('explore_filters') || '{}'));
   
   const [dealers, setDealers] = useState<Dealer[]>(() => JSON.parse(sessionStorage.getItem('explore_dealers') || '[]'));
@@ -27,19 +29,30 @@ export default function Explore() {
     sessionStorage.setItem('explore_location', location);
     sessionStorage.setItem('explore_startDate', startDate);
     sessionStorage.setItem('explore_endDate', endDate);
+    sessionStorage.setItem('explore_startTime', startTime);
+    sessionStorage.setItem('explore_endTime', endTime);
     sessionStorage.setItem('explore_filters', JSON.stringify(filters));
     sessionStorage.setItem('explore_dealers', JSON.stringify(dealers));
     sessionStorage.setItem('explore_hasSearched', hasSearched.toString());
-  }, [location, startDate, endDate, filters, dealers, hasSearched]);
+  }, [location, startDate, endDate, startTime, endTime, filters, dealers, hasSearched]);
 
   const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
   const [detailCar, setDetailCar] = useState<Car | null>(null);
   const [bookingCar, setBookingCar] = useState<Car | null>(null);
 
-  const performSearch = async (loc: string, start: string, end: string, activeFilters: any = filters) => {
+  const performSearch = async (
+    loc: string, 
+    start: string, 
+    end: string, 
+    sTime: string = startTime, 
+    eTime: string = endTime, 
+    activeFilters: any = filters
+  ) => {
     setLocation(loc);
     setStartDate(start);
     setEndDate(end);
+    setStartTime(sTime);
+    setEndTime(eTime);
     setHasSearched(true);
     
     if (!loc || !start || !end) {
@@ -61,7 +74,7 @@ export default function Explore() {
     setFilters(newFilters);
     setIsFilterOpen(false);
     if (location && startDate && endDate) {
-      performSearch(location, startDate, endDate, newFilters);
+      performSearch(location, startDate, endDate, startTime, endTime, newFilters);
     }
   };
 
@@ -71,6 +84,9 @@ export default function Explore() {
     if (startDate) {
       const s = new Date(startDate);
       label += ` • ${s.getDate()} ${s.toLocaleString('default', { month: 'short' })}`;
+      if (startTime) {
+        label += ` (${startTime})`;
+      }
     }
     return label;
   };
@@ -171,7 +187,7 @@ export default function Explore() {
       <SearchModal 
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
-        onSearch={(loc, start, end) => performSearch(loc, start, end)}
+        onSearch={(loc, start, end, sTime, eTime) => performSearch(loc, start, end, sTime || '9:00 AM', eTime || '6:00 PM')}
       />
 
       <FilterModal 
@@ -203,6 +219,8 @@ export default function Explore() {
           car={bookingCar}
           startDate={startDate}
           endDate={endDate}
+          startTime={startTime}
+          endTime={endTime}
           onClose={() => setBookingCar(null)}
         />
       )}

@@ -11,11 +11,15 @@ export default function BookingModal({
   car,
   startDate,
   endDate,
+  startTime = '9:00 AM',
+  endTime = '6:00 PM',
   onClose
 }: {
   car: Car;
   startDate: string;
   endDate: string;
+  startTime?: string;
+  endTime?: string;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
@@ -166,6 +170,8 @@ export default function BookingModal({
         car,
         startDate,
         endDate,
+        startTime,
+        endTime,
         durationDays,
         rentalPrice,
         hasDelivery: isDeliveryActive,
@@ -285,8 +291,8 @@ export default function BookingModal({
             
             <div className="pt-1 space-y-1.5 text-xs sm:text-sm">
               <div className="flex justify-between items-center text-gray-300">
-                <span className="text-gray-400">Dates:</span>
-                <span className="text-white font-medium">{startDate} to {endDate}</span>
+                <span className="text-gray-400">Schedule:</span>
+                <span className="text-white font-medium">{startDate} ({startTime}) — {endDate} ({endTime})</span>
               </div>
               <div className="flex justify-between items-center text-gray-300">
                 <span className="text-gray-400">Duration:</span>

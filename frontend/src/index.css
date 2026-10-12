@@ -7,3 +7,39 @@
     @apply font-sans antialiased text-gray-900 bg-[#1E1E1E];
   }
 }
+
+/* Google Maps style pulsating live location dot */
+@keyframes gmapsPulse {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.95;
+  }
+  60% {
+    transform: scale(1.85);
+    opacity: 0.18;
+  }
+  100% {
+    transform: scale(2.25);
+    opacity: 0;
+  }
+}
+
+.gmaps-pulse-ring {
+  animation: gmapsPulse 2.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+}
+
+.gmaps-live-tooltip {
+  background: #1E1E1E !important;
+  color: #FFFFFF !important;
+  border: 1px solid #374151 !important;
+  border-radius: 8px !important;
+  padding: 4px 8px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-family: Manrope, sans-serif !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
+}
+
+.gmaps-live-tooltip::before {
+  border-top-color: #1E1E1E !important;
+}

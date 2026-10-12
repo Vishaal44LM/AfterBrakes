@@ -21,6 +21,8 @@ export default function PaymentPlaceholder() {
     car,
     startDate,
     endDate,
+    startTime,
+    endTime,
     durationDays,
     rentalPrice: passedRentalPrice,
     hasDelivery,
@@ -93,7 +95,9 @@ export default function PaymentPlaceholder() {
           <div className="space-y-3">
             <div className="flex justify-between text-sm">
               <span className="text-gray-400">Rental period</span>
-              <span className="font-medium">{startDate} to {endDate}</span>
+              <span className="font-medium text-right">
+                {startDate} {startTime ? `(${startTime})` : ''} — {endDate} {endTime ? `(${endTime})` : ''}
+              </span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-gray-400">Duration</span>

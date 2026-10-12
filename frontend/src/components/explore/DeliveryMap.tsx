@@ -20,6 +20,8 @@ export default function DeliveryMap({
   const deliveryMarkerRef = useRef<any>(null);
   const pickupMarkerRef = useRef<any>(null);
   const radiusCircleRef = useRef<any>(null);
+  const liveLocationMarkerRef = useRef<any>(null);
+  const liveAccuracyCircleRef = useRef<any>(null);
 
   const {
     deliveryLocation,
@@ -37,15 +39,28 @@ export default function DeliveryMap({
   const [suggestions, setSuggestions] = useState<Array<{ display_name: string; lat: number; lon: number }>>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
+
+  // User live location state with fallback to cached coordinates
+  const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number; accuracy?: number } | null>(() => {
+    try {
+      const lat = localStorage.getItem('userLat');
+      const lng = localStorage.getItem('userLng');
+      if (lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng))) {
+        return { lat: parseFloat(lat), lng: parseFloat(lng), accuracy: 40 };
+      }
+    } catch {}
+    return null;
+  });
 
   // Active target location being viewed/edited
   const activeLocation = activeMapTab === 'delivery' ? deliveryLocation : pickupLocation;
 
   // Default coordinate: dealer or current location or Chennai central
-  const defaultLat = activeLocation?.lat || deliveryLocation?.lat || dealerCoords?.lat || 13.0418;
-  const defaultLng = activeLocation?.lng || deliveryLocation?.lng || dealerCoords?.lng || 80.2341;
+  const defaultLat = activeLocation?.lat || deliveryLocation?.lat || liveCoords?.lat || dealerCoords?.lat || 13.0418;
+  const defaultLng = activeLocation?.lng || deliveryLocation?.lng || liveCoords?.lng || dealerCoords?.lng || 80.2341;
 
-  // Create custom pin icons
+  // Create custom pin icons for Delivery and Pickup
   const createPinIcon = (color: string, label: string) => {
     const L = (window as any).L;
     if (!L) return null;
@@ -63,6 +78,64 @@ export default function DeliveryMap({
       iconAnchor: [21, 46]
     });
   };
+
+  // Google Maps style round live location pointer icon
+  const createLiveLocationIcon = () => {
+    const L = (window as any).L;
+    if (!L) return null;
+    return L.divIcon({
+      className: 'gmaps-live-marker-container',
+      html: `
+        <div style="position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+          <!-- Google Maps pulsating blue radar wave halo -->
+          <div class="gmaps-pulse-ring" style="position:absolute;width:38px;height:38px;border-radius:50%;background:rgba(66,133,244,0.38);pointer-events:none;"></div>
+          <!-- Concentric soft glow layer -->
+          <div style="position:absolute;width:24px;height:24px;border-radius:50%;background:rgba(66,133,244,0.22);pointer-events:none;"></div>
+          <!-- Authentic GMaps white ring with deep Google Blue core dot -->
+          <div style="position:relative;width:17px;height:17px;border-radius:50%;background:#1A73E8;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.45);z-index:2;"></div>
+        </div>
+      `,
+      iconSize: [40, 40],
+      iconAnchor: [20, 20]
+    });
+  };
+
+  // Request browser live geolocation and track live position changes
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+
+    const handlePos = (pos: GeolocationPosition) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const accuracy = pos.coords.accuracy;
+      setLiveCoords({ lat, lng, accuracy });
+      try {
+        localStorage.setItem('userLat', String(lat));
+        localStorage.setItem('userLng', String(lng));
+      } catch {}
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      handlePos,
+      (err) => {
+        console.log('Live location note:', err.message);
+        if (!liveCoords && deliveryLocation) {
+          setLiveCoords({ lat: deliveryLocation.lat, lng: deliveryLocation.lng, accuracy: 50 });
+        }
+      },
+      { enableHighAccuracy: false, timeout: 4000, maximumAge: 120000 }
+    );
+
+    const watchId = navigator.geolocation.watchPosition(
+      handlePos,
+      () => {},
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, []);
 
   // Initialize or update Leaflet map
   useEffect(() => {
@@ -173,6 +246,117 @@ export default function DeliveryMap({
       mapInstanceRef.current.panTo([targetLoc.lat, targetLoc.lng]);
     }
   }, [deliveryLocation, pickupLocation, sameAsDelivery, activeMapTab]);
+
+  // Synchronize Google Maps style live location pointer and accuracy halo on map
+  useEffect(() => {
+    const L = (window as any).L;
+    if (!L || !mapInstanceRef.current || !liveCoords) return;
+
+    const map = mapInstanceRef.current;
+    const { lat, lng, accuracy } = liveCoords;
+
+    // 1. Accuracy Circle (soft GMaps light-blue circle)
+    if (accuracy && accuracy <= 500) {
+      if (!liveAccuracyCircleRef.current) {
+        liveAccuracyCircleRef.current = L.circle([lat, lng], {
+          radius: Math.min(Math.max(accuracy, 25), 150),
+          color: '#4285F4',
+          weight: 1,
+          opacity: 0.35,
+          fillColor: '#4285F4',
+          fillOpacity: 0.08,
+          interactive: false
+        }).addTo(map);
+      } else {
+        liveAccuracyCircleRef.current.setLatLng([lat, lng]);
+        liveAccuracyCircleRef.current.setRadius(Math.min(Math.max(accuracy, 25), 150));
+      }
+    }
+
+    // 2. Live Location Marker (round pulsating Google Maps dot)
+    if (!liveLocationMarkerRef.current) {
+      const liveIcon = createLiveLocationIcon();
+      const marker = L.marker([lat, lng], {
+        icon: liveIcon,
+        zIndexOffset: 1500,
+        interactive: true
+      }).addTo(map);
+
+      marker.bindTooltip('Your Live Location', {
+        direction: 'top',
+        offset: [0, -12],
+        className: 'gmaps-live-tooltip'
+      });
+
+      marker.on('click', async () => {
+        const address = await reverseGeocodeLocation(lat, lng);
+        if (activeMapTab === 'delivery') {
+          setDeliveryLocation({ address, lat, lng }, dealerCoords);
+          if (deliveryMarkerRef.current) deliveryMarkerRef.current.setLatLng([lat, lng]);
+        } else {
+          setPickupLocation({ address, lat, lng }, dealerCoords);
+          if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([lat, lng]);
+        }
+      });
+
+      liveLocationMarkerRef.current = marker;
+    } else {
+      liveLocationMarkerRef.current.setLatLng([lat, lng]);
+    }
+  }, [liveCoords, activeMapTab, dealerCoords]);
+
+  // Center on user live location immediately and responsively
+  const handleLocateMe = () => {
+    setIsLocating(true);
+
+    // 1. Instant fly: if coordinates are already known or cached, re-center immediately (0ms delay)
+    if (liveCoords && mapInstanceRef.current) {
+      mapInstanceRef.current.flyTo([liveCoords.lat, liveCoords.lng], 16, { animate: true, duration: 0.7 });
+    } else {
+      const cachedLat = localStorage.getItem('userLat');
+      const cachedLng = localStorage.getItem('userLng');
+      if (cachedLat && cachedLng && mapInstanceRef.current) {
+        const lat = parseFloat(cachedLat);
+        const lng = parseFloat(cachedLng);
+        setLiveCoords({ lat, lng, accuracy: 30 });
+        mapInstanceRef.current.flyTo([lat, lng], 16, { animate: true, duration: 0.7 });
+      }
+    }
+
+    if (!navigator.geolocation) {
+      setIsLocating(false);
+      return;
+    }
+
+    // 2. Fast background refresh using cached network/GPS fix (maximumAge: 2 mins)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const accuracy = pos.coords.accuracy;
+        setLiveCoords({ lat, lng, accuracy });
+        try {
+          localStorage.setItem('userLat', String(lat));
+          localStorage.setItem('userLng', String(lng));
+        } catch {}
+
+        if (mapInstanceRef.current) {
+          mapInstanceRef.current.flyTo([lat, lng], 16, { animate: true, duration: 0.6 });
+        }
+        setIsLocating(false);
+      },
+      (err) => {
+        console.warn('Geolocation fast lookup fallback:', err.message);
+        setIsLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 3500, maximumAge: 120000 }
+    );
+
+    // Auto-clear loading spinner after 500ms so the button remains crisp and responsive
+    setTimeout(() => {
+      setIsLocating(false);
+    }, 500);
+  };
 
   // Debounced search for manual address entry
   useEffect(() => {
@@ -401,6 +585,33 @@ export default function DeliveryMap({
             Tap map or drag pin to adjust {activeMapTab === 'delivery' ? 'delivery' : 'pickup'} point
           </span>
         </div>
+
+        {/* Floating Google Maps Style Locate Me Button */}
+        <button
+          type="button"
+          onClick={handleLocateMe}
+          title="Center on my location"
+          className="absolute bottom-2.5 right-3 z-20 w-10 h-10 rounded-full bg-white hover:bg-gray-100 active:scale-90 shadow-md shadow-black/20 border border-gray-200 flex items-center justify-center transition-all group"
+        >
+          <svg
+            width="19"
+            height="19"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={liveCoords ? '#2B5CE0' : '#4B5563'}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`transition-colors group-hover:stroke-[#2B5CE0] ${isLocating ? 'animate-spin' : ''}`}
+          >
+            <circle cx="12" cy="12" r="7" />
+            <line x1="12" y1="1" x2="12" y2="5" />
+            <line x1="12" y1="19" x2="12" y2="23" />
+            <line x1="1" y1="12" x2="5" y2="12" />
+            <line x1="19" y1="12" x2="23" y2="12" />
+            {liveCoords && <circle cx="12" cy="12" r="2.5" fill="#2B5CE0" />}
+          </svg>
+        </button>
       </div>
 
       {/* Real-time Distance and Range status bar */}

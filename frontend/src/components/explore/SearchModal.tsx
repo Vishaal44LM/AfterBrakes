@@ -1,5 +1,30 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { Navigation } from 'lucide-react';
+
+const TIME_OPTIONS = [
+  '8:00 AM',
+  '8:30 AM',
+  '9:00 AM',
+  '9:30 AM',
+  '10:00 AM',
+  '10:30 AM',
+  '11:00 AM',
+  '11:30 AM',
+  '12:00 PM',
+  '12:30 PM',
+  '1:00 PM',
+  '1:30 PM',
+  '2:00 PM',
+  '2:30 PM',
+  '3:00 PM',
+  '3:30 PM',
+  '4:00 PM',
+  '4:30 PM',
+  '5:00 PM',
+  '5:30 PM',
+  '6:00 PM',
+];
 
 export default function SearchModal({ 
   isOpen, 
@@ -8,11 +33,17 @@ export default function SearchModal({
 }: { 
   isOpen: boolean; 
   onClose: () => void;
-  onSearch: (location: string, startDate: string, endDate: string) => void;
+  onSearch: (location: string, startDate: string, endDate: string, startTime?: string, endTime?: string) => void;
 }) {
   const [location, setLocation] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [startTime, setStartTime] = useState(() => {
+    return localStorage.getItem('ab_search_start_time') || '9:00 AM';
+  });
+  const [endTime, setEndTime] = useState(() => {
+    return localStorage.getItem('ab_search_end_time') || '6:00 PM';
+  });
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -120,7 +151,7 @@ export default function SearchModal({
   const handleSearch = () => {
     if (!startDate) return;
     const finalEndDate = endDate || startDate;
-    onSearch(location, startDate, finalEndDate);
+    onSearch(location, startDate, finalEndDate, startTime, endTime);
     onClose();
   };
 
@@ -138,9 +169,8 @@ export default function SearchModal({
 
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4 sm:space-y-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
-            <h2 className="text-[22px] font-bold text-white mb-4">Where?</h2>
+            <h2 className="text-[22px] font-bold text-white mb-3">Where?</h2>
             <div className="relative">
-              <label className="block text-sm font-semibold text-gray-300 mb-1">Search area</label>
               <input 
                 type="text"
                 placeholder="Enter city or area"
@@ -150,7 +180,7 @@ export default function SearchModal({
                   setShowSuggestions(true);
                 }}
                 onFocus={() => setShowSuggestions(true)}
-                className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-gray-500 font-medium transition-colors"
+                className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
               />
               
               {/* Dynamic Dropdown Suggestions */}
@@ -181,14 +211,14 @@ export default function SearchModal({
               )}
             </div>
             
-            <div className="mt-6">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-3">Suggested destinations</p>
-              <button onClick={handleNearby} disabled={isLocating} className="flex items-center gap-4 w-full p-2 hover:bg-gray-700 rounded-xl transition-colors text-left group">
-                <div className="w-12 h-12 bg-[#1E1E1E] group-hover:bg-gray-800 text-white rounded-xl flex items-center justify-center shrink-0 transition-colors font-bold text-xs uppercase border border-gray-600 group-hover:border-gray-500">
+            <div className="mt-5">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2.5">Suggested destinations</p>
+              <button onClick={handleNearby} disabled={isLocating} className="flex items-center gap-4 w-full p-2 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group">
+                <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors">
                   {isLocating ? (
-                    <div className="w-4 h-4 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   ) : (
-                    "GPS"
+                    <Navigation size={20} className="text-white" strokeWidth={2.2} />
                   )}
                 </div>
                 <div>
@@ -218,9 +248,9 @@ export default function SearchModal({
               {startDate && endDate ? (
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Selected Dates</span>
+                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Selected Schedule</span>
                     <span className="text-sm sm:text-base font-bold text-white">
-                      {formatDateDisplay(startDate)} — {formatDateDisplay(endDate)}
+                      {formatDateDisplay(startDate)} ({startTime}) — {formatDateDisplay(endDate)} ({endTime})
                     </span>
                   </div>
                   <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
@@ -230,9 +260,9 @@ export default function SearchModal({
               ) : startDate ? (
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Starting Date</span>
+                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Starting Schedule</span>
                     <span className="text-sm font-bold text-white">
-                      {formatDateDisplay(startDate)}
+                      {formatDateDisplay(startDate)} at {startTime}
                     </span>
                   </div>
                   <span className="text-xs font-semibold text-blue-400 animate-pulse">
@@ -360,6 +390,69 @@ export default function SearchModal({
                   </>
                 );
               })()}
+            </div>
+
+            {/* Time Selection Fields (From & To: 8:00 AM to 6:00 PM) */}
+            <div className="mt-5 pt-4 border-t border-gray-700/80">
+              <div className="mb-2.5">
+                <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                  Select Time
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {/* From Time */}
+                <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-2xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2b5ce0] focus-within:ring-1 focus-within:ring-[#2b5ce0] transition-all">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
+                    From (Pickup)
+                  </span>
+                  <div className="relative flex items-center">
+                    <select
+                      value={startTime}
+                      onChange={(e) => {
+                        setStartTime(e.target.value);
+                        localStorage.setItem('ab_search_start_time', e.target.value);
+                      }}
+                      className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
+                    >
+                      {TIME_OPTIONS.map((t) => (
+                        <option key={t} value={t} className="bg-[#1E1E1E] text-white">
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="absolute right-0 pointer-events-none text-gray-400 text-xs">
+                      ▾
+                    </div>
+                  </div>
+                </div>
+
+                {/* To Time */}
+                <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-2xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2b5ce0] focus-within:ring-1 focus-within:ring-[#2b5ce0] transition-all">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
+                    To (Return)
+                  </span>
+                  <div className="relative flex items-center">
+                    <select
+                      value={endTime}
+                      onChange={(e) => {
+                        setEndTime(e.target.value);
+                        localStorage.setItem('ab_search_end_time', e.target.value);
+                      }}
+                      className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
+                    >
+                      {TIME_OPTIONS.map((t) => (
+                        <option key={t} value={t} className="bg-[#1E1E1E] text-white">
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="absolute right-0 pointer-events-none text-gray-400 text-xs">
+                      ▾
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

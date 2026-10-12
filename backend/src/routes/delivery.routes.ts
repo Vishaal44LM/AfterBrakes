@@ -97,13 +97,13 @@ router.post('/validate', (req: Request, res: Response) => {
   const maxDistanceKm = 5.0;
   const fee = eligible ? 350 : 0;
 
-  let message = 'Delivery & Pickup Available within 0–5 km of the rental dealer.';
+  let message = 'Available within 5 km of dealer.';
   if (!deliveryEligible && !pickupEligible) {
-    message = `Range exceeded: Both delivery (${deliveryDistanceKm} km) and return pickup (${pickupDistanceKm} km) are more than 5 km from dealer.`;
+    message = `Exceeds 5 km limit (${deliveryDistanceKm} km)`;
   } else if (!deliveryEligible) {
-    message = `Range exceeded: Delivery location is ${deliveryDistanceKm} km from dealer (more than 5 km).`;
+    message = `Delivery exceeds 5 km limit (${deliveryDistanceKm} km)`;
   } else if (!pickupEligible) {
-    message = `Range exceeded: Return pickup location is ${pickupDistanceKm} km from dealer (more than 5 km).`;
+    message = `Return exceeds 5 km limit (${pickupDistanceKm} km)`;
   }
 
   return res.json({
