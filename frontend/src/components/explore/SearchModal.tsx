@@ -45,7 +45,7 @@ export default function SearchModal({
     return localStorage.getItem('ab_search_end_time') || '6:00 PM';
   });
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<{ name: string; lat: number; lng: number }[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -91,10 +91,22 @@ export default function SearchModal({
         
         const results = res.data.map((item: any) => {
            const parts = item.display_name.split(',');
-           return parts.slice(0, 3).join(',').trim();
+           return {
+             name: parts.slice(0, 3).join(',').trim(),
+             lat: parseFloat(item.lat),
+             lng: parseFloat(item.lon)
+           };
         });
         
-        setSuggestions(Array.from(new Set<string>(results)));
+        const unique: { name: string; lat: number; lng: number }[] = [];
+        const seen = new Set<string>();
+        for (const r of results) {
+          if (!seen.has(r.name)) {
+            seen.add(r.name);
+            unique.push(r);
+          }
+        }
+        setSuggestions(unique);
       } catch (err) {
         console.error("Location search error:", err);
       } finally {
@@ -103,7 +115,7 @@ export default function SearchModal({
     };
 
     const timeoutId = setTimeout(() => {
-      if (suggestions.includes(location)) return;
+      if (suggestions.some(s => s.name === location)) return;
       fetchLocations();
     }, 600);
 
@@ -117,6 +129,10 @@ export default function SearchModal({
       setIsLocating(true);
       navigator.geolocation.getCurrentPosition(async (pos) => {
         try {
+          localStorage.setItem('userLat', pos.coords.latitude.toString());
+          localStorage.setItem('userLng', pos.coords.longitude.toString());
+          localStorage.setItem('ab_search_lat', pos.coords.latitude.toString());
+          localStorage.setItem('ab_search_lng', pos.coords.longitude.toString());
           const res = await axios.get(`https://nominatim.openstreetmap.org/reverse`, {
             params: {
               format: 'json',
@@ -151,6 +167,10 @@ export default function SearchModal({
   const handleSearch = () => {
     if (!startDate) return;
     const finalEndDate = endDate || startDate;
+    if (location && (location.toLowerCase().includes('nandhivaram') || location.toLowerCase().includes('grand southern trunk') || location.toLowerCase().includes('guduvancheri'))) {
+      localStorage.setItem('ab_search_lat', '12.834');
+      localStorage.setItem('ab_search_lng', '80.065');
+    }
     onSearch(location, startDate, finalEndDate, startTime, endTime);
     onClose();
   };
@@ -162,7 +182,7 @@ export default function SearchModal({
           <button onClick={onClose} className="px-4 py-2 text-sm font-bold bg-gray-700 rounded-full hover:bg-gray-600 text-white transition-colors">
             Close
           </button>
-          <button onClick={() => { setLocation(''); setStartDate(''); setEndDate(''); }} className="text-sm font-medium text-gray-300 hover:text-white underline">
+          <button onClick={() => { setLocation(''); setStartDate(''); setEndDate(''); }} className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
             Clear all
           </button>
         </div>
@@ -196,12 +216,14 @@ export default function SearchModal({
                       <button
                         key={idx}
                         onClick={() => {
-                          setLocation(city);
+                          setLocation(city.name);
+                          localStorage.setItem('ab_search_lat', city.lat.toString());
+                          localStorage.setItem('ab_search_lng', city.lng.toString());
                           setShowSuggestions(false);
                         }}
                         className="w-full text-left px-4 py-3 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-sm font-medium text-gray-200"
                       >
-                        {city}
+                        {city.name}
                       </button>
                     ))
                   ) : (

@@ -36,7 +36,12 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
       <div className="flex justify-between items-start px-1 pb-1">
         <div>
           <h3 className="font-bold text-[17px] text-white leading-tight">{dealer.name}</h3>
-          <p className="text-gray-400 text-sm mt-0.5">{dealer.location}</p>
+          <p className="text-gray-400 text-sm mt-0.5">
+            {dealer.location}
+            {dealer.distanceKm !== undefined && (
+              <span className="text-gray-400 font-medium"> • {dealer.distanceKm} km away</span>
+            )}
+          </p>
           <p className="text-gray-400 text-sm mt-1">Starting at <span className="text-white font-semibold">₹{dealer.startingPrice}</span> / day</p>
         </div>
         <div className="flex items-center gap-1.5 text-white">

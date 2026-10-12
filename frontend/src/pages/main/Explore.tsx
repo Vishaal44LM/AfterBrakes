@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { SlidersHorizontal, Search } from 'lucide-react';
+import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
 import DealerCard from '../../components/explore/DealerCard';
@@ -78,39 +78,105 @@ export default function Explore() {
     }
   };
 
-  const formatSearchLabel = () => {
-    if (!location) return 'Start searching';
-    let label = location;
-    if (startDate) {
-      const s = new Date(startDate);
-      label += ` • ${s.getDate()} ${s.toLocaleString('default', { month: 'short' })}`;
-      if (startTime) {
-        label += ` (${startTime})`;
-      }
+  const formatLocationLabel = () => {
+    return location || 'Search location';
+  };
+
+  const formatDateDisplay = () => {
+    if (!startDate) return 'Select dates';
+    const s = new Date(startDate);
+    const sStr = `${s.getDate()} ${s.toLocaleString('default', { month: 'short' })}`;
+    if (endDate && endDate !== startDate) {
+      const e = new Date(endDate);
+      const eStr = `${e.getDate()} ${e.toLocaleString('default', { month: 'short' })}`;
+      return `${sStr} – ${eStr}`;
     }
-    return label;
+    return sStr;
+  };
+
+  const formatTimeDisplay = () => {
+    if (!startTime) return '';
+    if (endTime && endTime !== startTime) {
+      return `• ${startTime} – ${endTime}`;
+    }
+    return `• ${startTime}`;
+  };
+
+  const getDaysCount = () => {
+    if (!startDate || !endDate) return 1;
+    const [y1, m1, d1] = startDate.split('-').map(Number);
+    const [y2, m2, d2] = endDate.split('-').map(Number);
+    const t1 = new Date(y1, m1 - 1, d1).getTime();
+    const t2 = new Date(y2, m2 - 1, d2).getTime();
+    return Math.max(1, Math.round((t2 - t1) / (1000 * 3600 * 24)));
   };
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-4 border-b border-gray-800">
-        <div className="flex items-center justify-center gap-3 max-w-[360px] mx-auto">
+      <div className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-3.5 border-b border-gray-800">
+        <div className="max-w-3xl mx-auto w-full space-y-2 sm:space-y-0">
+          <div className="flex items-center gap-2.5">
+            {/* Location Search Bar */}
+            <button 
+              onClick={() => setIsSearchOpen(true)}
+              className="flex-1 bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-13 min-w-0"
+            >
+              <Search size={18} className="text-white mr-2.5 shrink-0" />
+              <div className="flex items-center overflow-hidden w-full h-full">
+                <span className="text-gray-200 font-semibold truncate text-[14px] text-left w-full">
+                  {formatLocationLabel()}
+                </span>
+              </div>
+            </button>
+
+            {/* Separate Card for Date & Time (Inline for desktop) */}
+            <button 
+              onClick={() => setIsSearchOpen(true)}
+              className="hidden sm:flex bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 items-center gap-2 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-13 shrink-0 group"
+            >
+              <Calendar size={17} className="text-white shrink-0" />
+              <span className="text-gray-200 font-semibold text-sm whitespace-nowrap">
+                {formatDateDisplay()}
+              </span>
+              <span className="text-blue-400 font-medium text-xs whitespace-nowrap">
+                {formatTimeDisplay()}
+              </span>
+              {startDate && endDate && (
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1E1E1E] text-gray-300 border border-gray-700 shrink-0 ml-1">
+                  {getDaysCount()}d
+                </span>
+              )}
+            </button>
+
+            {/* Filters Button */}
+            <button 
+              onClick={() => setIsFilterOpen(true)}
+              className="w-12 h-13 flex items-center justify-center text-gray-300 hover:text-white transition-colors shrink-0"
+            >
+              <SlidersHorizontal size={20} />
+            </button>
+          </div>
+
+          {/* Separate Card for Date & Time (Stacked row for mobile) */}
           <button 
             onClick={() => setIsSearchOpen(true)}
-            className="flex-1 bg-[#2A2A2A] border border-gray-700 rounded-full p-2 pl-4 pr-4 flex items-center shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-14"
+            className="sm:hidden w-full bg-[#2A2A2A] border border-gray-700 rounded-full px-3.5 py-1.5 flex items-center justify-between shadow-md transition-transform hover:bg-[#333333] active:scale-95 h-10 group"
           >
-            <Search size={20} className="text-gray-400 mr-3 shrink-0" />
-            <div className="flex items-center overflow-hidden w-full h-full">
-              <span className="text-gray-200 font-semibold truncate text-[15px] w-full text-left">{formatSearchLabel()}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <Calendar size={15} className="text-white shrink-0" />
+              <span className="text-gray-200 font-semibold text-xs truncate">
+                {formatDateDisplay()}
+              </span>
+              <span className="text-blue-400 font-medium text-xs shrink-0">
+                {formatTimeDisplay()}
+              </span>
             </div>
-          </button>
-          
-          <button 
-            onClick={() => setIsFilterOpen(true)}
-            className="w-14 h-14 bg-[#2A2A2A] border border-gray-700 rounded-full flex items-center justify-center shadow-lg text-gray-200 hover:bg-[#333333] transition-colors shrink-0"
-          >
-            <SlidersHorizontal size={20} />
+            {startDate && endDate && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#1E1E1E] text-gray-300 border border-gray-700 shrink-0">
+                {getDaysCount()}d
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -194,6 +260,7 @@ export default function Explore() {
         isOpen={isFilterOpen}
         onClose={() => setIsFilterOpen(false)}
         onApply={handleApplyFilters}
+        currentFilters={filters}
       />
 
       {selectedDealer && (
