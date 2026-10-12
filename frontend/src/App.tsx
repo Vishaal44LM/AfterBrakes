@@ -9,6 +9,8 @@ import Wishlists from './pages/main/Wishlists';
 import Profile from './pages/main/Profile';
 import PaymentPlaceholder from './pages/main/PaymentPlaceholder';
 import { WishlistProvider } from './context/WishlistContext';
+import { DeliveryProvider } from './context/DeliveryContext';
+import DeliveryMapModal from './components/explore/DeliveryMapModal';
 
 function App() {
   const [loading, setLoading] = useState(true);
@@ -47,19 +49,22 @@ function App() {
 
   return (
     <WishlistProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/auth" element={<Auth />} />
-          <Route path="/payment" element={<PaymentPlaceholder />} />
-          <Route element={<MainLayout />}>
-            <Route path="/explore" element={<Explore />} />
-            <Route path="/bookings" element={<Bookings />} />
-            <Route path="/wishlists" element={<Wishlists />} />
-            <Route path="/profile" element={<Profile />} />
-          </Route>
-          <Route path="/" element={<Navigate to={localStorage.getItem('token') ? '/explore' : '/auth'} replace />} />
-        </Routes>
-      </BrowserRouter>
+      <DeliveryProvider>
+        <DeliveryMapModal />
+        <BrowserRouter>
+          <Routes>
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/payment" element={<PaymentPlaceholder />} />
+            <Route element={<MainLayout />}>
+              <Route path="/explore" element={<Explore />} />
+              <Route path="/bookings" element={<Bookings />} />
+              <Route path="/wishlists" element={<Wishlists />} />
+              <Route path="/profile" element={<Profile />} />
+            </Route>
+            <Route path="/" element={<Navigate to={localStorage.getItem('token') ? '/explore' : '/auth'} replace />} />
+          </Routes>
+        </BrowserRouter>
+      </DeliveryProvider>
     </WishlistProvider>
   );
 }

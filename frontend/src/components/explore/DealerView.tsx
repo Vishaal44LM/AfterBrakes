@@ -54,18 +54,31 @@ export default function DealerView({
                      e.stopPropagation();
                      toggleWishlistCar(car);
                    }}
-                   className="absolute top-2 right-2 p-1.5 bg-black/30 hover:bg-black/50 rounded-full transition-colors backdrop-blur-md"
+                   className="absolute top-2 right-2 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
                  >
-                   <Heart size={16} className={`transition-colors ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0] text-[#2B5CE0]' : 'text-white'}`} />
+                   <Heart 
+                     size={18} 
+                     stroke="white" 
+                     strokeWidth={2.5} 
+                     className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
+                   />
                  </button>
               </div>
-              <div className="p-3 flex-1 flex flex-col">
-                <h3 className="font-bold text-[15px] text-white leading-tight mb-1">{car.manufacturer} {car.model}</h3>
-                <p className="text-xs text-gray-400 mb-2">{car.transmission} • {car.seats} Seats</p>
-                <div className="mt-auto pt-2 flex items-center justify-between">
+              <div className="p-3 flex-1 flex flex-col justify-between">
+                <div>
+                  <h3 className="font-bold text-[15px] text-white leading-tight mb-1">{car.manufacturer} {car.model}</h3>
+                </div>
+
+                <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">
                   <p className="font-bold text-base text-white">₹{car.pricePerDay}</p>
-                  <button className="px-4 py-1.5 rounded-lg font-bold text-sm bg-white text-black group-hover:bg-[#2B5CE0] group-hover:text-white transition-colors border border-gray-300 group-hover:border-[#2B5CE0]">
-                    Book
+                  <button 
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCarClick(car);
+                    }}
+                    className="px-4 py-1.5 rounded-lg font-bold text-sm bg-white text-black group-hover:bg-[#2B5CE0] group-hover:text-white transition-colors border border-gray-300 group-hover:border-[#2B5CE0]"
+                  >
+                    View
                   </button>
                 </div>
               </div>

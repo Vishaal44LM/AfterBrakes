@@ -14,7 +14,7 @@ export default function Auth() {
   const [resendCooldown, setResendCooldown] = useState(60);
 
   useEffect(() => {
-    let timer: NodeJS.Timeout;
+    let timer: ReturnType<typeof setInterval>;
     if (step === 'OTP' && resendCooldown > 0) {
       timer = setInterval(() => {
         setResendCooldown((prev) => prev - 1);
@@ -58,7 +58,7 @@ export default function Auth() {
     setError('');
     setLoading(true);
     try {
-      const res = await axios.post(`${API_URL}/auth/send-otp`, { email });
+      await axios.post(`${API_URL}/auth/send-otp`, { email });
       setStep('OTP');
       setResendCooldown(60);
     } catch (err: any) {

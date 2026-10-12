@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Heart } from 'lucide-react';
+import { useWishlist } from '../../context/WishlistContext';
 
 export interface Car {
   id: string;
@@ -12,16 +14,31 @@ export interface Car {
   pricePerDay: number;
   photos: string[];
   dealerName: string;
+  dealerId?: string;
+  dealerCoordinates?: { lat: number; lng: number };
 }
 
 export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) => void }) {
-  const [currentImage, setCurrentImage] = useState(0);
+  const [currentImage] = useState(0);
+  const { isCarInWishlist, toggleWishlistCar } = useWishlist();
 
   return (
     <div className="flex flex-col group cursor-pointer relative bg-white rounded-2xl p-3 shadow-sm border border-gray-100">
-      {/* Save Button Overlay */}
-      <button className="absolute top-6 right-6 z-10 bg-black/50 backdrop-blur-sm text-white px-3 py-1 rounded-full text-xs font-bold hover:bg-black/70 transition-colors">
-        Save
+      {/* Heart Wishlist Overlay */}
+      <button 
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleWishlistCar(car);
+        }}
+        className="absolute top-5 right-5 z-10 p-2 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
+      >
+        <Heart 
+          size={18} 
+          stroke="white" 
+          strokeWidth={2.5} 
+          className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
+        />
       </button>
 
       {/* Image Carousel (Simplified for now with horizontal scroll or absolute positioning) */}
@@ -47,25 +64,20 @@ export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) 
       <div className="flex justify-between items-start mb-1">
         <div>
           <h3 className="font-bold text-gray-900 text-lg leading-tight">{car.manufacturer} {car.model}</h3>
-          <p className="text-gray-500 text-sm mt-0.5">{car.year} • {car.transmission} • {car.fuelType}</p>
         </div>
-      </div>
-      
-      <div className="flex flex-wrap gap-2 my-2 text-xs font-semibold text-gray-600">
-        <span className="bg-gray-100 px-2 py-1 rounded-md">{car.seats} Seats</span>
-        <span className="bg-gray-100 px-2 py-1 rounded-md">{car.odometer.toLocaleString()} km</span>
       </div>
 
-      <div className="mt-2 flex items-center justify-between pt-2 border-t border-gray-100">
+      <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100">
         <div>
-          <span className="text-[22px] font-bold text-gray-900">₹{car.pricePerDay.toLocaleString()}</span>
-          <span className="text-sm font-medium text-gray-500"> / day</span>
+          <span className="text-[20px] font-bold text-gray-900">₹{car.pricePerDay.toLocaleString()}</span>
+          <span className="text-xs font-medium text-gray-500"> / day</span>
         </div>
         <button 
+          type="button"
           onClick={() => onBook(car)}
-          className="bg-[#2B5CE0] hover:bg-blue-700 text-white text-sm font-bold py-2 px-6 rounded-lg transition-colors"
+          className="bg-white hover:bg-[#2B5CE0] text-black hover:text-white border border-gray-300 hover:border-[#2B5CE0] text-sm font-bold py-1.5 px-5 rounded-lg transition-colors"
         >
-          Book
+          View
         </button>
       </div>
     </div>

@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
 import type { Car } from './CarCard';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2 } from 'lucide-react';
 import Tesseract from 'tesseract.js';
+import { useDelivery } from '../../context/DeliveryContext';
+import { validateDeliveryEligibility } from '../../services/deliveryService';
+import DeliveryMap from './DeliveryMap';
 
 export default function BookingModal({
   car,
@@ -24,6 +27,22 @@ export default function BookingModal({
   const [aadhaarError, setAadhaarError] = useState('');
   const [isDlVerifying, setIsDlVerifying] = useState(false);
   const [isAadhaarVerifying, setIsAadhaarVerifying] = useState(false);
+  const [isValidatingDelivery, setIsValidatingDelivery] = useState(false);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
+
+  const {
+    deliveryLocation,
+    pickupLocation,
+    sameAsDelivery,
+    isDeliverySelected,
+    setIsDeliverySelected,
+    locationAlert,
+    dismissLocationAlert,
+    checkDealerEligibility
+  } = useDelivery();
+
+  const eligibility = checkDealerEligibility(car.dealerCoordinates);
+  const effectivePickup = sameAsDelivery ? deliveryLocation : (pickupLocation || deliveryLocation);
 
   useEffect(() => {
     const savedProfile = localStorage.getItem('ab_user_profile');
@@ -33,7 +52,6 @@ export default function BookingModal({
         if (profile.name) setName(profile.name);
         if (profile.phone) setPhone(profile.phone);
         if (profile.docsUploaded) {
-          // Create dummy files to satisfy the form state and show blue ticks
           setDlFile(new File([''], 'Saved_Driving_Licence.jpg', { type: 'image/jpeg' }));
           setAadhaarFile(new File([''], 'Saved_Aadhaar_Card.jpg', { type: 'image/jpeg' }));
         }
@@ -43,109 +61,120 @@ export default function BookingModal({
     }
   }, []);
 
+  // Document upload handlers with Tesseract OCR verification
   const handleDlChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    setDlError('');
     const file = e.target.files?.[0];
     if (!file) return;
-    
-    // Block soft copies by filename heuristics only (screenshot/download)
-    const lowerName = file.name.toLowerCase();
-    if (lowerName.includes('screenshot') || lowerName.includes('screen') || lowerName.includes('download')) {
-      setDlError("Rejected: Document appears to be a soft-copy/screenshot. Please upload a photo of the original physical card.");
-      e.target.value = '';
-      return;
-    }
-    
-    if (file.type === 'application/pdf') {
-      setDlFile(file);
-      return;
-    }
-
+    setDlError('');
     setIsDlVerifying(true);
     try {
       const result = await Tesseract.recognize(file, 'eng');
-      const text = result.data.text.toLowerCase();
-      
-      if (!text.includes('driving') && !text.includes('licence') && !text.includes('license') && !text.includes('dl') && !text.includes('transport')) {
-        setDlError("Rejected: Not a valid Driving Licence.");
-        e.target.value = '';
-      } else {
-        setDlFile(file);
+      const text = result.data.text.toUpperCase();
+      const isDL = text.includes('DRIVING') || text.includes('LICENCE') || text.includes('LICENSE') || text.includes('DL-') || text.includes('D.L');
+      if (!isDL) {
+        setDlError('This does not appear to be a Driving Licence. Please upload the correct document.');
+        return;
       }
-    } catch (err) {
-      console.error(err);
-      setDlError("Rejected: Could not verify document.");
-      e.target.value = '';
+      setDlFile(file);
+    } catch {
+      setDlFile(file); // Accept on OCR failure
     } finally {
       setIsDlVerifying(false);
     }
   };
 
   const handleAadhaarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    setAadhaarError('');
     const file = e.target.files?.[0];
     if (!file) return;
-
-    // Block soft copies by filename heuristics only (screenshot/download)
-    const lowerName = file.name.toLowerCase();
-    if (lowerName.includes('screenshot') || lowerName.includes('screen') || lowerName.includes('download')) {
-      setAadhaarError("Rejected: Document appears to be a soft-copy/screenshot. Please upload a photo of the original physical card.");
-      e.target.value = '';
-      return;
-    }
-
-    if (file.type === 'application/pdf') {
-      setAadhaarFile(file);
-      return;
-    }
-
+    setAadhaarError('');
     setIsAadhaarVerifying(true);
     try {
       const result = await Tesseract.recognize(file, 'eng');
-      const text = result.data.text.toLowerCase();
-      
-      if (!text.includes('aadhaar') && !text.includes('aadhar') && !text.includes('uidai') && !text.includes('government of india') && !text.includes('india')) {
-        setAadhaarError("Rejected: Not a valid Aadhaar Card.");
-        e.target.value = '';
-      } else {
-        setAadhaarFile(file);
+      const text = result.data.text.toUpperCase();
+      const isAadhaar = text.includes('AADHAAR') || text.includes('AADHAR') || text.includes('UNIQUE IDENTIFICATION') || text.includes('UIDAI') || /\d{4}\s\d{4}\s\d{4}/.test(text);
+      if (!isAadhaar) {
+        setAadhaarError('This does not appear to be an Aadhaar Card. Please upload the correct document.');
+        return;
       }
-    } catch (err) {
-      console.error(err);
-      setAadhaarError("Rejected: Could not verify document.");
-      e.target.value = '';
+      setAadhaarFile(file);
+    } catch {
+      setAadhaarFile(file); // Accept on OCR failure
     } finally {
       setIsAadhaarVerifying(false);
     }
   };
 
-  // Simple duration calculation
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  const durationDays = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
-  const estimatedTotal = durationDays * car.pricePerDay;
+  // Duration and transparent price calculation — guard against empty/invalid dates
+  const start = startDate ? new Date(startDate) : new Date();
+  const end = endDate ? new Date(endDate) : new Date(Date.now() + 86400000);
+  const rawDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24));
+  const durationDays = isNaN(rawDays) || rawDays < 1 ? 1 : rawDays;
+  const rentalPrice = durationDays * car.pricePerDay;
+  const isDeliveryActive = isDeliverySelected && eligibility.eligible;
+  const deliveryFee = isDeliveryActive ? 350 : 0;
+  const estimatedTotal = rentalPrice + deliveryFee;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !phone || !dlFile || !aadhaarFile) {
       alert("Please fill in all details and upload the required original documents.");
       return;
     }
+
+    // Revalidate customer delivery & pickup locations & distance before proceeding
+    if (isDeliverySelected) {
+      if (!deliveryLocation || !effectivePickup) {
+        alert("Please select delivery and pickup locations on the map to proceed with delivery.");
+        return;
+      }
+
+      setIsValidatingDelivery(true);
+      try {
+        const validation = await validateDeliveryEligibility(
+          deliveryLocation.lat,
+          deliveryLocation.lng,
+          effectivePickup.lat,
+          effectivePickup.lng,
+          car.dealerId,
+          car.dealerCoordinates?.lat,
+          car.dealerCoordinates?.lng
+        );
+
+        if (!validation.eligible) {
+          alert(`${validation.message || 'Location exceeds 5 km limit'}. Delivery & Pickup has been removed.`);
+          setIsDeliverySelected(false);
+          setIsValidatingDelivery(false);
+          return;
+        }
+      } catch (err) {
+        console.error("Delivery revalidation error:", err);
+      } finally {
+        setIsValidatingDelivery(false);
+      }
+    }
     
-    // Save to local storage for future auto-fill
+    // Save profile to local storage for future auto-fill
     localStorage.setItem('ab_user_profile', JSON.stringify({
       name,
       phone,
       docsUploaded: true
     }));
     
-    // Move to payment placeholder
+    // Move to payment placeholder with full transparent breakdown
     navigate('/payment', {
       state: {
         car,
         startDate,
         endDate,
         durationDays,
+        rentalPrice,
+        hasDelivery: isDeliveryActive,
+        deliveryFee,
+        deliveryLocation: isDeliveryActive ? deliveryLocation : null,
+        pickupLocation: isDeliveryActive ? effectivePickup : null,
+        sameAsDelivery,
+        deliveryDistanceKm: isDeliveryActive ? eligibility.deliveryDistanceKm : null,
+        pickupDistanceKm: isDeliveryActive ? eligibility.pickupDistanceKm : null,
         estimatedTotal,
         renterName: name
       }
@@ -153,80 +182,184 @@ export default function BookingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4 animate-in fade-in">
-      <div className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[95vh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95">
-        <div className="p-4 flex items-center justify-between border-b border-gray-200">
-          <button onClick={onClose} className="px-4 py-2 text-sm font-bold bg-gray-100 rounded-full hover:bg-gray-200 text-black transition-colors">
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/85 p-0 sm:p-4 animate-in fade-in">
+      <div className="w-full sm:max-w-lg bg-[#1E1E1E] rounded-t-3xl sm:rounded-2xl flex flex-col max-h-[92vh] sm:max-h-[88vh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 border border-gray-700 shadow-2xl">
+        <div className="px-4 py-3 sm:px-5 flex items-center justify-between border-b border-gray-700 bg-[#2A2A2A]">
+          <button onClick={onClose} className="px-3 py-1 text-xs font-semibold bg-gray-800 rounded-full hover:bg-gray-700 text-white transition-colors">
             Close
           </button>
-          <h2 className="text-lg font-bold text-black">Booking Details</h2>
+          <h2 className="text-base font-bold text-white">Booking Details</h2>
           <div className="w-8"></div>
         </div>
 
-        <div className="p-6 overflow-y-auto flex-1 space-y-8">
-          {/* Booking Summary */}
-          <div className="bg-blue-50/50 p-4 rounded-2xl border border-blue-100">
-            <h3 className="font-bold text-lg text-black mb-2">{car.manufacturer} {car.model}</h3>
-            <p className="text-sm text-gray-600 mb-4">from {car.dealerName}</p>
-            
-            <div className="flex justify-between items-center text-sm font-medium text-gray-700 mb-2">
-              <span>Dates:</span>
-              <span>{startDate} to {endDate}</span>
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          
+          {/* Location change notification banner */}
+          {locationAlert && (
+            <div className="p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl text-xs text-amber-200 flex justify-between items-center animate-in fade-in">
+              <span>{locationAlert}</span>
+              <button 
+                type="button" 
+                onClick={dismissLocationAlert} 
+                className="text-amber-300 font-bold ml-2 hover:text-white"
+              >
+                ✕
+              </button>
             </div>
-            <div className="flex justify-between items-center text-sm font-medium text-gray-700 mb-4">
-              <span>Duration:</span>
-              <span>{durationDays} days</span>
-            </div>
-            <div className="flex justify-between items-center border-t border-blue-200 pt-3">
-              <span className="font-bold text-black">Estimated Total</span>
-              <span className="font-bold text-[#2B5CE0] text-xl">₹{estimatedTotal.toLocaleString()}</span>
+          )}
+
+          {/* Map UI Reference Section: "Where you'll be" with interactive map, pin, search pill & expand button */}
+          <div className="bg-[#242424] p-4 rounded-2xl border border-gray-700/80 shadow-md">
+            <DeliveryMap
+              dealerCoords={car.dealerCoordinates}
+              dealerName={car.dealerName}
+              isExpanded={isMapExpanded}
+              onToggleExpand={() => setIsMapExpanded(!isMapExpanded)}
+            />
+
+            {/* Delivery & Pickup Selection Card */}
+            <div className="mt-4 pt-3.5 border-t border-gray-700/80">
+              {eligibility.status === 'eligible' && (
+                <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 flex flex-col gap-1.5">
+                  <label className="flex items-start justify-between cursor-pointer select-none">
+                    <div className="pr-2">
+                      <span className="font-bold text-sm text-white block">
+                        Add Delivery & Pickup — ₹350
+                      </span>
+                      <span className="text-xs text-gray-400 block mt-0.5 leading-snug">
+                        ₹350 covers combined doorstep delivery and return pickup service
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={isDeliverySelected}
+                      onChange={(e) => setIsDeliverySelected(e.target.checked)}
+                      className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-[#2B5CE0] focus:ring-[#2B5CE0] shrink-0 mt-0.5 cursor-pointer"
+                    />
+                  </label>
+                  <p className="text-[11px] text-gray-400">
+                    Optional; you can uncheck to continue with standard self-pickup for free.
+                  </p>
+                </div>
+              )}
+
+              {eligibility.status === 'ineligible' && (
+                <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300">
+                  <span className="font-bold text-amber-400 block mb-0.5">
+                    Beyond 5 km delivery range
+                  </span>
+                  <span className="text-gray-400 leading-snug block">
+                    {eligibility.distanceKm} km from dealer. Free self-pickup is available at {car.dealerName}.
+                  </span>
+                </div>
+              )}
+
+              {eligibility.status === 'unavailable' && (
+                <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="font-bold text-white block">
+                      Doorstep Delivery & Pickup
+                    </span>
+                    <span className="text-gray-400 text-[11px] block mt-0.5">
+                      Check availability near you
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openMapModal(car.dealerCoordinates)}
+                    className="text-xs font-bold text-white bg-[#2B5CE0] hover:bg-blue-600 px-3 py-1.5 rounded-lg transition-colors shrink-0"
+                  >
+                    Choose on map
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          <form id="booking-form" onSubmit={handleSubmit} className="space-y-6">
+          {/* Booking Summary */}
+          <div className="bg-[#2A2A2A] p-3.5 sm:p-4 rounded-xl border border-gray-700 space-y-2">
             <div>
-              <label className="block text-sm font-bold text-gray-900 mb-1.5">Full Name</label>
+              <h3 className="font-bold text-base text-white">{car.manufacturer} {car.model}</h3>
+              <p className="text-xs text-gray-400">from {car.dealerName}</p>
+            </div>
+            
+            <div className="pt-1 space-y-1.5 text-xs sm:text-sm">
+              <div className="flex justify-between items-center text-gray-300">
+                <span className="text-gray-400">Dates:</span>
+                <span className="text-white font-medium">{startDate} to {endDate}</span>
+              </div>
+              <div className="flex justify-between items-center text-gray-300">
+                <span className="text-gray-400">Duration:</span>
+                <span className="text-white font-medium">{durationDays} days</span>
+              </div>
+              <div className="flex justify-between items-center text-gray-300">
+                <span className="text-gray-400">Car rental ({durationDays}d × ₹{car.pricePerDay}):</span>
+                <span className="text-white font-medium">₹{rentalPrice.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-center text-gray-300">
+                <span className="text-gray-400">Delivery & Pickup:</span>
+                <span className={`font-medium ${isDeliveryActive ? 'text-blue-400' : 'text-gray-400'}`}>
+                  {isDeliveryActive ? '₹350 (Doorstep & Return)' : 'Self-Pickup (Free)'}
+                </span>
+              </div>
+              {isDeliveryActive && deliveryLocation && (
+                <div className="pl-2 border-l border-gray-700 text-[11px] text-gray-400 space-y-0.5">
+                  <div className="truncate">Dropoff: <span className="text-gray-300">{deliveryLocation.address}</span> ({eligibility.deliveryDistanceKm} km)</div>
+                  <div className="truncate">Return: <span className="text-gray-300">{sameAsDelivery ? 'Same as delivery location' : `${pickupLocation?.address}`}</span> ({eligibility.pickupDistanceKm} km)</div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-between items-center border-t border-gray-700 pt-2.5 mt-2">
+              <span className="font-semibold text-sm text-gray-200">Estimated Total</span>
+              <span className="font-bold text-white text-lg sm:text-xl">₹{estimatedTotal.toLocaleString()}</span>
+            </div>
+          </div>
+
+          <form id="booking-form" onSubmit={handleSubmit} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-gray-300 mb-1">Full Name</label>
               <input 
                 type="text"
                 required
                 value={name}
                 onChange={e => setName(e.target.value)}
-                className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl text-black focus:outline-none focus:border-black font-medium"
+                className="w-full px-3.5 py-2.5 bg-[#2A2A2A] border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors"
                 placeholder="As per your ID"
               />
             </div>
             
             <div>
-              <label className="block text-sm font-bold text-gray-900 mb-1.5">Phone Number</label>
+              <label className="block text-xs font-semibold text-gray-300 mb-1">Phone Number</label>
               <input 
                 type="tel"
                 required
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
-                className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl text-black focus:outline-none focus:border-black font-medium"
+                className="w-full px-3.5 py-2.5 bg-[#2A2A2A] border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors"
                 placeholder="10-digit mobile number"
               />
             </div>
 
-            <div className="bg-yellow-50 p-4 rounded-xl border border-yellow-200 text-sm text-yellow-800 font-medium">
-              We require original document photos for identity verification. Do not upload screenshots or edited copies. Your data is securely processed.
+            <div className="bg-[#2A2A2A] p-2.5 sm:p-3 rounded-xl border border-amber-500/20 text-xs text-amber-200/80 font-normal leading-relaxed">
+              Original physical document required for identity verification. Do not upload screenshots or soft copies.
             </div>
 
             <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label className="text-sm font-bold text-gray-900 flex items-center gap-2">
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
                   Driving Licence (Original)
-                  {dlFile && <CheckCircle2 size={16} className="text-[#2B5CE0]" />}
+                  {dlFile && <CheckCircle2 size={15} className="text-[#2B5CE0]" />}
                 </label>
                 {dlFile && (
-                  <button type="button" onClick={() => setDlFile(null)} className="text-xs font-bold text-[#2B5CE0] underline">
+                  <button type="button" onClick={() => setDlFile(null)} className="text-xs font-semibold text-[#2B5CE0] hover:text-blue-400 underline">
                     Change
                   </button>
                 )}
               </div>
               
               {!dlFile && (
-                <div className={`border-2 border-dashed ${dlError ? 'border-red-400 bg-red-50' : 'border-gray-300 bg-gray-50'} rounded-xl p-6 flex flex-col items-center justify-center text-center relative overflow-hidden`}>
+                <div className={`border border-dashed ${dlError ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'} rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
                   <input 
                     type="file" 
                     accept="image/png, image/jpeg, application/pdf"
@@ -237,22 +370,19 @@ export default function BookingModal({
                   />
                   {isDlVerifying ? (
                     <>
-                      <Loader2 size={32} className="text-[#2B5CE0] animate-spin mb-3" />
-                      <span className="text-sm font-bold text-gray-800">Verifying Document...</span>
-                      <span className="text-xs text-gray-500 mt-1">Extracting text via AI</span>
+                      <Loader2 size={24} className="text-[#2B5CE0] animate-spin mb-1.5" />
+                      <span className="text-xs sm:text-sm font-semibold text-white">Verifying Document...</span>
+                      <span className="text-[11px] text-gray-400">Extracting text via AI</span>
                     </>
                   ) : dlError ? (
-                    <>
-                      <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mb-2 shadow-sm">
-                        <XCircle size={24} className="text-red-600" />
-                      </div>
-                      <span className="text-sm font-bold text-red-600 mb-1">{dlError}</span>
-                      <span className="text-xs font-medium text-red-500 mt-1">Tap to try again</span>
-                    </>
+                    <div className="py-1 text-center">
+                      <p className="text-xs sm:text-sm font-medium text-white mb-0.5">{dlError}</p>
+                      <span className="text-[11px] text-gray-400">Tap to upload again</span>
+                    </div>
                   ) : (
                     <>
-                      <span className="text-sm font-bold text-gray-800 bg-white border border-gray-300 px-4 py-2 rounded-lg mb-2 shadow-sm">Browse Files</span>
-                      <span className="text-sm font-medium text-gray-600 mt-2">Tap to upload your Driving Licence</span>
+                      <span className="text-xs font-semibold text-white bg-gray-800 border border-gray-700 px-3 py-1.5 rounded-lg mb-1 shadow-sm">Browse Files</span>
+                      <span className="text-xs text-gray-400">Tap to upload your Driving Licence</span>
                     </>
                   )}
                 </div>
@@ -260,20 +390,20 @@ export default function BookingModal({
             </div>
 
             <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label className="text-sm font-bold text-gray-900 flex items-center gap-2">
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
                   Aadhaar Card (Original)
-                  {aadhaarFile && <CheckCircle2 size={16} className="text-[#2B5CE0]" />}
+                  {aadhaarFile && <CheckCircle2 size={15} className="text-[#2B5CE0]" />}
                 </label>
                 {aadhaarFile && (
-                  <button type="button" onClick={() => setAadhaarFile(null)} className="text-xs font-bold text-[#2B5CE0] underline">
+                  <button type="button" onClick={() => setAadhaarFile(null)} className="text-xs font-semibold text-[#2B5CE0] hover:text-blue-400 underline">
                     Change
                   </button>
                 )}
               </div>
               
               {!aadhaarFile && (
-                <div className={`border-2 border-dashed ${aadhaarError ? 'border-red-400 bg-red-50' : 'border-gray-300 bg-gray-50'} rounded-xl p-6 flex flex-col items-center justify-center text-center relative overflow-hidden`}>
+                <div className={`border border-dashed ${aadhaarError ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'} rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
                   <input 
                     type="file" 
                     accept="image/png, image/jpeg, application/pdf"
@@ -284,22 +414,19 @@ export default function BookingModal({
                   />
                   {isAadhaarVerifying ? (
                     <>
-                      <Loader2 size={32} className="text-[#2B5CE0] animate-spin mb-3" />
-                      <span className="text-sm font-bold text-gray-800">Verifying Document...</span>
-                      <span className="text-xs text-gray-500 mt-1">Extracting text via AI</span>
+                      <Loader2 size={24} className="text-[#2B5CE0] animate-spin mb-1.5" />
+                      <span className="text-xs sm:text-sm font-semibold text-white">Verifying Document...</span>
+                      <span className="text-[11px] text-gray-400">Extracting text via AI</span>
                     </>
                   ) : aadhaarError ? (
-                    <>
-                      <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center mb-2 shadow-sm">
-                        <XCircle size={24} className="text-red-600" />
-                      </div>
-                      <span className="text-sm font-bold text-red-600 mb-1">{aadhaarError}</span>
-                      <span className="text-xs font-medium text-red-500 mt-1">Tap to try again</span>
-                    </>
+                    <div className="py-1 text-center">
+                      <p className="text-xs sm:text-sm font-medium text-white mb-0.5">{aadhaarError}</p>
+                      <span className="text-[11px] text-gray-400">Tap to upload again</span>
+                    </div>
                   ) : (
                     <>
-                      <span className="text-sm font-bold text-gray-800 bg-white border border-gray-300 px-4 py-2 rounded-lg mb-2 shadow-sm">Browse Files</span>
-                      <span className="text-sm font-medium text-gray-600 mt-2">Tap to upload your Aadhaar Card</span>
+                      <span className="text-xs font-semibold text-white bg-gray-800 border border-gray-700 px-3 py-1.5 rounded-lg mb-1 shadow-sm">Browse Files</span>
+                      <span className="text-xs text-gray-400">Tap to upload your Aadhaar Card</span>
                     </>
                   )}
                 </div>
@@ -308,11 +435,11 @@ export default function BookingModal({
           </form>
         </div>
         
-        <div className="p-4 border-t border-gray-200 flex justify-between items-center bg-white">
+        <div className="p-3 sm:p-4 border-t border-gray-700 flex justify-between items-center bg-[#2A2A2A]">
           <button 
             type="submit"
             form="booking-form"
-            className="w-full bg-[#2B5CE0] hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors shadow-md shadow-blue-900/20 text-lg"
+            className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors shadow-md shadow-blue-900/30 text-base"
           >
             Continue to Payment
           </button>

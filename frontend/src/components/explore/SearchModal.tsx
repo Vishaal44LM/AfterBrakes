@@ -19,6 +19,22 @@ export default function SearchModal({
   const [isLocating, setIsLocating] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
+  const formatDateDisplay = (dateStr: string) => {
+    if (!dateStr) return '';
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const date = new Date(y, m - 1, d);
+    return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
+  const getDurationDays = (start: string, end: string) => {
+    if (!start || !end) return 1;
+    const [y1, m1, d1] = start.split('-').map(Number);
+    const [y2, m2, d2] = end.split('-').map(Number);
+    const t1 = new Date(y1, m1 - 1, d1).getTime();
+    const t2 = new Date(y2, m2 - 1, d2).getTime();
+    return Math.max(1, Math.round((t2 - t1) / (1000 * 3600 * 24)));
+  };
+
   // Debounced search for real-time location suggestions across India
   useEffect(() => {
     if (location.length < 3) {
@@ -102,6 +118,7 @@ export default function SearchModal({
   };
 
   const handleSearch = () => {
+    if (!startDate) return;
     const finalEndDate = endDate || startDate;
     onSearch(location, startDate, finalEndDate);
     onClose();
@@ -183,7 +200,52 @@ export default function SearchModal({
           </div>
 
           <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
-            <h2 className="text-[22px] font-bold text-white mb-4">When?</h2>
+            <div className="flex justify-between items-center mb-3">
+              <h2 className="text-[22px] font-bold text-white">When?</h2>
+              {startDate && (
+                <button 
+                  type="button"
+                  onClick={() => { setStartDate(''); setEndDate(''); }}
+                  className="text-xs font-semibold text-white hover:text-gray-300 transition-colors"
+                >
+                  Clear dates
+                </button>
+              )}
+            </div>
+
+            {/* Selected Dates Display Box */}
+            <div className="mb-4 p-3 bg-[#1A1A1A] rounded-2xl border border-gray-700/80">
+              {startDate && endDate ? (
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Selected Dates</span>
+                    <span className="text-sm sm:text-base font-bold text-white">
+                      {formatDateDisplay(startDate)} — {formatDateDisplay(endDate)}
+                    </span>
+                  </div>
+                  <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
+                    {getDurationDays(startDate, endDate)} {getDurationDays(startDate, endDate) === 1 ? 'day' : 'days'}
+                  </span>
+                </div>
+              ) : startDate ? (
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Starting Date</span>
+                    <span className="text-sm font-bold text-white">
+                      {formatDateDisplay(startDate)}
+                    </span>
+                  </div>
+                  <span className="text-xs font-semibold text-blue-400 animate-pulse">
+                    Select return date
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between text-xs text-gray-400">
+                  <span>No dates selected</span>
+                  <span className="text-gray-500">Pick starting & return dates below</span>
+                </div>
+              )}
+            </div>
 
             {/* Calendar */}
             <div className="max-w-[320px] mx-auto">
@@ -236,11 +298,22 @@ export default function SearchModal({
                   const isEnd = endDate === formattedDate;
                   const isBetween = startDate && endDate && formattedDate > startDate && formattedDate < endDate;
                   
-                  let bgClass = "bg-transparent text-gray-300 hover:border hover:border-gray-600";
-                  if (isPast) bgClass = "text-gray-600 font-medium line-through decoration-gray-600 cursor-not-allowed";
-                  else if (isStart || isEnd) bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full";
-                  else if (isBetween) bgClass = "bg-[#2A2A2A] rounded-none w-full";
-                  else bgClass += " font-semibold rounded-full";
+                  let bgClass = "bg-transparent text-gray-300 hover:border hover:border-gray-600 rounded-full";
+                  if (isPast) {
+                    bgClass = "text-gray-600 font-medium line-through decoration-gray-600 cursor-not-allowed";
+                  } else if (isStart && isEnd) {
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full shadow-md";
+                  } else if (isStart && endDate) {
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-l-full shadow-md";
+                  } else if (isEnd && startDate) {
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-r-full shadow-md";
+                  } else if (isStart) {
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full shadow-md ring-2 ring-blue-400/50";
+                  } else if (isBetween) {
+                    bgClass = "bg-[#2B5CE0]/30 text-white font-semibold rounded-none w-full border-y border-[#2B5CE0]/20";
+                  } else {
+                    bgClass += " font-semibold";
+                  }
 
                   days.push(
                     <button
@@ -291,14 +364,16 @@ export default function SearchModal({
           </div>
         </div>
         
-        <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex justify-end">
-          <button 
-            onClick={handleSearch}
-            className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-medium py-3 px-8 rounded-xl flex items-center gap-2 transition-colors shadow-md"
-          >
-            Search
-          </button>
-        </div>
+        {location.trim() && startDate && endDate ? (
+          <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex justify-end">
+            <button 
+              onClick={handleSearch}
+              className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-8 rounded-xl flex items-center gap-2 transition-all shadow-md cursor-pointer"
+            >
+              Search
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

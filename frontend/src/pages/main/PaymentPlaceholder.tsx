@@ -17,13 +17,39 @@ export default function PaymentPlaceholder() {
     );
   }
 
-  const { car, startDate, endDate, durationDays, estimatedTotal } = state;
+  const {
+    car,
+    startDate,
+    endDate,
+    durationDays,
+    rentalPrice: passedRentalPrice,
+    hasDelivery,
+    deliveryFee: passedDeliveryFee,
+    deliveryLocation,
+    pickupLocation,
+    sameAsDelivery,
+    deliveryDistanceKm,
+    pickupDistanceKm
+  } = state;
+
+  const rentalPrice = passedRentalPrice ?? (durationDays * car.pricePerDay);
+  const deliveryFee = hasDelivery ? (passedDeliveryFee ?? 350) : 0;
+  const estimatedTotal = rentalPrice + deliveryFee;
 
   const handlePay = () => {
     const existing = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
     const newBooking = {
       id: Date.now().toString(),
       ...state,
+      rentalPrice,
+      hasDelivery: Boolean(hasDelivery),
+      deliveryFee,
+      deliveryLocation,
+      pickupLocation,
+      sameAsDelivery,
+      deliveryDistanceKm,
+      pickupDistanceKm,
+      estimatedTotal,
       status: 'confirmed',
       bookingDate: new Date().toISOString()
     };
@@ -42,7 +68,9 @@ export default function PaymentPlaceholder() {
           <CheckCircle2 size={48} />
         </div>
         <h1 className="text-3xl font-bold mb-2">Booking Confirmed!</h1>
-        <p className="text-gray-400 mb-8 max-w-sm">Your payment of ₹{estimatedTotal.toLocaleString()} was successful. The dealer has received your request.</p>
+        <p className="text-gray-400 mb-8 max-w-sm">
+          Your payment of ₹{estimatedTotal.toLocaleString()} was successful. {hasDelivery ? 'Doorstep delivery and return pickup will be coordinated with the dealer.' : 'The dealer has received your self-pickup request.'}
+        </p>
       </div>
     );
   }
@@ -72,9 +100,31 @@ export default function PaymentPlaceholder() {
               <span className="font-medium">{durationDays} days</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-gray-400">Price per day</span>
-              <span className="font-medium">₹{car.pricePerDay.toLocaleString()}</span>
+              <span className="text-gray-400">Car rental ({durationDays}d × ₹{car.pricePerDay.toLocaleString()})</span>
+              <span className="font-medium">₹{rentalPrice.toLocaleString()}</span>
             </div>
+
+            {/* Delivery & Pickup transparent row */}
+            <div className="flex justify-between text-sm items-start">
+              <div className="pr-2">
+                <span className="text-gray-400 block font-medium">Delivery & Pickup</span>
+                {hasDelivery && deliveryLocation && (
+                  <div className="text-[11px] text-gray-400 space-y-0.5 mt-1 border-l border-gray-700 pl-2">
+                    <div>Dropoff: <span className="text-gray-300 font-medium">{deliveryLocation.address}</span> ({deliveryDistanceKm} km)</div>
+                    <div>Return: <span className="text-gray-300 font-medium">{sameAsDelivery ? 'Same as delivery location' : `${pickupLocation?.address || 'Set'}`}</span> ({pickupDistanceKm} km)</div>
+                  </div>
+                )}
+              </div>
+              <span className={`font-semibold shrink-0 ${hasDelivery ? 'text-blue-400' : 'text-gray-300'}`}>
+                {hasDelivery ? '₹350' : 'Self-Pickup (₹0)'}
+              </span>
+            </div>
+
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-400">Other fees / deposit</span>
+              <span className="font-medium text-gray-400">₹0</span>
+            </div>
+
             <div className="border-t border-gray-700 pt-3 mt-3 flex justify-between items-center">
               <span className="font-bold text-gray-200">Estimated Total</span>
               <span className="font-bold text-white text-xl">₹{estimatedTotal.toLocaleString()}</span>

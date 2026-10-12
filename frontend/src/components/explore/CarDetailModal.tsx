@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { X, Check, Calendar, ChevronRight, ChevronLeft } from 'lucide-react';
+import { X, Check, Heart } from 'lucide-react';
 import type { Car } from './CarCard';
+import { useDelivery } from '../../context/DeliveryContext';
+import { useWishlist } from '../../context/WishlistContext';
 
 export default function CarDetailModal({ 
   car, 
@@ -11,26 +12,37 @@ export default function CarDetailModal({
   onClose: () => void;
   onBook: () => void;
 }) {
-  const [showCalendar, setShowCalendar] = useState(false);
-  const [currentMonth, setCurrentMonth] = useState(new Date());
-
-  const prevMonth = () => {
-    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
-  };
-  const nextMonth = () => {
-    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1));
-  };
-
-  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const daysOfWeek = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+  const {
+    deliveryLocation,
+    pickupLocation,
+    sameAsDelivery,
+    checkDealerEligibility,
+    isDeliverySelected,
+    setIsDeliverySelected,
+    openMapModal
+  } = useDelivery();
+  const { isCarInWishlist, toggleWishlistCar } = useWishlist();
+  const eligibility = checkDealerEligibility(car.dealerCoordinates);
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 animate-in fade-in">
-      <div className="w-full sm:max-w-md h-[90vh] sm:h-auto sm:max-h-[90vh] bg-[#1E1E1E] sm:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-full sm:zoom-in-95 rounded-t-3xl border border-gray-800">
+      <div className="w-full sm:max-w-md h-[90vh] sm:h-auto sm:max-h-[90vh] bg-[#1E1E1E] sm:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-full sm:zoom-in-95 rounded-t-3xl border border-gray-800 font-sans">
         
         {/* Image Header */}
         <div className="relative h-64 sm:h-72 w-full shrink-0 bg-gray-800">
           <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover" />
+          <button
+            type="button"
+            onClick={() => toggleWishlistCar(car)}
+            className="absolute top-4 right-14 p-2 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full transition-colors"
+          >
+            <Heart 
+              size={18} 
+              stroke="white" 
+              strokeWidth={2.5} 
+              className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
+            />
+          </button>
           <button 
             onClick={onClose}
             className="absolute top-4 right-4 p-2 bg-black/50 hover:bg-black/80 backdrop-blur-md rounded-full text-white transition-colors"
@@ -40,7 +52,7 @@ export default function CarDetailModal({
         </div>
 
         {/* Details Content */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <div className="flex justify-between items-start mb-4">
             <div>
               <h2 className="text-2xl font-bold text-white mb-1">{car.manufacturer} {car.model}</h2>
@@ -55,107 +67,115 @@ export default function CarDetailModal({
             <span className="px-3 py-1 bg-[#2A2A2A] rounded-full text-xs font-semibold text-gray-300 border border-gray-700">{car.year}</span>
           </div>
 
-          <div className="space-y-4">
-            <h3 className="font-bold text-lg text-white">Car details</h3>
-            
-            <ul className="space-y-3 mt-4 mb-6">
-              <li className="flex items-center gap-3 text-sm text-gray-300">
-                <Check size={18} className="text-[#2B5CE0]" /> Regularly serviced & sanitized
-              </li>
-              <li className="flex items-center gap-3 text-sm text-gray-300">
-                <Check size={18} className="text-[#2B5CE0]" /> Unlimited kilometers
-              </li>
-            </ul>
-
-            {!showCalendar ? (
-              <button 
-                onClick={() => setShowCalendar(true)}
-                className="w-full flex items-center justify-between p-4 bg-[#2A2A2A] hover:bg-[#333] transition-colors rounded-2xl border border-gray-700"
+          {/* Delivery & Pickup Section */}
+          <div className="mb-6 rounded-2xl bg-[#2A2A2A] border border-gray-700 overflow-hidden">
+            {eligibility.status === 'unavailable' && (
+              <div
+                onClick={() => openMapModal(car.dealerCoordinates)}
+                className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#323232] active:scale-[0.99] transition-all cursor-pointer group"
               >
-                <div className="flex items-center gap-3">
-                  <Calendar size={20} className="text-[#2B5CE0]" />
-                  <span className="font-semibold text-white">Check Availability</span>
+                <div>
+                  <h4 className="text-sm font-bold text-white leading-tight">Doorstep Delivery & Pickup</h4>
+                  <p className="text-xs text-gray-400 mt-1">Check availability near you</p>
                 </div>
-                <ChevronRight size={20} className="text-gray-400" />
-              </button>
-            ) : (
-              <div className="bg-[#2A2A2A] rounded-2xl p-4 border border-gray-700 mt-4 animate-in fade-in zoom-in-95">
-                <div className="flex justify-between items-center mb-4">
-                  <button onClick={prevMonth} className="p-1 text-gray-400 hover:text-white transition-colors bg-[#333] rounded-lg">
-                    <ChevronLeft size={16} />
-                  </button>
-                  <span className="font-bold text-white text-sm">
-                    {monthNames[currentMonth.getMonth()]} {currentMonth.getFullYear()}
-                  </span>
-                  <button onClick={nextMonth} className="p-1 text-gray-400 hover:text-white transition-colors bg-[#333] rounded-lg">
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-                
-                <div className="grid grid-cols-7 gap-1 text-center mb-2">
-                  {daysOfWeek.map(d => (
-                    <div key={d} className="text-[10px] font-bold text-gray-500">{d}</div>
-                  ))}
-                </div>
-                
-                <div className="grid grid-cols-7 gap-1">
-                  {(() => {
-                    const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
-                    const getFirstDayOfMonth = (year: number, month: number) => {
-                      let day = new Date(year, month, 1).getDay();
-                      return day === 0 ? 6 : day - 1; 
-                    };
-
-                    const year = currentMonth.getFullYear();
-                    const month = currentMonth.getMonth();
-                    const daysInMonth = getDaysInMonth(year, month);
-                    const firstDay = getFirstDayOfMonth(year, month);
-                    const today = new Date();
-                    today.setHours(0,0,0,0);
-
-                    const days = [];
-                    for (let i = 0; i < firstDay; i++) {
-                      days.push(<div key={`empty-${i}`} className="h-8 sm:h-9" />);
-                    }
-                    
-                    for (let d = 1; d <= daysInMonth; d++) {
-                      const cellDate = new Date(year, month, d);
-                      cellDate.setHours(0,0,0,0);
-                      const isPast = cellDate < today;
-                      
-                      let textClass = isPast 
-                        ? "text-gray-600 line-through opacity-50" 
-                        : "text-gray-200 font-medium bg-[#333] hover:bg-[#2B5CE0] hover:text-white rounded-lg cursor-pointer transition-colors";
-                      
-                      days.push(
-                        <div
-                          key={d}
-                          className={`h-8 sm:h-9 flex items-center justify-center text-xs ${textClass}`}
-                        >
-                          {d}
-                        </div>
-                      );
-                    }
-                    return days;
-                  })()}
-                </div>
-                
-                <button 
-                  onClick={() => setShowCalendar(false)}
-                  className="w-full mt-4 py-2 text-xs font-bold text-gray-400 hover:text-white transition-colors uppercase tracking-wider bg-[#333] rounded-lg"
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openMapModal(car.dealerCoordinates);
+                  }}
+                  className="text-xs font-bold text-white bg-[#2B5CE0] group-hover:bg-blue-600 px-4 py-2.5 rounded-xl shrink-0 transition-colors shadow-md shadow-blue-900/30 whitespace-nowrap"
                 >
-                  Close Calendar
+                  Choose on map
+                </button>
+              </div>
+            )}
+
+            {eligibility.status === 'eligible' && (
+              <div className="p-3.5 sm:p-4 space-y-3">
+                <div className="flex justify-between items-center">
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <span className="text-xs font-bold text-emerald-400">Delivery Available (Within 5 km)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openMapModal(car.dealerCoordinates)}
+                    className="text-xs text-[#2B5CE0] hover:underline font-semibold"
+                  >
+                    Change on map
+                  </button>
+                </div>
+
+                {/* Locations preview */}
+                <div className="p-2.5 bg-[#1C1C1C] rounded-xl border border-gray-750 text-xs space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-gray-400 shrink-0">Dropoff:</span>
+                    <span className="text-white font-medium truncate text-right">
+                      {deliveryLocation?.address} ({eligibility.deliveryDistanceKm} km)
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-gray-400 shrink-0">Return:</span>
+                    <span className="text-white font-medium truncate text-right">
+                      {sameAsDelivery ? 'Same as dropoff' : `${pickupLocation?.address} (${eligibility.pickupDistanceKm} km)`}
+                    </span>
+                  </div>
+                </div>
+
+                <label 
+                  className="pt-2 border-t border-gray-700/80 flex items-center justify-between cursor-pointer select-none"
+                >
+                  <span className="text-xs font-bold text-white">
+                    Add Delivery & Pickup — <span className="text-[#2B5CE0]">₹350</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={isDeliverySelected}
+                    onChange={(e) => setIsDeliverySelected(e.target.checked)}
+                    className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-[#2B5CE0] focus:ring-[#2B5CE0] cursor-pointer"
+                  />
+                </label>
+              </div>
+            )}
+
+            {eligibility.status === 'ineligible' && (
+              <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold text-amber-400 block">Out of Delivery Range</span>
+                  <p className="text-[11px] text-gray-400 mt-0.5">
+                    {eligibility.message || 'Exceeds 5 km radius'} • Free self-pickup at dealer
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openMapModal(car.dealerCoordinates)}
+                  className="text-xs font-bold text-white bg-[#2B5CE0] hover:bg-blue-600 px-3.5 py-2 rounded-xl transition-colors shrink-0 whitespace-nowrap"
+                >
+                  Change on map
                 </button>
               </div>
             )}
           </div>
+
+          {/* Car features list */}
+          <ul className="space-y-3 mb-4">
+            <li className="flex items-center gap-3 text-sm text-gray-300">
+              <Check size={18} className="text-[#2B5CE0] shrink-0" /> Regularly serviced & sanitized
+            </li>
+            <li className="flex items-center gap-3 text-sm text-gray-300">
+              <Check size={18} className="text-[#2B5CE0] shrink-0" /> Unlimited kilometers
+            </li>
+          </ul>
         </div>
 
         {/* Sticky Footer */}
         <div className="p-4 sm:p-5 bg-[#1E1E1E]/95 backdrop-blur-md border-t border-gray-800 flex items-center justify-between shrink-0">
           <div>
             <p className="text-2xl font-bold text-white">₹{car.pricePerDay}</p>
-            <p className="text-xs text-gray-400">per day</p>
+            <p className="text-xs text-gray-400">
+              {isDeliverySelected && eligibility.eligible ? '+ ₹350 Delivery & Pickup' : 'per day • self-pickup'}
+            </p>
           </div>
           <button 
             onClick={onBook}

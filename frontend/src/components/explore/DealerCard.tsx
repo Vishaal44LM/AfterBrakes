@@ -7,7 +7,7 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
   const isWishlisted = isDealerInWishlist(dealer.id);
 
   return (
-    <div onClick={onClick} className="bg-[#111111] rounded-2xl p-3 border border-gray-800 cursor-pointer group flex flex-col gap-3 transition-colors hover:border-gray-700 shadow-lg">
+    <div onClick={onClick} className="bg-[#252525] rounded-2xl p-3 cursor-pointer group flex flex-col gap-3 transition-all duration-200 hover:bg-[#2C2C2C] hover:-translate-y-0.5 shadow-sm">
       <div className="relative aspect-square sm:aspect-[4/3] overflow-hidden rounded-xl bg-gray-800">
         <img 
           src={dealer.image} 
@@ -15,16 +15,21 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
         <div className="absolute top-3 left-3 bg-white/90 backdrop-blur px-3 py-1.5 rounded-full text-[11px] font-bold text-black shadow-sm uppercase tracking-wider">
-          {dealer.cars.length} Cars
+          {dealer.cars.length} {dealer.cars.length === 1 ? 'Car' : 'Cars'}
         </div>
         <button
           onClick={(e) => {
             e.stopPropagation();
             toggleWishlistDealer(dealer);
           }}
-          className="absolute top-3 right-3 p-2 bg-black/30 hover:bg-black/50 rounded-full transition-colors backdrop-blur-md"
+          className="absolute top-3 right-3 p-2 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
         >
-          <Heart size={18} className={`transition-colors ${isWishlisted ? 'fill-[#2B5CE0] text-[#2B5CE0]' : 'text-white'}`} />
+          <Heart 
+            size={18} 
+            stroke="white" 
+            strokeWidth={2.5} 
+            className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isWishlisted ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
+          />
         </button>
       </div>
       

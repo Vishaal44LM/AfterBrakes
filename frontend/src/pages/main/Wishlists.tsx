@@ -79,9 +79,14 @@ export default function Wishlists() {
                           e.stopPropagation();
                           toggleWishlistCar(car);
                         }}
-                        className="absolute top-2 right-2 p-1.5 bg-black/30 hover:bg-black/50 rounded-full transition-colors backdrop-blur-md"
+                        className="absolute top-2 right-2 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
                       >
-                        <Heart size={16} className="fill-[#2B5CE0] text-[#2B5CE0]" />
+                        <Heart 
+                          size={18} 
+                          stroke="white" 
+                          strokeWidth={2.5} 
+                          className="stroke-white fill-[#2B5CE0] drop-shadow-sm transition-transform active:scale-90" 
+                        />
                       </button>
                     </div>
                     <div className="p-3 flex-1 flex flex-col">

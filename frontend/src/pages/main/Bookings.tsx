@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { Car } from '../../components/explore/CarCard';
-import { MapPin, Calendar, Clock, CheckCircle2 } from 'lucide-react';
+import { MapPin, Calendar, CheckCircle2 } from 'lucide-react';
 
 interface Booking {
   id: string;
@@ -94,6 +94,11 @@ export default function Bookings() {
                 <div className="flex flex-col">
                   <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Trip Details</span>
                   <span className="font-medium text-xs text-gray-300">{b.startDate} to {b.endDate} &bull; {b.durationDays} Days</span>
+                  {(b as any).hasDelivery && (
+                    <span className="text-[11px] text-blue-400 font-semibold mt-1">
+                      Delivery & Pickup included (₹350) • {(b as any).deliveryLocation?.address}
+                    </span>
+                  )}
                 </div>
                 <div className="flex flex-col items-end">
                   <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Total</span>

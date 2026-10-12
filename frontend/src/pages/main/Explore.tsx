@@ -144,7 +144,7 @@ export default function Explore() {
                         <p className="text-gray-400 mb-6">Try changing your location, dates, or filters.</p>
                         <button 
                           onClick={() => { setIsFilterOpen(true); setIsSearchOpen(false); }}
-                          className="bg-gray-100 text-black font-semibold py-2.5 px-6 rounded-lg mr-3"
+                          className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors"
                         >
                           Change Filters
                         </button>
@@ -188,7 +188,7 @@ export default function Explore() {
         />
       )}
 
-      {detailCar && (
+      {detailCar && !bookingCar && (
         <CarDetailModal 
           car={detailCar}
           onClose={() => setDetailCar(null)}
