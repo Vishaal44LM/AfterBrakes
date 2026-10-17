@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Navigation } from 'lucide-react';
+import { HIGH_ACCURACY_GEO_OPTIONS } from '../../utils/maps';
+import { reverseGeocodeLocation } from '../../services/deliveryService';
 
 const TIME_OPTIONS = [
   '8:00 AM',
@@ -33,7 +35,7 @@ export default function SearchModal({
 }: { 
   isOpen: boolean; 
   onClose: () => void;
-  onSearch: (location: string, startDate: string, endDate: string, startTime?: string, endTime?: string) => void;
+  onSearch: (location: string, startDate: string, endDate: string, startTime?: string, endTime?: string, coords?: { lat: number; lng: number }) => void;
 }) {
   const [location, setLocation] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -127,51 +129,79 @@ export default function SearchModal({
   const handleNearby = () => {
     if (navigator.geolocation) {
       setIsLocating(true);
-      navigator.geolocation.getCurrentPosition(async (pos) => {
-        try {
-          localStorage.setItem('userLat', pos.coords.latitude.toString());
-          localStorage.setItem('userLng', pos.coords.longitude.toString());
-          localStorage.setItem('ab_search_lat', pos.coords.latitude.toString());
-          localStorage.setItem('ab_search_lng', pos.coords.longitude.toString());
-          const res = await axios.get(`https://nominatim.openstreetmap.org/reverse`, {
-            params: {
-              format: 'json',
-              lat: pos.coords.latitude,
-              lon: pos.coords.longitude
-            },
-            headers: {
-              'Accept-Language': 'en'
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          try {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            localStorage.setItem('userLat', lat.toString());
+            localStorage.setItem('userLng', lng.toString());
+            localStorage.setItem('ab_search_lat', lat.toString());
+            localStorage.setItem('ab_search_lng', lng.toString());
+
+            const cleanArea = await reverseGeocodeLocation(lat, lng);
+            if (cleanArea) {
+              setLocation(cleanArea);
+            } else {
+              setLocation('Current Location');
             }
-          });
-          
-          if (res.data && res.data.display_name) {
-            const parts = res.data.display_name.split(',');
-            // Taking the first few parts gets the specific area/neighborhood
-            setLocation(parts.slice(0, 2).join(',').trim());
-          } else {
+          } catch (err) {
+            console.error("Reverse geocoding error:", err);
             setLocation('Current Location');
+          } finally {
+            setIsLocating(false);
+            setShowSuggestions(false);
           }
-        } catch (err) {
-          console.error("Reverse geocoding error:", err);
-          setLocation('Current Location');
-        } finally {
+        },
+        () => {
           setIsLocating(false);
-          setShowSuggestions(false);
-        }
-      }, () => {
-        setIsLocating(false);
-      });
+        },
+        HIGH_ACCURACY_GEO_OPTIONS
+      );
     }
   };
 
-  const handleSearch = () => {
+  const handleSearch = async () => {
     if (!startDate) return;
     const finalEndDate = endDate || startDate;
-    if (location && (location.toLowerCase().includes('nandhivaram') || location.toLowerCase().includes('grand southern trunk') || location.toLowerCase().includes('guduvancheri'))) {
-      localStorage.setItem('ab_search_lat', '12.834');
-      localStorage.setItem('ab_search_lng', '80.065');
+
+    let coords: { lat: number; lng: number } | undefined;
+    const sLat = parseFloat(localStorage.getItem('ab_search_lat') || '');
+    const sLng = parseFloat(localStorage.getItem('ab_search_lng') || '');
+    if (!isNaN(sLat) && !isNaN(sLng)) {
+      coords = { lat: sLat, lng: sLng };
     }
-    onSearch(location, startDate, finalEndDate, startTime, endTime);
+
+    // If user typed a custom location and we have matching suggestion, use it
+    if (!coords && location && suggestions.length > 0) {
+      const match = suggestions.find(s => s.name.toLowerCase() === location.toLowerCase()) || suggestions[0];
+      if (match) {
+        coords = { lat: match.lat, lng: match.lng };
+        localStorage.setItem('ab_search_lat', match.lat.toString());
+        localStorage.setItem('ab_search_lng', match.lng.toString());
+      }
+    }
+
+    // If still no coords, dynamically geocode location
+    if (!coords && location && location.trim().length >= 2) {
+      try {
+        const res = await axios.get(`https://nominatim.openstreetmap.org/search`, {
+          params: { format: 'json', q: location.trim(), countrycodes: 'in', limit: 1 },
+          timeout: 2500
+        });
+        if (res.data && res.data[0]) {
+          const lat = parseFloat(res.data[0].lat);
+          const lng = parseFloat(res.data[0].lon);
+          if (!isNaN(lat) && !isNaN(lng)) {
+            coords = { lat, lng };
+            localStorage.setItem('ab_search_lat', lat.toString());
+            localStorage.setItem('ab_search_lng', lng.toString());
+          }
+        }
+      } catch {}
+    }
+
+    onSearch(location, startDate, finalEndDate, startTime, endTime, coords);
     onClose();
   };
 
@@ -354,13 +384,13 @@ export default function SearchModal({
                   if (isPast) {
                     bgClass = "text-gray-600 font-medium line-through decoration-gray-600 cursor-not-allowed";
                   } else if (isStart && isEnd) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full shadow-md";
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full";
                   } else if (isStart && endDate) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-l-full shadow-md";
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-l-full";
                   } else if (isEnd && startDate) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-r-full shadow-md";
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-r-full";
                   } else if (isStart) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full shadow-md ring-2 ring-blue-400/50";
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full";
                   } else if (isBetween) {
                     bgClass = "bg-[#2B5CE0]/30 text-white font-semibold rounded-none w-full border-y border-[#2B5CE0]/20";
                   } else {
@@ -483,7 +513,7 @@ export default function SearchModal({
           <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex justify-end">
             <button 
               onClick={handleSearch}
-              className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-8 rounded-xl flex items-center gap-2 transition-all shadow-md cursor-pointer"
+              className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-8 rounded-xl flex items-center gap-2 transition-all cursor-pointer"
             >
               Search
             </button>

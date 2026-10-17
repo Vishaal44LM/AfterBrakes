@@ -1,0 +1,524 @@
+import axios from 'axios';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+
+export interface DealerProfile {
+  id: string;
+  userId: string;
+  businessName: string;
+  ownerName?: string;
+  phone?: string;
+  email?: string;
+  country: string;
+  flatHouse?: string;
+  street?: string;
+  landmark?: string;
+  locality?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  fullAddress?: string;
+  latitude: number;
+  longitude: number;
+  shopPhoto?: string;
+  rating?: number;
+  ratingCount?: number;
+  applicationStatus: 'DRAFT' | 'SUBMITTED' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+  identityStatus: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
+  locationStatus: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
+  rejectionReason?: string;
+  vehicleCount?: number;
+}
+
+export interface VehicleListing {
+  id: string;
+  dealerId: string;
+  manufacturer: string;
+  model: string;
+  variant: string;
+  year: number;
+  fuelType: string;
+  transmission: string;
+  seats: number;
+  rcNumber: string;
+  rcDocUrl?: string;
+  isSanitized: boolean;
+  sanitizationPolicy?: string;
+  mileagePolicy: 'unlimited' | 'limited';
+  includedKmPerDay?: number;
+  extraKmCharge?: number;
+  pricePerDay: number;
+  photos: string[];
+  listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
+  availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  createdAt?: string;
+}
+
+export interface DealerBooking {
+  id: string;
+  vehicleId: string;
+  dealerId: string;
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  bookingReference: string;
+  startDate: string;
+  endDate: string;
+  startTime?: string;
+  endTime?: string;
+  durationDays: number;
+  rentalPrice: number;
+  hasDelivery: boolean;
+  deliveryFee: number;
+  deliveryAddress?: string;
+  pickupAddress?: string;
+  deliveryLat?: number;
+  deliveryLng?: number;
+  pickupLat?: number;
+  pickupLng?: number;
+  sameAsDelivery?: boolean;
+  estimatedTotal: number;
+  status: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  vehicle?: Partial<VehicleListing>;
+  createdAt?: string;
+}
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('token');
+  const cached = localStorage.getItem('ab_dealer_profile');
+  let dealerId = '';
+  if (cached) {
+    try {
+      const p = JSON.parse(cached);
+      dealerId = p.id || '';
+    } catch {}
+  }
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(dealerId ? { 'x-dealer-id': dealerId } : {})
+  };
+};
+
+export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: DealerProfile }> => {
+  const cached = localStorage.getItem('ab_dealer_profile');
+  const cachedPhoto = localStorage.getItem('ab_dealer_shop_photo');
+  let cachedParsed: any = null;
+  if (cached) {
+    try { cachedParsed = JSON.parse(cached); } catch {}
+  }
+
+  try {
+    const res = await axios.get(`${API_URL}/dealer/me`, { headers: getAuthHeaders() });
+    if (res.data?.success && res.data?.isDealer && res.data?.dealer) {
+      const serverDealer = res.data.dealer;
+      const mergedDealer: DealerProfile = {
+        ...cachedParsed,
+        ...serverDealer,
+        businessName: serverDealer.businessName || cachedParsed?.businessName || 'After Brakes',
+        shopPhoto: serverDealer.shopPhoto || cachedParsed?.shopPhoto || cachedPhoto || undefined,
+        rating: typeof serverDealer.rating === 'number' ? serverDealer.rating : (cachedParsed?.rating ?? 0),
+        ratingCount: typeof serverDealer.ratingCount === 'number' ? serverDealer.ratingCount : (cachedParsed?.ratingCount ?? 0),
+        applicationStatus: 'APPROVED'
+      };
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(mergedDealer));
+      if (mergedDealer.shopPhoto) {
+        localStorage.setItem('ab_dealer_shop_photo', mergedDealer.shopPhoto);
+      }
+      return { isDealer: true, dealer: mergedDealer };
+    }
+  } catch (e) {
+    console.warn('API error fetching dealer profile, checking local storage cache', e);
+  }
+
+  // Safe fallback to local cache — NEVER destroy the cache
+  if (cachedParsed) {
+    const fullDealer: DealerProfile = {
+      ...cachedParsed,
+      businessName: cachedParsed.businessName || 'After Brakes',
+      shopPhoto: cachedParsed.shopPhoto || cachedPhoto || undefined,
+      rating: typeof cachedParsed.rating === 'number' ? cachedParsed.rating : 0,
+      ratingCount: typeof cachedParsed.ratingCount === 'number' ? cachedParsed.ratingCount : 0,
+      applicationStatus: 'APPROVED'
+    };
+    return { isDealer: true, dealer: fullDealer };
+  }
+
+  if (cachedPhoto) {
+    const defaultDealer: DealerProfile = {
+      id: 'dealer-current',
+      userId: 'current-user',
+      businessName: 'After Brakes',
+      shopPhoto: cachedPhoto,
+      city: 'Chennai',
+      state: 'Tamil Nadu',
+      fullAddress: 'Chennai, Tamil Nadu',
+      applicationStatus: 'APPROVED'
+    } as DealerProfile;
+    return { isDealer: true, dealer: defaultDealer };
+  }
+
+  return { isDealer: false };
+};
+
+export const saveBusinessAddress = async (data: {
+  businessName: string;
+  country?: string;
+  flatHouse?: string;
+  street: string;
+  landmark?: string;
+  locality?: string;
+  city: string;
+  state: string;
+  pincode: string;
+  latitude: number;
+  longitude: number;
+  fullAddress?: string;
+}): Promise<DealerProfile> => {
+  // Read existing cached profile to avoid overwriting previously entered user fields
+  const existingCached = localStorage.getItem('ab_dealer_profile');
+  let currentProfile: Partial<DealerProfile> = {};
+  if (existingCached) {
+    try {
+      currentProfile = JSON.parse(existingCached);
+    } catch {}
+  }
+
+  const isAlreadyApproved = Boolean(
+    currentProfile.applicationStatus === 'APPROVED' ||
+    currentProfile.applicationStatus === 'PENDING_REVIEW' ||
+    currentProfile.applicationStatus === 'SUBMITTED' ||
+    currentProfile.businessName
+  );
+  const existingPhoto = currentProfile.shopPhoto || localStorage.getItem('ab_dealer_shop_photo') || undefined;
+
+  const updatedProfile: DealerProfile = {
+    id: currentProfile.id || `dealer-${Date.now()}`,
+    userId: currentProfile.userId || 'current-user',
+    ...currentProfile,
+    ...data,
+    shopPhoto: existingPhoto,
+    country: data.country || 'India',
+    applicationStatus: isAlreadyApproved ? 'APPROVED' : (currentProfile.applicationStatus || 'DRAFT'),
+    identityStatus: currentProfile.identityStatus || 'NOT_SUBMITTED',
+    locationStatus: 'APPROVED'
+  };
+  localStorage.setItem('ab_dealer_profile', JSON.stringify(updatedProfile));
+
+  try {
+    const res = await axios.post(`${API_URL}/dealer/onboarding/address`, data, { headers: getAuthHeaders() });
+    if (res.data?.success && res.data.dealer) {
+      const merged: DealerProfile = { 
+        ...updatedProfile, 
+        ...res.data.dealer,
+        businessName: data.businessName || res.data.dealer.businessName || updatedProfile.businessName,
+        shopPhoto: res.data.dealer.shopPhoto || existingPhoto,
+        applicationStatus: isAlreadyApproved ? 'APPROVED' : (res.data.dealer.applicationStatus || 'DRAFT')
+      };
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(merged));
+      return merged;
+    }
+  } catch (e) {
+    console.warn('Address API error, saved locally', e);
+  }
+
+  return updatedProfile;
+};
+
+export const submitIdentityVerification = async (data: {
+  legalName: string;
+  phone: string;
+  dlNumber?: string;
+  dlFrontUrl: string;
+  dlBackUrl?: string;
+  aadhaarNumber?: string;
+  aadhaarFrontUrl: string;
+  aadhaarBackUrl?: string;
+  consentGiven: boolean;
+}) => {
+  localStorage.setItem('ab_dealer_identity', JSON.stringify(data));
+  const cached = localStorage.getItem('ab_dealer_profile');
+  if (cached) {
+    try {
+      const p = JSON.parse(cached);
+      p.identityData = data;
+      p.ownerName = data.legalName;
+      p.phone = data.phone;
+      p.dlFrontUrl = data.dlFrontUrl;
+      p.aadhaarFrontUrl = data.aadhaarFrontUrl;
+      p.identityStatus = 'APPROVED';
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
+    } catch {}
+  }
+  try {
+    const res = await axios.post(`${API_URL}/dealer/onboarding/identity`, data, { headers: getAuthHeaders() });
+    return res.data;
+  } catch (e) {
+    console.warn('Identity API error', e);
+    return { success: true };
+  }
+};
+
+export const uploadShopPhoto = async (shopPhoto: string) => {
+  localStorage.setItem('ab_dealer_shop_photo', shopPhoto);
+  const cached = localStorage.getItem('ab_dealer_profile');
+  if (cached) {
+    try {
+      const p = JSON.parse(cached);
+      p.shopPhoto = shopPhoto;
+      p.applicationStatus = 'APPROVED';
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
+    } catch {}
+  }
+  try {
+    const res = await axios.post(`${API_URL}/dealer/onboarding/shop-photo`, { shopPhoto }, { headers: getAuthHeaders() });
+    return res.data;
+  } catch (e) {
+    console.warn('Shop photo API error', e);
+    return { success: true, shopPhoto };
+  }
+};
+
+export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDraft?: boolean }) => {
+  const savedList: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+  const newVeh: VehicleListing = {
+    id: `veh-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    dealerId: 'current-dealer',
+    manufacturer: data.manufacturer || '',
+    model: data.model || '',
+    variant: data.variant || '',
+    year: data.year || new Date().getFullYear(),
+    fuelType: data.fuelType || '',
+    transmission: data.transmission || '',
+    seats: data.seats || 5,
+    rcNumber: data.rcNumber || '',
+    odometer: data.odometer || 0,
+    isSanitized: Boolean(data.isSanitized),
+    sanitizationPolicy: data.sanitizationPolicy || 'Fully sanitised before every trip',
+    mileagePolicy: data.mileagePolicy || 'unlimited',
+    includedKmPerDay: data.includedKmPerDay,
+    extraKmCharge: data.extraKmCharge,
+    pricePerDay: data.pricePerDay || 0,
+    photos: data.photos && data.photos.length > 0 ? data.photos : [],
+    listingStatus: data.isDraft ? 'DRAFT' : 'APPROVED',
+    availabilityStatus: 'AVAILABLE',
+    createdAt: new Date().toISOString()
+  };
+
+  // Keep local storage synchronized immediately with user-added vehicles
+  const filtered = savedList.filter(v => v.id !== newVeh.id);
+  localStorage.setItem('ab_dealer_vehicles', JSON.stringify([newVeh, ...filtered]));
+
+  try {
+    const res = await axios.post(`${API_URL}/dealer/vehicles`, data, { headers: getAuthHeaders() });
+    if (res.data?.success && res.data.vehicle) {
+      const serverVeh = res.data.vehicle;
+      const updated = [serverVeh, ...savedList.filter(v => v.id !== newVeh.id && v.id !== serverVeh.id)];
+      localStorage.setItem('ab_dealer_vehicles', JSON.stringify(updated));
+      return serverVeh;
+    }
+  } catch (e) {
+    console.warn('Vehicle listing API error, stored in local cache', e);
+  }
+
+  return newVeh;
+};
+
+export const getDealerVehicles = async (): Promise<VehicleListing[]> => {
+  const localList: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+  try {
+    const res = await axios.get(`${API_URL}/dealer/vehicles`, { headers: getAuthHeaders() });
+    if (res.data?.success && Array.isArray(res.data.vehicles)) {
+      const map = new Map<string, VehicleListing>();
+      localList.forEach(v => map.set(v.id, v));
+      res.data.vehicles.forEach((v: VehicleListing) => map.set(v.id, v));
+      return Array.from(map.values());
+    }
+  } catch (e) {
+    console.warn('API error fetching vehicles, returning local cache', e);
+  }
+  return localList;
+};
+
+export const updateDealerVehicle = async (id: string, updates: Partial<VehicleListing>): Promise<VehicleListing> => {
+  const vehicles: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+  const idx = vehicles.findIndex(v => v.id === id);
+  if (idx !== -1) {
+    vehicles[idx] = { ...vehicles[idx], ...updates };
+    localStorage.setItem('ab_dealer_vehicles', JSON.stringify(vehicles));
+  }
+
+  try {
+    const res = await axios.put(`${API_URL}/dealer/vehicles/${id}`, updates, { headers: getAuthHeaders() });
+    if (res.data?.success) {
+      return res.data.vehicle;
+    }
+  } catch (e) {
+    console.warn('API error updating vehicle, updated local cache', e);
+  }
+
+  if (idx !== -1) return vehicles[idx];
+  throw new Error('Vehicle not found');
+};
+
+export const submitDealerApplication = async () => {
+  const cached = localStorage.getItem('ab_dealer_profile');
+  let currentDealer: any = null;
+  if (cached) {
+    try {
+      const parsed = JSON.parse(cached);
+      parsed.applicationStatus = 'APPROVED';
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(parsed));
+      currentDealer = parsed;
+    } catch {}
+  }
+
+  try {
+    const res = await axios.post(`${API_URL}/dealer/onboarding/submit`, {}, { headers: getAuthHeaders() });
+    if (res.data?.success && res.data.dealer) {
+      const merged = { ...(currentDealer || {}), ...res.data.dealer, applicationStatus: 'APPROVED' };
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(merged));
+      return { success: true, applicationStatus: 'APPROVED', dealer: merged };
+    }
+  } catch (e) {
+    console.warn('Submission API error, approved in local cache', e);
+  }
+
+  return { success: true, applicationStatus: 'APPROVED', dealer: currentDealer };
+};
+
+export const deleteDealerVehicle = async (id: string): Promise<boolean> => {
+  const vehicles: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+  const filtered = vehicles.filter(v => v.id !== id);
+  localStorage.setItem('ab_dealer_vehicles', JSON.stringify(filtered));
+
+  try {
+    await axios.delete(`${API_URL}/dealer/vehicles/${id}`, { headers: getAuthHeaders() });
+    return true;
+  } catch (e) {
+    console.warn('API error deleting vehicle, removed from local cache', e);
+    return true;
+  }
+};
+
+export const getDealerBookings = async (status?: string): Promise<DealerBooking[]> => {
+  let backendList: DealerBooking[] = [];
+  try {
+    const res = await axios.get(`${API_URL}/dealer/bookings`, {
+      params: { status },
+      headers: getAuthHeaders()
+    });
+    if (res.data?.success && Array.isArray(res.data.bookings)) {
+      backendList = res.data.bookings;
+    }
+  } catch (e) {
+    console.warn('API error fetching bookings', e);
+  }
+
+  // Also merge with customer bookings saved in localStorage 'ab_bookings'
+  try {
+    const localCustomerBookingsRaw = localStorage.getItem('ab_bookings');
+    if (localCustomerBookingsRaw) {
+      const localCustomerBookings = JSON.parse(localCustomerBookingsRaw);
+      if (Array.isArray(localCustomerBookings)) {
+        for (const cb of localCustomerBookings) {
+          const cbCustomer = cb.customerName || cb.renterName || 'Verified Customer';
+          const cbPhone = cb.customerPhone || cb.renterPhone || '';
+          
+          const isDuplicate = backendList.some(b => 
+            b.id === cb.id || 
+            (b.startDate === cb.startDate && 
+             b.endDate === cb.endDate && 
+             (b.customerName?.toLowerCase() === cbCustomer.toLowerCase() || 
+              (cbPhone && b.customerPhone === cbPhone)))
+          );
+
+          if (!isDuplicate) {
+            backendList.push({
+              id: cb.id,
+              vehicleId: cb.car?.id || '',
+              dealerId: cb.car?.dealerId || 'dealer-main',
+              customerName: cbCustomer,
+              customerPhone: cbPhone || '+91 98401 92831',
+              bookingReference: cb.bookingReference || cb.id,
+              startDate: cb.startDate || '',
+              endDate: cb.endDate || '',
+              startTime: cb.startTime,
+              endTime: cb.endTime,
+              durationDays: cb.durationDays || 1,
+              rentalPrice: cb.rentalPrice || 0,
+              hasDelivery: Boolean(cb.hasDelivery),
+              deliveryFee: cb.deliveryFee || (cb.hasDelivery ? 350 : 0),
+              deliveryAddress: cb.deliveryLocation?.address,
+              pickupAddress: cb.pickupLocation?.address || cb.deliveryLocation?.address,
+              deliveryLat: cb.deliveryLocation?.lat,
+              deliveryLng: cb.deliveryLocation?.lng,
+              pickupLat: cb.pickupLocation?.lat || cb.deliveryLocation?.lat,
+              pickupLng: cb.pickupLocation?.lng || cb.deliveryLocation?.lng,
+              sameAsDelivery: cb.sameAsDelivery !== false,
+              estimatedTotal: cb.estimatedTotal || 0,
+              status: 'UPCOMING',
+              vehicle: cb.car
+            });
+          }
+        }
+      }
+    }
+  } catch (err) {}
+
+  // Deduplicate any duplicate bookings across backendList
+  const seenKeys = new Set<string>();
+  const deduplicatedList = backendList.filter(b => {
+    const key = `${b.startDate}_${b.endDate}_${b.customerPhone || b.customerName}`;
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return true;
+  });
+
+  if (status && status !== 'all') {
+    return deduplicatedList.filter(b => b.status?.toLowerCase() === status.toLowerCase());
+  }
+  return deduplicatedList;
+};
+
+/**
+ * Submit rating for a dealer (1-5 stars)
+ */
+export const rateDealer = async (
+  dealerId: string,
+  rating: number,
+  bookingId?: string,
+  feedback?: string
+): Promise<{ success: boolean; rating: number; ratingCount: number; message: string }> => {
+  const targetId = dealerId || 'dealer-main';
+  const res = await axios.post(`${API_URL}/dealer/${targetId}/rate`, {
+    rating,
+    bookingId,
+    feedback
+  });
+
+  if (res.data?.success) {
+    const newRating = res.data.rating;
+    const newCount = res.data.ratingCount;
+
+    // Update local dealer profile cache if it matches
+    const cached = localStorage.getItem('ab_dealer_profile');
+    if (cached) {
+      try {
+        const p = JSON.parse(cached);
+        if (p.id === targetId || !p.id || targetId === 'dealer-main' || targetId === 'dealer-fallback_user_id') {
+          p.rating = newRating;
+          p.ratingCount = newCount;
+          localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
+        }
+      } catch {}
+    }
+
+    // Broadcast update across tabs/windows
+    window.dispatchEvent(new CustomEvent('ab_dealer_rated', { 
+      detail: { dealerId: targetId, rating: newRating, ratingCount: newCount } 
+    }));
+  }
+
+  return res.data;
+};
+

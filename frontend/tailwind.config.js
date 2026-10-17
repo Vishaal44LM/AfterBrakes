@@ -13,6 +13,7 @@ export default {
       },
       fontFamily: {
         sans: ['Manrope', 'sans-serif'],
+        tillana: ['Tillana', 'cursive'],
       },
     },
   },

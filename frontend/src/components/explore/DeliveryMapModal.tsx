@@ -6,6 +6,7 @@ export default function DeliveryMapModal() {
     isMapModalOpen,
     closeMapModal,
     activeDealerCoords,
+    activeDealerName,
     confirmLocations
   } = useDelivery();
 
@@ -36,6 +37,7 @@ export default function DeliveryMapModal() {
         <div className="p-4 sm:p-5 overflow-y-auto flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <DeliveryMap
             dealerCoords={activeDealerCoords || undefined}
+            dealerName={activeDealerName || undefined}
             isExpanded={true}
           />
         </div>
@@ -45,7 +47,7 @@ export default function DeliveryMapModal() {
           <button
             type="button"
             onClick={handleConfirm}
-            className="w-full sm:w-auto bg-[#2B5CE0] hover:bg-blue-600 text-white text-sm font-bold py-2.5 px-8 rounded-xl transition-colors shrink-0 shadow-md shadow-blue-900/30 text-center"
+            className="w-full sm:w-auto bg-[#2B5CE0] hover:bg-blue-600 text-white text-sm font-bold py-2.5 px-8 rounded-xl transition-colors shrink-0 text-center"
           >
             Confirm Location
           </button>

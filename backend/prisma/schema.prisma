@@ -15,6 +15,8 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   otps      OTP[]
+  dealer    Dealer?
+  bookings  Booking[]
 }
 
 model OTP {
@@ -25,4 +27,154 @@ model OTP {
   user      User?    @relation(fields: [userId], references: [id])
   expiresAt DateTime
   createdAt DateTime @default(now())
+}
+
+enum DealerStatus {
+  DRAFT
+  SUBMITTED
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum VerificationStatus {
+  NOT_SUBMITTED
+  PROCESSING
+  ACTION_REQUIRED
+  APPROVED
+  REJECTED
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  UNLISTED
+}
+
+enum AvailabilityStatus {
+  AVAILABLE
+  BOOKED
+  MAINTENANCE
+}
+
+enum BookingStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model Dealer {
+  id               String             @id @default(uuid())
+  userId           String             @unique
+  user             User               @relation(fields: [userId], references: [id])
+  businessName     String
+  ownerName        String?
+  phone            String?
+  email            String?
+  country          String             @default("India")
+  flatHouse        String?
+  street           String?
+  landmark         String?
+  locality         String?
+  city             String?
+  state            String?
+  pincode          String?
+  fullAddress      String?
+  latitude         Float?
+  longitude        Float?
+  shopPhoto        String?
+  applicationStatus DealerStatus      @default(DRAFT)
+  identityStatus   VerificationStatus @default(NOT_SUBMITTED)
+  locationStatus   VerificationStatus @default(NOT_SUBMITTED)
+  rejectionReason  String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  identityDoc      DealerIdentityDoc?
+  vehicles         Vehicle[]
+  bookings         Booking[]
+}
+
+model DealerIdentityDoc {
+  id               String             @id @default(uuid())
+  dealerId         String             @unique
+  dealer           Dealer             @relation(fields: [dealerId], references: [id])
+  legalName        String
+  phone            String
+  dlNumber         String?
+  dlFrontUrl       String?
+  dlBackUrl        String?
+  aadhaarNumber    String?
+  aadhaarFrontUrl  String?
+  aadhaarBackUrl   String?
+  consentGiven     Boolean            @default(true)
+  ocrStatus        VerificationStatus @default(PROCESSING)
+  ocrRawResult     String?
+  extractedDetails String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+
+model Vehicle {
+  id                 String             @id @default(uuid())
+  dealerId           String
+  dealer             Dealer             @relation(fields: [dealerId], references: [id])
+  manufacturer       String
+  model              String
+  variant            String             @default("Mid") // Base, Mid, High-end
+  year               Int
+  fuelType           String             // Petrol, Diesel, Electric, Hybrid, CNG
+  transmission       String             // Manual, Automatic
+  seats              Int                @default(5)
+  rcNumber           String
+  rcDocUrl           String?
+  odometer           Int                @default(0)
+  isSanitized        Boolean            @default(true)
+  sanitizationPolicy String?
+  mileagePolicy      String             @default("unlimited") // unlimited, limited
+  includedKmPerDay   Int?
+  extraKmCharge      Float?
+  pricePerDay        Float
+  photos             String[]           // Array of photo URLs
+  listingStatus      ListingStatus      @default(DRAFT)
+  availabilityStatus AvailabilityStatus @default(AVAILABLE)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  bookings           Booking[]
+}
+
+model Booking {
+  id                 String        @id @default(uuid())
+  vehicleId          String
+  vehicle            Vehicle       @relation(fields: [vehicleId], references: [id])
+  dealerId           String
+  dealer             Dealer        @relation(fields: [dealerId], references: [id])
+  userId             String?
+  user               User?         @relation(fields: [userId], references: [id])
+  customerName       String
+  customerPhone      String?
+  customerEmail      String?
+  bookingReference   String        @unique
+  startDate          String
+  endDate            String
+  startTime          String?
+  endTime            String?
+  durationDays       Int
+  rentalPrice        Float
+  hasDelivery        Boolean       @default(false)
+  deliveryFee        Float         @default(0)
+  deliveryAddress    String?
+  deliveryLat        Float?
+  deliveryLng        Float?
+  pickupAddress      String?
+  pickupLat          Float?
+  pickupLng          Float?
+  estimatedTotal     Float
+  status             BookingStatus @default(UPCOMING)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 }

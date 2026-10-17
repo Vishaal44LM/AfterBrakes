@@ -7,14 +7,17 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
   const isWishlisted = isDealerInWishlist(dealer.id);
 
   return (
-    <div onClick={onClick} className="bg-[#252525] rounded-2xl p-3 cursor-pointer group flex flex-col gap-3 transition-all duration-200 hover:bg-[#2C2C2C] hover:-translate-y-0.5 shadow-sm">
-      <div className="relative aspect-square sm:aspect-[4/3] overflow-hidden rounded-xl bg-gray-800">
+    <div 
+      onClick={onClick} 
+      className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-2.5 cursor-pointer group flex flex-col gap-2.5 transition-all duration-200 hover:bg-[#161616] hover:border-gray-700 shadow-sm"
+    >
+      <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-gray-800">
         <img 
           src={dealer.image} 
           alt={dealer.name} 
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
-        <div className="absolute top-3 left-3 bg-white/90 backdrop-blur px-3 py-1.5 rounded-full text-[11px] font-bold text-black shadow-sm uppercase tracking-wider">
+        <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur px-2.5 py-0.5 rounded-full text-[10px] font-bold text-black shadow-sm uppercase tracking-wider">
           {dealer.cars.length} {dealer.cars.length === 1 ? 'Car' : 'Cars'}
         </div>
         <button
@@ -22,10 +25,10 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
             e.stopPropagation();
             toggleWishlistDealer(dealer);
           }}
-          className="absolute top-3 right-3 p-2 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
+          className="absolute top-2.5 right-2.5 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
         >
           <Heart 
-            size={18} 
+            size={16} 
             stroke="white" 
             strokeWidth={2.5} 
             className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isWishlisted ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
@@ -33,20 +36,24 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
         </button>
       </div>
       
-      <div className="flex justify-between items-start px-1 pb-1">
+      <div className="flex justify-between items-start px-1 pb-0.5">
         <div>
-          <h3 className="font-bold text-[17px] text-white leading-tight">{dealer.name}</h3>
-          <p className="text-gray-400 text-sm mt-0.5">
+          <h3 className="font-bold text-[15px] sm:text-base text-white leading-tight">{dealer.name}</h3>
+          <p className="text-gray-400 text-[11px] mt-0.5">
             {dealer.location}
             {dealer.distanceKm !== undefined && (
-              <span className="text-gray-400 font-medium"> • {dealer.distanceKm} km away</span>
+              <span className="text-gray-400 font-medium">
+                {' '}• {dealer.distanceKm < 0.5 ? '< 0.5 km away' : `${dealer.distanceKm} km away`}
+              </span>
             )}
           </p>
-          <p className="text-gray-400 text-sm mt-1">Starting at <span className="text-white font-semibold">₹{dealer.startingPrice}</span> / day</p>
+          <p className="text-gray-400 text-[11px] mt-1">
+            Starting at <span className="text-white font-bold text-xs">₹{dealer.startingPrice.toLocaleString()}</span> / day
+          </p>
         </div>
-        <div className="flex items-center gap-1.5 text-white">
-          <Star size={14} className="fill-white" />
-          <span className="text-sm font-semibold">{dealer.rating}</span>
+        <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#181818] border border-gray-800 text-white shrink-0">
+          <Star size={11} className="fill-amber-400 text-amber-400" />
+          <span className="text-[11px] font-bold">{dealer.rating ? dealer.rating.toFixed(1) : '0.0'}</span>
         </div>
       </div>
     </div>

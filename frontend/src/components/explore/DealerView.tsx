@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
-import { ArrowLeft, Search, Heart, X } from 'lucide-react';
+import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
 import { useWishlist } from '../../context/WishlistContext';
+import { getGmapsDirectionsUrl } from '../../utils/maps';
 
 export default function DealerView({ 
   dealer, 
@@ -17,10 +18,11 @@ export default function DealerView({
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredCars = useMemo(() => {
+    const unbookedCars = dealer.cars.filter(c => !c.isBooked);
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return dealer.cars;
+    if (!query) return unbookedCars;
 
-    return dealer.cars.filter(car => {
+    return unbookedCars.filter(car => {
       const fullTitle = `${car.manufacturer} ${car.model}`.toLowerCase();
       const manufacturer = car.manufacturer.toLowerCase();
       const model = car.model.toLowerCase();
@@ -50,9 +52,19 @@ export default function DealerView({
         <button onClick={onBack} className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors">
           <ArrowLeft size={24} className="text-white" />
         </button>
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <h2 className="font-bold text-lg text-white truncate">{dealer.name}</h2>
-          <p className="text-sm text-gray-400">{dealer.location}</p>
+          <a
+            href={getGmapsDirectionsUrl(dealer.coordinates?.lat, dealer.coordinates?.lng, dealer.location)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 mt-0.5"
+            title="Get Google Maps directions to dealer"
+          >
+            <MapPin size={11} className="shrink-0" />
+            <span className="truncate">{dealer.location}</span>
+            <ExternalLink size={10} className="shrink-0 text-gray-400" />
+          </a>
         </div>
       </div>
 
@@ -126,7 +138,9 @@ export default function DealerView({
                   </div>
 
                   <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">
-                    <p className="font-bold text-base text-white">₹{car.pricePerDay}</p>
+                    <p className="font-bold text-base text-white">
+                      ₹{car.pricePerDay.toLocaleString()} <span className="text-xs font-normal text-gray-400">/day</span>
+                    </p>
                     <button 
                       onClick={(e) => {
                         e.stopPropagation();

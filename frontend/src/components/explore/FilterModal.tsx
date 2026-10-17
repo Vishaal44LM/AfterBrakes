@@ -1,16 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
-
-const INDIAN_CAR_MODELS: Record<string, string[]> = {
-  'Hyundai': ['i20', 'Creta', 'Venue', 'Verna', 'Aura', 'Grand i10', 'Tucson'],
-  'Maruti Suzuki': ['Swift', 'Baleno', 'Brezza', 'Dzire', 'Ertiga', 'Fronx', 'Grand Vitara'],
-  'Toyota': ['Innova Crysta', 'Innova Hycross', 'Fortuner', 'Glanza', 'Urban Cruiser'],
-  'Honda': ['City', 'Amaze', 'Elevate', 'WR-V', 'Jazz'],
-  'Mahindra': ['Thar', 'XUV700', 'Scorpio-N', 'Scorpio Classic', 'XUV300', 'Bolero'],
-  'Tata': ['Nexon', 'Punch', 'Harrier', 'Safari', 'Tiago', 'Altroz'],
-  'Ford': ['EcoSport', 'Endeavour', 'Figo', 'Aspire', 'Freestyle'],
-  'Fiat': ['Punto', 'Linea', 'Abarth Punto', 'Avventura']
-};
+import { INDIAN_CAR_MODELS } from '../../constants/carData';
 
 export interface FilterValues {
   transmission?: string;
@@ -272,7 +262,7 @@ export default function FilterModal({
           <button 
             type="button"
             onClick={handleApply}
-            className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-bold py-3.5 px-8 rounded-xl transition-colors shadow-md text-base"
+            className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-bold py-3.5 px-8 rounded-xl transition-colors text-base"
           >
             Apply Filters
           </button>

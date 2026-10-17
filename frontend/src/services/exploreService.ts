@@ -10,138 +10,12 @@ export interface Dealer {
   location: string;
   coordinates: { lat: number; lng: number };
   rating: number;
+  ratingCount?: number;
   image: string;
   startingPrice: number;
   cars: Car[];
   distanceKm?: number;
 }
-
-// Fallback data
-const DEV_FALLBACK_DEALERS: Dealer[] = [
-  {
-    id: 'd1',
-    name: 'Chennai City Motors',
-    location: 'T Nagar, Chennai',
-    coordinates: { lat: 13.0418, lng: 80.2341 }, // T Nagar, Chennai
-    rating: 4.8,
-    image: 'https://images.unsplash.com/photo-1550355291-bbee04a92027?auto=format&fit=crop&q=80&w=800',
-    startingPrice: 2500,
-    cars: [
-      {
-        id: 'c1',
-        manufacturer: 'Hyundai',
-        model: 'i20',
-        fuelType: 'Petrol',
-        transmission: 'Manual',
-        year: 2022,
-        seats: 5,
-        odometer: 15000,
-        pricePerDay: 2500,
-        dealerName: 'Chennai City Motors',
-        dealerId: 'd1',
-        dealerCoordinates: { lat: 13.0418, lng: 80.2341 },
-        photos: ['https://images.unsplash.com/photo-1623869675781-80aa31012a5a?auto=format&fit=crop&q=80&w=800']
-      },
-      {
-        id: 'c3',
-        manufacturer: 'Toyota',
-        model: 'Innova Crysta',
-        fuelType: 'Diesel',
-        transmission: 'Automatic',
-        year: 2021,
-        seats: 7,
-        odometer: 45000,
-        pricePerDay: 4500,
-        dealerName: 'Chennai City Motors',
-        dealerId: 'd1',
-        dealerCoordinates: { lat: 13.0418, lng: 80.2341 },
-        photos: ['https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&q=80&w=800']
-      }
-    ]
-  },
-  {
-    id: 'd2',
-    name: 'Anna Nagar Rentals',
-    location: 'Anna Nagar, Chennai',
-    coordinates: { lat: 13.0850, lng: 80.2101 }, // Anna Nagar, Chennai
-    rating: 4.6,
-    image: 'https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&q=80&w=800',
-    startingPrice: 2200,
-    cars: [
-      {
-        id: 'c2',
-        manufacturer: 'Maruti Suzuki',
-        model: 'Swift',
-        fuelType: 'Petrol',
-        transmission: 'Automatic',
-        year: 2023,
-        seats: 5,
-        odometer: 8500,
-        pricePerDay: 2200,
-        dealerName: 'Anna Nagar Rentals',
-        dealerId: 'd2',
-        dealerCoordinates: { lat: 13.0850, lng: 80.2101 },
-        photos: ['https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&q=80&w=800']
-      },
-      {
-        id: 'c4',
-        manufacturer: 'Tata',
-        model: 'Nexon',
-        fuelType: 'Diesel',
-        transmission: 'Manual',
-        year: 2022,
-        seats: 5,
-        odometer: 21000,
-        pricePerDay: 3000,
-        dealerName: 'Anna Nagar Rentals',
-        dealerId: 'd2',
-        dealerCoordinates: { lat: 13.0850, lng: 80.2101 },
-        photos: ['https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&q=80&w=800']
-      }
-    ]
-  },
-  {
-    id: 'd3',
-    name: 'Nandhi Speed Rentals',
-    location: 'GST Road, Nandhivaram',
-    coordinates: { lat: 12.8385, lng: 80.0690 }, // ~0.6 km from Nandhivaram
-    rating: 4.9,
-    image: 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
-    startingPrice: 2800,
-    cars: [
-      {
-        id: 'c5',
-        manufacturer: 'Mahindra',
-        model: 'Thar',
-        fuelType: 'Diesel',
-        transmission: 'Manual',
-        year: 2023,
-        seats: 4,
-        odometer: 12000,
-        pricePerDay: 3500,
-        dealerName: 'Nandhi Speed Rentals',
-        dealerId: 'd3',
-        dealerCoordinates: { lat: 12.8385, lng: 80.0690 },
-        photos: ['https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&q=80&w=800']
-      },
-      {
-        id: 'c6',
-        manufacturer: 'Maruti Suzuki',
-        model: 'Ertiga',
-        fuelType: 'Petrol',
-        transmission: 'Automatic',
-        year: 2023,
-        seats: 7,
-        odometer: 18000,
-        pricePerDay: 2800,
-        dealerName: 'Nandhi Speed Rentals',
-        dealerId: 'd3',
-        dealerCoordinates: { lat: 12.8385, lng: 80.0690 },
-        photos: ['https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800']
-      }
-    ]
-  }
-];
 
 export const searchDealers = async (
   location: string, 
@@ -150,107 +24,234 @@ export const searchDealers = async (
   filters: any = {},
   userCoords?: { lat: number; lng: number }
 ): Promise<Dealer[]> => {
-  // Determine reference user coordinates
+  // Determine reference user coordinates accurately
   let coords = userCoords;
-  if (!coords) {
-    try {
-      const savedDelivery = localStorage.getItem('ab_delivery_location');
-      if (savedDelivery) {
-        const parsed = JSON.parse(savedDelivery);
-        if (parsed.lat && parsed.lng) coords = { lat: parsed.lat, lng: parsed.lng };
-      }
-    } catch {}
-  }
+  // 1. If coordinates were saved from location search, use them
   if (!coords) {
     const sLat = parseFloat(localStorage.getItem('ab_search_lat') || '');
     const sLng = parseFloat(localStorage.getItem('ab_search_lng') || '');
-    if (!isNaN(sLat) && !isNaN(sLng)) coords = { lat: sLat, lng: sLng };
+    if (!isNaN(sLat) && !isNaN(sLng) && sLat !== 0 && sLng !== 0) {
+      coords = { lat: sLat, lng: sLng };
+    }
   }
+  // 2. Otherwise fall back to user's real live device GPS coordinates
   if (!coords) {
     const uLat = parseFloat(localStorage.getItem('userLat') || '');
     const uLng = parseFloat(localStorage.getItem('userLng') || '');
-    if (!isNaN(uLat) && !isNaN(uLng)) coords = { lat: uLat, lng: uLng };
+    if (!isNaN(uLat) && !isNaN(uLng) && uLat !== 0 && uLng !== 0) {
+      coords = { lat: uLat, lng: uLng };
+    }
   }
-  if (!coords && location && (location.toLowerCase().includes('nandhivaram') || location.toLowerCase().includes('grand southern trunk') || location.toLowerCase().includes('guduvancheri'))) {
-    coords = { lat: 12.834, lng: 80.065 };
+  // 3. Geocode fallback for area name if coordinates were not stored
+  if (!coords && location && (location.toLowerCase().includes('nandhivaram') || location.toLowerCase().includes('guduvancheri'))) {
+    coords = { lat: 12.837529, lng: 80.0680905 };
   }
+
+  // Two-way sync: Push any local dealer listings to backend store in background
+  try {
+    const cachedProfile = localStorage.getItem('ab_dealer_profile');
+    const cachedVehicles = localStorage.getItem('ab_dealer_vehicles');
+    if (cachedProfile || cachedVehicles) {
+      const profile = cachedProfile ? JSON.parse(cachedProfile) : undefined;
+      const vehicles = cachedVehicles ? JSON.parse(cachedVehicles) : undefined;
+      const token = localStorage.getItem('token');
+      axios.post(`${API_URL}/dealer/sync`, { profile, vehicles }, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(profile?.id ? { 'x-dealer-id': profile.id } : {})
+        }
+      }).catch(() => {});
+    }
+  } catch {}
 
   try {
     const response = await axios.get(`${API_URL}/dealers/search`, {
-      params: { location, startDate, endDate, ...filters }
+      params: { 
+        location, 
+        startDate, 
+        endDate, 
+        userLat: coords?.lat,
+        userLng: coords?.lng,
+        ...filters 
+      }
     });
-    let results: Dealer[] = response.data;
-    if (coords) {
+
+    let results: Dealer[] = Array.isArray(response.data) ? response.data : [];
+
+    // Fallback: If search endpoint returned empty, check public approved dealers
+    if (results.length === 0) {
+      try {
+        const approvedRes = await axios.get(`${API_URL}/dealer/public/approved-dealers`, {
+          params: { startDate, endDate }
+        });
+        if (approvedRes.data?.success && Array.isArray(approvedRes.data.dealers) && approvedRes.data.dealers.length > 0) {
+          results = approvedRes.data.dealers;
+        }
+      } catch {}
+    }
+
+    // Fallback: If still empty, check local dealer storage
+    if (results.length === 0) {
+      const localDealers = getLocalDealersFallback(coords, startDate, endDate);
+      if (localDealers.length > 0) {
+        results = localDealers;
+      }
+    }
+
+    // Comprehensive client-side date collision check:
+    // If startDate and endDate are chosen, cars with overlapping bookings must NOT be shown!
+    if (startDate && endDate) {
+      const sStart = startDate.slice(0, 10);
+      const sEnd = endDate.slice(0, 10);
+
+      // Load client-side active bookings
+      const clientBookings: any[] = [];
+      try {
+        const b1 = localStorage.getItem('ab_bookings');
+        if (b1) clientBookings.push(...JSON.parse(b1));
+        const b2 = localStorage.getItem('ab_dealer_bookings');
+        if (b2) clientBookings.push(...JSON.parse(b2));
+      } catch {}
+
+      results = results
+        .map(dealer => {
+          const availableCars = dealer.cars.filter(car => {
+            if (car.isBooked) return false;
+            if (String(car.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return false;
+
+            const isConflicted = clientBookings.some(b => {
+              if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
+              const matchesCar = b.vehicleId === car.id || b.car?.id === car.id || dealer.cars.length === 1;
+              if (!matchesCar) return false;
+              const bStart = (b.startDate || '').slice(0, 10);
+              const bEnd = (b.endDate || '').slice(0, 10);
+              if (!bStart || !bEnd) return false;
+              return (sStart <= bEnd && sEnd >= bStart);
+            });
+
+            return !isConflicted;
+          });
+
+          return {
+            ...dealer,
+            cars: availableCars,
+            startingPrice: availableCars.length > 0 ? Math.min(...availableCars.map(c => c.pricePerDay)) : dealer.startingPrice
+          };
+        })
+        .filter(dealer => dealer.cars.length > 0);
+    } else {
+      // Even if dates are not chosen, exclude cars under maintenance
+      results = results
+        .map(dealer => {
+          const availableCars = dealer.cars.filter(car => String(car.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE');
+          return {
+            ...dealer,
+            cars: availableCars,
+            startingPrice: availableCars.length > 0 ? Math.min(...availableCars.map(c => c.pricePerDay)) : dealer.startingPrice
+          };
+        })
+        .filter(dealer => dealer.cars.length > 0);
+    }
+
+    if (coords && results.length > 0) {
       results = results.map(d => ({
         ...d,
-        distanceKm: calculateHaversineDistanceKm(coords!.lat, coords!.lng, d.coordinates.lat, d.coordinates.lng)
+        distanceKm: d.coordinates
+          ? calculateHaversineDistanceKm(coords!.lat, coords!.lng, d.coordinates.lat, d.coordinates.lng)
+          : d.distanceKm
       }));
+      results.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
     }
-    // Sort near to far
-    results.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+
     return results;
   } catch (error) {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        let results = JSON.parse(JSON.stringify(DEV_FALLBACK_DEALERS)) as Dealer[];
-        
-        // Calculate distance from user for each dealer
-        results = results.map(dealer => {
-          if (coords && dealer.coordinates) {
-            dealer.distanceKm = calculateHaversineDistanceKm(
-              coords.lat,
-              coords.lng,
-              dealer.coordinates.lat,
-              dealer.coordinates.lng
-            );
-          } else {
-            dealer.distanceKm = dealer.id === 'd3' ? 0.6 : dealer.id === 'd1' ? 29.5 : 32.0;
-          }
-          return dealer;
-        });
-
-        // 1. Delivery type filter
-        if (filters.deliveryType === 'delivery') {
-          results = results.filter(dealer => dealer.distanceKm !== undefined && dealer.distanceKm <= 5.0);
-        }
-
-        // 2. Max distance adjusting bar (e.g. 1 to 5 km)
-        if (filters.maxDistance && filters.maxDistance > 0) {
-          results = results.filter(dealer => dealer.distanceKm !== undefined && dealer.distanceKm <= filters.maxDistance);
-        }
-
-        // 3. Filter cars within each dealer
-        results = results.map(dealer => {
-          if (filters.manufacturer) {
-            dealer.cars = dealer.cars.filter(c => c.manufacturer.toLowerCase() === filters.manufacturer.toLowerCase());
-          }
-          if (filters.model) {
-            dealer.cars = dealer.cars.filter(c => c.model.toLowerCase() === filters.model.toLowerCase());
-          }
-          if (filters.transmission && filters.transmission !== 'Any') {
-            dealer.cars = dealer.cars.filter(c => c.transmission.toLowerCase() === filters.transmission.toLowerCase());
-          }
-          if (filters.seats) {
-            if (filters.seats === '4/5') {
-              dealer.cars = dealer.cars.filter(c => c.seats <= 5);
-            } else if (filters.seats === '6/7') {
-              dealer.cars = dealer.cars.filter(c => c.seats >= 6);
-            }
-          }
-          if (filters.maxPrice) {
-            dealer.cars = dealer.cars.filter(c => c.pricePerDay <= filters.maxPrice);
-          }
-          if (dealer.cars.length > 0) {
-            dealer.startingPrice = Math.min(...dealer.cars.map(c => c.pricePerDay));
-          }
-          return dealer;
-        }).filter(dealer => dealer.cars.length > 0);
-
-        // 4. Sort near to far by distance
-        results.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
-
-        resolve(results);
-      }, 200);
-    });
+    return getLocalDealersFallback(coords, startDate, endDate);
   }
 };
+
+function getLocalDealersFallback(
+  coords?: { lat: number; lng: number },
+  startDate?: string,
+  endDate?: string
+): Dealer[] {
+  let localResults: Dealer[] = [];
+  try {
+    const cachedProfile = localStorage.getItem('ab_dealer_profile');
+    const cachedVehicles = localStorage.getItem('ab_dealer_vehicles');
+    if (cachedProfile && cachedVehicles) {
+      const profile = JSON.parse(cachedProfile);
+      const vehicles: any[] = JSON.parse(cachedVehicles);
+
+      // Check client active bookings
+      const clientBookings: any[] = [];
+      try {
+        const b1 = localStorage.getItem('ab_bookings');
+        if (b1) clientBookings.push(...JSON.parse(b1));
+        const b2 = localStorage.getItem('ab_dealer_bookings');
+        if (b2) clientBookings.push(...JSON.parse(b2));
+      } catch {}
+
+      const approvedCars = vehicles
+        .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
+        .filter(v => {
+          if (!startDate || !endDate) return true;
+          const sStart = startDate.slice(0, 10);
+          const sEnd = endDate.slice(0, 10);
+          const isConflicted = clientBookings.some(b => {
+            if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
+            const matchesCar = b.vehicleId === v.id || vehicles.length === 1;
+            if (!matchesCar) return false;
+            const bStart = (b.startDate || '').slice(0, 10);
+            const bEnd = (b.endDate || '').slice(0, 10);
+            if (!bStart || !bEnd) return false;
+            return (sStart <= bEnd && sEnd >= bStart);
+          });
+          return !isConflicted;
+        })
+        .map(v => ({
+          id: v.id,
+          manufacturer: v.manufacturer,
+          model: v.model,
+          variant: v.variant || '',
+          fuelType: v.fuelType,
+          transmission: v.transmission,
+          year: v.year,
+          seats: v.seats,
+          pricePerDay: v.pricePerDay,
+          rcNumber: v.rcNumber || '',
+          plateNumber: v.rcNumber || v.plateNumber || '',
+          availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+          isSanitized: v.isSanitized ?? true,
+          sanitizationPolicy: v.sanitizationPolicy || 'Fully sanitised before every trip',
+          dealerName: profile.businessName || 'After Brakes Partner',
+          dealerId: profile.id,
+          dealerCoordinates: { lat: profile.latitude || 12.8534106, lng: profile.longitude || 80.0680474 },
+          dealerAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+          photos: v.photos && v.photos.length > 0 ? v.photos : [
+            'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
+          ]
+        }));
+
+      if (approvedCars.length > 0) {
+        const dealerLat = profile.latitude || 12.8534106;
+        const dealerLng = profile.longitude || 80.0680474;
+        const distanceKm = coords ? calculateHaversineDistanceKm(coords.lat, coords.lng, dealerLat, dealerLng) : undefined;
+
+        localResults.push({
+          id: profile.id || 'dealer-local',
+          name: profile.businessName || 'After Brakes Partner',
+          location: profile.locality ? `${profile.locality}, ${profile.city}` : (profile.city || profile.fullAddress || 'Chennai'),
+          coordinates: { lat: dealerLat, lng: dealerLng },
+          rating: typeof profile.rating === 'number' ? profile.rating : 0,
+          ratingCount: typeof profile.ratingCount === 'number' ? profile.ratingCount : 0,
+          image: profile.shopPhoto || approvedCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
+          startingPrice: Math.min(...approvedCars.map(c => c.pricePerDay)),
+          cars: approvedCars,
+          distanceKm
+        });
+      }
+    }
+  } catch {}
+
+  return localResults;
+}

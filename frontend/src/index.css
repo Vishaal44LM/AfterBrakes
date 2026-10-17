@@ -2,6 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'Tillana';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/Tillana-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Tillana';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/Tillana-Medium.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Tillana';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/Tillana-SemiBold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Tillana';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/Tillana-Bold.woff2') format('woff2');
+}
+
+.font-tillana {
+  font-family: 'Tillana', cursive !important;
+}
+
 @layer base {
   body {
     @apply font-sans antialiased text-gray-900 bg-[#1E1E1E];
@@ -43,3 +79,31 @@
 .gmaps-live-tooltip::before {
   border-top-color: #1E1E1E !important;
 }
+
+.dealer-garage-tooltip {
+  background: #111111 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #374151 !important;
+  border-radius: 20px !important;
+  padding: 3px 10px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-family: Manrope, sans-serif !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
+}
+
+.dealer-garage-tooltip::before {
+  border-top-color: #111111 !important;
+}
+
+/* Remove increment and decrement buttons from number inputs */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+

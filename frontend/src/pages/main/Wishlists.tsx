@@ -23,9 +23,10 @@ export default function Wishlists() {
   const endDate = sessionStorage.getItem('explore_endDate') || fallbackDate;
 
   return (
-    <div className="p-4 sm:p-6 pt-16 pb-24 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full">
-      <div className="w-full mb-8">
-        <h1 className="text-3xl font-bold text-white tracking-tight">Your Wishlist</h1>
+    <div className="px-5 pt-8 pb-24 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full">
+      <div className="w-full mb-6">
+        <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Wishlist</h1>
+        <p className="text-xs text-gray-400 mt-1">Saved vehicles and favorite partner dealerships</p>
       </div>
       
       {wishlistDealers.length === 0 && wishlistCars.length === 0 ? (

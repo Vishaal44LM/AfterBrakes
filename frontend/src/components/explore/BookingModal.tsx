@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import Tesseract from 'tesseract.js';
 import { useDelivery } from '../../context/DeliveryContext';
-import { validateDeliveryEligibility } from '../../services/deliveryService';
+import { validateDeliveryEligibility, formatCrispArea } from '../../services/deliveryService';
 import DeliveryMap from './DeliveryMap';
 
 export default function BookingModal({
@@ -125,6 +125,27 @@ export default function BookingModal({
       return;
     }
 
+    // Check date availability
+    const clientBookings = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
+    const s1 = (startDate || '').slice(0, 10);
+    const e1 = (endDate || '').slice(0, 10);
+    if (s1 && e1) {
+      const isConflicted = clientBookings.some((b: any) => {
+        if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
+        const matchesCar = b.vehicleId === car.id || b.car?.id === car.id;
+        if (!matchesCar) return false;
+        const s2 = (b.startDate || '').slice(0, 10);
+        const e2 = (b.endDate || '').slice(0, 10);
+        if (!s2 || !e2) return false;
+        return (s1 <= e2 && e1 >= s2);
+      });
+
+      if (isConflicted) {
+        alert("This vehicle has already been reserved for the selected dates. Please choose different dates.");
+        return;
+      }
+    }
+
     // Revalidate customer delivery & pickup locations & distance before proceeding
     if (isDeliverySelected) {
       if (!deliveryLocation || !effectivePickup) {
@@ -182,7 +203,8 @@ export default function BookingModal({
         deliveryDistanceKm: isDeliveryActive ? eligibility.deliveryDistanceKm : null,
         pickupDistanceKm: isDeliveryActive ? eligibility.pickupDistanceKm : null,
         estimatedTotal,
-        renterName: name
+        renterName: name,
+        renterPhone: phone
       }
     });
   };
@@ -272,7 +294,7 @@ export default function BookingModal({
                   </div>
                   <button
                     type="button"
-                    onClick={() => openMapModal(car.dealerCoordinates)}
+                    onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
                     className="text-xs font-bold text-white bg-[#2B5CE0] hover:bg-blue-600 px-3 py-1.5 rounded-lg transition-colors shrink-0"
                   >
                     Choose on map
@@ -310,8 +332,8 @@ export default function BookingModal({
               </div>
               {isDeliveryActive && deliveryLocation && (
                 <div className="pl-2 border-l border-gray-700 text-[11px] text-gray-400 space-y-0.5">
-                  <div className="truncate">Dropoff: <span className="text-gray-300">{deliveryLocation.address}</span> ({eligibility.deliveryDistanceKm} km)</div>
-                  <div className="truncate">Return: <span className="text-gray-300">{sameAsDelivery ? 'Same as delivery location' : `${pickupLocation?.address}`}</span> ({eligibility.pickupDistanceKm} km)</div>
+                  <div className="truncate">Dropoff: <span className="text-gray-300">{formatCrispArea(deliveryLocation.address)}</span> ({eligibility.deliveryDistanceKm} km)</div>
+                  <div className="truncate">Return: <span className="text-gray-300">{sameAsDelivery ? 'Same as dropoff' : `${formatCrispArea(pickupLocation?.address)}`}</span> ({eligibility.pickupDistanceKm} km)</div>
                 </div>
               )}
             </div>
@@ -445,7 +467,7 @@ export default function BookingModal({
           <button 
             type="submit"
             form="booking-form"
-            className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors shadow-md shadow-blue-900/30 text-base"
+            className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base"
           >
             Continue to Payment
           </button>

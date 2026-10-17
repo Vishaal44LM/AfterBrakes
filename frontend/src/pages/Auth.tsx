@@ -273,7 +273,7 @@ export default function Auth() {
               <button
                 type="submit"
                 disabled={loading || otp.length !== 6}
-                className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-4 px-4 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center text-lg shadow-md"
+                className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-4 px-4 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center text-lg"
               >
                 {loading ? (
                   <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />

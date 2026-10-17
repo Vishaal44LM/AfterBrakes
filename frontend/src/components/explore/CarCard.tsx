@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Heart } from 'lucide-react';
+import { Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useWishlist } from '../../context/WishlistContext';
 
 export interface Car {
@@ -10,20 +10,49 @@ export interface Car {
   transmission: string;
   year: number;
   seats: number;
-  odometer: number;
   pricePerDay: number;
   photos: string[];
   dealerName: string;
   dealerId?: string;
   dealerCoordinates?: { lat: number; lng: number };
+  dealerAddress?: string;
+  rcNumber?: string;
+  plateNumber?: string;
+  variant?: string;
+  isSanitized?: boolean;
+  sanitizationPolicy?: string;
+  isBooked?: boolean;
+  availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
 }
 
 export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) => void }) {
-  const [currentImage] = useState(0);
+  const [currentImage, setCurrentImage] = useState(0);
   const { isCarInWishlist, toggleWishlistCar } = useWishlist();
 
+  const photos = car.photos && car.photos.length > 0
+    ? car.photos
+    : ["https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"];
+
+  const handlePrev = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentImage(prev => (prev === 0 ? photos.length - 1 : prev - 1));
+  };
+
+  const handleNext = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentImage(prev => (prev === photos.length - 1 ? 0 : prev + 1));
+  };
+
+  if (car.isBooked || car.availabilityStatus === 'MAINTENANCE') {
+    return null;
+  }
+
   return (
-    <div className="flex flex-col group cursor-pointer relative bg-white rounded-2xl p-3 shadow-sm border border-gray-100">
+    <div 
+      onClick={() => onBook(car)}
+      className="flex flex-col group cursor-pointer relative bg-white rounded-2xl p-3 shadow-sm border border-gray-100 transition-all hover:shadow-md"
+    >
+
       {/* Heart Wishlist Overlay */}
       <button 
         type="button"
@@ -31,7 +60,7 @@ export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) 
           e.stopPropagation();
           toggleWishlistCar(car);
         }}
-        className="absolute top-5 right-5 z-10 p-2 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
+        className="absolute top-5 right-5 z-20 p-2 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
       >
         <Heart 
           size={18} 
@@ -41,20 +70,51 @@ export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) 
         />
       </button>
 
-      {/* Image Carousel (Simplified for now with horizontal scroll or absolute positioning) */}
+      {/* Image Carousel */}
       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl mb-3 bg-gray-200">
         <img 
-          src={car.photos[currentImage] || "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"} 
+          src={photos[currentImage]} 
           alt={`${car.manufacturer} ${car.model}`}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
-        {/* Simple pagination dots if multiple photos */}
-        {car.photos.length > 1 && (
-          <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 z-10">
-            {car.photos.map((_, i) => (
-              <div 
-                key={i} 
-                className={`h-1.5 rounded-full bg-white transition-all ${i === currentImage ? 'w-4 opacity-100' : 'w-1.5 opacity-60'}`} 
+
+        {/* Carousel Prev/Next Arrows */}
+        {photos.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={handlePrev}
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-black/40 hover:bg-black/70 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-all active:scale-90"
+              aria-label="Previous image"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleNext}
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-black/40 hover:bg-black/70 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-all active:scale-90"
+              aria-label="Next image"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </>
+        )}
+
+        {/* Pagination dots if multiple photos */}
+        {photos.length > 1 && (
+          <div className="absolute bottom-2.5 left-0 right-0 flex justify-center gap-1.5 z-10">
+            {photos.map((_, i) => (
+              <button
+                type="button"
+                key={i}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCurrentImage(i);
+                }}
+                className={`h-1.5 rounded-full bg-white transition-all ${
+                  i === currentImage ? 'w-4 opacity-100' : 'w-1.5 opacity-60 hover:opacity-90'
+                }`}
+                aria-label={`Go to photo ${i + 1}`}
               />
             ))}
           </div>

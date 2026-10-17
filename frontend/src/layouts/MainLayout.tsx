@@ -1,7 +1,50 @@
-import { Outlet, NavLink } from 'react-router-dom';
+import { useRef, useEffect, useState } from 'react';
+import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { Search, CalendarCheck, Heart, User } from 'lucide-react';
+import TripRatingModal, { isBookingTripEnded, type RatingBooking } from '../components/customer/TripRatingModal';
 
 export default function MainLayout() {
+  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const [ratingBooking, setRatingBooking] = useState<RatingBooking | null>(null);
+
+  useEffect(() => {
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [location.pathname]);
+
+  // Check for ended trips to prompt customer rating modal
+  useEffect(() => {
+    const checkPendingRatings = () => {
+      try {
+        const raw = localStorage.getItem('ab_bookings');
+        if (!raw) return;
+        const bookings = JSON.parse(raw);
+        if (!Array.isArray(bookings)) return;
+
+        // Find first booking whose trip has ended and has not been rated or dismissed in this session
+        const unrated = bookings.find((b: any) => 
+          isBookingTripEnded(b) && 
+          !b.rated && 
+          sessionStorage.getItem(`ab_dismissed_rate_${b.id}`) !== 'true'
+        );
+
+        if (unrated) {
+          setRatingBooking(unrated);
+        }
+      } catch {}
+    };
+
+    checkPendingRatings();
+
+    window.addEventListener('ab_check_ratings', checkPendingRatings);
+    return () => window.removeEventListener('ab_check_ratings', checkPendingRatings);
+  }, [location.pathname]);
+
   const navItems = [
     { to: '/explore', label: 'Explore', icon: Search },
     { to: '/bookings', label: 'Bookings', icon: CalendarCheck },
@@ -11,7 +54,7 @@ export default function MainLayout() {
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white font-sans flex flex-col">
-      <main className="flex-1 pb-[100px] overflow-y-auto">
+      <main ref={mainRef} className="flex-1 pb-[100px] overflow-y-auto">
         <Outlet />
       </main>
 
@@ -50,6 +93,20 @@ export default function MainLayout() {
           </ul>
         </div>
       </nav>
+
+      {/* Minimalist Compact Rating Popup after Drive Ends */}
+      {ratingBooking && (
+        <TripRatingModal
+          isOpen={Boolean(ratingBooking)}
+          booking={ratingBooking}
+          onClose={() => setRatingBooking(null)}
+          onRated={() => {
+            setRatingBooking(null);
+            // Broadcast event so any views update
+            window.dispatchEvent(new CustomEvent('ab_dealer_rated'));
+          }}
+        />
+      )}
     </div>
   );
 }

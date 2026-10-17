@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDelivery } from '../../context/DeliveryContext';
-import { searchDeliveryLocations, reverseGeocodeLocation, calculateHaversineDistanceKm } from '../../services/deliveryService';
+import { 
+  searchDeliveryLocations, 
+  reverseGeocodeLocation, 
+  calculateHaversineDistanceKm,
+  getUserLiveCoordinates 
+} from '../../services/deliveryService';
+import { DEFAULT_DEALER_COORDS, HIGH_ACCURACY_GEO_OPTIONS } from '../../utils/maps';
 
 interface DeliveryMapProps {
   dealerCoords?: { lat: number; lng: number };
@@ -22,6 +28,7 @@ export default function DeliveryMap({
   const radiusCircleRef = useRef<any>(null);
   const liveLocationMarkerRef = useRef<any>(null);
   const liveAccuracyCircleRef = useRef<any>(null);
+  const hasCustomPushedPinRef = useRef<boolean>(false);
 
   const {
     deliveryLocation,
@@ -41,24 +48,50 @@ export default function DeliveryMap({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
 
-  // User live location state with fallback to cached coordinates
-  const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number; accuracy?: number } | null>(() => {
-    try {
-      const lat = localStorage.getItem('userLat');
-      const lng = localStorage.getItem('userLng');
-      if (lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng))) {
-        return { lat: parseFloat(lat), lng: parseFloat(lng), accuracy: 40 };
-      }
-    } catch {}
-    return null;
+  // User live location state — defaults to active GPS/cached coordinates
+  const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number; accuracy?: number }>(() => {
+    const coords = getUserLiveCoordinates();
+    return { lat: coords.lat, lng: coords.lng, accuracy: 35 };
   });
 
-  // Active target location being viewed/edited
-  const activeLocation = activeMapTab === 'delivery' ? deliveryLocation : pickupLocation;
+  // Effective dealer coordinates: passed from props, or read from active dealer profile, or default hub
+  const effectiveDealerCoords = dealerCoords || (() => {
+    try {
+      const p = localStorage.getItem('ab_dealer_profile');
+      if (p) {
+        const parsed = JSON.parse(p);
+        if (parsed.latitude && parsed.longitude) {
+          return { lat: Number(parsed.latitude), lng: Number(parsed.longitude) };
+        }
+      }
+    } catch {}
+    return { lat: DEFAULT_DEALER_COORDS.lat, lng: DEFAULT_DEALER_COORDS.lng };
+  })();
 
-  // Default coordinate: dealer or current location or Chennai central
-  const defaultLat = activeLocation?.lat || deliveryLocation?.lat || liveCoords?.lat || dealerCoords?.lat || 13.0418;
-  const defaultLng = activeLocation?.lng || deliveryLocation?.lng || liveCoords?.lng || dealerCoords?.lng || 80.2341;
+  const effectiveDealerName = dealerName || (() => {
+    try {
+      const p = localStorage.getItem('ab_dealer_profile');
+      if (p) return JSON.parse(p).businessName || 'Dealer Shop';
+    } catch {}
+    return 'Dealer Shop';
+  })();
+
+  // Clamps coordinates so marker physically CANNOT move outside the 5.0 km radius
+  const clampToDealerRadius = (lat: number, lng: number): { lat: number; lng: number; clamped: boolean } => {
+    const dist = calculateHaversineDistanceKm(effectiveDealerCoords.lat, effectiveDealerCoords.lng, lat, lng);
+    if (dist <= 5.0) {
+      return { lat, lng, clamped: false };
+    }
+    const ratio = 4.95 / dist;
+    const clampedLat = effectiveDealerCoords.lat + (lat - effectiveDealerCoords.lat) * ratio;
+    const clampedLng = effectiveDealerCoords.lng + (lng - effectiveDealerCoords.lng) * ratio;
+    return { lat: clampedLat, lng: clampedLng, clamped: true };
+  };
+
+  // Default coordinate: clamped within 5km radius
+  const initialClamped = clampToDealerRadius(liveCoords.lat, liveCoords.lng);
+  const defaultLat = initialClamped.lat;
+  const defaultLng = initialClamped.lng;
 
   // Create custom pin icons for Delivery and Pickup
   const createPinIcon = (color: string, label: string) => {
@@ -76,6 +109,26 @@ export default function DeliveryMap({
       `,
       iconSize: [42, 46],
       iconAnchor: [21, 46]
+    });
+  };
+
+  // Dealer Shop Location Marker
+  const createDealerShopIcon = (name: string) => {
+    const L = (window as any).L;
+    if (!L) return null;
+    return L.divIcon({
+      className: 'dealer-shop-marker',
+      html: `
+        <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;">
+          <div style="background:#2B5CE0;color:white;min-width:44px;padding:5px 12px;border-radius:20px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,0.5);border:2px solid #ffffff;font-size:11px;font-weight:800;font-family:Manrope,sans-serif;white-space:nowrap;gap:5px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            ${name}
+          </div>
+          <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #2B5CE0;margin-top:-1px;"></div>
+        </div>
+      `,
+      iconSize: [140, 42],
+      iconAnchor: [70, 42]
     });
   };
 
@@ -104,7 +157,7 @@ export default function DeliveryMap({
   useEffect(() => {
     if (!navigator.geolocation) return;
 
-    const handlePos = (pos: GeolocationPosition) => {
+    const handlePos = async (pos: GeolocationPosition) => {
       const lat = pos.coords.latitude;
       const lng = pos.coords.longitude;
       const accuracy = pos.coords.accuracy;
@@ -113,29 +166,39 @@ export default function DeliveryMap({
         localStorage.setItem('userLat', String(lat));
         localStorage.setItem('userLng', String(lng));
       } catch {}
+
+      // If user hasn't manually moved pin away to a custom spot, keep delivery marker on live location (clamped to 5km)
+      if (!hasCustomPushedPinRef.current) {
+        const clamped = clampToDealerRadius(lat, lng);
+        if (deliveryMarkerRef.current && activeMapTab === 'delivery') {
+          deliveryMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+        }
+        if (mapInstanceRef.current) {
+          mapInstanceRef.current.panTo([clamped.lat, clamped.lng]);
+        }
+        const address = await reverseGeocodeLocation(clamped.lat, clamped.lng);
+        setDeliveryLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
+      }
     };
 
     navigator.geolocation.getCurrentPosition(
       handlePos,
       (err) => {
         console.log('Live location note:', err.message);
-        if (!liveCoords && deliveryLocation) {
-          setLiveCoords({ lat: deliveryLocation.lat, lng: deliveryLocation.lng, accuracy: 50 });
-        }
       },
-      { enableHighAccuracy: false, timeout: 4000, maximumAge: 120000 }
+      HIGH_ACCURACY_GEO_OPTIONS
     );
 
     const watchId = navigator.geolocation.watchPosition(
       handlePos,
       () => {},
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
     );
 
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, []);
+  }, [dealerCoords, activeMapTab]);
 
   // Initialize or update Leaflet map
   useEffect(() => {
@@ -155,52 +218,148 @@ export default function DeliveryMap({
         attribution: '© OpenStreetMap contributors'
       }).addTo(map);
 
-      // Delivery pin (Black)
+      // 1. Dealer Shop Location Marker (always shown clearly to customer)
+      const shopIcon = createDealerShopIcon(effectiveDealerName);
+      const shopMarker = L.marker([effectiveDealerCoords.lat, effectiveDealerCoords.lng], {
+        icon: shopIcon,
+        interactive: true,
+        zIndexOffset: 1200
+      }).addTo(map);
+
+      shopMarker.bindTooltip(`${effectiveDealerName} (Vehicle Garage)`, {
+        direction: 'top',
+        offset: [0, -14],
+        className: 'gmaps-live-tooltip'
+      });
+
+      // 2. 5km Radius Restriction Boundary circle around dealer shop
+      const circle = L.circle([effectiveDealerCoords.lat, effectiveDealerCoords.lng], {
+        radius: 5000,
+        color: '#2B5CE0',
+        weight: 2,
+        fillColor: '#2B5CE0',
+        fillOpacity: 0.1,
+        dashArray: '6, 6',
+        interactive: false
+      }).addTo(map);
+      radiusCircleRef.current = circle;
+
+      // 3. Live Location Marker (round pulsating Google Maps dot) - placed at live location
+      const liveIcon = createLiveLocationIcon();
+      const liveMarker = L.marker([liveCoords.lat, liveCoords.lng], {
+        icon: liveIcon,
+        zIndexOffset: 1000,
+        interactive: true
+      }).addTo(map);
+
+      liveMarker.bindTooltip('Your Live Location', {
+        direction: 'top',
+        offset: [0, -12],
+        className: 'gmaps-live-tooltip'
+      });
+
+      liveMarker.on('click', async () => {
+        hasCustomPushedPinRef.current = false;
+        const clamped = clampToDealerRadius(liveCoords.lat, liveCoords.lng);
+        const address = await reverseGeocodeLocation(clamped.lat, clamped.lng);
+        if (activeMapTab === 'delivery') {
+          if (deliveryMarkerRef.current) deliveryMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+          setDeliveryLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
+        } else {
+          if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+          setPickupLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
+        }
+        map.panTo([clamped.lat, clamped.lng]);
+      });
+
+      // 4. Accuracy circle
+      const accuracyCircle = L.circle([liveCoords.lat, liveCoords.lng], {
+        radius: Math.min(Math.max(liveCoords.accuracy || 35, 25), 120),
+        color: '#4285F4',
+        weight: 1,
+        opacity: 0.35,
+        fillColor: '#4285F4',
+        fillOpacity: 0.08,
+        interactive: false
+      }).addTo(map);
+
+      // 5. Delivery pin (Black) - restricted within 5km radius of dealer shop
       const delIcon = createPinIcon('#111111', sameAsDelivery ? 'Delivery & Pickup' : 'Delivery');
       const delMarker = L.marker([defaultLat, defaultLng], {
         icon: delIcon,
-        draggable: true
+        draggable: true,
+        zIndexOffset: 2000
       }).addTo(map);
 
-      delMarker.on('dragend', async () => {
+      // Restrict dragging strictly within 5km boundary
+      delMarker.on('drag', () => {
         const pos = delMarker.getLatLng();
-        const address = await reverseGeocodeLocation(pos.lat, pos.lng);
-        setDeliveryLocation({ address, lat: pos.lat, lng: pos.lng }, dealerCoords);
-      });
-
-      map.on('click', async (e: any) => {
-        const { lat, lng } = e.latlng;
-        const address = await reverseGeocodeLocation(lat, lng);
-
-        if (activeMapTab === 'delivery') {
-          delMarker.setLatLng([lat, lng]);
-          setDeliveryLocation({ address, lat, lng }, dealerCoords);
-        } else {
-          if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([lat, lng]);
-          setPickupLocation({ address, lat, lng }, dealerCoords);
+        const check = clampToDealerRadius(pos.lat, pos.lng);
+        if (check.clamped) {
+          delMarker.setLatLng([check.lat, check.lng]);
         }
       });
 
-      // 5km radius circle around dealer
-      if (dealerCoords) {
-        const circle = L.circle([dealerCoords.lat, dealerCoords.lng], {
-          radius: 5000,
-          color: '#2B5CE0',
-          weight: 1.5,
-          fillColor: '#2B5CE0',
-          fillOpacity: 0.08,
-          dashArray: '4, 4'
-        }).addTo(map);
-        radiusCircleRef.current = circle;
-      }
+      delMarker.on('dragend', async () => {
+        hasCustomPushedPinRef.current = true;
+        const pos = delMarker.getLatLng();
+        const check = clampToDealerRadius(pos.lat, pos.lng);
+        if (check.clamped) {
+          delMarker.setLatLng([check.lat, check.lng]);
+        }
+        const address = await reverseGeocodeLocation(check.lat, check.lng);
+        setDeliveryLocation({ address, lat: check.lat, lng: check.lng }, effectiveDealerCoords);
+      });
+
+      // Restrict map click strictly within 5km boundary
+      map.on('click', async (e: any) => {
+        hasCustomPushedPinRef.current = true;
+        const { lat, lng } = e.latlng;
+        const check = clampToDealerRadius(lat, lng);
+        const address = await reverseGeocodeLocation(check.lat, check.lng);
+
+        if (activeMapTab === 'delivery') {
+          delMarker.setLatLng([check.lat, check.lng]);
+          setDeliveryLocation({ address, lat: check.lat, lng: check.lng }, effectiveDealerCoords);
+        } else {
+          if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([check.lat, check.lng]);
+          setPickupLocation({ address, lat: check.lat, lng: check.lng }, effectiveDealerCoords);
+        }
+      });
 
       mapInstanceRef.current = map;
       deliveryMarkerRef.current = delMarker;
+      liveLocationMarkerRef.current = liveMarker;
+      liveAccuracyCircleRef.current = accuracyCircle;
+
+      // Fit map to show both dealer shop and 5km radius clearly
+      try {
+        map.fitBounds(circle.getBounds(), { padding: [25, 25] });
+      } catch {}
+
+      // Ensure deliveryLocation is initialized
+      if (!deliveryLocation || (deliveryLocation.lat !== defaultLat && !hasCustomPushedPinRef.current)) {
+        reverseGeocodeLocation(defaultLat, defaultLng).then(address => {
+          setDeliveryLocation({ address, lat: defaultLat, lng: defaultLng }, effectiveDealerCoords);
+        });
+      }
     } else {
       setTimeout(() => {
-        mapInstanceRef.current.invalidateSize();
+        mapInstanceRef.current?.invalidateSize();
       }, 150);
     }
+
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        deliveryMarkerRef.current = null;
+        pickupMarkerRef.current = null;
+        liveLocationMarkerRef.current = null;
+        liveAccuracyCircleRef.current = null;
+        radiusCircleRef.current = null;
+      }
+    };
   }, [dealerCoords, isExpanded]);
 
   // Update markers when locations or sameAsDelivery change
@@ -210,42 +369,73 @@ export default function DeliveryMap({
 
     // Delivery marker position & icon
     if (deliveryLocation) {
-      deliveryMarkerRef.current.setLatLng([deliveryLocation.lat, deliveryLocation.lng]);
+      const clampedDel = clampToDealerRadius(deliveryLocation.lat, deliveryLocation.lng);
+      deliveryMarkerRef.current.setLatLng([clampedDel.lat, clampedDel.lng]);
       const delLabel = sameAsDelivery ? 'Delivery & Pickup' : 'Delivery';
       deliveryMarkerRef.current.setIcon(createPinIcon('#111111', delLabel));
     }
 
-    // Pickup marker management
-    if (!sameAsDelivery && pickupLocation) {
+    // Pickup marker management: strictly clamped within 5km radius of dealer shop
+    if (!sameAsDelivery && (pickupLocation || deliveryLocation)) {
+      const currentLoc = pickupLocation || deliveryLocation!;
+      const clampedPick = clampToDealerRadius(currentLoc.lat, currentLoc.lng);
+      const pickLat = clampedPick.lat;
+      const pickLng = clampedPick.lng;
+
       if (!pickupMarkerRef.current) {
         const pickIcon = createPinIcon('#2B5CE0', 'Return Pickup');
-        const pickMarker = L.marker([pickupLocation.lat, pickupLocation.lng], {
+        const pickMarker = L.marker([pickLat, pickLng], {
           icon: pickIcon,
-          draggable: true
+          draggable: true,
+          zIndexOffset: 1800
         }).addTo(mapInstanceRef.current);
 
-        pickMarker.on('dragend', async () => {
+        // Strict boundary restriction while dragging Return Pickup
+        pickMarker.on('drag', () => {
           const pos = pickMarker.getLatLng();
-          const address = await reverseGeocodeLocation(pos.lat, pos.lng);
-          setPickupLocation({ address, lat: pos.lat, lng: pos.lng }, dealerCoords);
+          const check = clampToDealerRadius(pos.lat, pos.lng);
+          if (check.clamped) {
+            pickMarker.setLatLng([check.lat, check.lng]);
+          }
+        });
+
+        pickMarker.on('dragend', async () => {
+          hasCustomPushedPinRef.current = true;
+          const pos = pickMarker.getLatLng();
+          const check = clampToDealerRadius(pos.lat, pos.lng);
+          if (check.clamped) {
+            pickMarker.setLatLng([check.lat, check.lng]);
+          }
+          const address = await reverseGeocodeLocation(check.lat, check.lng);
+          setPickupLocation({ address, lat: check.lat, lng: check.lng }, effectiveDealerCoords);
         });
 
         pickupMarkerRef.current = pickMarker;
       } else {
-        pickupMarkerRef.current.setLatLng([pickupLocation.lat, pickupLocation.lng]);
+        pickupMarkerRef.current.setLatLng([pickLat, pickLng]);
         pickupMarkerRef.current.setIcon(createPinIcon('#2B5CE0', 'Return Pickup'));
+      }
+
+      // If pickupLocation was missing or out of bounds, synchronize back to state
+      if (!pickupLocation || clampedPick.clamped) {
+        reverseGeocodeLocation(pickLat, pickLng).then(address => {
+          setPickupLocation({ address, lat: pickLat, lng: pickLng }, effectiveDealerCoords);
+        });
       }
     } else if (sameAsDelivery && pickupMarkerRef.current) {
       mapInstanceRef.current.removeLayer(pickupMarkerRef.current);
       pickupMarkerRef.current = null;
     }
 
-    // Pan map to active tab location
-    const targetLoc = activeMapTab === 'delivery' ? deliveryLocation : (pickupLocation || deliveryLocation);
-    if (targetLoc) {
-      mapInstanceRef.current.panTo([targetLoc.lat, targetLoc.lng]);
+    // Only pan if user has explicitly dragged or selected a location
+    if (hasCustomPushedPinRef.current) {
+      const targetLoc = activeMapTab === 'delivery' ? deliveryLocation : (pickupLocation || deliveryLocation);
+      if (targetLoc && mapInstanceRef.current) {
+        const clampedTarget = clampToDealerRadius(targetLoc.lat, targetLoc.lng);
+        mapInstanceRef.current.panTo([clampedTarget.lat, clampedTarget.lng]);
+      }
     }
-  }, [deliveryLocation, pickupLocation, sameAsDelivery, activeMapTab]);
+  }, [deliveryLocation, pickupLocation, sameAsDelivery, activeMapTab, effectiveDealerCoords]);
 
   // Synchronize Google Maps style live location pointer and accuracy halo on map
   useEffect(() => {
@@ -278,7 +468,7 @@ export default function DeliveryMap({
       const liveIcon = createLiveLocationIcon();
       const marker = L.marker([lat, lng], {
         icon: liveIcon,
-        zIndexOffset: 1500,
+        zIndexOffset: 1000,
         interactive: true
       }).addTo(map);
 
@@ -289,37 +479,44 @@ export default function DeliveryMap({
       });
 
       marker.on('click', async () => {
-        const address = await reverseGeocodeLocation(lat, lng);
+        hasCustomPushedPinRef.current = false;
+        const clamped = clampToDealerRadius(lat, lng);
+        const address = await reverseGeocodeLocation(clamped.lat, clamped.lng);
         if (activeMapTab === 'delivery') {
-          setDeliveryLocation({ address, lat, lng }, dealerCoords);
-          if (deliveryMarkerRef.current) deliveryMarkerRef.current.setLatLng([lat, lng]);
+          if (deliveryMarkerRef.current) deliveryMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+          setDeliveryLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
         } else {
-          setPickupLocation({ address, lat, lng }, dealerCoords);
-          if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([lat, lng]);
+          if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+          setPickupLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
         }
+        map.panTo([clamped.lat, clamped.lng]);
       });
 
       liveLocationMarkerRef.current = marker;
     } else {
       liveLocationMarkerRef.current.setLatLng([lat, lng]);
     }
-  }, [liveCoords, activeMapTab, dealerCoords]);
+  }, [liveCoords, activeMapTab, effectiveDealerCoords]);
 
-  // Center on user live location immediately and responsively
-  const handleLocateMe = () => {
+  // Center on user live location immediately and reset delivery pointer to live location (clamped to 5km limit)
+  const handleLocateMe = async () => {
     setIsLocating(true);
+    hasCustomPushedPinRef.current = false;
 
     // 1. Instant fly: if coordinates are already known or cached, re-center immediately (0ms delay)
     if (liveCoords && mapInstanceRef.current) {
-      mapInstanceRef.current.flyTo([liveCoords.lat, liveCoords.lng], 16, { animate: true, duration: 0.7 });
-    } else {
-      const cachedLat = localStorage.getItem('userLat');
-      const cachedLng = localStorage.getItem('userLng');
-      if (cachedLat && cachedLng && mapInstanceRef.current) {
-        const lat = parseFloat(cachedLat);
-        const lng = parseFloat(cachedLng);
-        setLiveCoords({ lat, lng, accuracy: 30 });
-        mapInstanceRef.current.flyTo([lat, lng], 16, { animate: true, duration: 0.7 });
+      const clamped = clampToDealerRadius(liveCoords.lat, liveCoords.lng);
+      mapInstanceRef.current.flyTo([clamped.lat, clamped.lng], 16, { animate: true, duration: 0.6 });
+      if (activeMapTab === 'delivery') {
+        if (deliveryMarkerRef.current) deliveryMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+      } else {
+        if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+      }
+      const address = await reverseGeocodeLocation(clamped.lat, clamped.lng);
+      if (activeMapTab === 'delivery') {
+        setDeliveryLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
+      } else {
+        setPickupLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
       }
     }
 
@@ -328,9 +525,9 @@ export default function DeliveryMap({
       return;
     }
 
-    // 2. Fast background refresh using cached network/GPS fix (maximumAge: 2 mins)
+    // 2. Fast background refresh using fresh GPS fix
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         const accuracy = pos.coords.accuracy;
@@ -340,8 +537,20 @@ export default function DeliveryMap({
           localStorage.setItem('userLng', String(lng));
         } catch {}
 
+        const clamped = clampToDealerRadius(lat, lng);
         if (mapInstanceRef.current) {
-          mapInstanceRef.current.flyTo([lat, lng], 16, { animate: true, duration: 0.6 });
+          mapInstanceRef.current.flyTo([clamped.lat, clamped.lng], 16, { animate: true, duration: 0.6 });
+        }
+        if (activeMapTab === 'delivery') {
+          if (deliveryMarkerRef.current) deliveryMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+        } else {
+          if (pickupMarkerRef.current) pickupMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+        }
+        const address = await reverseGeocodeLocation(clamped.lat, clamped.lng);
+        if (activeMapTab === 'delivery') {
+          setDeliveryLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
+        } else {
+          setPickupLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords);
         }
         setIsLocating(false);
       },
@@ -349,10 +558,9 @@ export default function DeliveryMap({
         console.warn('Geolocation fast lookup fallback:', err.message);
         setIsLocating(false);
       },
-      { enableHighAccuracy: false, timeout: 3500, maximumAge: 120000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
     );
 
-    // Auto-clear loading spinner after 500ms so the button remains crisp and responsive
     setTimeout(() => {
       setIsLocating(false);
     }, 500);
@@ -378,45 +586,47 @@ export default function DeliveryMap({
   const handleSelectSuggestion = (item: { display_name: string; lat: number; lon: number }) => {
     setShowSuggestions(false);
     setSearchQuery('');
+    hasCustomPushedPinRef.current = true;
     const shortAddress = item.display_name.split(',').slice(0, 3).join(',').trim();
+    const clamped = clampToDealerRadius(item.lat, item.lon);
 
     if (activeMapTab === 'delivery') {
       setDeliveryLocation({
         address: shortAddress,
-        lat: item.lat,
-        lng: item.lon
-      }, dealerCoords);
+        lat: clamped.lat,
+        lng: clamped.lng
+      }, effectiveDealerCoords);
 
       if (mapInstanceRef.current && deliveryMarkerRef.current) {
-        mapInstanceRef.current.flyTo([item.lat, item.lon], 15);
-        deliveryMarkerRef.current.setLatLng([item.lat, item.lon]);
+        mapInstanceRef.current.flyTo([clamped.lat, clamped.lng], 15);
+        deliveryMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
       }
     } else {
       setPickupLocation({
         address: shortAddress,
-        lat: item.lat,
-        lng: item.lon
-      }, dealerCoords);
+        lat: clamped.lat,
+        lng: clamped.lng
+      }, effectiveDealerCoords);
 
       if (mapInstanceRef.current && pickupMarkerRef.current) {
-        mapInstanceRef.current.flyTo([item.lat, item.lon], 15);
-        pickupMarkerRef.current.setLatLng([item.lat, item.lon]);
+        mapInstanceRef.current.flyTo([clamped.lat, clamped.lng], 15);
+        pickupMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
       }
     }
   };
 
-  const eligibility = checkDealerEligibility(dealerCoords);
+  const eligibility = checkDealerEligibility(effectiveDealerCoords);
 
-  const deliveryDistance = deliveryLocation && dealerCoords
-    ? calculateHaversineDistanceKm(deliveryLocation.lat, deliveryLocation.lng, dealerCoords.lat, dealerCoords.lng)
+  const deliveryDistance = deliveryLocation && effectiveDealerCoords
+    ? calculateHaversineDistanceKm(deliveryLocation.lat, deliveryLocation.lng, effectiveDealerCoords.lat, effectiveDealerCoords.lng)
     : null;
 
-  const returnPickupDistance = (pickupLocation || deliveryLocation) && dealerCoords
+  const returnPickupDistance = (pickupLocation || deliveryLocation) && effectiveDealerCoords
     ? calculateHaversineDistanceKm(
         (pickupLocation || deliveryLocation)!.lat,
         (pickupLocation || deliveryLocation)!.lng,
-        dealerCoords.lat,
-        dealerCoords.lng
+        effectiveDealerCoords.lat,
+        effectiveDealerCoords.lng
       )
     : null;
 
@@ -431,7 +641,7 @@ export default function DeliveryMap({
               onClick={() => setActiveMapTab('delivery')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeMapTab === 'delivery'
-                  ? 'bg-[#2B5CE0] text-white shadow-sm'
+                  ? 'bg-[#2B5CE0] text-white'
                   : 'text-gray-400 hover:text-white'
               }`}
             >
@@ -441,13 +651,13 @@ export default function DeliveryMap({
               type="button"
               onClick={() => {
                 if (sameAsDelivery) {
-                  setSameAsDelivery(false, dealerCoords);
+                  setSameAsDelivery(false, effectiveDealerCoords);
                 }
                 setActiveMapTab('pickup');
               }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeMapTab === 'pickup'
-                  ? 'bg-[#2B5CE0] text-white shadow-sm'
+                  ? 'bg-[#2B5CE0] text-white'
                   : 'text-gray-400 hover:text-white'
               }`}
             >
@@ -461,7 +671,7 @@ export default function DeliveryMap({
               type="checkbox"
               checked={sameAsDelivery}
               onChange={(e) => {
-                setSameAsDelivery(e.target.checked, dealerCoords);
+                setSameAsDelivery(e.target.checked, effectiveDealerCoords);
                 if (e.target.checked) {
                   setActiveMapTab('delivery');
                 }
@@ -529,8 +739,8 @@ export default function DeliveryMap({
                   <div className="px-4 py-2.5 text-xs text-gray-400">Searching locations in India...</div>
                 ) : suggestions.length > 0 ? (
                   suggestions.map((item, idx) => {
-                    const distToDealer = dealerCoords
-                      ? calculateHaversineDistanceKm(item.lat, item.lon, dealerCoords.lat, dealerCoords.lng)
+                    const distToDealer = effectiveDealerCoords
+                      ? calculateHaversineDistanceKm(item.lat, item.lon, effectiveDealerCoords.lat, effectiveDealerCoords.lng)
                       : null;
                     const isExceeded = distToDealer !== null && distToDealer > 5.0;
 
@@ -615,7 +825,7 @@ export default function DeliveryMap({
       </div>
 
       {/* Real-time Distance and Range status bar */}
-      {dealerCoords && (
+      {effectiveDealerCoords && (
         <div className="mt-2.5 space-y-1 text-xs px-1">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 bg-[#242424] p-2 rounded-xl border border-gray-700/80">
             <div className="flex items-center gap-1.5">

@@ -1,4 +1,5 @@
-import { X, Check, Heart } from 'lucide-react';
+import { useState } from 'react';
+import { X, Heart, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import type { Car } from './CarCard';
 import { useDelivery } from '../../context/DeliveryContext';
 import { useWishlist } from '../../context/WishlistContext';
@@ -12,10 +13,8 @@ export default function CarDetailModal({
   onClose: () => void;
   onBook: () => void;
 }) {
+  const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
   const {
-    deliveryLocation,
-    pickupLocation,
-    sameAsDelivery,
     checkDealerEligibility,
     isDeliverySelected,
     setIsDeliverySelected,
@@ -24,17 +23,73 @@ export default function CarDetailModal({
   const { isCarInWishlist, toggleWishlistCar } = useWishlist();
   const eligibility = checkDealerEligibility(car.dealerCoordinates);
 
+  const photos = car.photos && car.photos.length > 0
+    ? car.photos
+    : ["https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"];
+
+  const handlePrevPhoto = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentPhotoIndex(prev => (prev === 0 ? photos.length - 1 : prev - 1));
+  };
+
+  const handleNextPhoto = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentPhotoIndex(prev => (prev === photos.length - 1 ? 0 : prev + 1));
+  };
+
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 animate-in fade-in">
       <div className="w-full sm:max-w-md h-[90vh] sm:h-auto sm:max-h-[90vh] bg-[#1E1E1E] sm:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-full sm:zoom-in-95 rounded-t-3xl border border-gray-800 font-sans">
         
-        {/* Image Header */}
-        <div className="relative h-64 sm:h-72 w-full shrink-0 bg-gray-800">
-          <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover" />
+        {/* Image Header with Carousel */}
+        <div className="relative h-64 sm:h-72 w-full shrink-0 bg-gray-900 group">
+          <img 
+            src={photos[currentPhotoIndex]} 
+            alt={car.model} 
+            className="w-full h-full object-cover transition-opacity duration-200" 
+          />
+
+          {/* Carousel Arrows */}
+          {photos.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={handlePrevPhoto}
+                className="absolute left-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur-md transition-all active:scale-90 z-20"
+                aria-label="Previous image"
+              >
+                <ChevronLeft size={20} />
+              </button>
+              <button
+                type="button"
+                onClick={handleNextPhoto}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur-md transition-all active:scale-90 z-20"
+                aria-label="Next image"
+              >
+                <ChevronRight size={20} />
+              </button>
+
+              {/* Dots */}
+              <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 z-20">
+                {photos.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setCurrentPhotoIndex(i)}
+                    className={`h-2 rounded-full bg-white transition-all ${
+                      i === currentPhotoIndex ? 'w-5 opacity-100' : 'w-2 opacity-50 hover:opacity-80'
+                    }`}
+                    aria-label={`Photo ${i + 1}`}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+
           <button
             type="button"
             onClick={() => toggleWishlistCar(car)}
-            className="absolute top-4 right-14 p-2 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full transition-colors"
+            className="absolute top-4 right-14 p-2 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full transition-colors z-20"
           >
             <Heart 
               size={18} 
@@ -45,7 +100,7 @@ export default function CarDetailModal({
           </button>
           <button 
             onClick={onClose}
-            className="absolute top-4 right-4 p-2 bg-black/50 hover:bg-black/80 backdrop-blur-md rounded-full text-white transition-colors"
+            className="absolute top-4 right-4 p-2 bg-black/50 hover:bg-black/80 backdrop-blur-md rounded-full text-white transition-colors z-20"
           >
             <X size={20} />
           </button>
@@ -55,23 +110,50 @@ export default function CarDetailModal({
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <div className="flex justify-between items-start mb-4">
             <div>
-              <h2 className="text-2xl font-bold text-white mb-1">{car.manufacturer} {car.model}</h2>
-              <p className="text-gray-400">{car.dealerName}</p>
+              <h2 className="text-2xl font-bold text-white leading-tight">{car.manufacturer} {car.model}</h2>
             </div>
           </div>
-          
-          <div className="flex gap-2 flex-wrap mb-6">
-            <span className="px-3 py-1 bg-[#2A2A2A] rounded-full text-xs font-semibold text-gray-300 border border-gray-700">{car.transmission}</span>
-            <span className="px-3 py-1 bg-[#2A2A2A] rounded-full text-xs font-semibold text-gray-300 border border-gray-700">{car.fuelType}</span>
-            <span className="px-3 py-1 bg-[#2A2A2A] rounded-full text-xs font-semibold text-gray-300 border border-gray-700">{car.seats} Seats</span>
-            <span className="px-3 py-1 bg-[#2A2A2A] rounded-full text-xs font-semibold text-gray-300 border border-gray-700">{car.year}</span>
+
+          {/* Complete Vehicle Specifications Card */}
+          <div className="mb-5 rounded-2xl bg-[#111111] border border-gray-800 p-3.5 space-y-2 text-xs shadow-sm">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Vehicle Specifications</div>
+            {(car.rcNumber || car.plateNumber) && (
+              <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
+                <span className="text-gray-400">RC Plate</span>
+                <span className="font-mono text-white font-bold">{car.rcNumber || car.plateNumber}</span>
+              </div>
+            )}
+            {car.year && (
+              <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
+                <span className="text-gray-400">Year</span>
+                <span className="text-white font-medium">{car.year}</span>
+              </div>
+            )}
+            <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
+              <span className="text-gray-400">Transmission</span>
+              <span className="text-white font-medium">{car.transmission}</span>
+            </div>
+            <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
+              <span className="text-gray-400">Fuel Type</span>
+              <span className="text-white font-medium">{car.fuelType}</span>
+            </div>
+            <div className={`flex justify-between items-center py-1 ${car.variant ? 'border-b border-gray-800/60' : ''}`}>
+              <span className="text-gray-400">Seating Capacity</span>
+              <span className="text-white font-medium">{car.seats} Passengers</span>
+            </div>
+            {car.variant && (
+              <div className="flex justify-between items-center py-1">
+                <span className="text-gray-400">Variant</span>
+                <span className="text-white font-medium">{car.variant}</span>
+              </div>
+            )}
           </div>
 
           {/* Delivery & Pickup Section */}
-          <div className="mb-6 rounded-2xl bg-[#2A2A2A] border border-gray-700 overflow-hidden">
+          <div className="mb-5 rounded-2xl bg-[#2A2A2A] border border-gray-700 overflow-hidden">
             {eligibility.status === 'unavailable' && (
               <div
-                onClick={() => openMapModal(car.dealerCoordinates)}
+                onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
                 className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#323232] active:scale-[0.99] transition-all cursor-pointer group"
               >
                 <div>
@@ -82,9 +164,9 @@ export default function CarDetailModal({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    openMapModal(car.dealerCoordinates);
+                    openMapModal(car.dealerCoordinates, 'delivery', car.dealerName);
                   }}
-                  className="text-xs font-bold text-white bg-[#2B5CE0] group-hover:bg-blue-600 px-4 py-2.5 rounded-xl shrink-0 transition-colors shadow-md shadow-blue-900/30 whitespace-nowrap"
+                  className="text-xs font-bold text-white bg-[#2B5CE0] group-hover:bg-blue-600 px-4 py-2.5 rounded-xl shrink-0 transition-colors whitespace-nowrap"
                 >
                   Choose on map
                 </button>
@@ -96,38 +178,23 @@ export default function CarDetailModal({
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <span className="text-xs font-bold text-emerald-400">Delivery Available (Within 5 km)</span>
+                    <span className="text-xs font-bold text-emerald-400">Delivery Available</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => openMapModal(car.dealerCoordinates)}
-                    className="text-xs text-[#2B5CE0] hover:underline font-semibold"
+                    onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
+                    className="text-xs text-white hover:text-gray-300 font-semibold transition-colors"
                   >
                     Change on map
                   </button>
                 </div>
 
-                {/* Locations preview */}
-                <div className="p-2.5 bg-[#1C1C1C] rounded-xl border border-gray-750 text-xs space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-gray-400 shrink-0">Dropoff:</span>
-                    <span className="text-white font-medium truncate text-right">
-                      {deliveryLocation?.address} ({eligibility.deliveryDistanceKm} km)
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-gray-400 shrink-0">Return:</span>
-                    <span className="text-white font-medium truncate text-right">
-                      {sameAsDelivery ? 'Same as dropoff' : `${pickupLocation?.address} (${eligibility.pickupDistanceKm} km)`}
-                    </span>
-                  </div>
-                </div>
-
+                {/* Delivery checkbox */}
                 <label 
-                  className="pt-2 border-t border-gray-700/80 flex items-center justify-between cursor-pointer select-none"
+                  className="pt-1 flex items-center justify-between cursor-pointer select-none"
                 >
                   <span className="text-xs font-bold text-white">
-                    Add Delivery & Pickup — <span className="text-[#2B5CE0]">₹350</span>
+                    Add Delivery & Pickup — <span className="text-white">₹350</span>
                   </span>
                   <input
                     type="checkbox"
@@ -143,9 +210,6 @@ export default function CarDetailModal({
               <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <span className="text-xs font-bold text-amber-400 block">Out of Delivery Range</span>
-                  <p className="text-[11px] text-gray-400 mt-0.5 leading-snug">
-                    {eligibility.message || 'Exceeds 5 km limit'} • Self-pickup only
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -159,12 +223,12 @@ export default function CarDetailModal({
           </div>
 
           {/* Car features list */}
-          <ul className="space-y-3 mb-4">
-            <li className="flex items-center gap-3 text-sm text-gray-300">
-              <Check size={18} className="text-[#2B5CE0] shrink-0" /> Regularly serviced & sanitized
+          <ul className="space-y-2.5 mb-4">
+            <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
+              <Check size={16} className="text-[#2B5CE0] shrink-0" /> {car.sanitizationPolicy || 'Regularly serviced & sanitised before every trip'}
             </li>
-            <li className="flex items-center gap-3 text-sm text-gray-300">
-              <Check size={18} className="text-[#2B5CE0] shrink-0" /> Unlimited kilometers
+            <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
+              <Check size={16} className="text-[#2B5CE0] shrink-0" /> Verified RC registration & comprehensive coverage
             </li>
           </ul>
         </div>
@@ -179,7 +243,7 @@ export default function CarDetailModal({
           </div>
           <button 
             onClick={onBook}
-            className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-10 rounded-2xl transition-colors shadow-lg shadow-blue-900/20"
+            className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-10 rounded-2xl transition-colors"
           >
             Book Now
           </button>

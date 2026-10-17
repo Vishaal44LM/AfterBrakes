@@ -21,9 +21,42 @@ export default function Explore() {
   const [endTime, setEndTime] = useState(() => sessionStorage.getItem('explore_endTime') || '6:00 PM');
   const [filters, setFilters] = useState<any>(() => JSON.parse(sessionStorage.getItem('explore_filters') || '{}'));
   
-  const [dealers, setDealers] = useState<Dealer[]>(() => JSON.parse(sessionStorage.getItem('explore_dealers') || '[]'));
+  const [dealers, setDealers] = useState<Dealer[]>(() => {
+    try {
+      const raw = sessionStorage.getItem('explore_dealers');
+      const sStart = sessionStorage.getItem('explore_startDate');
+      const sEnd = sessionStorage.getItem('explore_endDate');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+
+      let list = parsed.filter((d: any) => d.id !== 'd1' && d.id !== 'd2' && d.id !== 'd3' && !d.name?.includes('Chennai City Motors') && !d.name?.includes('Anna Nagar Rentals') && !d.name?.includes('Nandhi Speed Rentals'));
+
+      list = list.map((d: any) => ({
+        ...d,
+        cars: Array.isArray(d.cars) ? d.cars.filter((c: any) => {
+          if (String(c.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return false;
+          if (sStart && sEnd && c.isBooked) return false;
+          return true;
+        }) : []
+      })).filter((d: any) => d.cars.length > 0);
+
+      return list;
+    } catch {
+      return [];
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
+
+  // On mount: if user had already searched, trigger fresh search to ensure data is updated
+  useEffect(() => {
+    if (location && startDate && endDate && hasSearched) {
+      searchDealers(location, startDate, endDate, filters).then(results => {
+        setDealers(results);
+      }).catch(console.error);
+    }
+  }, []);
 
   useEffect(() => {
     sessionStorage.setItem('explore_location', location);
@@ -46,7 +79,8 @@ export default function Explore() {
     end: string, 
     sTime: string = startTime, 
     eTime: string = endTime, 
-    activeFilters: any = filters
+    activeFilters: any = filters,
+    userCoords?: { lat: number; lng: number }
   ) => {
     setLocation(loc);
     setStartDate(start);
@@ -61,7 +95,7 @@ export default function Explore() {
 
     setLoading(true);
     try {
-      const results = await searchDealers(loc, start, end, activeFilters);
+      const results = await searchDealers(loc, start, end, activeFilters, userCoords);
       setDealers(results);
     } catch (err) {
       console.error(err);
@@ -114,8 +148,8 @@ export default function Explore() {
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-3.5 border-b border-gray-800">
-        <div className="max-w-3xl mx-auto w-full space-y-2 sm:space-y-0">
+      <div className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-5 py-3.5 border-b border-gray-800">
+        <div className="max-w-md mx-auto w-full space-y-2 sm:space-y-0">
           <div className="flex items-center gap-2.5">
             {/* Location Search Bar */}
             <button 
@@ -182,14 +216,14 @@ export default function Explore() {
       </div>
       
       {/* Main Content Area */}
-      <div className="p-4 sm:p-6 pb-8">
+      <div className="max-w-md mx-auto w-full px-5 py-4 pb-8">
         {!hasSearched ? (
           <div className="flex flex-col items-center justify-center pt-24 text-center px-4">
             <h1 className="text-3xl sm:text-4xl font-bold mb-4">Find your ride</h1>
             <p className="text-gray-400 mb-8 max-w-sm">Search by location and dates to find the best rental cars near you.</p>
             <button 
               onClick={() => setIsSearchOpen(true)}
-              className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-8 rounded-full transition-colors shadow-lg"
+              className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-8 rounded-full transition-colors"
             >
               Start searching
             </button>
@@ -232,7 +266,7 @@ export default function Explore() {
                         </button>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                      <div className="grid grid-cols-1 gap-4">
                         {dealers.map(dealer => (
                           <DealerCard 
                             key={dealer.id} 
@@ -253,7 +287,7 @@ export default function Explore() {
       <SearchModal 
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
-        onSearch={(loc, start, end, sTime, eTime) => performSearch(loc, start, end, sTime || '9:00 AM', eTime || '6:00 PM')}
+        onSearch={(loc, start, end, sTime, eTime, coords) => performSearch(loc, start, end, sTime || '9:00 AM', eTime || '6:00 PM', filters, coords)}
       />
 
       <FilterModal 
