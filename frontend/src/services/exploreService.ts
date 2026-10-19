@@ -8,6 +8,8 @@ export interface Dealer {
   id: string;
   name: string;
   location: string;
+  address?: string;
+  fullAddress?: string;
   coordinates: { lat: number; lng: number };
   rating: number;
   ratingCount?: number;
@@ -253,6 +255,8 @@ function getLocalDealersFallback(
           id: profile.id || 'dealer-local',
           name: profile.businessName || 'After Brakes Partner',
           location: profile.locality ? `${profile.locality}, ${profile.city}` : (profile.city || profile.fullAddress || 'Chennai'),
+          address: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
+          fullAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
           coordinates: { lat: dealerLat, lng: dealerLng },
           rating: typeof profile.rating === 'number' ? profile.rating : 0,
           ratingCount: typeof profile.ratingCount === 'number' ? profile.ratingCount : 0,

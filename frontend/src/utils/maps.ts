@@ -66,12 +66,16 @@ export function getGmapsDirectionsUrl(
 export function getGmapsLocationUrl(
   lat?: number | string | null,
   lng?: number | string | null,
-  address?: string | null
+  address?: string | null,
+  label?: string | null
 ): string {
   const { numLat, numLng, hasCoords } = parseCoords(lat, lng);
 
   // Prefer exact coordinates — places a precise pin on Google Maps
   if (hasCoords) {
+    if (label && label.trim()) {
+      return `https://www.google.com/maps?q=${numLat},${numLng}+(${encodeURIComponent(label.trim())})`;
+    }
     return `https://www.google.com/maps/search/?api=1&query=${numLat},${numLng}`;
   }
 
@@ -89,7 +93,42 @@ export function getGmapsLocationUrl(
     placeName = DEFAULT_DEALER_ADDRESS;
   }
 
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeName)}`;
+  const query = label && label.trim() ? `${label.trim()}, ${placeName}` : placeName;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+/**
+ * Returns an accurate Google Maps URL that pinpoints the EXACT dealer shop location.
+ * When exact coordinates are available:
+ * Uses https://www.google.com/maps?q=lat,lng+(ShopName)
+ * This drops a precise pin at the dealer's exact shop coordinates with the shop name labeled,
+ * preventing Google Maps from defaulting to a common town/neighborhood centroid.
+ *
+ * When coordinates are absent:
+ * Uses https://www.google.com/maps/search/?api=1&query=ShopName,+DetailedAddress
+ * targeting the specific shop instead of a generic town/city name.
+ */
+export function getDealerShopMapUrl(
+  lat?: number | string | null,
+  lng?: number | string | null,
+  shopName?: string,
+  fullAddress?: string
+): string {
+  const { numLat, numLng, hasCoords } = parseCoords(lat, lng);
+  const name = shopName && shopName.trim() ? shopName.trim() : 'Dealer Shop';
+
+  if (hasCoords) {
+    return `https://www.google.com/maps?q=${numLat},${numLng}+(${encodeURIComponent(name)})`;
+  }
+
+  // Build the most specific address query possible to avoid common locality centroids
+  let address = fullAddress && fullAddress.trim() ? fullAddress.trim() : '';
+  if (!address || address === 'Chennai' || address === 'Nandhivaram, Chennai') {
+    address = DEFAULT_DEALER_ADDRESS;
+  }
+
+  const query = `${name}, ${address}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 /**

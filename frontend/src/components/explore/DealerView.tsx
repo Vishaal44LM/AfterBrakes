@@ -3,7 +3,7 @@ import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink } from 'lucide-react'
 import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
 import { useWishlist } from '../../context/WishlistContext';
-import { getGmapsDirectionsUrl } from '../../utils/maps';
+import { getDealerShopMapUrl } from '../../utils/maps';
 
 export default function DealerView({ 
   dealer, 
@@ -45,6 +45,11 @@ export default function DealerView({
     });
   }, [dealer.cars, searchQuery]);
 
+  const exactLat = dealer.coordinates?.lat ?? dealer.cars?.[0]?.dealerCoordinates?.lat;
+  const exactLng = dealer.coordinates?.lng ?? dealer.cars?.[0]?.dealerCoordinates?.lng;
+  const exactAddress = dealer.fullAddress || dealer.address || dealer.cars?.[0]?.dealerAddress || dealer.location;
+  const shopMapUrl = getDealerShopMapUrl(exactLat, exactLng, dealer.name, exactAddress);
+
   return (
     <div className="fixed inset-0 z-50 bg-[#1E1E1E] overflow-y-auto animate-in fade-in slide-in-from-bottom-8">
       {/* Sticky Header */}
@@ -55,11 +60,11 @@ export default function DealerView({
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-lg text-white truncate">{dealer.name}</h2>
           <a
-            href={getGmapsDirectionsUrl(dealer.coordinates?.lat, dealer.coordinates?.lng, dealer.location)}
+            href={shopMapUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 mt-0.5"
-            title="Get Google Maps directions to dealer"
+            title={`View ${dealer.name}'s exact shop location on Google Maps`}
           >
             <MapPin size={11} className="shrink-0" />
             <span className="truncate">{dealer.location}</span>
