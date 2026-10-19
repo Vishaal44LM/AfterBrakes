@@ -406,11 +406,13 @@ export default function Bookings() {
                 {/* Rating Action or Display if trip ended */}
                 {isBookingTripEnded(b) && (
                   b.rated ? (
-                    <div className="w-full bg-[#1A1A1A] border border-gray-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between mt-1">
-                      <span className="text-xs text-gray-400 font-medium">You Rated</span>
-                      <div className="flex items-center gap-1.5 bg-black px-2.5 py-1 rounded-full">
-                        <Star size={12} className="fill-[#F5CD47] text-[#F5CD47]" />
-                        <span className="text-xs font-bold text-[#F5CD47]">{Number(b.rating || 5).toFixed(1)}</span>
+                    <div className="flex justify-center mt-1 w-full">
+                      <div className="bg-[#1A1A1A] border border-gray-800 rounded-xl px-4 py-2 flex items-center gap-2.5 shadow-sm">
+                        <span className="text-xs text-gray-400 font-medium">You Rated</span>
+                        <div className="flex items-center gap-1.5 bg-black px-2.5 py-1 rounded-full">
+                          <Star size={12} className="fill-[#F5CD47] text-[#F5CD47]" />
+                          <span className="text-xs font-bold text-[#F5CD47]">{Number(b.rating || 5).toFixed(1)}</span>
+                        </div>
                       </div>
                     </div>
                   ) : (
