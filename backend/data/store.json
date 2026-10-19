@@ -19,7 +19,7 @@
       "identityStatus": "APPROVED",
       "locationStatus": "APPROVED",
       "createdAt": "2026-10-16T18:20:38.461Z",
-      "updatedAt": "2026-10-19T14:57:32.795Z"
+      "updatedAt": "2026-10-19T15:33:08.310Z"
     }
   ],
   "vehicles": [
@@ -50,8 +50,8 @@
       "listingStatus": "APPROVED",
       "availabilityStatus": "AVAILABLE",
       "createdAt": "2026-10-16T16:30:10.730Z",
-      "updatedAt": "2026-10-19T14:57:32.795Z",
-      "deliveryOption": "self_pickup"
+      "updatedAt": "2026-10-19T15:33:08.310Z",
+      "deliveryOption": "delivery_and_pickup"
     },
     {
       "id": "veh-bike-101",
@@ -75,7 +75,7 @@
       "deliveryOption": "self_pickup",
       "isSanitized": true,
       "sanitizationPolicy": "Sanitised thoroughly before every handover",
-      "updatedAt": "2026-10-19T14:57:32.795Z"
+      "updatedAt": "2026-10-19T15:33:08.310Z"
     },
     {
       "id": "veh-bike-102",
@@ -99,7 +99,7 @@
       "deliveryOption": "self_pickup",
       "isSanitized": true,
       "sanitizationPolicy": "Sanitised thoroughly before every handover",
-      "updatedAt": "2026-10-19T14:57:32.795Z"
+      "updatedAt": "2026-10-19T15:33:08.310Z"
     }
   ],
   "bookings": [

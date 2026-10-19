@@ -229,7 +229,9 @@ export default function Explore() {
       <div className="max-w-md mx-auto w-full px-5 py-4 pb-8">
         {!hasSearched ? (
           <div className="flex flex-col items-center justify-center min-h-[65vh] text-center px-4">
-            <h1 className="text-3xl sm:text-4xl font-bold mb-6">Find your ride</h1>
+            <h1 className="text-3xl sm:text-4xl font-bold mb-6 text-white">
+              Find your ride<span className="text-[1.35em] font-black inline-block leading-none text-white ml-0.5">.</span>
+            </h1>
             <button 
               onClick={() => setIsSearchOpen(true)}
               className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"

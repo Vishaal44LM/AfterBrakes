@@ -250,7 +250,7 @@ function DealerVehicleCard({
                   : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
             >
-              Drop off and return pickup
+              Drop off and Return Pickup
             </button>
           </div>
         </div>
