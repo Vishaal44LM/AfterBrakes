@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '../utils/prisma';
 import { processDocumentOCR, validateDLNumber, validateAadhaarNumber } from '../utils/ocrService';
+import { sendInvoiceEmail } from '../utils/email';
 
 const router = Router();
 
@@ -40,6 +41,8 @@ export interface InMemoryDealer {
 export interface InMemoryVehicle {
   id: string;
   dealerId: string;
+  vehicleType?: 'car' | 'bike';
+  cc?: number | string;
   manufacturer: string;
   model: string;
   variant: string;
@@ -59,6 +62,7 @@ export interface InMemoryVehicle {
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   createdAt: string;
   updatedAt: string;
 }
@@ -133,10 +137,19 @@ export const saveStoreToDisk = () => {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
+    let existingUsers: any[] = [];
+    if (fs.existsSync(STORE_FILE)) {
+      try {
+        const raw = fs.readFileSync(STORE_FILE, 'utf-8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.users)) existingUsers = parsed.users;
+      } catch {}
+    }
     const data = {
       dealers: Array.from(memoryDealers.values()),
       vehicles: Array.from(memoryVehicles.values()),
       bookings: Array.from(memoryBookings.values()),
+      users: existingUsers
     };
     fs.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
   } catch (err) {
@@ -232,6 +245,7 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
         isDealer: true,
         dealer: {
           ...dealer,
+          email: dealer.email || (req as any).userEmail,
           rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
           ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
           applicationStatus: 'APPROVED',
@@ -251,6 +265,7 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
       isDealer: true,
       dealer: {
         ...singleDealer,
+        email: singleDealer.email || (req as any).userEmail,
         rating: typeof singleDealer.rating === 'number' ? singleDealer.rating : 0,
         ratingCount: typeof singleDealer.ratingCount === 'number' ? singleDealer.ratingCount : 0,
         applicationStatus: 'APPROVED',
@@ -266,6 +281,54 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
     isDealer: false,
     message: 'User is not currently registered as a dealer'
   });
+});
+
+/**
+ * DELETE /api/dealer/me
+ * Permanently deletes the dealer account, associated vehicles, and data
+ */
+router.delete('/me', authenticateDealerUser, async (req: Request, res: Response) => {
+  const userId = (req as any).userId;
+  const dId = getDealerId(req);
+
+  try {
+    // Delete vehicles belonging to this dealer
+    for (const [vId, vehicle] of memoryVehicles.entries()) {
+      if (vehicle.dealerId === dId || (userId && vehicle.dealerId === userId)) {
+        memoryVehicles.delete(vId);
+      }
+    }
+
+    // Delete bookings belonging to this dealer
+    for (const [bId, booking] of memoryBookings.entries()) {
+      if (booking.dealerId === dId || (userId && booking.dealerId === userId)) {
+        memoryBookings.delete(bId);
+      }
+    }
+
+    // Delete dealer record
+    if (dId && memoryDealers.has(dId)) {
+      memoryDealers.delete(dId);
+    }
+    for (const [id, dealer] of memoryDealers.entries()) {
+      if (dealer.userId === userId || dealer.id === dId) {
+        memoryDealers.delete(id);
+      }
+    }
+    if (memoryDealers.has('dealer-fallback_user_id')) {
+      memoryDealers.delete('dealer-fallback_user_id');
+    }
+
+    saveStoreToDisk();
+
+    return res.json({
+      success: true,
+      message: 'Dealer account deleted successfully.'
+    });
+  } catch (err) {
+    console.error('Error deleting dealer account:', err);
+    return res.status(500).json({ success: false, message: 'Failed to delete dealer account.' });
+  }
 });
 
 /**
@@ -505,6 +568,8 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
   const dealerId = getDealerId(req);
 
   const {
+    vehicleType = 'car',
+    cc,
     manufacturer,
     model,
     variant = 'Mid',
@@ -563,13 +628,15 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
   const vehicleRecord: InMemoryVehicle = {
     id: vehicleId,
     dealerId,
+    vehicleType: vehicleType === 'bike' ? 'bike' : 'car',
+    cc: cc || '',
     manufacturer,
     model,
-    variant,
+    variant: vehicleType === 'bike' ? '' : (variant || 'Mid'),
     year: Number(year),
     fuelType,
     transmission,
-    seats: Number(seats),
+    seats: vehicleType === 'bike' ? 2 : Number(seats || 5),
     rcNumber: rcNumber || '',
     rcDocUrl,
     isSanitized: Boolean(isSanitized),
@@ -581,6 +648,7 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
     photos: photos || [],
     listingStatus: isDraft ? 'DRAFT' : 'APPROVED',
     availabilityStatus: 'AVAILABLE',
+    deliveryOption: (req.body.deliveryOption as any) || 'delivery_and_pickup',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
@@ -871,6 +939,46 @@ router.post('/bookings', async (req: Request, res: Response) => {
 });
 
 /**
+ * POST /api/dealer/send-invoice
+ * Send invoice PDF and summary via email
+ */
+router.post('/send-invoice', async (req: Request, res: Response) => {
+  try {
+    const { email, customerName, vehicleName, invoiceNum, totalAmount, pdfBase64, startDate, endDate, startTime, endTime } = req.body;
+    if (!email) {
+      return res.status(400).json({ success: false, error: 'Recipient email address is required' });
+    }
+
+    const result = await sendInvoiceEmail({
+      toEmail: email,
+      customerName: customerName || 'Valued Customer',
+      vehicleName: vehicleName || 'Vehicle',
+      invoiceNum: invoiceNum || 'AB-INV',
+      totalAmount: Number(totalAmount) || 0,
+      startDate,
+      endDate,
+      startTime,
+      endTime,
+      pdfBase64
+    });
+
+    return res.json({
+      success: true,
+      message: `Invoice sent successfully to ${email}`,
+      result
+    });
+  } catch (err: any) {
+    console.error('[Dealer Route] Error sending invoice:', err);
+    return res.status(500).json({
+      success: false,
+      error: err.message || 'Failed to dispatch invoice email'
+    });
+  }
+});
+
+
+
+/**
  * POST /api/dealer/admin/verify
  * Integration point for administrative verification of dealer or vehicle
  */
@@ -987,6 +1095,7 @@ router.get('/search', async (req: Request, res: Response) => {
     location = '',
     startDate = '',
     endDate = '',
+    vehicleType,
     userLat,
     userLng,
     lat,
@@ -1039,6 +1148,8 @@ router.get('/search', async (req: Request, res: Response) => {
 
       return {
         id: v.id,
+        vehicleType: v.vehicleType || 'car',
+        cc: v.cc || '',
         manufacturer: v.manufacturer,
         model: v.model,
         variant: v.variant || '',
@@ -1050,6 +1161,7 @@ router.get('/search', async (req: Request, res: Response) => {
         rcNumber: v.rcNumber || '',
         plateNumber: v.rcNumber || '',
         availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+        deliveryOption: v.deliveryOption || 'delivery_and_pickup',
         isSanitized: v.isSanitized ?? true,
         sanitizationPolicy: v.sanitizationPolicy || 'Fully sanitised before every trip',
         dealerName: dealer.businessName,
@@ -1067,6 +1179,13 @@ router.get('/search', async (req: Request, res: Response) => {
     let filteredCars = (startDate && endDate)
       ? mappedCars.filter(c => !c.isBooked)
       : mappedCars;
+
+    // Filter by vehicle type (cars vs bikes)
+    if (vehicleType === 'bikes') {
+      filteredCars = filteredCars.filter(c => c.vehicleType === 'bike');
+    } else if (vehicleType === 'cars') {
+      filteredCars = filteredCars.filter(c => c.vehicleType !== 'bike');
+    }
 
     // Apply customer filters
     if (manufacturer && typeof manufacturer === 'string' && manufacturer.trim()) {
@@ -1119,6 +1238,75 @@ router.get('/search', async (req: Request, res: Response) => {
   results.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
 
   return res.json(results);
+});
+
+/**
+ * GET /api/dealer/filter-options & GET /api/dealers/filter-options & /public/filter-options
+ * Dynamic filter options based strictly on currently listed vehicles from dealers
+ */
+router.get(['/filter-options', '/public/filter-options'], async (req: Request, res: Response) => {
+  const { vehicleType = 'cars' } = req.query;
+
+  const manufacturersSet = new Set<string>();
+  const modelsMap: Record<string, Set<string>> = {};
+  const transmissionsSet = new Set<string>();
+  const fuelTypesSet = new Set<string>();
+  let minPrice = Infinity;
+  let maxPrice = 0;
+  let count = 0;
+
+  for (const v of memoryVehicles.values()) {
+    if (v.listingStatus === 'REJECTED' || v.listingStatus === 'DRAFT') continue;
+    if (String(v.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') continue;
+    if (String(v.availabilityStatus || '').toUpperCase() === 'UNLISTED') continue;
+
+    const isBike = v.vehicleType === 'bike';
+    if (vehicleType === 'bikes' && !isBike) continue;
+    if (vehicleType === 'cars' && isBike) continue;
+
+    const manu = (v.manufacturer || '').trim();
+    const mod = (v.model || '').trim();
+
+    if (manu) {
+      manufacturersSet.add(manu);
+      if (!modelsMap[manu]) {
+        modelsMap[manu] = new Set<string>();
+      }
+      if (mod) {
+        modelsMap[manu].add(mod);
+      }
+    }
+
+    if (v.transmission) {
+      transmissionsSet.add(v.transmission.trim());
+    }
+    if (v.fuelType) {
+      fuelTypesSet.add(v.fuelType.trim());
+    }
+    if (typeof v.pricePerDay === 'number' && v.pricePerDay > 0) {
+      if (v.pricePerDay < minPrice) minPrice = v.pricePerDay;
+      if (v.pricePerDay > maxPrice) maxPrice = v.pricePerDay;
+    }
+    count++;
+  }
+
+  const manufacturers = Array.from(manufacturersSet).sort();
+  const models: Record<string, string[]> = {};
+  for (const [m, mSet] of Object.entries(modelsMap)) {
+    models[m] = Array.from(mSet).sort();
+  }
+
+  return res.json({
+    success: true,
+    vehicleType,
+    totalVehicles: count,
+    manufacturers,
+    models,
+    transmissions: Array.from(transmissionsSet),
+    fuelTypes: Array.from(fuelTypesSet),
+    minPrice: minPrice === Infinity ? (vehicleType === 'bikes' ? 300 : 1000) : minPrice,
+    maxPrice: maxPrice === 0 ? (vehicleType === 'bikes' ? 5000 : 20000) : maxPrice
+  });
 });
 
 /**
@@ -1184,7 +1372,7 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
  * Returns list of approved dealers & approved vehicles for Explore page integration
  */
 router.get('/public/approved-dealers', async (req: Request, res: Response) => {
-  const { startDate = '', endDate = '' } = req.query;
+  const { startDate = '', endDate = '', vehicleType } = req.query;
   const approvedDealers: any[] = [];
 
   for (const dealer of memoryDealers.values()) {
@@ -1211,6 +1399,8 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
 
           return {
             id: v.id,
+            vehicleType: v.vehicleType || 'car',
+            cc: v.cc || '',
             manufacturer: v.manufacturer,
             model: v.model,
             variant: v.variant || '',
@@ -1222,6 +1412,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
             rcNumber: v.rcNumber || '',
             plateNumber: v.rcNumber || '',
             availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+            deliveryOption: v.deliveryOption || 'delivery_and_pickup',
             isSanitized: v.isSanitized ?? true,
             sanitizationPolicy: v.sanitizationPolicy || 'Fully sanitised before every trip',
             dealerName: dealer.businessName,
@@ -1235,9 +1426,15 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
           };
         });
 
-      const availableCars = (startDate && endDate)
+      let availableCars = (startDate && endDate)
         ? approvedCars.filter(c => !c.isBooked)
         : approvedCars;
+
+      if (vehicleType === 'bikes') {
+        availableCars = availableCars.filter(c => c.vehicleType === 'bike');
+      } else if (vehicleType === 'cars') {
+        availableCars = availableCars.filter(c => c.vehicleType !== 'bike');
+      }
 
       if (availableCars.length > 0) {
         approvedDealers.push({

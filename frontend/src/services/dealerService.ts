@@ -33,6 +33,8 @@ export interface DealerProfile {
 export interface VehicleListing {
   id: string;
   dealerId: string;
+  vehicleType?: 'car' | 'bike';
+  cc?: number | string;
   manufacturer: string;
   model: string;
   variant: string;
@@ -41,6 +43,7 @@ export interface VehicleListing {
   transmission: string;
   seats: number;
   rcNumber: string;
+  odometer?: number;
   rcDocUrl?: string;
   isSanitized: boolean;
   sanitizationPolicy?: string;
@@ -51,6 +54,7 @@ export interface VehicleListing {
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   createdAt?: string;
 }
 
@@ -283,6 +287,8 @@ export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDra
   const newVeh: VehicleListing = {
     id: `veh-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     dealerId: 'current-dealer',
+    vehicleType: data.vehicleType || 'car',
+    cc: data.cc || '',
     manufacturer: data.manufacturer || '',
     model: data.model || '',
     variant: data.variant || '',
@@ -423,19 +429,25 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
         for (const cb of localCustomerBookings) {
           const cbCustomer = cb.customerName || cb.renterName || 'Verified Customer';
           const cbPhone = cb.customerPhone || cb.renterPhone || '';
+          const cbVehId = cb.car?.id || cb.vehicleId || '';
           
           const isDuplicate = backendList.some(b => 
             b.id === cb.id || 
-            (b.startDate === cb.startDate && 
-             b.endDate === cb.endDate && 
-             (b.customerName?.toLowerCase() === cbCustomer.toLowerCase() || 
-              (cbPhone && b.customerPhone === cbPhone)))
+            b.bookingReference === cb.bookingReference ||
+            (b.vehicleId && cbVehId && b.vehicleId === cbVehId && (
+              b.customerName?.toLowerCase() === cbCustomer.toLowerCase() ||
+              (cbPhone && b.customerPhone === cbPhone) ||
+              (b.startDate <= cb.endDate && b.endDate >= cb.startDate)
+            )) ||
+            (b.customerName?.toLowerCase() === cbCustomer.toLowerCase() && 
+             (b.startDate === cb.startDate || b.endDate === cb.endDate))
           );
 
           if (!isDuplicate) {
+            const isEnded = cb.status === 'completed' || cb.rated || (cb.endDate && new Date(cb.endDate) < new Date());
             backendList.push({
               id: cb.id,
-              vehicleId: cb.car?.id || '',
+              vehicleId: cbVehId,
               dealerId: cb.car?.dealerId || 'dealer-main',
               customerName: cbCustomer,
               customerPhone: cbPhone || '+91 98401 92831',
@@ -445,7 +457,7 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
               startTime: cb.startTime,
               endTime: cb.endTime,
               durationDays: cb.durationDays || 1,
-              rentalPrice: cb.rentalPrice || 0,
+              rentalPrice: cb.rentalPrice || cb.estimatedTotal || 0,
               hasDelivery: Boolean(cb.hasDelivery),
               deliveryFee: cb.deliveryFee || (cb.hasDelivery ? 350 : 0),
               deliveryAddress: cb.deliveryLocation?.address,
@@ -455,8 +467,8 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
               pickupLat: cb.pickupLocation?.lat || cb.deliveryLocation?.lat,
               pickupLng: cb.pickupLocation?.lng || cb.deliveryLocation?.lng,
               sameAsDelivery: cb.sameAsDelivery !== false,
-              estimatedTotal: cb.estimatedTotal || 0,
-              status: 'UPCOMING',
+              estimatedTotal: cb.estimatedTotal || cb.rentalPrice || 0,
+              status: (isEnded ? 'COMPLETED' : (cb.status ? String(cb.status).toUpperCase() : 'UPCOMING')) as 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED',
               vehicle: cb.car
             });
           }
@@ -465,10 +477,12 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
     }
   } catch (err) {}
 
-  // Deduplicate any duplicate bookings across backendList
+  // Deduplicate any duplicate bookings across backendList by vehicle & customer
   const seenKeys = new Set<string>();
   const deduplicatedList = backendList.filter(b => {
-    const key = `${b.startDate}_${b.endDate}_${b.customerPhone || b.customerName}`;
+    const custKey = (b.customerName || '').toLowerCase().trim();
+    const vehKey = b.vehicleId || b.vehicle?.id || '';
+    const key = `${vehKey}_${custKey}`;
     if (seenKeys.has(key)) return false;
     seenKeys.add(key);
     return true;
@@ -520,5 +534,17 @@ export const rateDealer = async (
   }
 
   return res.data;
+};
+
+export const deleteDealerAccount = async (): Promise<boolean> => {
+  try {
+    await axios.delete(`${API_URL}/dealer/me`, { headers: getAuthHeaders() });
+  } catch (e) {
+    console.warn('API error deleting dealer account:', e);
+  }
+  localStorage.removeItem('ab_dealer_profile');
+  localStorage.removeItem('ab_dealer_vehicles');
+  localStorage.removeItem('ab_dealer_bookings');
+  return true;
 };
 

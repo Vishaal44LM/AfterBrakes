@@ -1,4 +1,3 @@
-import React from 'react';
 
 export function SwitchIcon({ className = "w-5 h-5 text-white" }: { className?: string }) {
   return (

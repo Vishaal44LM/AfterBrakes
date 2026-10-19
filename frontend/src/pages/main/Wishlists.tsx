@@ -26,7 +26,6 @@ export default function Wishlists() {
     <div className="px-5 pt-8 pb-24 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full">
       <div className="w-full mb-6">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Wishlist</h1>
-        <p className="text-xs text-gray-400 mt-1">Saved vehicles and favorite partner dealerships</p>
       </div>
       
       {wishlistDealers.length === 0 && wishlistCars.length === 0 ? (
@@ -35,7 +34,7 @@ export default function Wishlists() {
             <Heart size={28} className="text-gray-500" />
           </div>
           <h2 className="text-xl font-bold mb-2">No saved items</h2>
-          <p className="text-gray-400 mb-6">Explore the map and tap the heart icon to save your favorite cars and dealers.</p>
+          <p className="text-gray-400 mb-6">Explore the map and tap the heart icon to save your favorite cars and bikes dealers</p>
           <button 
             onClick={() => navigate('/explore')}
             className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-2.5 px-6 rounded-full transition-colors"

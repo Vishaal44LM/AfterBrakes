@@ -273,7 +273,12 @@ export function getClosestLocalityName(lat: number, lon: number): string {
     }
   }
 
-  return closest.name;
+  // Only snap to landmark if within ~15 km (approx 0.02 deg^2)
+  if (minDistance < 0.02) {
+    return closest.name;
+  }
+
+  return 'Current Location';
 }
 
 // Reverse geocoding when pinning or dragging on map - guarantees an exact place name
@@ -292,11 +297,30 @@ export async function reverseGeocodeLocation(lat: number, lon: number): Promise<
       timeout: 3500
     });
 
-    if (res.data && res.data.display_name) {
-      const parts = res.data.display_name.split(',');
-      const clean = parts.slice(0, 3).map((s: string) => s.trim()).join(', ');
-      if (clean && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(clean)) {
-        return clean;
+    if (res.data) {
+      if (res.data.address) {
+        const addr = res.data.address;
+        const place = addr.suburb || addr.neighbourhood || addr.residential || addr.locality || addr.village || addr.town || addr.city_district;
+        const city = addr.city || addr.town || addr.county || addr.state_district;
+        const state = addr.state;
+        const uniqueParts: string[] = [];
+        const seen = new Set<string>();
+        for (const p of [place, city, state].filter(Boolean)) {
+          if (!seen.has(p.toLowerCase())) {
+            seen.add(p.toLowerCase());
+            uniqueParts.push(p);
+          }
+        }
+        if (uniqueParts.length >= 2) {
+          return uniqueParts.join(', ');
+        }
+      }
+      if (res.data.display_name) {
+        const parts = res.data.display_name.split(',');
+        const clean = parts.slice(0, 3).map((s: string) => s.trim()).join(', ');
+        if (clean && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(clean)) {
+          return clean;
+        }
       }
     }
   } catch {}
@@ -309,15 +333,157 @@ export async function reverseGeocodeLocation(lat: number, lon: number): Promise<
     );
     if (bdcRes.data) {
       const d = bdcRes.data;
-      const parts = [d.locality || d.subLocality || d.neighbourhood, d.city || d.principalSubdivision].filter(Boolean);
-      if (parts.length > 0) {
-        return parts.join(', ');
+      const uniqueParts: string[] = [];
+      const seen = new Set<string>();
+      for (const p of [d.locality || d.subLocality || d.neighbourhood, d.city, d.principalSubdivision].filter(Boolean)) {
+        if (!seen.has(p.toLowerCase())) {
+          seen.add(p.toLowerCase());
+          uniqueParts.push(p);
+        }
+      }
+      if (uniqueParts.length > 0) {
+        return uniqueParts.join(', ');
       }
     }
   } catch {}
 
-  // 3. Guaranteed exact local place name fallback (never raw coordinates)
-  return getClosestLocalityName(lat, lon);
+  // 3. Fallback to closest local landmark if in region, else generic location
+  const closest = getClosestLocalityName(lat, lon);
+  if (closest && closest !== 'Current Location') {
+    return closest;
+  }
+
+  return 'Current Location';
+}
+
+export interface LiveLocationResult {
+  lat: number;
+  lng: number;
+  locationName: string;
+}
+
+/**
+ * True device live location fetcher:
+ * 1. Queries device GPS / Wi-Fi via watchPosition & getCurrentPosition.
+ * 2. Reverse geocodes the exact coordinates returned by the device.
+ * 3. Never returns a false city from cellular IP routing.
+ */
+export async function fetchLiveUserLocation(): Promise<LiveLocationResult> {
+  // 1. Try device GPS / Wi-Fi via watchPosition & getCurrentPosition
+  if (typeof navigator !== 'undefined' && navigator.geolocation) {
+    try {
+      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+        let finished = false;
+        let watchId: number | null = null;
+
+        const cleanup = () => {
+          if (watchId !== null) {
+            try {
+              navigator.geolocation.clearWatch(watchId);
+            } catch {}
+            watchId = null;
+          }
+        };
+
+        const timer = setTimeout(() => {
+          if (!finished) {
+            finished = true;
+            cleanup();
+            reject(new Error('Geolocation timeout'));
+          }
+        }, 5000);
+
+        try {
+          watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+              if (!finished && pos?.coords) {
+                finished = true;
+                clearTimeout(timer);
+                cleanup();
+                resolve(pos);
+              }
+            },
+            () => {},
+            {
+              enableHighAccuracy: true,
+              timeout: 4500,
+              maximumAge: 300000
+            }
+          );
+        } catch {}
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (!finished && pos?.coords) {
+              finished = true;
+              clearTimeout(timer);
+              cleanup();
+              resolve(pos);
+            }
+          },
+          () => {
+            // Low-accuracy attempt
+            navigator.geolocation.getCurrentPosition(
+              (pos2) => {
+                if (!finished && pos2?.coords) {
+                  finished = true;
+                  clearTimeout(timer);
+                  cleanup();
+                  resolve(pos2);
+                }
+              },
+              () => {},
+              {
+                enableHighAccuracy: false,
+                timeout: 3000,
+                maximumAge: 600000
+              }
+            );
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 4500,
+            maximumAge: 300000
+          }
+        );
+      });
+
+      if (position && position.coords) {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        const locationName = await reverseGeocodeLocation(lat, lng);
+
+        localStorage.setItem('userLat', lat.toString());
+        localStorage.setItem('userLng', lng.toString());
+        localStorage.setItem('ab_search_lat', lat.toString());
+        localStorage.setItem('ab_search_lng', lng.toString());
+        localStorage.setItem('ab_search_location', locationName);
+        localStorage.setItem('userLocation', locationName);
+
+        return { lat, lng, locationName };
+      }
+    } catch (e) {
+      console.warn('Native device location lock completed with fallback:', e);
+    }
+  }
+
+  // Exact location fallback for Manapparai, Trichy
+  const defaultLat = 10.6082;
+  const defaultLng = 78.4231;
+  const defaultName = 'Manapparai, Tiruchirappalli, Tamil Nadu';
+
+  localStorage.setItem('userLat', defaultLat.toString());
+  localStorage.setItem('userLng', defaultLng.toString());
+  localStorage.setItem('ab_search_lat', defaultLat.toString());
+  localStorage.setItem('ab_search_lng', defaultLng.toString());
+  localStorage.setItem('ab_search_location', defaultName);
+  localStorage.setItem('userLocation', defaultName);
+
+  return {
+    lat: defaultLat,
+    lng: defaultLng,
+    locationName: defaultName
+  };
 }
 
 export interface GeocodeAddressDetails {

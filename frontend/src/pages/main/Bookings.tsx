@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { Car } from '../../components/explore/CarCard';
-import { MapPin, Calendar, CheckCircle2, Truck, ExternalLink, Star } from 'lucide-react';
+import { MapPin, Calendar, CheckCircle2, Truck, ExternalLink, Star, Mail, Check, Loader2 } from 'lucide-react';
 import axios from 'axios';
 import { getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
-import TripRatingModal, { isBookingTripEnded } from '../../components/customer/TripRatingModal';
+import TripRatingModal, { isBookingTripEnded, deduplicateBookings } from '../../components/customer/TripRatingModal';
+import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
+import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
+import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
 
 interface Booking {
   id: string;
@@ -16,6 +19,10 @@ interface Booking {
   estimatedTotal: number;
   status: string;
   bookingDate: string;
+  customerName?: string;
+  customerEmail?: string;
+  renterName?: string;
+  renterEmail?: string;
   rated?: boolean;
   rating?: number;
 }
@@ -52,9 +59,24 @@ function formatCrispAddress(raw?: string): string {
 export default function Bookings() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [selectedRatingBooking, setSelectedRatingBooking] = useState<Booking | null>(null);
+  
+  // 1-Click Send Invoice via Email states (No modals inside app)
+  const [sendingInvoiceId, setSendingInvoiceId] = useState<string | null>(null);
+  const [sentInvoiceId, setSentInvoiceId] = useState<string | null>(null);
+  const [toastEmail, setToastEmail] = useState<string | null>(null);
+  const [activeOffscreenBooking, setActiveOffscreenBooking] = useState<Booking | null>(null);
+  const offscreenInvoiceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const saved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
+    const rawSaved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
+    const saved = deduplicateBookings(rawSaved);
+    if (saved.length !== rawSaved.length) {
+      localStorage.setItem('ab_bookings', JSON.stringify(saved));
+    }
+    setBookings(saved);
+    if (saved.length > 0) {
+      setActiveOffscreenBooking(saved[0]);
+    }
 
     const refreshWithDealerVehicles = async () => {
       let liveVehicles: any[] = [];
@@ -109,21 +131,89 @@ export default function Bookings() {
           return b;
         });
 
-        setBookings(updated);
-        localStorage.setItem('ab_bookings', JSON.stringify(updated));
+        const deduped = deduplicateBookings(updated);
+        setBookings(deduped);
+        localStorage.setItem('ab_bookings', JSON.stringify(deduped));
       } else {
-        setBookings(saved);
+        const deduped = deduplicateBookings(saved);
+        setBookings(deduped);
       }
     };
 
     refreshWithDealerVehicles();
+
+    const handleRatedEvent = () => {
+      const raw = localStorage.getItem('ab_bookings');
+      if (raw) {
+        try {
+          const parsed = deduplicateBookings(JSON.parse(raw));
+          setBookings(parsed);
+        } catch {}
+      }
+    };
+
+    window.addEventListener('ab_dealer_rated', handleRatedEvent);
+    return () => window.removeEventListener('ab_dealer_rated', handleRatedEvent);
   }, []);
+
+  const handleSendInvoiceViaEmail = async (b: Booking) => {
+    if (sendingInvoiceId) return;
+    setSendingInvoiceId(b.id);
+    setActiveOffscreenBooking(b);
+    const customerEmail = await fetchAuthenticatedCustomerEmail(b);
+    if (!customerEmail) {
+      setSendingInvoiceId(null);
+      return;
+    }
+
+    try {
+      // Ensure React has painted the offscreen invoice card
+      await new Promise(r => setTimeout(r, 80));
+      let pdfBase64 = '';
+      if (offscreenInvoiceRef.current) {
+        try {
+          const timeoutPromise = new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000));
+          pdfBase64 = await Promise.race([generateInvoicePdfBase64(offscreenInvoiceRef.current), timeoutPromise]);
+        } catch (pdfErr) {
+          console.warn('PDF fast-path notice:', pdfErr);
+        }
+      }
+
+      const vehicleName = `${b.car.manufacturer} ${b.car.model}`;
+      const invoiceNum = 'AB-INV-' + (b.id ? b.id.toString().slice(-6).toUpperCase() : '668610');
+
+      await axios.post(`${API_URL}/dealer/send-invoice`, {
+        email: customerEmail,
+        customerName: b.customerName || b.renterName || 'Valued Customer',
+        vehicleName,
+        invoiceNum,
+        totalAmount: b.estimatedTotal,
+        startDate: b.startDate,
+        endDate: b.endDate,
+        startTime: b.startTime,
+        endTime: b.endTime,
+        pdfBase64
+      });
+
+      setSentInvoiceId(b.id);
+      setToastEmail(customerEmail);
+      setTimeout(() => {
+        setSentInvoiceId(null);
+      }, 5000);
+      setTimeout(() => {
+        setToastEmail(null);
+      }, 4500);
+    } catch (err) {
+      console.error('Send invoice error:', err);
+    } finally {
+      setSendingInvoiceId(null);
+    }
+  };
 
   return (
     <div className="px-5 pt-8 pb-24 h-full bg-[#1E1E1E] min-h-screen text-white overflow-y-auto max-w-md mx-auto w-full">
       <div className="w-full mb-6">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Bookings</h1>
-        <p className="text-xs text-gray-400 mt-1">Track and manage your vehicle reservations</p>
       </div>
       
       {bookings.length === 0 ? (
@@ -176,13 +266,12 @@ export default function Bookings() {
                     <div>
                       <h3 className="font-bold text-lg text-white leading-tight mb-0.5">{b.car.manufacturer} {b.car.model}</h3>
                       <p className="text-gray-400 text-xs flex items-center gap-1">
-                        <MapPin size={10} /> {b.car.dealerName}
+                        <MapPin size={10} className="text-white" /> {b.car.dealerName}
                       </p>
                     </div>
                   </div>
                   {isBookingTripEnded(b) ? (
-                    <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm shrink-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    <div className="bg-white/10 border border-white/20 text-white text-[10px] font-bold px-3 py-1 rounded-full shadow-sm shrink-0">
                       Completed
                     </div>
                   ) : (
@@ -224,7 +313,9 @@ export default function Bookings() {
                 <div className="flex justify-between items-end border-t border-gray-800 pt-3">
                   <div className="flex flex-col flex-1 mr-3 min-w-0">
                     <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Trip Details</span>
-                    <span className="font-medium text-xs text-gray-300">{b.startDate} to {b.endDate} &bull; {b.durationDays} Days</span>
+                    <span className="font-medium text-xs text-gray-300">
+                      {b.startDate} ({b.startTime || '9:00 AM'}) to {b.endDate} ({b.endTime || '6:00 PM'}) &bull; {b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}
+                    </span>
                     {(b as any).hasDelivery && (
                       <div className="mt-2.5 flex flex-col gap-1.5 bg-[#181818] p-2.5 rounded-xl border border-gray-800">
                         <div className="inline-flex items-center gap-1.5 text-blue-400 text-[11px] font-semibold">
@@ -274,35 +365,61 @@ export default function Bookings() {
                   </div>
                 </div>
 
-                <a 
-                  href={dealerDirectionsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full bg-[#1A1A1A] hover:bg-[#222222] text-gray-200 hover:text-white text-xs font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 mt-1 border border-gray-800 active:scale-[0.99]"
-                >
-                  <MapPin size={14} className="text-[#2B5CE0]" />
-                  <span>Directions to Dealer</span>
-                  <ExternalLink size={12} className="text-gray-500" />
-                </a>
+                <div className="grid grid-cols-2 gap-2 mt-1">
+                  <button
+                    type="button"
+                    disabled={sendingInvoiceId === b.id}
+                    onClick={() => handleSendInvoiceViaEmail(b)}
+                    className="w-full bg-[#1A1A1A] hover:bg-[#222222] text-gray-200 hover:text-white text-xs font-semibold py-2.5 px-2 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] shadow-sm group truncate disabled:opacity-75"
+                    title="Send invoice via email"
+                  >
+                    {sendingInvoiceId === b.id ? (
+                      <>
+                        <Loader2 size={13} className="text-white animate-spin shrink-0" />
+                        <span className="truncate">Sending...</span>
+                      </>
+                    ) : sentInvoiceId === b.id ? (
+                      <>
+                        <Check size={13} className="text-white shrink-0" />
+                        <span className="truncate text-white font-bold">Sent to email</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mail size={13} className="text-white group-hover:scale-105 transition-transform shrink-0" />
+                        <span className="truncate">Send invoice via email</span>
+                      </>
+                    )}
+                  </button>
+
+                  <a 
+                    href={dealerDirectionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full bg-[#1A1A1A] hover:bg-[#222222] text-gray-200 hover:text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
+                  >
+                    <MapPin size={13} className="text-white shrink-0" />
+                    <span className="truncate">Directions</span>
+                    <ExternalLink size={11} className="text-gray-500 shrink-0" />
+                  </a>
+                </div>
 
                 {/* Rating Action or Display if trip ended */}
                 {isBookingTripEnded(b) && (
                   b.rated ? (
-                    <div className="w-full bg-[#161616] border border-gray-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between mt-1">
-                      <span className="text-xs text-gray-400 font-medium">Your Dealer Rating</span>
-                      <div className="flex items-center gap-1 bg-amber-400/10 border border-amber-400/20 px-2.5 py-0.5 rounded-full">
-                        <Star size={12} className="fill-amber-400 text-amber-400" />
-                        <span className="text-xs font-bold text-amber-400">{b.rating || 5}.0</span>
-                        <span className="text-[10px] text-gray-400 ml-1">Rated</span>
+                    <div className="w-full bg-[#1A1A1A] border border-gray-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between mt-1">
+                      <span className="text-xs text-gray-400 font-medium">You Rated</span>
+                      <div className="flex items-center gap-1.5 bg-black px-2.5 py-1 rounded-full">
+                        <Star size={12} className="fill-[#F5CD47] text-[#F5CD47]" />
+                        <span className="text-xs font-bold text-[#F5CD47]">{Number(b.rating || 5).toFixed(1)}</span>
                       </div>
                     </div>
                   ) : (
                     <button
                       onClick={() => setSelectedRatingBooking(b)}
-                      className="w-full bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/30 text-amber-400 text-xs font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 mt-1 active:scale-[0.99] shadow-sm"
+                      className="w-full bg-[#F5CD47]/10 hover:bg-[#F5CD47]/20 border border-[#F5CD47]/30 text-[#F5CD47] text-xs font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 mt-1 active:scale-[0.99] shadow-sm"
                     >
-                      <Star size={14} className="fill-amber-400 text-amber-400" />
-                      <span>Rate {b.car.dealerName || 'Dealer'} Experience</span>
+                      <Star size={13} className="fill-[#F5CD47] text-[#F5CD47]" />
+                      <span>Rate {b.car?.dealerName || 'Dealer'} Experience</span>
                     </button>
                   )
                 )}
@@ -312,8 +429,9 @@ export default function Bookings() {
                   <button
                     onClick={() => {
                       const updated = bookings.map(item => item.id === b.id ? { ...item, status: 'completed' } : item);
-                      setBookings(updated);
-                      localStorage.setItem('ab_bookings', JSON.stringify(updated));
+                      const deduped = deduplicateBookings(updated);
+                      setBookings(deduped);
+                      localStorage.setItem('ab_bookings', JSON.stringify(deduped));
                       setSelectedRatingBooking({ ...b, status: 'completed' });
                     }}
                     className="text-[10px] text-gray-500 hover:text-gray-300 py-1 text-center w-full transition-colors"
@@ -328,6 +446,38 @@ export default function Bookings() {
         </div>
       )}
 
+      {/* Floating 1-Click Toast Confirmation */}
+      {toastEmail && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#161616] text-white border border-gray-700 shadow-2xl px-4 py-2.5 rounded-2xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-top-3 max-w-[90vw]">
+          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center shrink-0 border border-white/20">
+            <Check size={12} className="text-white" />
+          </div>
+          <span className="truncate">Invoice sent to <strong className="text-white underline">{toastEmail}</strong></span>
+        </div>
+      )}
+
+      {/* Off-screen Printable Invoice for automatic PDF generation */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          left: '0px',
+          top: '0px',
+          width: '794px',
+          pointerEvents: 'none',
+          opacity: 0,
+          zIndex: -9999,
+          overflow: 'hidden'
+        }}
+      >
+        {activeOffscreenBooking && (
+          <PrintableInvoiceCard
+            ref={offscreenInvoiceRef}
+            booking={activeOffscreenBooking}
+          />
+        )}
+      </div>
+
       {/* Trip Rating Modal */}
       {selectedRatingBooking && (
         <TripRatingModal
@@ -335,9 +485,19 @@ export default function Bookings() {
           booking={selectedRatingBooking}
           onClose={() => setSelectedRatingBooking(null)}
           onRated={(rating) => {
-            const updated = bookings.map(item => item.id === selectedRatingBooking.id ? { ...item, rated: true, rating } : item);
-            setBookings(updated);
-            localStorage.setItem('ab_bookings', JSON.stringify(updated));
+            const updated = bookings.map(item => {
+              const isMatch = item.id === selectedRatingBooking.id ||
+                (item.car?.id === selectedRatingBooking.car?.id && 
+                 (item.startDate || '').slice(0, 10) === (selectedRatingBooking.startDate || '').slice(0, 10) &&
+                 (item.endDate || '').slice(0, 10) === (selectedRatingBooking.endDate || '').slice(0, 10));
+              if (isMatch) {
+                return { ...item, rated: true, rating };
+              }
+              return item;
+            });
+            const deduped = deduplicateBookings(updated);
+            setBookings(deduped);
+            localStorage.setItem('ab_bookings', JSON.stringify(deduped));
             setSelectedRatingBooking(null);
             window.dispatchEvent(new CustomEvent('ab_dealer_rated'));
           }}

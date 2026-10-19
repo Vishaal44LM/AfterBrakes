@@ -16,6 +16,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/delivery', deliveryRoutes);
 app.use('/api/dealer', dealerRoutes);
 app.use('/api/dealers', dealerRoutes);
+app.use('/api/bookings', dealerRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {

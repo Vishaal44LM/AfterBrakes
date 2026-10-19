@@ -19,10 +19,13 @@ export interface Car {
   rcNumber?: string;
   plateNumber?: string;
   variant?: string;
+  vehicleType?: 'car' | 'bike';
+  cc?: number | string;
   isSanitized?: boolean;
   sanitizationPolicy?: string;
   isBooked?: boolean;
   availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
 }
 
 export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) => void }) {

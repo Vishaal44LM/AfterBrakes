@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { Search, CalendarCheck, Heart, User } from 'lucide-react';
-import TripRatingModal, { isBookingTripEnded, type RatingBooking } from '../components/customer/TripRatingModal';
+import TripRatingModal, { isBookingTripEnded, deduplicateBookings, type RatingBooking } from '../components/customer/TripRatingModal';
 
 export default function MainLayout() {
   const location = useLocation();
@@ -17,24 +17,36 @@ export default function MainLayout() {
     document.body.scrollTop = 0;
   }, [location.pathname]);
 
-  // Check for ended trips to prompt customer rating modal
+  // Check for ended trips to prompt customer rating modal on initial app open
   useEffect(() => {
+    // If the customer is on the bookings page, never auto-show the rating popup modal
+    // Customer can rate manually from the car card on the bookings page
+    if (location.pathname === '/bookings') {
+      setRatingBooking(null);
+      return;
+    }
+
     const checkPendingRatings = () => {
       try {
         const raw = localStorage.getItem('ab_bookings');
         if (!raw) return;
-        const bookings = JSON.parse(raw);
-        if (!Array.isArray(bookings)) return;
+        const rawBookings = JSON.parse(raw);
+        if (!Array.isArray(rawBookings)) return;
 
-        // Find first booking whose trip has ended and has not been rated or dismissed in this session
+        const bookings = deduplicateBookings(rawBookings);
+
+        // Find first booking whose trip has ended and has not been rated or dismissed
         const unrated = bookings.find((b: any) => 
           isBookingTripEnded(b) && 
           !b.rated && 
+          localStorage.getItem(`ab_dismissed_rate_${b.id}`) !== 'true' &&
           sessionStorage.getItem(`ab_dismissed_rate_${b.id}`) !== 'true'
         );
 
         if (unrated) {
           setRatingBooking(unrated);
+        } else {
+          setRatingBooking(null);
         }
       } catch {}
     };

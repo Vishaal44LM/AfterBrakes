@@ -1,36 +1,35 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import axios from 'axios';
 import { 
-  Car as CarIcon, 
-  CarFront,
+  FileText,
+  Mail,
   CalendarCheck, 
   Calendar as CalendarIcon, 
   User, 
   Plus, 
-  Clock, 
-  Phone, 
-  LogOut,
-  Edit2,
-  Eye,
-  ChevronLeft,
-  ChevronRight,
-  ChevronDown,
-  ShieldCheck,
-  AlertCircle,
-  MapPin,
-  ExternalLink,
-  Trash2,
-  MoreVertical,
-  Check,
-  ArrowRight,
-  Star
+  Edit2, 
+  ChevronLeft, 
+  ChevronRight, 
+  ChevronDown, 
+  MapPin, 
+  ExternalLink, 
+  Trash2, 
+  MoreVertical, 
+  Check, 
+  Star,
+  Loader2
 } from 'lucide-react';
+import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
+import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
+import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { 
   getDealerProfile, 
   getDealerVehicles, 
   getDealerBookings, 
   updateDealerVehicle,
   deleteDealerVehicle,
+  deleteDealerAccount,
   type DealerProfile, 
   type VehicleListing, 
   type DealerBooking 
@@ -38,19 +37,28 @@ import {
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 import { getGmapsLocationUrl } from '../../utils/maps';
 
+// Helper to detect bike listings
+const isBikeVehicle = (v: VehicleListing): boolean => {
+  if (v.vehicleType === 'bike' || (v as any).vehicleType === 'bikes' || (v as any).type === 'bike') return true;
+  const m = (v.manufacturer || '').toLowerCase();
+  const mod = (v.model || '').toLowerCase();
+  return ['royal enfield', 'honda activa', 'activa', 'yamaha', 'ktm', 'ather', 'ola', 'bajaj', 'tvs', 'jawa', 'hero'].some(b => m.includes(b) || mod.includes(b));
+};
+
 // Vehicle Listing Card with multi-image carousel and clean white text
 function DealerVehicleCard({
   vehicle,
-  onViewDetails,
   onEdit,
   onDelete,
-  onUpdateAvailability
+  onUpdateAvailability,
+  onUpdateDeliveryOption,
 }: {
   vehicle: VehicleListing;
-  onViewDetails: (v: VehicleListing) => void;
+  onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
   onUpdateAvailability: (v: VehicleListing, status: 'AVAILABLE' | 'MAINTENANCE') => void;
+  onUpdateDeliveryOption: (v: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => void;
 }) {
   const [photoIdx, setPhotoIdx] = useState(0);
   const [showMenu, setShowMenu] = useState(false);
@@ -78,7 +86,7 @@ function DealerVehicleCard({
               className="w-full h-full object-cover"
             />
           ) : (
-            <CarFront size={28} className="text-gray-500" />
+            <FileText size={28} className="text-gray-500" />
           )}
 
           {photos.length > 1 && (
@@ -206,24 +214,57 @@ function DealerVehicleCard({
         </div>
       </div>
 
+      {/* Handover Service Option Toggle (Cars only — not needed for bikes) */}
+      {!isBikeVehicle(vehicle) && (
+        <div className="pt-2 border-t border-gray-800/80">
+          <div className="flex items-center justify-between mb-1.5 px-0.5">
+            <span className="text-[11px] font-semibold text-gray-400">Handover Service</span>
+            <span className="text-[10px] text-gray-300 font-mono">
+              {vehicle.deliveryOption === 'self_pickup' ? 'Self Pickup' : 'Drop off & Return Pickup'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 p-1 bg-[#1A1A1E] rounded-xl border border-gray-800 text-xs gap-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUpdateDeliveryOption(vehicle, 'self_pickup');
+              }}
+              className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all ${
+                vehicle.deliveryOption === 'self_pickup'
+                  ? 'bg-[#2B5CE0] text-white shadow-sm'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              Self Pickup
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUpdateDeliveryOption(vehicle, 'delivery_and_pickup');
+              }}
+              className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all ${
+                (vehicle.deliveryOption || 'delivery_and_pickup') === 'delivery_and_pickup'
+                  ? 'bg-[#2B5CE0] text-white shadow-sm'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              Drop off and return pickup
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Action buttons */}
       <div className="flex gap-2 pt-2 border-t border-gray-800/80 items-center">
-        <button
-          type="button"
-          onClick={() => onViewDetails(vehicle)}
-          className="flex-1 py-2 rounded-xl bg-[#1F1F1F] hover:bg-[#282828] text-xs font-semibold text-gray-200 flex items-center justify-center gap-1.5 transition-colors border border-gray-700/80"
-        >
-          <Eye size={13} />
-          <span>View Details</span>
-        </button>
-
         <button
           type="button"
           onClick={() => onEdit(vehicle)}
           className="flex-1 py-2 rounded-xl bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors border border-gray-700"
         >
           <Edit2 size={13} />
-          <span>Edit</span>
+          <span>Details</span>
         </button>
 
         <button
@@ -293,7 +334,16 @@ export default function DealerDashboard() {
     try {
       const cached = localStorage.getItem('ab_dealer_bookings');
       if (cached) {
-        return JSON.parse(cached);
+        const list: DealerBooking[] = JSON.parse(cached);
+        const seen = new Set<string>();
+        return list.filter(b => {
+          const custKey = (b.customerName || '').toLowerCase().trim();
+          const vehKey = b.vehicleId || b.vehicle?.id || '';
+          const k = `${vehKey}_${custKey}`;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
       }
     } catch {}
     return [];
@@ -309,6 +359,8 @@ export default function DealerDashboard() {
   const [editingVehicle, setEditingVehicle] = useState<VehicleListing | null>(null);
   const [deletingVehicle, setDeletingVehicle] = useState<VehicleListing | null>(null);
   const [selectedBookingSummary, setSelectedBookingSummary] = useState<DealerBooking | null>(null);
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState<boolean>(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState<boolean>(false);
 
   // Editable vehicle fields
   const [editManufacturer, setEditManufacturer] = useState<string>('');
@@ -374,10 +426,12 @@ export default function DealerDashboard() {
       localStorage.setItem('ab_dealer_vehicles', JSON.stringify(vList));
 
       const bList = await getDealerBookings();
-      // Deduplicate bookings by vehicle, dates, and customer
+      // Deduplicate bookings by vehicle & customer so duplicates never appear
       const seenBookings = new Set<string>();
       const deduplicatedBookings = bList.filter(b => {
-        const k = `${b.startDate}_${b.endDate}_${b.customerPhone || b.customerName}`;
+        const custKey = (b.customerName || '').toLowerCase().trim();
+        const vehKey = b.vehicleId || b.vehicle?.id || '';
+        const k = `${vehKey}_${custKey}`;
         if (seenBookings.has(k)) return false;
         seenBookings.add(k);
         return true;
@@ -482,8 +536,40 @@ export default function DealerDashboard() {
     }
   };
 
+  const handleUpdateDeliveryOption = async (vehicle: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => {
+    // Optimistic UI update
+    setVehicles(prev => {
+      const next = prev.map(v => v.id === vehicle.id ? { ...v, deliveryOption: option } : v);
+      localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
+      return next;
+    });
+
+    try {
+      await updateDealerVehicle(vehicle.id, { deliveryOption: option });
+    } catch (err) {
+      console.error('Failed to update vehicle delivery option on server:', err);
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('token');
+    window.location.href = '/auth';
+  };
+
+  const handleDeleteDealerAccount = async () => {
+    setIsDeletingAccount(true);
+    try {
+      await deleteDealerAccount();
+      const token = localStorage.getItem('token');
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      await axios.delete(`${apiBase}/auth/me`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+    } catch (e) {
+      console.warn('API error during dealer account deletion:', e);
+    }
+    localStorage.clear();
+    sessionStorage.clear();
     window.location.href = '/auth';
   };
 
@@ -500,6 +586,66 @@ export default function DealerDashboard() {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+  // 1-Click Send Invoice via Email states (No in-app modal)
+  const [sendingInvoiceId, setSendingInvoiceId] = useState<string | null>(null);
+  const [sentInvoiceId, setSentInvoiceId] = useState<string | null>(null);
+  const [toastEmail, setToastEmail] = useState<string | null>(null);
+  const [activeOffscreenBooking, setActiveOffscreenBooking] = useState<DealerBooking | null>(null);
+  const offscreenInvoiceRef = useRef<HTMLDivElement>(null);
+
+  const handleSendDealerInvoiceViaEmail = async (b: DealerBooking) => {
+    if (sendingInvoiceId) return;
+    setSendingInvoiceId(b.id);
+    setActiveOffscreenBooking(b);
+    const customerEmail = await fetchAuthenticatedCustomerEmail(b);
+    if (!customerEmail) {
+      setSendingInvoiceId(null);
+      return;
+    }
+
+    try {
+      // Ensure React has painted the offscreen invoice card
+      await new Promise(r => setTimeout(r, 80));
+      let pdfBase64 = '';
+      if (offscreenInvoiceRef.current) {
+        try {
+          const timeoutPromise = new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000));
+          pdfBase64 = await Promise.race([generateInvoicePdfBase64(offscreenInvoiceRef.current), timeoutPromise]);
+        } catch (pdfErr) {
+          console.warn('PDF fast-path notice:', pdfErr);
+        }
+      }
+
+      const vehicle = vehicles.find(v => v.id === b.vehicleId);
+      const vehicleName = vehicle ? `${vehicle.manufacturer} ${vehicle.model}` : 'Booked Vehicle';
+      const invoiceNum = 'AB-INV-' + (b.id ? b.id.toString().slice(-6).toUpperCase() : '668610');
+      const totalAmount = b.estimatedTotal || (b.rentalPrice + (b.hasDelivery ? 350 : 0));
+
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      await axios.post(`${apiUrl}/dealer/send-invoice`, {
+        email: customerEmail,
+        customerName: b.customerName || 'Valued Customer',
+        vehicleName,
+        invoiceNum,
+        totalAmount,
+        startDate: b.startDate,
+        endDate: b.endDate,
+        startTime: b.startTime,
+        endTime: b.endTime,
+        pdfBase64
+      });
+
+      setSentInvoiceId(b.id);
+      setToastEmail(customerEmail);
+      setTimeout(() => setSentInvoiceId(null), 5000);
+      setTimeout(() => setToastEmail(null), 4500);
+    } catch (err) {
+      console.error('Send invoice error:', err);
+    } finally {
+      setSendingInvoiceId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative pb-28">
 
@@ -512,14 +658,13 @@ export default function DealerDashboard() {
             <div className="w-full mb-6 flex justify-between items-center">
               <div>
                 <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Listings</h1>
-                <p className="text-xs text-gray-400 mt-1">Manage cars, pricing, and availability</p>
               </div>
               <button
                 onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
                 className="flex items-center gap-1.5 px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0 shadow-sm"
               >
                 <Plus size={14} />
-                <span>Add Car</span>
+                <span>Add Vehicle</span>
               </button>
             </div>
 
@@ -530,7 +675,7 @@ export default function DealerDashboard() {
               </div>
             ) : vehicles.length === 0 ? (
               <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
-                <CarFront size={36} className="mx-auto text-gray-600" />
+                <FileText size={36} className="mx-auto text-gray-600" />
                 <h3 className="text-base font-bold text-white">No vehicles registered yet</h3>
                 <p className="text-xs text-gray-400 max-w-xs mx-auto">
                   Add your first vehicle listing to start hosting rentals.
@@ -555,6 +700,7 @@ export default function DealerDashboard() {
                     onEdit={(veh) => openEditModal(veh)}
                     onDelete={(veh) => setDeletingVehicle(veh)}
                     onUpdateAvailability={handleUpdateAvailability}
+                    onUpdateDeliveryOption={handleUpdateDeliveryOption}
                   />
                 ))}
               </div>
@@ -567,7 +713,6 @@ export default function DealerDashboard() {
           <div className="space-y-4 animate-in fade-in">
             <div className="w-full mb-6">
               <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Fleet Bookings</h1>
-              <p className="text-xs text-gray-400 mt-1">Track and manage customer reservations</p>
             </div>
 
             {/* Filter Chips */}
@@ -625,16 +770,20 @@ export default function DealerDashboard() {
                           <span className="font-mono text-gray-300">{b.customerPhone || 'Direct App'}</span>
                         </div>
                         <div className="flex justify-between text-gray-300">
-                          <span className="text-gray-500">Dates</span>
-                          <span className="font-medium text-white">{b.startDate} → {b.endDate}</span>
+                          <span className="text-gray-500">From (Pickup)</span>
+                          <span className="font-semibold text-white">
+                            {b.startDate} &bull; {b.startTime || '9:00 AM'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-gray-300">
+                          <span className="text-gray-500">To (Return)</span>
+                          <span className="font-semibold text-white">
+                            {b.endDate} &bull; {b.endTime || '6:00 PM'}
+                          </span>
                         </div>
                         <div className="flex justify-between text-gray-300">
                           <span className="text-gray-500">Duration</span>
                           <span className="font-medium text-white">{b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}</span>
-                        </div>
-                        <div className="flex justify-between text-gray-300">
-                          <span className="text-gray-500">Times</span>
-                          <span className="text-gray-300">{b.startTime && b.endTime ? `${b.startTime} to ${b.endTime}` : 'Full Day'}</span>
                         </div>
                         <div className="flex justify-between text-gray-300 pt-1 border-t border-gray-800">
                           <span className="text-gray-500">Arrangement</span>
@@ -704,12 +853,39 @@ export default function DealerDashboard() {
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-gray-800">
-                        <span className="text-[10px] text-gray-500 uppercase font-bold block">Rental Earnings</span>
-                        <span className="text-sm font-bold text-white">₹{b.rentalPrice.toLocaleString()}</span>
-                        {b.hasDelivery && (
-                          <span className="text-[10px] text-white block">+ ₹350 delivery fee</span>
-                        )}
+                      <div className="pt-2.5 border-t border-gray-800 flex items-center justify-between gap-3">
+                        <div>
+                          <span className="text-[10px] text-gray-500 uppercase font-bold block">Rental Earnings</span>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-sm font-bold text-white">₹{b.rentalPrice.toLocaleString()}</span>
+                            {b.hasDelivery && (
+                              <span className="text-[10px] text-gray-300 font-medium">+ ₹350 delivery</span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={sendingInvoiceId === b.id}
+                          onClick={() => handleSendDealerInvoiceViaEmail(b)}
+                          className="bg-[#1F1F1F] hover:bg-[#282828] text-white text-xs font-semibold py-2 px-3 rounded-xl border border-gray-700 flex items-center gap-1.5 transition-all active:scale-95 shadow-sm shrink-0 disabled:opacity-75"
+                        >
+                          {sendingInvoiceId === b.id ? (
+                            <>
+                              <Loader2 size={13} className="text-white animate-spin" />
+                              <span>Sending...</span>
+                            </>
+                          ) : sentInvoiceId === b.id ? (
+                            <>
+                              <Check size={13} className="text-white" />
+                              <span className="font-bold text-white">Sent to email</span>
+                            </>
+                          ) : (
+                            <>
+                              <Mail size={13} className="text-white" />
+                              <span>Send invoice via email</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                     </div>
                   );
@@ -724,7 +900,6 @@ export default function DealerDashboard() {
           <div className="space-y-4 animate-in fade-in">
             <div className="w-full mb-6">
               <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Booking Calendar</h1>
-              <p className="text-xs text-gray-400 mt-1">View reserved dates and vehicle availability</p>
             </div>
 
             {/* Calendar Header with prev / next month */}
@@ -820,7 +995,6 @@ export default function DealerDashboard() {
           <div className="space-y-4 animate-in fade-in">
             <div className="w-full mb-6">
               <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Dealer Profile</h1>
-              <p className="text-xs text-gray-400 mt-1">Manage dealership information and credentials</p>
             </div>
 
             {/* Business name card — clean typographic focus, rating, and verified partner */}
@@ -834,7 +1008,7 @@ export default function DealerDashboard() {
 
               {/* Rating on card with 5 yellow stars badge */}
               <div className="flex items-center gap-1.5 mt-3">
-                <div className="flex items-center gap-1.5 bg-[#181818] border border-gray-800 px-3 py-1 rounded-full shadow-sm">
+                <div className="flex items-center gap-1.5 bg-black border border-gray-800 px-3 py-1 rounded-full shadow-sm">
                   <div className="flex items-center gap-0.5">
                     {[1, 2, 3, 4, 5].map((star) => {
                       const ratingVal = profile?.rating || 0;
@@ -855,16 +1029,13 @@ export default function DealerDashboard() {
                       );
                     })}
                   </div>
-                  <span className="text-xs font-bold text-white">
+                  <span className="text-xs font-bold text-white ml-0.5">
                     {profile?.rating ? profile.rating.toFixed(1) : '0.0'}
-                  </span>
-                  <span className="text-[11px] text-gray-500 font-medium">
-                    ({profile?.ratingCount || 0})
                   </span>
                 </div>
               </div>
 
-              <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/30 text-[#4B7FFF] text-xs font-semibold">
+              <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
                 Verified Partner
               </span>
             </div>
@@ -915,6 +1086,16 @@ export default function DealerDashboard() {
               >
                 <span className="text-sm font-semibold text-red-400">Log out</span>
               </button>
+
+              <div className="h-px bg-gray-800 mx-5" />
+
+              {/* Delete account */}
+              <button
+                onClick={() => setShowDeleteAccountModal(true)}
+                className="w-full flex items-center justify-between px-5 py-4 hover:bg-red-500/10 active:bg-red-500/15 transition-colors text-left"
+              >
+                <span className="text-sm font-semibold text-red-500">Delete account</span>
+              </button>
             </div>
           </div>
         )}
@@ -933,7 +1114,7 @@ export default function DealerDashboard() {
       <nav className="fixed bottom-6 left-0 right-0 z-50 px-4 pointer-events-none">
         <div className="max-w-[340px] mx-auto bg-[#1C1C1C] rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
           <ul className="flex justify-between items-center">
-            {/* 1. Listings with CarFront Icon matching Image 5 */}
+            {/* 1. Listings with FileText Icon */}
             <li className="flex-1">
               <button
                 onClick={() => setActiveTab('listings')}
@@ -941,7 +1122,7 @@ export default function DealerDashboard() {
                   activeTab === 'listings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}
               >
-                <CarFront
+                <FileText
                   size={20}
                   className={`mb-1 transition-colors ${activeTab === 'listings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
                 />
@@ -1039,7 +1220,7 @@ export default function DealerDashboard() {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <CarFront size={48} className="text-gray-600" />
+                <FileText size={48} className="text-gray-600" />
               )}
 
               {selectedVehicleDetails.photos && selectedVehicleDetails.photos.length > 1 && (
@@ -1087,8 +1268,9 @@ export default function DealerDashboard() {
             <div className="bg-[#111111] p-3 rounded-xl border border-gray-800 space-y-2 text-xs">
               <div className="flex justify-between"><span className="text-gray-500">RC Plate</span><span className="font-mono text-white font-bold">{selectedVehicleDetails.rcNumber}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">Transmission</span><span className="text-white">{selectedVehicleDetails.transmission}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Fuel Type</span><span className="text-white">{selectedVehicleDetails.fuelType}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Seating</span><span className="text-white">{selectedVehicleDetails.seats} Passengers</span></div>
+              {selectedVehicleDetails.vehicleType !== 'bike' && (
+                <div className="flex justify-between"><span className="text-gray-500">Seating</span><span className="text-white">{selectedVehicleDetails.seats} Passengers</span></div>
+              )}
               <div className="flex justify-between"><span className="text-gray-500">Sanitisation</span><span className="text-white font-semibold">{selectedVehicleDetails.isSanitized ? 'Fully Sanitised' : 'Standard'}</span></div>
               <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">Daily Price</span><span className="text-white font-bold text-sm">₹{selectedVehicleDetails.pricePerDay.toLocaleString()} / day</span></div>
             </div>
@@ -1196,23 +1378,35 @@ export default function DealerDashboard() {
               </div>
 
               {/* Seats & RC Number */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats</label>
-                  <div className="relative">
-                    <select
-                      value={editSeats}
-                      onChange={(e) => setEditSeats(parseInt(e.target.value) || 5)}
-                      className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
-                    >
-                      <option value={4}>4 Seater</option>
-                      <option value={5}>5 Seater</option>
-                      <option value={7}>7 Seater</option>
-                      <option value={8}>8 Seater</option>
-                    </select>
-                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+              {editingVehicle?.vehicleType !== 'bike' ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats</label>
+                    <div className="relative">
+                      <select
+                        value={editSeats}
+                        onChange={(e) => setEditSeats(parseInt(e.target.value) || 5)}
+                        className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                      >
+                        <option value={4}>4 Seater</option>
+                        <option value={5}>5 Seater</option>
+                        <option value={7}>7 Seater</option>
+                        <option value={8}>8 Seater</option>
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate No</label>
+                    <input
+                      type="text"
+                      value={editRcNumber}
+                      onChange={(e) => setEditRcNumber(e.target.value.toUpperCase())}
+                      className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase"
+                    />
                   </div>
                 </div>
+              ) : (
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate No</label>
                   <input
@@ -1222,7 +1416,7 @@ export default function DealerDashboard() {
                     className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase"
                   />
                 </div>
-              </div>
+              )}
 
               {/* Daily Rental Price */}
               <div>
@@ -1363,7 +1557,8 @@ export default function DealerDashboard() {
               )}
               <div className="flex justify-between"><span className="text-gray-500">Renter</span><span className="text-white font-semibold">{selectedBookingSummary.customerName}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">Contact</span><span className="text-white font-mono">{selectedBookingSummary.customerPhone || 'Direct App'}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Trip</span><span className="text-white">{selectedBookingSummary.startDate} to {selectedBookingSummary.endDate}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">From (Pickup)</span><span className="text-white font-semibold">{selectedBookingSummary.startDate} &bull; {selectedBookingSummary.startTime || '9:00 AM'}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">To (Return)</span><span className="text-white font-semibold">{selectedBookingSummary.endDate} &bull; {selectedBookingSummary.endTime || '6:00 PM'}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">Duration</span><span className="text-white">{selectedBookingSummary.durationDays} Days</span></div>
               <div className="flex justify-between"><span className="text-gray-500">Service</span><span className="text-white">{selectedBookingSummary.hasDelivery ? 'Doorstep Delivery (₹350)' : 'Self-pickup'}</span></div>
               {selectedBookingSummary.deliveryAddress && (
@@ -1413,12 +1608,40 @@ export default function DealerDashboard() {
               <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">Total Amount</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.estimatedTotal.toLocaleString()}</span></div>
             </div>
 
-            <button
-              onClick={() => setSelectedBookingSummary(null)}
-              className="w-full py-2.5 bg-[#2A2A2A] hover:bg-[#333333] text-white text-xs font-semibold rounded-xl transition-colors"
-            >
-              Close
-            </button>
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                disabled={sendingInvoiceId === selectedBookingSummary.id}
+                onClick={() => {
+                  handleSendDealerInvoiceViaEmail(selectedBookingSummary);
+                }}
+                className="w-full py-2.5 bg-[#252525] hover:bg-[#303030] text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 border border-gray-700 shadow-md active:scale-95 disabled:opacity-75"
+              >
+                {sendingInvoiceId === selectedBookingSummary.id ? (
+                  <>
+                    <Loader2 size={14} className="text-white animate-spin" />
+                    <span>Sending invoice to email...</span>
+                  </>
+                ) : sentInvoiceId === selectedBookingSummary.id ? (
+                  <>
+                    <Check size={14} className="text-white" />
+                    <span className="font-bold">Sent to email!</span>
+                  </>
+                ) : (
+                  <>
+                    <Mail size={14} className="text-white" />
+                    <span>Send invoice via email</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={() => setSelectedBookingSummary(null)}
+                className="w-full py-2 bg-[#2A2A2A] hover:bg-[#333333] text-gray-300 hover:text-white text-xs font-semibold rounded-xl transition-colors"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1447,6 +1670,72 @@ export default function DealerDashboard() {
                 className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition-colors"
               >
                 Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating 1-Click Toast Confirmation */}
+      {toastEmail && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#161616] text-white border border-gray-700 shadow-2xl px-4 py-2.5 rounded-2xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-top-3 max-w-[90vw]">
+          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center shrink-0 border border-white/20">
+            <Check size={12} className="text-white" />
+          </div>
+          <span className="truncate">Invoice sent to <strong className="text-white underline">{toastEmail}</strong></span>
+        </div>
+      )}
+
+      {/* Off-screen Printable Invoice for automatic PDF generation */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          left: '0px',
+          top: '0px',
+          width: '794px',
+          pointerEvents: 'none',
+          opacity: 0,
+          zIndex: -9999,
+          overflow: 'hidden'
+        }}
+      >
+        {activeOffscreenBooking && (
+          <PrintableInvoiceCard
+            ref={offscreenInvoiceRef}
+            booking={activeOffscreenBooking}
+          />
+        )}
+      </div>
+      {/* Delete Dealer Account Modal — no Lucide icons */}
+      {showDeleteAccountModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-[#18181C] border border-gray-800 rounded-3xl p-6 max-w-sm w-full space-y-4 text-center shadow-2xl">
+            <div className="w-12 h-12 rounded-full bg-red-500/15 border border-red-500/30 text-red-500 mx-auto flex items-center justify-center text-xl font-bold">
+              !
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-white">Delete dealer account?</h3>
+              <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+                Are you sure you want to permanently delete your dealership account? All your vehicle listings, bookings, and business records will be permanently removed. This action cannot be undone.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={() => setShowDeleteAccountModal(false)}
+                className="w-full py-2.5 rounded-xl border border-gray-700 bg-transparent hover:bg-gray-800 text-xs font-semibold text-gray-300 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={handleDeleteDealerAccount}
+                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-md shadow-red-900/30"
+              >
+                {isDeletingAccount ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>

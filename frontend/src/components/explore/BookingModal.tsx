@@ -42,7 +42,8 @@ export default function BookingModal({
     setIsDeliverySelected,
     locationAlert,
     dismissLocationAlert,
-    checkDealerEligibility
+    checkDealerEligibility,
+    openMapModal
   } = useDelivery();
 
   const eligibility = checkDealerEligibility(car.dealerCoordinates);
@@ -109,12 +110,14 @@ export default function BookingModal({
   };
 
   // Duration and transparent price calculation — guard against empty/invalid dates
+  const isBike = car.vehicleType === 'bike';
+  const isSelfPickupOnly = car.deliveryOption === 'self_pickup';
   const start = startDate ? new Date(startDate) : new Date();
   const end = endDate ? new Date(endDate) : new Date(Date.now() + 86400000);
   const rawDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24));
   const durationDays = isNaN(rawDays) || rawDays < 1 ? 1 : rawDays;
   const rentalPrice = durationDays * car.pricePerDay;
-  const isDeliveryActive = isDeliverySelected && eligibility.eligible;
+  const isDeliveryActive = !isBike && !isSelfPickupOnly && isDeliverySelected && eligibility.eligible;
   const deliveryFee = isDeliveryActive ? 350 : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
 
@@ -146,8 +149,8 @@ export default function BookingModal({
       }
     }
 
-    // Revalidate customer delivery & pickup locations & distance before proceeding
-    if (isDeliverySelected) {
+    // Revalidate customer delivery & pickup locations & distance before proceeding (only for cars)
+    if (!isBike && !isSelfPickupOnly && isDeliverySelected) {
       if (!deliveryLocation || !effectivePickup) {
         alert("Please select delivery and pickup locations on the map to proceed with delivery.");
         return;
@@ -236,73 +239,75 @@ export default function BookingModal({
             </div>
           )}
 
-          {/* Map UI Reference Section: "Where you'll be" with interactive map, pin, search pill & expand button */}
-          <div className="bg-[#242424] p-4 rounded-2xl border border-gray-700/80 shadow-md">
-            <DeliveryMap
-              dealerCoords={car.dealerCoordinates}
-              dealerName={car.dealerName}
-              isExpanded={isMapExpanded}
-              onToggleExpand={() => setIsMapExpanded(!isMapExpanded)}
-            />
+          {/* Delivery & Pickup Section: Hidden for Bikes or if dealer opted for Self-Pickup */}
+          {isBike || isSelfPickupOnly ? null : (
+            <div className="bg-[#242424] p-4 rounded-2xl border border-gray-700/80 shadow-md">
+              <DeliveryMap
+                dealerCoords={car.dealerCoordinates}
+                dealerName={car.dealerName}
+                isExpanded={isMapExpanded}
+                onToggleExpand={() => setIsMapExpanded(!isMapExpanded)}
+              />
 
-            {/* Delivery & Pickup Selection Card */}
-            <div className="mt-4 pt-3.5 border-t border-gray-700/80">
-              {eligibility.status === 'eligible' && (
-                <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 flex flex-col gap-1.5">
-                  <label className="flex items-start justify-between cursor-pointer select-none">
-                    <div className="pr-2">
-                      <span className="font-bold text-sm text-white block">
-                        Add Delivery & Pickup — ₹350
-                      </span>
-                      <span className="text-xs text-gray-400 block mt-0.5 leading-snug">
-                        ₹350 covers combined doorstep delivery and return pickup service
-                      </span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={isDeliverySelected}
-                      onChange={(e) => setIsDeliverySelected(e.target.checked)}
-                      className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-[#2B5CE0] focus:ring-[#2B5CE0] shrink-0 mt-0.5 cursor-pointer"
-                    />
-                  </label>
-                  <p className="text-[11px] text-gray-400">
-                    Optional; you can uncheck to continue with standard self-pickup for free.
-                  </p>
-                </div>
-              )}
+              {/* Delivery & Pickup Selection Card */}
+              <div className="mt-4 pt-3.5 border-t border-gray-700/80">
+                {eligibility.status === 'eligible' && (
+                  <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 flex flex-col gap-1.5">
+                    <label className="flex items-start justify-between cursor-pointer select-none">
+                      <div className="pr-2">
+                        <span className="font-bold text-sm text-white block">
+                          Add Delivery & Pickup — ₹350
+                        </span>
+                        <span className="text-xs text-gray-400 block mt-0.5 leading-snug">
+                          ₹350 covers combined doorstep delivery and return pickup service
+                        </span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={isDeliverySelected}
+                        onChange={(e) => setIsDeliverySelected(e.target.checked)}
+                        className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-[#2B5CE0] focus:ring-[#2B5CE0] shrink-0 mt-0.5 cursor-pointer"
+                      />
+                    </label>
+                    <p className="text-[11px] text-gray-400">
+                      Optional; you can uncheck to continue with standard self-pickup for free.
+                    </p>
+                  </div>
+                )}
 
-              {eligibility.status === 'ineligible' && (
-                <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300">
-                  <span className="font-bold text-amber-400 block mb-0.5">
-                    Beyond 5 km delivery range
-                  </span>
-                  <span className="text-gray-400 leading-snug block">
-                    {eligibility.distanceKm} km from dealer. Free self-pickup is available at {car.dealerName}.
-                  </span>
-                </div>
-              )}
-
-              {eligibility.status === 'unavailable' && (
-                <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300 flex items-center justify-between gap-3">
-                  <div>
-                    <span className="font-bold text-white block">
-                      Doorstep Delivery & Pickup
+                {eligibility.status === 'ineligible' && (
+                  <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300">
+                    <span className="font-bold text-amber-400 block mb-0.5">
+                      Beyond 5 km delivery range
                     </span>
-                    <span className="text-gray-400 text-[11px] block mt-0.5">
-                      Check availability near you
+                    <span className="text-gray-400 leading-snug block">
+                      {eligibility.distanceKm} km from dealer. Free self-pickup is available at {car.dealerName}.
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
-                    className="text-xs font-bold text-white bg-[#2B5CE0] hover:bg-blue-600 px-3 py-1.5 rounded-lg transition-colors shrink-0"
-                  >
-                    Choose on map
-                  </button>
-                </div>
-              )}
+                )}
+
+                {eligibility.status === 'unavailable' && (
+                  <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300 flex items-center justify-between gap-3">
+                    <div>
+                      <span className="font-bold text-white block">
+                        Doorstep Delivery & Pickup
+                      </span>
+                      <span className="text-gray-400 text-[11px] block mt-0.5">
+                        Check availability near you
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
+                      className="text-xs font-bold text-white bg-[#2B5CE0] hover:bg-blue-600 px-3 py-1.5 rounded-lg transition-colors shrink-0"
+                    >
+                      Choose on map
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Booking Summary */}
           <div className="bg-[#2A2A2A] p-3.5 sm:p-4 rounded-xl border border-gray-700 space-y-2">
@@ -321,15 +326,17 @@ export default function BookingModal({
                 <span className="text-white font-medium">{durationDays} days</span>
               </div>
               <div className="flex justify-between items-center text-gray-300">
-                <span className="text-gray-400">Car rental ({durationDays}d × ₹{car.pricePerDay}):</span>
+                <span className="text-gray-400">{isBike ? 'Bike rental' : 'Car rental'} ({durationDays}d × ₹{car.pricePerDay}):</span>
                 <span className="text-white font-medium">₹{rentalPrice.toLocaleString()}</span>
               </div>
-              <div className="flex justify-between items-center text-gray-300">
-                <span className="text-gray-400">Delivery & Pickup:</span>
-                <span className={`font-medium ${isDeliveryActive ? 'text-blue-400' : 'text-gray-400'}`}>
-                  {isDeliveryActive ? '₹350 (Doorstep & Return)' : 'Self-Pickup (Free)'}
-                </span>
-              </div>
+              {!isSelfPickupOnly && !isBike && (
+                <div className="flex justify-between items-center text-gray-300">
+                  <span className="text-gray-400">Delivery & Pickup:</span>
+                  <span className={`font-medium ${isDeliveryActive ? 'text-blue-400' : 'text-gray-400'}`}>
+                    {isDeliveryActive ? '₹350 (Doorstep & Return)' : 'Self-Pickup (Free)'}
+                  </span>
+                </div>
+              )}
               {isDeliveryActive && deliveryLocation && (
                 <div className="pl-2 border-l border-gray-700 text-[11px] text-gray-400 space-y-0.5">
                   <div className="truncate">Dropoff: <span className="text-gray-300">{formatCrispArea(deliveryLocation.address)}</span> ({eligibility.deliveryDistanceKm} km)</div>
@@ -467,9 +474,10 @@ export default function BookingModal({
           <button 
             type="submit"
             form="booking-form"
-            className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base"
+            disabled={isValidatingDelivery || isDlVerifying || isAadhaarVerifying}
+            className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed"
           >
-            Continue to Payment
+            {isValidatingDelivery ? 'Validating Delivery...' : 'Continue to Payment'}
           </button>
         </div>
       </div>

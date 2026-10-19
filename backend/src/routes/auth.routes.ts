@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { requestOTP, verifyOTP, generateAndSendOTP } from '../controllers/auth.controller';
+import jwt from 'jsonwebtoken';
+import { requestOTP, verifyOTP, generateAndSendOTP, getVerifiedEmailForUser, deleteUserFromStore } from '../controllers/auth.controller';
 import passport from '../utils/passport';
 
 const router = Router();
@@ -31,5 +32,41 @@ router.get(
     }
   }
 );
+
+// Authenticated user profile endpoint
+router.get('/me', async (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+  const token = authHeader.split(' ')[1];
+  try {
+    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const email = decoded.email || getVerifiedEmailForUser(decoded.id);
+    return res.json({ id: decoded.id, email });
+  } catch {
+    return res.status(401).json({ message: 'Invalid token' });
+  }
+});
+
+// Delete user account endpoint
+router.delete('/me', async (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+  const token = authHeader.split(' ')[1];
+  try {
+    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const userId = decoded.id;
+    const email = decoded.email;
+
+    deleteUserFromStore(userId, email);
+
+    return res.json({ success: true, message: 'User account deleted successfully' });
+  } catch {
+    return res.status(401).json({ message: 'Invalid token' });
+  }
+});
 
 export default router;

@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
 
-export const generateToken = (userId: string) => {
-  return jwt.sign({ id: userId }, process.env.JWT_SECRET || 'fallback_secret', { expiresIn: '7d' });
+export const generateToken = (userId: string, email?: string) => {
+  return jwt.sign({ id: userId, email }, process.env.JWT_SECRET || 'fallback_secret', { expiresIn: '7d' });
 };

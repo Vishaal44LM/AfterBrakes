@@ -12,11 +12,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendOTP = void 0;
+exports.sendInvoiceEmail = exports.sendOTP = void 0;
 const nodemailer_1 = __importDefault(require("nodemailer"));
 const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
     console.log(`[Email Service] Sending OTP ${otp} to ${email}`);
-    if (process.env.SMTP_HOST) {
+    if (process.env.SMTP_HOST && process.env.SMTP_HOST !== 'smtp.example.com') {
         const transporter = nodemailer_1.default.createTransport({
             host: process.env.SMTP_HOST,
             port: Number(process.env.SMTP_PORT) || 587,
@@ -25,15 +25,112 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
                 pass: process.env.SMTP_PASS,
             }
         });
-        yield transporter.sendMail({
-            from: '"After Brakes" <noreply@afterbrakes.com>',
+        const info = yield transporter.sendMail({
+            from: '"After Brakes" <afterbrakes@gmail.com>',
             to: email,
             subject: 'Your Login Code',
             text: `Your After Brakes login code is ${otp}. It expires in 10 minutes.`
         });
+        const previewUrl = nodemailer_1.default.getTestMessageUrl(info);
+        console.log(`[Email Service] Sent! Preview URL: ${previewUrl}`);
+        return previewUrl;
     }
     else {
-        console.log(`[Email Service] Missing SMTP credentials, skipping actual email send.`);
+        // Fast path for development
+        console.log(`[Email Service] Missing real SMTP credentials. Skipping slow Ethereal test account.`);
+        console.log(`=========================================`);
+        console.log(`     DEVELOPMENT OTP CODE: ${otp}     `);
+        console.log(`=========================================`);
+        return `development_mock_url_${otp}`;
     }
 });
 exports.sendOTP = sendOTP;
+const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function* () {
+    console.log(`[Email Service] Sending Invoice ${params.invoiceNum} to ${params.toEmail}`);
+    const htmlContent = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px;">
+      <div style="border-bottom: 1px solid #282828; padding-bottom: 16px; margin-bottom: 24px;">
+        <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;">AFTER BRAKES</h1>
+      </div>
+
+      <p style="font-size: 15px; line-height: 1.6; color: #e0e0e0; margin-bottom: 20px;">
+        Hello <strong>${params.customerName}</strong>,<br/>
+        Here is your official vehicle booking invoice for <strong>${params.vehicleName}</strong>.
+      </p>
+
+      <div style="background-color: #1c1c1c; border: 1px solid #2e2e2e; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #cccccc;">
+          <tr>
+            <td style="padding: 6px 0; color: #888888;">Invoice Number</td>
+            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-family: monospace; font-weight: bold;">${params.invoiceNum}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #888888;">Vehicle</td>
+            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.vehicleName}</td>
+          </tr>
+          ${params.startDate || params.startTime ? `
+          <tr>
+            <td style="padding: 6px 0; color: #888888;">From (Pickup)</td>
+            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.startDate || ''}${params.startTime ? ` • ${params.startTime}` : ''}</td>
+          </tr>
+          ` : ''}
+          ${params.endDate || params.endTime ? `
+          <tr>
+            <td style="padding: 6px 0; color: #888888;">To (Return)</td>
+            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.endDate || ''}${params.endTime ? ` • ${params.endTime}` : ''}</td>
+          </tr>
+          ` : ''}
+          <tr style="border-top: 1px solid #2e2e2e;">
+            <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #ffffff;">Total Amount Paid</td>
+            <td style="padding: 12px 0 6px 0; text-align: right; font-size: 18px; font-weight: 800; color: #ffffff; font-family: monospace;">₹${params.totalAmount.toLocaleString('en-IN')}</td>
+          </tr>
+        </table>
+      </div>
+
+      <p style="font-size: 13px; color: #888888; line-height: 1.5; margin-bottom: 24px;">
+        Your complete official invoice document has been generated and attached to this email as a PDF.
+      </p>
+
+      <div style="border-top: 1px solid #282828; padding-top: 16px; font-size: 11px; color: #555555; text-align: center;">
+        After Brakes Technologies Private Limited • Mobility Services
+      </div>
+    </div>
+  `;
+    if (process.env.SMTP_HOST && process.env.SMTP_HOST !== 'smtp.example.com') {
+        const transporter = nodemailer_1.default.createTransport({
+            host: process.env.SMTP_HOST,
+            port: Number(process.env.SMTP_PORT) || 587,
+            auth: {
+                user: process.env.SMTP_USER,
+                pass: process.env.SMTP_PASS,
+            }
+        });
+        const mailOptions = {
+            from: '"After Brakes" <afterbrakes@gmail.com>',
+            to: params.toEmail,
+            subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
+            html: htmlContent,
+        };
+        if (params.pdfBase64) {
+            mailOptions.attachments = [{
+                    filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
+                    content: params.pdfBase64,
+                    encoding: 'base64'
+                }];
+        }
+        const info = yield transporter.sendMail(mailOptions);
+        console.log(`[Email Service] Invoice email sent to ${params.toEmail}`, info.messageId);
+        return { success: true, messageId: info.messageId };
+    }
+    else {
+        console.log(`=========================================`);
+        console.log(`[Email Service] INVOICE DISPATCHED (DEV MODE)`);
+        console.log(`To: ${params.toEmail}`);
+        console.log(`Invoice: ${params.invoiceNum} - ${params.vehicleName}`);
+        console.log(`Amount: ₹${params.totalAmount}`);
+        console.log(`Attachment: ${params.pdfBase64 ? 'PDF Included' : 'No attachment'}`);
+        console.log(`=========================================`);
+        return { success: true, mock: true };
+    }
+});
+exports.sendInvoiceEmail = sendInvoiceEmail;

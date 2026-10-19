@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, ArrowLeft, Calendar, Clock, MapPin } from 'lucide-react';
 import { reverseGeocodeLocation, getClosestLocalityName } from '../../services/deliveryService';
+import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 
 const isCoordinateString = (str?: string) => {
   if (!str) return false;
@@ -109,9 +110,12 @@ export default function PaymentPlaceholder() {
       ? finalDeliveryAddress
       : (cleanReturnAddress || pickupLocation?.address || finalDeliveryAddress);
 
+    const customerAuthEmail = getAuthenticatedCustomerEmail(state);
+
     const newBooking = {
       id: Date.now().toString(),
       ...state,
+      customerEmail: customerAuthEmail,
       rentalPrice,
       hasDelivery: Boolean(hasDelivery),
       deliveryFee,
@@ -139,6 +143,7 @@ export default function PaymentPlaceholder() {
           dealerId: car?.dealerId || 'dealer-main',
           customerName: state.renterName || 'Verified Customer',
           customerPhone: state.renterPhone || '+91 98401 92831',
+          customerEmail: customerAuthEmail,
           startDate,
           endDate,
           startTime,

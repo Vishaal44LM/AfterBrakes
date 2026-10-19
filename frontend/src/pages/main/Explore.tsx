@@ -17,8 +17,13 @@ export default function Explore() {
   const [location, setLocation] = useState(() => sessionStorage.getItem('explore_location') || '');
   const [startDate, setStartDate] = useState(() => sessionStorage.getItem('explore_startDate') || '');
   const [endDate, setEndDate] = useState(() => sessionStorage.getItem('explore_endDate') || '');
-  const [startTime, setStartTime] = useState(() => sessionStorage.getItem('explore_startTime') || '9:00 AM');
-  const [endTime, setEndTime] = useState(() => sessionStorage.getItem('explore_endTime') || '6:00 PM');
+  const [startTime, setStartTime] = useState(() => sessionStorage.getItem('explore_startTime') || '');
+  const [endTime, setEndTime] = useState(() => sessionStorage.getItem('explore_endTime') || '');
+  const [vehicleType, setVehicleType] = useState<'cars' | 'bikes'>(() => {
+    return (sessionStorage.getItem('explore_vehicle_type') as 'cars' | 'bikes') || 
+           (localStorage.getItem('ab_search_vehicle_type') as 'cars' | 'bikes') || 
+           'cars';
+  });
   const [filters, setFilters] = useState<any>(() => JSON.parse(sessionStorage.getItem('explore_filters') || '{}'));
   
   const [dealers, setDealers] = useState<Dealer[]>(() => {
@@ -49,10 +54,20 @@ export default function Explore() {
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
 
+  // Synchronize vehicleType from sessionStorage/localStorage when modals change
+  useEffect(() => {
+    const stored = (sessionStorage.getItem('explore_vehicle_type') as 'cars' | 'bikes') || 
+                   (localStorage.getItem('ab_search_vehicle_type') as 'cars' | 'bikes') || 
+                   'cars';
+    if (stored !== vehicleType) {
+      setVehicleType(stored);
+    }
+  }, [isSearchOpen, isFilterOpen]);
+
   // On mount: if user had already searched, trigger fresh search to ensure data is updated
   useEffect(() => {
     if (location && startDate && endDate && hasSearched) {
-      searchDealers(location, startDate, endDate, filters).then(results => {
+      searchDealers(location, startDate, endDate, { ...filters, vehicleType }).then(results => {
         setDealers(results);
       }).catch(console.error);
     }
@@ -80,7 +95,8 @@ export default function Explore() {
     sTime: string = startTime, 
     eTime: string = endTime, 
     activeFilters: any = filters,
-    userCoords?: { lat: number; lng: number }
+    userCoords?: { lat: number; lng: number },
+    vType: 'cars' | 'bikes' = vehicleType
   ) => {
     setLocation(loc);
     setStartDate(start);
@@ -88,6 +104,8 @@ export default function Explore() {
     setStartTime(sTime);
     setEndTime(eTime);
     setHasSearched(true);
+    setVehicleType(vType);
+    sessionStorage.setItem('explore_vehicle_type', vType);
     
     if (!loc || !start || !end) {
       return; // Wait for full criteria
@@ -95,7 +113,7 @@ export default function Explore() {
 
     setLoading(true);
     try {
-      const results = await searchDealers(loc, start, end, activeFilters, userCoords);
+      const results = await searchDealers(loc, start, end, { ...activeFilters, vehicleType: vType }, userCoords);
       setDealers(results);
     } catch (err) {
       console.error(err);
@@ -108,12 +126,8 @@ export default function Explore() {
     setFilters(newFilters);
     setIsFilterOpen(false);
     if (location && startDate && endDate) {
-      performSearch(location, startDate, endDate, startTime, endTime, newFilters);
+      performSearch(location, startDate, endDate, startTime, endTime, newFilters, undefined, vehicleType);
     }
-  };
-
-  const formatLocationLabel = () => {
-    return location || 'Search location';
   };
 
   const formatDateDisplay = () => {
@@ -129,7 +143,7 @@ export default function Explore() {
   };
 
   const formatTimeDisplay = () => {
-    if (!startTime) return '';
+    if (!startDate || !startTime) return '';
     if (endTime && endTime !== startTime) {
       return `• ${startTime} – ${endTime}`;
     }
@@ -147,85 +161,83 @@ export default function Explore() {
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white">
-      {/* Sticky Header */}
-      <div className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-5 py-3.5 border-b border-gray-800">
-        <div className="max-w-md mx-auto w-full space-y-2 sm:space-y-0">
-          <div className="flex items-center gap-2.5">
-            {/* Location Search Bar */}
-            <button 
-              onClick={() => setIsSearchOpen(true)}
-              className="flex-1 bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-13 min-w-0"
-            >
-              <Search size={18} className="text-white mr-2.5 shrink-0" />
-              <div className="flex items-center overflow-hidden w-full h-full">
-                <span className="text-gray-200 font-semibold truncate text-[14px] text-left w-full">
-                  {formatLocationLabel()}
-                </span>
+      {/* Sticky Header - only shown when searched */}
+      {hasSearched && (
+        <div className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-5 py-3.5 border-b border-gray-800">
+          <div className="max-w-md mx-auto w-full space-y-2 sm:space-y-0">
+            {!location || !startDate || !endDate ? (
+              /* Single Search Bar on Find your ride page */
+              <div className="flex justify-center">
+                <button 
+                  onClick={() => setIsSearchOpen(true)}
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
+                >
+                  <Search size={22} className="text-white shrink-0 group-hover:scale-110 transition-transform" />
+                  <span className="text-gray-200 font-semibold text-base tracking-wide">
+                    Search
+                  </span>
+                </button>
               </div>
-            </button>
+            ) : (
+              /* Split Bar: Search Icon, Date/Time Pill, Filters Button */
+              <div className="flex items-center gap-2.5">
+                {/* Search Icon Button */}
+                <button 
+                  onClick={() => setIsSearchOpen(true)}
+                  className="w-13 h-13 sm:w-14 sm:h-14 bg-[#2A2A2A] border border-gray-700 rounded-full flex items-center justify-center shadow-lg transition-transform hover:bg-[#333333] active:scale-95 shrink-0"
+                  aria-label="Search"
+                >
+                  <Search size={20} className="text-white" />
+                </button>
 
-            {/* Separate Card for Date & Time (Inline for desktop) */}
-            <button 
-              onClick={() => setIsSearchOpen(true)}
-              className="hidden sm:flex bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 items-center gap-2 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-13 shrink-0 group"
-            >
-              <Calendar size={17} className="text-white shrink-0" />
-              <span className="text-gray-200 font-semibold text-sm whitespace-nowrap">
-                {formatDateDisplay()}
-              </span>
-              <span className="text-blue-400 font-medium text-xs whitespace-nowrap">
-                {formatTimeDisplay()}
-              </span>
-              {startDate && endDate && (
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1E1E1E] text-gray-300 border border-gray-700 shrink-0 ml-1">
-                  {getDaysCount()}d
-                </span>
-              )}
-            </button>
+                {/* Separate Card for Date & Time */}
+                <button 
+                  onClick={() => setIsSearchOpen(true)}
+                  className="flex-1 bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-12 min-w-0 group"
+                >
+                  <Calendar size={17} className="text-white shrink-0" />
+                  <span className="text-gray-200 font-semibold text-xs sm:text-sm truncate">
+                    {formatDateDisplay()}
+                  </span>
+                  {formatTimeDisplay() && (
+                    <span className="text-blue-400 font-medium text-xs whitespace-nowrap shrink-0">
+                      {formatTimeDisplay()}
+                    </span>
+                  )}
+                  {startDate && endDate && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1E1E1E] text-gray-300 border border-gray-700 shrink-0 ml-1">
+                      {getDaysCount()}d
+                    </span>
+                  )}
+                </button>
 
-            {/* Filters Button */}
-            <button 
-              onClick={() => setIsFilterOpen(true)}
-              className="w-12 h-13 flex items-center justify-center text-gray-300 hover:text-white transition-colors shrink-0"
-            >
-              <SlidersHorizontal size={20} />
-            </button>
-          </div>
-
-          {/* Separate Card for Date & Time (Stacked row for mobile) */}
-          <button 
-            onClick={() => setIsSearchOpen(true)}
-            className="sm:hidden w-full bg-[#2A2A2A] border border-gray-700 rounded-full px-3.5 py-1.5 flex items-center justify-between shadow-md transition-transform hover:bg-[#333333] active:scale-95 h-10 group"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <Calendar size={15} className="text-white shrink-0" />
-              <span className="text-gray-200 font-semibold text-xs truncate">
-                {formatDateDisplay()}
-              </span>
-              <span className="text-blue-400 font-medium text-xs shrink-0">
-                {formatTimeDisplay()}
-              </span>
-            </div>
-            {startDate && endDate && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#1E1E1E] text-gray-300 border border-gray-700 shrink-0">
-                {getDaysCount()}d
-              </span>
+                {/* Filters Button */}
+                <button 
+                  onClick={() => setIsFilterOpen(true)}
+                  className="w-12 h-12 flex items-center justify-center text-gray-300 hover:text-white transition-colors shrink-0"
+                  aria-label="Filters"
+                >
+                  <SlidersHorizontal size={20} />
+                </button>
+              </div>
             )}
-          </button>
+          </div>
         </div>
-      </div>
+      )}
       
       {/* Main Content Area */}
       <div className="max-w-md mx-auto w-full px-5 py-4 pb-8">
         {!hasSearched ? (
-          <div className="flex flex-col items-center justify-center pt-24 text-center px-4">
-            <h1 className="text-3xl sm:text-4xl font-bold mb-4">Find your ride</h1>
-            <p className="text-gray-400 mb-8 max-w-sm">Search by location and dates to find the best rental cars near you.</p>
+          <div className="flex flex-col items-center justify-center min-h-[65vh] text-center px-4">
+            <h1 className="text-3xl sm:text-4xl font-bold mb-6">Find your ride</h1>
             <button 
               onClick={() => setIsSearchOpen(true)}
-              className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-8 rounded-full transition-colors"
+              className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
             >
-              Start searching
+              <Search size={22} className="text-white shrink-0 group-hover:scale-110 transition-transform" />
+              <span className="text-gray-200 font-semibold text-base tracking-wide">
+                Search
+              </span>
             </button>
           </div>
         ) : (
@@ -255,15 +267,15 @@ export default function Explore() {
                     </div>
                     
                     {dealers.length === 0 ? (
-                      <div className="text-center pt-16 bg-[#2A2A2A] rounded-2xl p-8 border border-gray-700">
-                        <h3 className="text-xl font-bold mb-2">No car dealers found</h3>
-                        <p className="text-gray-400 mb-6">Try changing your location, dates, or filters.</p>
-                        <button 
-                          onClick={() => { setIsFilterOpen(true); setIsSearchOpen(false); }}
-                          className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors"
-                        >
-                          Change Filters
-                        </button>
+                      <div className="text-center bg-[#2A2A2A] rounded-2xl py-8 px-6 border border-gray-700 max-w-md mx-auto">
+                        <h3 className="text-xl font-bold mb-2 text-white">
+                          {vehicleType === 'bikes' ? 'No bike rentals found' : 'No car dealers found'}
+                        </h3>
+                        <p className="text-sm text-gray-400 leading-relaxed">
+                          {vehicleType === 'bikes' 
+                            ? 'Bike rentals are coming soon in your area! Check back shortly or browse available cars.' 
+                            : 'Try changing your location, dates, or filters.'}
+                        </p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-4">
@@ -287,7 +299,23 @@ export default function Explore() {
       <SearchModal 
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
-        onSearch={(loc, start, end, sTime, eTime, coords) => performSearch(loc, start, end, sTime || '9:00 AM', eTime || '6:00 PM', filters, coords)}
+        onSearch={(loc, start, end, sTime, eTime, coords, vType) => {
+          const resolvedType = vType || vehicleType;
+          if (vType) {
+            sessionStorage.setItem('explore_vehicle_type', vType);
+            setVehicleType(vType);
+            if (vType !== vehicleType) {
+              setFilters((prev: any) => ({
+                ...prev,
+                seats: '',
+                manufacturer: '',
+                model: '',
+                maxPrice: vType === 'bikes' ? 5000 : 20000
+              }));
+            }
+          }
+          performSearch(loc, start, end, sTime || '', eTime || '', filters, coords, resolvedType);
+        }}
       />
 
       <FilterModal 
@@ -295,6 +323,7 @@ export default function Explore() {
         onClose={() => setIsFilterOpen(false)}
         onApply={handleApplyFilters}
         currentFilters={filters}
+        vehicleType={vehicleType}
       />
 
       {selectedDealer && (

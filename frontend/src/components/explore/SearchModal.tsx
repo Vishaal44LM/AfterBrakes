@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Navigation } from 'lucide-react';
-import { HIGH_ACCURACY_GEO_OPTIONS } from '../../utils/maps';
-import { reverseGeocodeLocation } from '../../services/deliveryService';
+import { fetchLiveUserLocation } from '../../services/deliveryService';
 
 const TIME_OPTIONS = [
   '8:00 AM',
@@ -35,16 +34,27 @@ export default function SearchModal({
 }: { 
   isOpen: boolean; 
   onClose: () => void;
-  onSearch: (location: string, startDate: string, endDate: string, startTime?: string, endTime?: string, coords?: { lat: number; lng: number }) => void;
+  onSearch: (
+    location: string, 
+    startDate: string, 
+    endDate: string, 
+    startTime?: string, 
+    endTime?: string, 
+    coords?: { lat: number; lng: number },
+    vehicleType?: 'cars' | 'bikes'
+  ) => void;
 }) {
+  const [vehicleType, setVehicleType] = useState<'cars' | 'bikes'>(() => {
+    return (localStorage.getItem('ab_search_vehicle_type') as 'cars' | 'bikes') || 'cars';
+  });
   const [location, setLocation] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [startTime, setStartTime] = useState(() => {
-    return localStorage.getItem('ab_search_start_time') || '9:00 AM';
+    return localStorage.getItem('ab_search_start_time') || '';
   });
   const [endTime, setEndTime] = useState(() => {
-    return localStorage.getItem('ab_search_end_time') || '6:00 PM';
+    return localStorage.getItem('ab_search_end_time') || '';
   });
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState<{ name: string; lat: number; lng: number }[]>([]);
@@ -124,40 +134,18 @@ export default function SearchModal({
     return () => clearTimeout(timeoutId);
   }, [location]);
 
-  if (!isOpen) return null;
-
-  const handleNearby = () => {
-    if (navigator.geolocation) {
-      setIsLocating(true);
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          try {
-            const lat = pos.coords.latitude;
-            const lng = pos.coords.longitude;
-            localStorage.setItem('userLat', lat.toString());
-            localStorage.setItem('userLng', lng.toString());
-            localStorage.setItem('ab_search_lat', lat.toString());
-            localStorage.setItem('ab_search_lng', lng.toString());
-
-            const cleanArea = await reverseGeocodeLocation(lat, lng);
-            if (cleanArea) {
-              setLocation(cleanArea);
-            } else {
-              setLocation('Current Location');
-            }
-          } catch (err) {
-            console.error("Reverse geocoding error:", err);
-            setLocation('Current Location');
-          } finally {
-            setIsLocating(false);
-            setShowSuggestions(false);
-          }
-        },
-        () => {
-          setIsLocating(false);
-        },
-        HIGH_ACCURACY_GEO_OPTIONS
-      );
+  const handleNearby = async () => {
+    setIsLocating(true);
+    try {
+      const res = await fetchLiveUserLocation();
+      if (res && res.locationName) {
+        setLocation(res.locationName);
+        setShowSuggestions(false);
+      }
+    } catch (err) {
+      console.error("Live location fetching error:", err);
+    } finally {
+      setIsLocating(false);
     }
   };
 
@@ -201,9 +189,12 @@ export default function SearchModal({
       } catch {}
     }
 
-    onSearch(location, startDate, finalEndDate, startTime, endTime, coords);
+    localStorage.setItem('ab_search_vehicle_type', vehicleType);
+    onSearch(location, startDate, finalEndDate, startTime, endTime, coords, vehicleType);
     onClose();
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 animate-in fade-in backdrop-blur-sm">
@@ -212,12 +203,78 @@ export default function SearchModal({
           <button onClick={onClose} className="px-4 py-2 text-sm font-bold bg-gray-700 rounded-full hover:bg-gray-600 text-white transition-colors">
             Close
           </button>
-          <button onClick={() => { setLocation(''); setStartDate(''); setEndDate(''); }} className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
+          <button onClick={() => { 
+            setVehicleType('cars'); 
+            setLocation(''); 
+            setStartDate(''); 
+            setEndDate(''); 
+            setStartTime('');
+            setEndTime('');
+            localStorage.removeItem('ab_search_start_time');
+            localStorage.removeItem('ab_search_end_time');
+          }} className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
             Clear all
           </button>
         </div>
 
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4 sm:space-y-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          {/* What? - Vehicle Type Selection */}
+          <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
+            <h2 className="text-[22px] font-bold text-white mb-3">What?</h2>
+            <div className="grid grid-cols-2 gap-3.5">
+              {/* Cars Option */}
+              <button
+                type="button"
+                onClick={() => {
+                  setVehicleType('cars');
+                  localStorage.setItem('ab_search_vehicle_type', 'cars');
+                  sessionStorage.setItem('explore_vehicle_type', 'cars');
+                }}
+                className={`h-24 sm:h-28 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
+                  vehicleType === 'cars'
+                    ? 'bg-[#2B5CE0] border-[#2B5CE0] text-white shadow-lg shadow-blue-900/30'
+                    : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
+                }`}
+              >
+                <div className="w-full h-full flex items-center justify-center p-1">
+                  <img
+                    src="/assets/car-select.png"
+                    alt="Cars"
+                    className="max-h-16 sm:max-h-20 max-w-[90%] object-contain filter drop-shadow-md group-hover:scale-105 transition-transform"
+                  />
+                </div>
+              </button>
+
+              {/* Bikes Option with Bike and Scooty together */}
+              <button
+                type="button"
+                onClick={() => {
+                  setVehicleType('bikes');
+                  localStorage.setItem('ab_search_vehicle_type', 'bikes');
+                  sessionStorage.setItem('explore_vehicle_type', 'bikes');
+                }}
+                className={`h-24 sm:h-28 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
+                  vehicleType === 'bikes'
+                    ? 'bg-[#2B5CE0] border-[#2B5CE0] text-white shadow-lg shadow-blue-900/30'
+                    : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
+                }`}
+              >
+                <div className="w-full h-full flex items-center justify-center p-1 relative">
+                  <img
+                    src="/assets/bike-select.png"
+                    alt="Bike"
+                    className="h-14 sm:h-18 w-auto object-contain -mr-2 z-10 filter drop-shadow-md group-hover:scale-105 transition-transform"
+                  />
+                  <img
+                    src="/assets/scooty-select.png"
+                    alt="Scooty"
+                    className="h-13 sm:h-16 w-auto object-contain -ml-2 z-20 filter drop-shadow-md group-hover:scale-105 transition-transform"
+                  />
+                </div>
+              </button>
+            </div>
+          </div>
+
           <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
             <h2 className="text-[22px] font-bold text-white mb-3">Where?</h2>
             <div className="relative">
@@ -263,19 +320,23 @@ export default function SearchModal({
               )}
             </div>
             
-            <div className="mt-5">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2.5">Suggested destinations</p>
-              <button onClick={handleNearby} disabled={isLocating} className="flex items-center gap-4 w-full p-2 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group">
-                <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors">
+            <div className="mt-3">
+              <button 
+                type="button"
+                onClick={handleNearby} 
+                disabled={isLocating} 
+                className="flex items-center gap-4 w-full p-2.5 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
+              >
+                <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-blue-900/30">
                   {isLocating ? (
-                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   ) : (
                     <Navigation size={20} className="text-white" strokeWidth={2.2} />
                   )}
                 </div>
                 <div>
                   <h3 className="font-semibold text-white">Nearby location</h3>
-                  <p className="text-sm text-gray-400">{isLocating ? 'Locating you...' : "Find what's around you"}</p>
+                  <p className="text-sm text-gray-400">{isLocating ? 'Locating your device...' : "Find what's around you"}</p>
                 </div>
               </button>
             </div>
@@ -302,7 +363,7 @@ export default function SearchModal({
                   <div>
                     <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Selected Schedule</span>
                     <span className="text-sm sm:text-base font-bold text-white">
-                      {formatDateDisplay(startDate)} ({startTime}) — {formatDateDisplay(endDate)} ({endTime})
+                      {formatDateDisplay(startDate)}{startTime ? ` (${startTime})` : ''} — {formatDateDisplay(endDate)}{endTime ? ` (${endTime})` : ''}
                     </span>
                   </div>
                   <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
@@ -314,7 +375,7 @@ export default function SearchModal({
                   <div>
                     <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Starting Schedule</span>
                     <span className="text-sm font-bold text-white">
-                      {formatDateDisplay(startDate)} at {startTime}
+                      {formatDateDisplay(startDate)}{startTime ? ` at ${startTime}` : ''}
                     </span>
                   </div>
                   <span className="text-xs font-semibold text-blue-400 animate-pulse">
@@ -463,10 +524,15 @@ export default function SearchModal({
                       value={startTime}
                       onChange={(e) => {
                         setStartTime(e.target.value);
-                        localStorage.setItem('ab_search_start_time', e.target.value);
+                        if (e.target.value) {
+                          localStorage.setItem('ab_search_start_time', e.target.value);
+                        } else {
+                          localStorage.removeItem('ab_search_start_time');
+                        }
                       }}
                       className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
                     >
+                      <option value="" className="bg-[#1E1E1E] text-gray-400">Select time</option>
                       {TIME_OPTIONS.map((t) => (
                         <option key={t} value={t} className="bg-[#1E1E1E] text-white">
                           {t}
@@ -489,10 +555,15 @@ export default function SearchModal({
                       value={endTime}
                       onChange={(e) => {
                         setEndTime(e.target.value);
-                        localStorage.setItem('ab_search_end_time', e.target.value);
+                        if (e.target.value) {
+                          localStorage.setItem('ab_search_end_time', e.target.value);
+                        } else {
+                          localStorage.removeItem('ab_search_end_time');
+                        }
                       }}
                       className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
                     >
+                      <option value="" className="bg-[#1E1E1E] text-gray-400">Select time</option>
                       {TIME_OPTIONS.map((t) => (
                         <option key={t} value={t} className="bg-[#1E1E1E] text-white">
                           {t}
@@ -509,13 +580,13 @@ export default function SearchModal({
           </div>
         </div>
         
-        {location.trim() && startDate && endDate ? (
+        {location.trim() && startDate && endDate && startTime && endTime ? (
           <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex justify-end">
             <button 
               onClick={handleSearch}
               className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-8 rounded-xl flex items-center gap-2 transition-all cursor-pointer"
             >
-              Search
+              Search {vehicleType === 'bikes' ? 'Bikes' : 'Cars'}
             </button>
           </div>
         ) : null}

@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import DealerLocationMap from '../../components/dealer/DealerLocationMap';
 import { 
   searchDeliveryLocations, 
-  reverseGeocodeLocation, 
   reverseGeocodeDetails,
   resolveAccurateIndianPincode,
   getUserLiveCoordinates 
@@ -14,13 +13,16 @@ import {
   uploadShopPhoto, 
   saveVehicleListing, 
   submitDealerApplication,
-  getDealerProfile,
-  type VehicleListing 
+  getDealerProfile 
 } from '../../services/dealerService';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
-import { Crop, ChevronDown } from 'lucide-react';
-import { INDIAN_CAR_MODELS, INDIAN_MANUFACTURERS } from '../../constants/carData';
+import { 
+  INDIAN_CAR_MODELS, 
+  INDIAN_MANUFACTURERS,
+  INDIAN_BIKE_MODELS,
+  INDIAN_BIKE_MANUFACTURERS
+} from '../../constants/carData';
 
 interface AddressData {
   businessName: string;
@@ -49,10 +51,12 @@ interface IdentityData {
   consentGiven: boolean;
 }
 
-interface CarFormData {
+interface VehicleFormData {
+  vehicleType: 'car' | 'bike';
   manufacturer: string;
   model: string;
   variant: string;
+  cc?: number | '';
   year: number | '';
   fuelType: string;
   transmission: string;
@@ -68,10 +72,12 @@ interface CarFormData {
   photos: string[];
 }
 
-const DEFAULT_CAR: CarFormData = {
+const DEFAULT_CAR: VehicleFormData = {
+  vehicleType: 'car',
   manufacturer: '',
   model: '',
   variant: '',
+  cc: '',
   year: '',
   fuelType: '',
   transmission: '',
@@ -80,6 +86,26 @@ const DEFAULT_CAR: CarFormData = {
   rcDocUrl: '',
   isSanitized: true,
   sanitizationPolicy: 'Fully sanitised with disinfectant before handover',
+  mileagePolicy: 'unlimited',
+  includedKmPerDay: undefined,
+  extraKmCharge: undefined,
+  pricePerDay: '',
+  photos: []
+};
+
+const DEFAULT_BIKE: VehicleFormData = {
+  vehicleType: 'bike',
+  manufacturer: '',
+  model: '',
+  variant: '',
+  year: '',
+  fuelType: '',
+  transmission: '',
+  seats: 2,
+  rcNumber: '',
+  rcDocUrl: '',
+  isSanitized: true,
+  sanitizationPolicy: 'Fully sanitised & cleaned before handover',
   mileagePolicy: 'unlimited',
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
@@ -148,7 +174,7 @@ export default function DealerOnboarding() {
     aadhaarBackUrl: '',
     consentGiven: true
   });
-  const [ocrFeedback, setOcrFeedback] = useState<any>(null);
+  const [_ocrFeedback, setOcrFeedback] = useState<any>(null);
   const [isDlVerifying, setIsDlVerifying] = useState<boolean>(false);
   const [isAadhaarVerifying, setIsAadhaarVerifying] = useState<boolean>(false);
   const [dlError, setDlError] = useState<string>('');
@@ -159,10 +185,20 @@ export default function DealerOnboarding() {
   const [rawShopPhoto, setRawShopPhoto] = useState<string>('');
   const [isCroppingShopPhoto, setIsCroppingShopPhoto] = useState<boolean>(false);
 
-  // Step 5 state: Cars
+  // Step 5 state: Fleet Category Selection & Vehicles
+  const [fleetCategory, setFleetCategory] = useState<'cars' | 'bikes' | 'both' | null>(null);
+  const [isFleetSelected, setIsFleetSelected] = useState<boolean>(false);
+  const [activeFleetTab, setActiveFleetTab] = useState<'car' | 'bike'>('car');
+
+  // Cars state
   const [totalCarsCount, setTotalCarsCount] = useState<number>(1);
   const [currentCarIndex, setCurrentCarIndex] = useState<number>(0);
-  const [carsList, setCarsList] = useState<CarFormData[]>([{ ...DEFAULT_CAR }]);
+  const [carsList, setCarsList] = useState<VehicleFormData[]>([{ ...DEFAULT_CAR }]);
+
+  // Bikes state
+  const [totalBikesCount, setTotalBikesCount] = useState<number>(1);
+  const [currentBikeIndex, setCurrentBikeIndex] = useState<number>(0);
+  const [bikesList, setBikesList] = useState<VehicleFormData[]>([{ ...DEFAULT_BIKE }]);
 
   // Sync step if search query parameter changes
   useEffect(() => {
@@ -703,6 +739,7 @@ export default function DealerOnboarding() {
     try {
       await uploadShopPhoto(shopPhoto);
       setCurrentStep(5);
+      setIsFleetSelected(false);
     } catch (e: any) {
       setErrorMessage(e.message || 'Failed to save shop photo');
     } finally {
@@ -730,7 +767,7 @@ export default function DealerOnboarding() {
   };
 
   // Handle Step 5: Update current car in list
-  const updateCurrentCar = (updates: Partial<CarFormData>) => {
+  const updateCurrentCar = (updates: Partial<VehicleFormData>) => {
     setCarsList(prev => {
       const copy = [...prev];
       copy[currentCarIndex] = { ...copy[currentCarIndex], ...updates };
@@ -738,109 +775,221 @@ export default function DealerOnboarding() {
     });
   };
 
-  // Handle Step 5: Submit / List Car
-  const handleListCar = async () => {
-    const currentCar = carsList[currentCarIndex];
+  // Handle Step 5: Update current bike in list
+  const updateCurrentBike = (updates: Partial<VehicleFormData>) => {
+    setBikesList(prev => {
+      const copy = [...prev];
+      copy[currentBikeIndex] = { ...copy[currentBikeIndex], ...updates };
+      return copy;
+    });
+  };
 
-    if (!currentCar.photos || currentCar.photos.length === 0) {
-      setErrorMessage('Please upload at least one vehicle photo.');
-      return;
-    }
+  // Handle Step 5: Submit / List Vehicle (Car or Bike)
+  const handleListVehicle = async () => {
+    const isBike = activeFleetTab === 'bike' || fleetCategory === 'bikes';
 
-    if (!currentCar.manufacturer) {
-      setErrorMessage('Please select a manufacturer.');
-      return;
-    }
+    if (isBike) {
+      const currentBike = bikesList[currentBikeIndex] || DEFAULT_BIKE;
 
-    if (!currentCar.model || !currentCar.model.trim()) {
-      setErrorMessage('Please enter the car model.');
-      return;
-    }
-
-    if (!currentCar.variant) {
-      setErrorMessage('Please select a variant.');
-      return;
-    }
-
-    if (!currentCar.year) {
-      setErrorMessage('Please select the manufacturing year.');
-      return;
-    }
-
-    if (!currentCar.seats) {
-      setErrorMessage('Please select the number of seats.');
-      return;
-    }
-
-    if (!currentCar.fuelType) {
-      setErrorMessage('Please select the fuel type.');
-      return;
-    }
-
-    if (!currentCar.transmission) {
-      setErrorMessage('Please select the transmission.');
-      return;
-    }
-
-    if (!currentCar.rcNumber || !currentCar.rcNumber.trim()) {
-      setErrorMessage('Please enter the RC plate number.');
-      return;
-    }
-
-    if (!currentCar.pricePerDay || currentCar.pricePerDay <= 0) {
-      setErrorMessage('Please enter the rental price per day.');
-      return;
-    }
-
-    if (currentCar.mileagePolicy === 'limited') {
-      const km = currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300;
-      if (km === undefined || km === null || km <= 0) {
-        setErrorMessage('Please enter included km per day.');
+      if (!currentBike.photos || currentBike.photos.length === 0) {
+        setErrorMessage('Please upload at least one vehicle photo.');
         return;
       }
-      if (!currentCar.extraKmCharge || currentCar.extraKmCharge < 1) {
-        setErrorMessage('Extra km charge must be ₹1 or more.');
+
+      if (!currentBike.manufacturer) {
+        setErrorMessage('Please select a bike manufacturer.');
         return;
       }
-    }
 
-    setIsSubmitting(true);
-    setErrorMessage('');
-    try {
-      // Save vehicle listing
-      await saveVehicleListing({
-        ...currentCar,
-        year: Number(currentCar.year),
-        seats: Number(currentCar.seats),
-        pricePerDay: Number(currentCar.pricePerDay),
-        includedKmPerDay: currentCar.mileagePolicy === 'limited' ? (currentCar.includedKmPerDay !== undefined ? Number(currentCar.includedKmPerDay) : 300) : undefined,
-        extraKmCharge: currentCar.mileagePolicy === 'limited' ? (Number(currentCar.extraKmCharge) || undefined) : undefined,
-        photos: currentCar.photos
-      });
+      if (!currentBike.model || !currentBike.model.trim()) {
+        setErrorMessage('Please select or enter the bike model.');
+        return;
+      }
 
-      // If more cars to configure
-      if (currentCarIndex < totalCarsCount - 1) {
-        setCurrentCarIndex(prev => prev + 1);
-        if (!carsList[currentCarIndex + 1]) {
-          setCarsList(prev => [...prev, { ...DEFAULT_CAR }]);
+      if (!currentBike.year) {
+        setErrorMessage('Please select the manufacturing year.');
+        return;
+      }
+
+      if (!currentBike.fuelType) {
+        setErrorMessage('Please select the fuel type.');
+        return;
+      }
+
+      if (!currentBike.transmission) {
+        setErrorMessage('Please select the transmission.');
+        return;
+      }
+
+      if (!currentBike.rcNumber || !currentBike.rcNumber.trim()) {
+        setErrorMessage('Please enter the RC plate number.');
+        return;
+      }
+
+      if (!currentBike.pricePerDay || Number(currentBike.pricePerDay) <= 0) {
+        setErrorMessage('Please enter the rental price per day.');
+        return;
+      }
+
+      if (currentBike.mileagePolicy === 'limited') {
+        const km = currentBike.includedKmPerDay !== undefined ? currentBike.includedKmPerDay : 300;
+        if (km === undefined || km === null || km <= 0) {
+          setErrorMessage('Please enter included km per day.');
+          return;
         }
-      } else {
-        // All cars listed
-        if (isAddingCarMode) {
-          navigate('/dealer/dashboard?tab=listings');
+        if (!currentBike.extraKmCharge || currentBike.extraKmCharge < 1) {
+          setErrorMessage('Extra km charge must be ₹1 or more.');
+          return;
+        }
+      }
+
+      setIsSubmitting(true);
+      setErrorMessage('');
+      try {
+        await saveVehicleListing({
+          ...currentBike,
+          vehicleType: 'bike',
+          year: Number(currentBike.year),
+          seats: 2,
+          pricePerDay: Number(currentBike.pricePerDay),
+          includedKmPerDay: currentBike.mileagePolicy === 'limited' ? (currentBike.includedKmPerDay !== undefined ? Number(currentBike.includedKmPerDay) : 300) : undefined,
+          extraKmCharge: currentBike.mileagePolicy === 'limited' ? (Number(currentBike.extraKmCharge) || undefined) : undefined,
+          photos: currentBike.photos
+        });
+
+        if (currentBikeIndex < totalBikesCount - 1) {
+          setCurrentBikeIndex(prev => prev + 1);
+          if (!bikesList[currentBikeIndex + 1]) {
+            setBikesList(prev => [...prev, { ...DEFAULT_BIKE }]);
+          }
+          if (stepContainerRef.current) stepContainerRef.current.scrollTop = 0;
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
         } else {
-          await submitDealerApplication();
-          setCurrentStep(6); // Confirmation screen
+          // All bikes listed
+          if (isAddingCarMode) {
+            navigate('/dealer/dashboard?tab=listings');
+          } else {
+            await submitDealerApplication();
+            setCurrentStep(6);
+          }
+        }
+      } catch (e: any) {
+        setErrorMessage(e.message || 'Failed to list bike');
+      } finally {
+        setIsSubmitting(false);
+      }
+
+    } else {
+      // Car listing
+      const currentCar = carsList[currentCarIndex] || DEFAULT_CAR;
+
+      if (!currentCar.photos || currentCar.photos.length === 0) {
+        setErrorMessage('Please upload at least one vehicle photo.');
+        return;
+      }
+
+      if (!currentCar.manufacturer) {
+        setErrorMessage('Please select a manufacturer.');
+        return;
+      }
+
+      if (!currentCar.model || !currentCar.model.trim()) {
+        setErrorMessage('Please enter the car model.');
+        return;
+      }
+
+      if (!currentCar.variant) {
+        setErrorMessage('Please select a variant.');
+        return;
+      }
+
+      if (!currentCar.year) {
+        setErrorMessage('Please select the manufacturing year.');
+        return;
+      }
+
+      if (!currentCar.seats) {
+        setErrorMessage('Please select the number of seats.');
+        return;
+      }
+
+      if (!currentCar.fuelType) {
+        setErrorMessage('Please select the fuel type.');
+        return;
+      }
+
+      if (!currentCar.transmission) {
+        setErrorMessage('Please select the transmission.');
+        return;
+      }
+
+      if (!currentCar.rcNumber || !currentCar.rcNumber.trim()) {
+        setErrorMessage('Please enter the RC plate number.');
+        return;
+      }
+
+      if (!currentCar.pricePerDay || Number(currentCar.pricePerDay) <= 0) {
+        setErrorMessage('Please enter the rental price per day.');
+        return;
+      }
+
+      if (currentCar.mileagePolicy === 'limited') {
+        const km = currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300;
+        if (km === undefined || km === null || km <= 0) {
+          setErrorMessage('Please enter included km per day.');
+          return;
+        }
+        if (!currentCar.extraKmCharge || currentCar.extraKmCharge < 1) {
+          setErrorMessage('Extra km charge must be ₹1 or more.');
+          return;
         }
       }
-    } catch (e: any) {
-      setErrorMessage(e.message || 'Failed to list car');
-    } finally {
-      setIsSubmitting(false);
+
+      setIsSubmitting(true);
+      setErrorMessage('');
+      try {
+        await saveVehicleListing({
+          ...currentCar,
+          vehicleType: 'car',
+          year: Number(currentCar.year),
+          seats: Number(currentCar.seats),
+          pricePerDay: Number(currentCar.pricePerDay),
+          includedKmPerDay: currentCar.mileagePolicy === 'limited' ? (currentCar.includedKmPerDay !== undefined ? Number(currentCar.includedKmPerDay) : 300) : undefined,
+          extraKmCharge: currentCar.mileagePolicy === 'limited' ? (Number(currentCar.extraKmCharge) || undefined) : undefined,
+          photos: currentCar.photos
+        });
+
+        if (currentCarIndex < totalCarsCount - 1) {
+          setCurrentCarIndex(prev => prev + 1);
+          if (!carsList[currentCarIndex + 1]) {
+            setCarsList(prev => [...prev, { ...DEFAULT_CAR }]);
+          }
+          if (stepContainerRef.current) stepContainerRef.current.scrollTop = 0;
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+        } else if (fleetCategory === 'both') {
+          // Cars completed, switch to bikes
+          setActiveFleetTab('bike');
+          if (stepContainerRef.current) stepContainerRef.current.scrollTop = 0;
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+        } else {
+          // All cars listed
+          if (isAddingCarMode) {
+            navigate('/dealer/dashboard?tab=listings');
+          } else {
+            await submitDealerApplication();
+            setCurrentStep(6);
+          }
+        }
+      } catch (e: any) {
+        setErrorMessage(e.message || 'Failed to list car');
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
   const currentCar = carsList[currentCarIndex] || DEFAULT_CAR;
+  const currentBike = bikesList[currentBikeIndex] || DEFAULT_BIKE;
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full relative pb-28">
@@ -994,7 +1143,7 @@ export default function DealerOnboarding() {
                     >
                       <option value="India" className="bg-[#1E1E1E] text-white">India</option>
                     </select>
-                    <ChevronDown size={14} className="absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+                    <svg className="w-3.5 h-3.5 absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
                   </div>
                 </div>
 
@@ -1335,7 +1484,10 @@ export default function DealerOnboarding() {
                       className="bg-black/80 hover:bg-black text-white px-3 py-1 rounded-full text-xs font-semibold shadow-md flex items-center gap-1.5 transition-colors"
                       title="Adjust crop"
                     >
-                      <Crop size={12} />
+                      <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                        <path d="M6 2v14a2 2 0 0 0 2 2h14"/>
+                        <path d="M18 22V8a2 2 0 0 0-2-2H2"/>
+                      </svg>
                       <span>Adjust</span>
                     </button>
                     <button
@@ -1385,336 +1537,767 @@ export default function DealerOnboarding() {
           </div>
         )}
 
-        {/* STEP 5: ADD YOUR CARS */}
+        {/* STEP 5: FLEET SELECTION & VEHICLE DETAILS */}
         {currentStep === 5 && (
           <div className="flex flex-col gap-4 animate-in fade-in">
-            {/* Number of cars prompt if at car 0 */}
-            <div className="bg-[#111111] p-4 rounded-2xl border border-gray-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-white">How many cars do you have?</h3>
-                <p className="text-[11px] text-gray-400">Cars to register initially</p>
-              </div>
-              <div className="flex items-center gap-3 bg-[#1A1A1A] px-3 py-1.5 rounded-full border border-gray-700">
-                <button
-                  type="button"
-                  onClick={() => setTotalCarsCount(prev => Math.max(1, prev - 1))}
-                  className="w-6 h-6 rounded-full flex items-center justify-center text-gray-300 hover:text-white font-bold"
-                >
-                  -
-                </button>
-                <span className="text-sm font-bold font-mono text-white">{totalCarsCount}</span>
-                <button
-                  type="button"
-                  onClick={() => setTotalCarsCount(prev => prev + 1)}
-                  className="w-6 h-6 rounded-full flex items-center justify-center text-gray-300 hover:text-white font-bold"
-                >
-                  +
-                </button>
-              </div>
-            </div>
+            {!isFleetSelected ? (
+              /* SCREEN 1: FLEET CATEGORY SELECTION (Cars / Bikes / Both) */
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold text-white uppercase tracking-wider">Fleet Setup</span>
+                  <h1 className="text-2xl font-bold text-white tracking-tight">What do you offer for rental?</h1>
+                  <p className="text-xs text-gray-400">Select the vehicle category you want to list on After Brakes.</p>
+                </div>
 
-            <div className="space-y-1">
-              <span className="text-[11px] font-bold text-white uppercase tracking-wider">
-                Car {currentCarIndex + 1} of {totalCarsCount}
-              </span>
-              <h1 className="text-2xl font-bold text-white tracking-tight">Vehicle details & photos</h1>
-            </div>
+                <div className="space-y-3 pt-2">
+                  {/* Cars Option */}
+                  <div
+                    onClick={() => setFleetCategory('cars')}
+                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
+                      fleetCategory === 'cars'
+                        ? 'border-[#2B5CE0] bg-[#161616]'
+                        : 'border-gray-800 bg-[#111111] hover:border-gray-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-base font-bold text-white">Cars</h3>
+                        <p className="text-xs text-gray-400 mt-0.5">Sedans, Hatchbacks, SUVs & 7-Seaters</p>
+                      </div>
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                        fleetCategory === 'cars' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
+                      }`}>
+                        {fleetCategory === 'cars' && <div className="w-2 h-2 rounded-full bg-white" />}
+                      </div>
+                    </div>
+                  </div>
 
-            {/* Photos Upload Carousel / List */}
-            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-white">Vehicle Photos * ({currentCar.photos.length}/10)</span>
-                <span className="text-[10px] text-gray-400">4+ recommended</span>
+                  {/* Bikes Option */}
+                  <div
+                    onClick={() => setFleetCategory('bikes')}
+                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
+                      fleetCategory === 'bikes'
+                        ? 'border-[#2B5CE0] bg-[#161616]'
+                        : 'border-gray-800 bg-[#111111] hover:border-gray-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-base font-bold text-white">Bikes</h3>
+                        <p className="text-xs text-gray-400 mt-0.5">Motorcycles, Scooters & Electric 2-Wheelers</p>
+                      </div>
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                        fleetCategory === 'bikes' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
+                      }`}>
+                        {fleetCategory === 'bikes' && <div className="w-2 h-2 rounded-full bg-white" />}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Both Option */}
+                  <div
+                    onClick={() => setFleetCategory('both')}
+                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
+                      fleetCategory === 'both'
+                        ? 'border-[#2B5CE0] bg-[#161616]'
+                        : 'border-gray-800 bg-[#111111] hover:border-gray-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-base font-bold text-white">Both</h3>
+                        <p className="text-xs text-gray-400 mt-0.5">Cars and Bikes (Full Fleet)</p>
+                      </div>
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                        fleetCategory === 'both' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
+                      }`}>
+                        {fleetCategory === 'both' && <div className="w-2 h-2 rounded-full bg-white" />}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
-
-              <div className="flex gap-2 overflow-x-auto pb-2">
-                {currentCar.photos.map((p, idx) => (
-                  <div key={idx} className="relative w-24 h-20 rounded-xl overflow-hidden shrink-0 border border-gray-700">
-                    <img src={p} alt="Car" className="w-full h-full object-cover" />
+            ) : (
+              /* SCREEN 2: VEHICLE DETAILS & PHOTOS (Cars / Bikes / Both) */
+              <>
+                {/* Fleet Switcher tabs for 'both' mode */}
+                {fleetCategory === 'both' && (
+                  <div className="flex bg-[#111111] p-1 rounded-2xl border border-gray-800 mb-1">
                     <button
                       type="button"
-                      onClick={() => updateCurrentCar({ photos: currentCar.photos.filter((_, i) => i !== idx) })}
-                      className="absolute top-1 right-1 bg-black/80 hover:bg-black rounded-full w-5 h-5 flex items-center justify-center text-[10px] text-white"
-                      title="Remove photo"
+                      onClick={() => setActiveFleetTab('car')}
+                      className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
+                        activeFleetTab === 'car'
+                          ? 'bg-[#2B5CE0] text-white'
+                          : 'text-gray-400 hover:text-white'
+                      }`}
                     >
-                      ✕
+                      Cars ({currentCarIndex + 1}/{totalCarsCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveFleetTab('bike')}
+                      className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
+                        activeFleetTab === 'bike'
+                          ? 'bg-[#2B5CE0] text-white'
+                          : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      Bikes ({currentBikeIndex + 1}/{totalBikesCount})
                     </button>
                   </div>
-                ))}
-
-                {currentCar.photos.length < 10 && (
-                  <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
-                    <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <line x1="12" y1="5" x2="12" y2="19"/>
-                      <line x1="5" y1="12" x2="19" y2="12"/>
-                    </svg>
-                    <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleFileUpload(e, (url) => updateCurrentCar({ photos: [...currentCar.photos, url] }))}
-                      className="hidden"
-                    />
-                  </label>
                 )}
-              </div>
-            </div>
 
-            {/* Vehicle Specifications */}
-            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Manufacturer *</label>
-                  <div className="relative">
-                    <select
-                      value={currentCar.manufacturer}
-                      onChange={(e) => {
-                        const newManufacturer = e.target.value;
-                        const models = INDIAN_CAR_MODELS[newManufacturer] || [];
-                        const isStillValid = models.includes(currentCar.model);
-                        updateCurrentCar({ 
-                          manufacturer: newManufacturer,
-                          model: isStillValid ? currentCar.model : ''
-                        });
-                      }}
-                      className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
-                    >
-                      <option value="">Select Manufacturer</option>
-                      {INDIAN_MANUFACTURERS.map((m) => (
-                        <option key={m} value={m}>{m}</option>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Model *</label>
-                  <div className="relative">
-                    <select
-                      value={currentCar.model}
-                      onChange={(e) => updateCurrentCar({ model: e.target.value })}
-                      disabled={!currentCar.manufacturer}
-                      className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <option value="">
-                        {currentCar.manufacturer ? 'Select Model' : 'Select Manufacturer first'}
-                      </option>
-                      {currentCar.manufacturer && (INDIAN_CAR_MODELS[currentCar.manufacturer] || []).map((mod) => (
-                        <option key={mod} value={mod}>{mod}</option>
-                      ))}
-                      {currentCar.model && currentCar.manufacturer && !(INDIAN_CAR_MODELS[currentCar.manufacturer] || []).includes(currentCar.model) && (
-                        <option value={currentCar.model}>{currentCar.model}</option>
-                      )}
-                    </select>
-                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Variant *</label>
-                  <div className="relative">
-                    <select
-                      value={currentCar.variant}
-                      onChange={(e) => updateCurrentCar({ variant: e.target.value })}
-                      className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
-                    >
-                      <option value="">Select Variant</option>
-                      <option value="Base">Base</option>
-                      <option value="Mid">Mid</option>
-                      <option value="High-end">High-end</option>
-                    </select>
-                    <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Year *</label>
-                  <div className="relative">
-                    <select
-                      value={currentCar.year}
-                      onChange={(e) => updateCurrentCar({ year: e.target.value ? parseInt(e.target.value) : '' })}
-                      className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
-                    >
-                      <option value="">Select Year</option>
-                      {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
-                        <option key={y} value={y}>{y}</option>
-                      ))}
-                    </select>
-                    <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats *</label>
-                  <div className="relative">
-                    <select
-                      value={currentCar.seats}
-                      onChange={(e) => updateCurrentCar({ seats: e.target.value ? parseInt(e.target.value) : '' })}
-                      className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
-                    >
-                      <option value="">Select Seats</option>
-                      <option value={4}>4 Seats</option>
-                      <option value={5}>5 Seats</option>
-                      <option value={7}>7 Seats</option>
-                      <option value={8}>8 Seats</option>
-                    </select>
-                    <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Fuel Type *</label>
-                  <div className="relative">
-                    <select
-                      value={currentCar.fuelType}
-                      onChange={(e) => updateCurrentCar({ fuelType: e.target.value })}
-                      className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
-                    >
-                      <option value="">Select Fuel</option>
-                      <option value="Petrol">Petrol</option>
-                      <option value="Diesel">Diesel</option>
-                      <option value="Electric">Electric</option>
-                      <option value="Hybrid">Hybrid</option>
-                      <option value="CNG">CNG</option>
-                    </select>
-                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Transmission *</label>
-                  <div className="relative">
-                    <select
-                      value={currentCar.transmission}
-                      onChange={(e) => updateCurrentCar({ transmission: e.target.value })}
-                      className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
-                    >
-                      <option value="">Select Transmission</option>
-                      <option value="Manual">Manual</option>
-                      <option value="Automatic">Automatic</option>
-                    </select>
-                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
-                  </div>
-                </div>
-              </div>
-
-              {/* RC Number */}
-              <div>
-                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number *</label>
-                <input
-                  type="text"
-                  value={currentCar.rcNumber}
-                  onChange={(e) => updateCurrentCar({ rcNumber: e.target.value.toUpperCase() })}
-                  className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono uppercase focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Sanitisation & Mileage Policies */}
-            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
-              <div>
-                <label className="text-xs font-bold text-white block mb-1">Vehicle Sanitisation Policy</label>
-                <div className="flex items-center gap-3 bg-[#1A1A1A] p-2.5 rounded-xl border border-gray-700">
-                  <input
-                    type="checkbox"
-                    id="isSanitized"
-                    checked={currentCar.isSanitized}
-                    onChange={(e) => updateCurrentCar({ isSanitized: e.target.checked })}
-                    className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
-                  />
-                  <label htmlFor="isSanitized" className="text-xs text-gray-300 cursor-pointer">
-                    Vehicle is fully sanitised & vacuumed before handover
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-white block mb-1">Mileage Policy</label>
-                <div className="grid grid-cols-2 gap-2">
-
-                  <button
-                    type="button"
-                    onClick={() => updateCurrentCar({
-                      mileagePolicy: 'unlimited',
-                      includedKmPerDay: undefined,
-                      extraKmCharge: undefined
-                    })}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
-                      currentCar.mileagePolicy === 'unlimited'
-                        ? 'border-[#2B5CE0] bg-[#2B5CE0]/15 text-white'
-                        : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
-                    }`}
-                  >
-                    Unlimited km
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateCurrentCar({
-                      mileagePolicy: 'limited',
-                      includedKmPerDay: currentCar.includedKmPerDay ?? 300
-                    })}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
-                      currentCar.mileagePolicy === 'limited'
-                        ? 'border-[#2B5CE0] bg-[#2B5CE0]/15 text-white'
-                        : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
-                    }`}
-                  >
-                    Limited km / day
-                  </button>
-                </div>
-
-                {currentCar.mileagePolicy === 'limited' && (
-                  <div className="grid grid-cols-2 gap-2 mt-2">
-                    <div>
-                      <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day *</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300}
-                        onChange={(e) => {
-                          const val = e.target.value.trim();
-                          updateCurrentCar({ includedKmPerDay: val === '' ? undefined : (parseInt(val) || 0) });
-                        }}
-                        className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      />
+                {/* BIKE FORM */}
+                {(activeFleetTab === 'bike' || fleetCategory === 'bikes') ? (
+                  <>
+                    {/* Number of bikes counter */}
+                    <div className="bg-[#111111] p-4 rounded-2xl border border-gray-800 flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-white">How many bikes do you have?</h3>
+                        <p className="text-[11px] text-gray-400">Bikes to register initially</p>
+                      </div>
+                      <div className="flex items-center gap-3 bg-[#1A1A1A] px-3 py-1.5 rounded-full border border-gray-700">
+                        <button
+                          type="button"
+                          onClick={() => setTotalBikesCount(prev => Math.max(1, prev - 1))}
+                          className="w-6 h-6 rounded-full flex items-center justify-center text-gray-300 hover:text-white font-bold"
+                        >
+                          -
+                        </button>
+                        <span className="text-sm font-bold font-mono text-white">{totalBikesCount}</span>
+                        <button
+                          type="button"
+                          onClick={() => setTotalBikesCount(prev => prev + 1)}
+                          className="w-6 h-6 rounded-full flex items-center justify-center text-gray-300 hover:text-white font-bold"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹) *</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={currentCar.extraKmCharge ?? ''}
-                        onChange={(e) => updateCurrentCar({ extraKmCharge: e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1) })}
-                        className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      />
+
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-bold text-white uppercase tracking-wider">
+                        Bike {currentBikeIndex + 1} of {totalBikesCount}
+                      </span>
+                      <h1 className="text-2xl font-bold text-white tracking-tight">Vehicle details & photos</h1>
                     </div>
-                  </div>
+
+                    {/* Bike Photos Carousel */}
+                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs font-bold text-white">Vehicle Photos * ({currentBike.photos.length}/10)</span>
+                        <span className="text-[10px] text-gray-400">4+ recommended</span>
+                      </div>
+
+                      <div className="flex gap-2 overflow-x-auto pb-2">
+                        {currentBike.photos.map((p, idx) => (
+                          <div key={idx} className="relative w-24 h-20 rounded-xl overflow-hidden shrink-0 border border-gray-700">
+                            <img src={p} alt="Bike" className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => updateCurrentBike({ photos: currentBike.photos.filter((_, i) => i !== idx) })}
+                              className="absolute top-1 right-1 bg-black/80 hover:bg-black rounded-full w-5 h-5 flex items-center justify-center text-[10px] text-white"
+                              title="Remove photo"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+
+                        {currentBike.photos.length < 10 && (
+                          <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
+                            <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <line x1="12" y1="5" x2="12" y2="19"/>
+                              <line x1="5" y1="12" x2="19" y2="12"/>
+                            </svg>
+                            <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleFileUpload(e, (url) => updateCurrentBike({ photos: [...currentBike.photos, url] }))}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Bike Specifications */}
+                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Manufacturer *</label>
+                          <div className="relative">
+                            <select
+                              value={currentBike.manufacturer}
+                              onChange={(e) => {
+                                const newManufacturer = e.target.value;
+                                const models = INDIAN_BIKE_MODELS[newManufacturer] || [];
+                                const isStillValid = models.includes(currentBike.model);
+                                updateCurrentBike({ 
+                                  manufacturer: newManufacturer,
+                                  model: isStillValid ? currentBike.model : ''
+                                });
+                              }}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Manufacturer</option>
+                              {INDIAN_BIKE_MANUFACTURERS.map((m) => (
+                                <option key={m} value={m}>{m}</option>
+                              ))}
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Model *</label>
+                          <div className="relative">
+                            <select
+                              value={currentBike.model}
+                              onChange={(e) => updateCurrentBike({ model: e.target.value })}
+                              disabled={!currentBike.manufacturer}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                              <option value="">
+                                {currentBike.manufacturer ? 'Select Model' : 'Select Manufacturer first'}
+                              </option>
+                              {currentBike.manufacturer && (INDIAN_BIKE_MODELS[currentBike.manufacturer] || []).map((mod) => (
+                                <option key={mod} value={mod}>{mod}</option>
+                              ))}
+                              {currentBike.model && currentBike.manufacturer && !(INDIAN_BIKE_MODELS[currentBike.manufacturer] || []).includes(currentBike.model) && (
+                                <option value={currentBike.model}>{currentBike.model}</option>
+                              )}
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Row 2: Year * & Fuel Type * */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Year *</label>
+                          <div className="relative">
+                            <select
+                              value={currentBike.year}
+                              onChange={(e) => updateCurrentBike({ year: e.target.value ? parseInt(e.target.value) : '' })}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Year</option>
+                              {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
+                                <option key={y} value={y}>{y}</option>
+                              ))}
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Fuel Type *</label>
+                          <div className="relative">
+                            <select
+                              value={currentBike.fuelType}
+                              onChange={(e) => updateCurrentBike({ fuelType: e.target.value })}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Fuel</option>
+                              <option value="Petrol">Petrol</option>
+                              <option value="Electric">Electric</option>
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Row 3: Transmission * & RC Plate Number * */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Transmission *</label>
+                          <div className="relative">
+                            <select
+                              value={currentBike.transmission}
+                              onChange={(e) => updateCurrentBike({ transmission: e.target.value })}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Transmission</option>
+                              <option value="Manual">Manual</option>
+                              <option value="Automatic">Automatic</option>
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number *</label>
+                          <input
+                            type="text"
+                            value={currentBike.rcNumber}
+                            onChange={(e) => updateCurrentBike({ rcNumber: e.target.value.toUpperCase() })}
+                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bike Sanitisation & Mileage Policies */}
+                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                      <div>
+                        <label className="text-xs font-bold text-white block mb-1">Vehicle Sanitisation Policy</label>
+                        <div className="flex items-center gap-3 bg-[#1A1A1A] p-2.5 rounded-xl border border-gray-700">
+                          <input
+                            type="checkbox"
+                            id="isBikeSanitized"
+                            checked={currentBike.isSanitized}
+                            onChange={(e) => updateCurrentBike({ isSanitized: e.target.checked })}
+                            className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
+                          />
+                          <label htmlFor="isBikeSanitized" className="text-xs text-gray-300 cursor-pointer">
+                            Vehicle is fully sanitised & cleaned before handover
+                          </label>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-xs font-bold text-white block mb-1">Mileage Policy</label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => updateCurrentBike({
+                              mileagePolicy: 'unlimited',
+                              includedKmPerDay: undefined,
+                              extraKmCharge: undefined
+                            })}
+                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                              currentBike.mileagePolicy === 'unlimited'
+                                ? 'border-[#2B5CE0] bg-[#202020] text-white'
+                                : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
+                            }`}
+                          >
+                            Unlimited km
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateCurrentBike({
+                              mileagePolicy: 'limited',
+                              includedKmPerDay: currentBike.includedKmPerDay ?? 300
+                            })}
+                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                              currentBike.mileagePolicy === 'limited'
+                                ? 'border-[#2B5CE0] bg-[#202020] text-white'
+                                : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
+                            }`}
+                          >
+                            Limited km / day
+                          </button>
+                        </div>
+
+                        {currentBike.mileagePolicy === 'limited' && (
+                          <div className="grid grid-cols-2 gap-2 mt-2">
+                            <div>
+                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day *</span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={currentBike.includedKmPerDay !== undefined ? currentBike.includedKmPerDay : 300}
+                                onChange={(e) => {
+                                  const val = e.target.value.trim();
+                                  updateCurrentBike({ includedKmPerDay: val === '' ? undefined : (parseInt(val) || 0) });
+                                }}
+                                className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹) *</span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={currentBike.extraKmCharge ?? ''}
+                                onChange={(e) => updateCurrentBike({ extraKmCharge: e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1) })}
+                                className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Bike Daily Rental Price (₹/day) with self-pickup notice */}
+                      <div className="pt-2 border-t border-gray-800">
+                        <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹) *</label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={currentBike.pricePerDay || ''}
+                            onChange={(e) => updateCurrentBike({ pricePerDay: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
+                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                        </div>
+                        <p className="text-[10px] text-gray-400 mt-1">
+                          Bike rentals are self-pickup at your shop address. Doorstep delivery is not offered for bikes.
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  /* CAR FORM */
+                  <>
+                    {/* Number of cars prompt */}
+                    <div className="bg-[#111111] p-4 rounded-2xl border border-gray-800 flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-white">How many cars do you have?</h3>
+                        <p className="text-[11px] text-gray-400">Cars to register initially</p>
+                      </div>
+                      <div className="flex items-center gap-3 bg-[#1A1A1A] px-3 py-1.5 rounded-full border border-gray-700">
+                        <button
+                          type="button"
+                          onClick={() => setTotalCarsCount(prev => Math.max(1, prev - 1))}
+                          className="w-6 h-6 rounded-full flex items-center justify-center text-gray-300 hover:text-white font-bold"
+                        >
+                          -
+                        </button>
+                        <span className="text-sm font-bold font-mono text-white">{totalCarsCount}</span>
+                        <button
+                          type="button"
+                          onClick={() => setTotalCarsCount(prev => prev + 1)}
+                          className="w-6 h-6 rounded-full flex items-center justify-center text-gray-300 hover:text-white font-bold"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-bold text-white uppercase tracking-wider">
+                        Car {currentCarIndex + 1} of {totalCarsCount}
+                      </span>
+                      <h1 className="text-2xl font-bold text-white tracking-tight">Vehicle details & photos</h1>
+                    </div>
+
+                    {/* Photos Upload Carousel / List */}
+                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs font-bold text-white">Vehicle Photos * ({currentCar.photos.length}/10)</span>
+                        <span className="text-[10px] text-gray-400">4+ recommended</span>
+                      </div>
+
+                      <div className="flex gap-2 overflow-x-auto pb-2">
+                        {currentCar.photos.map((p, idx) => (
+                          <div key={idx} className="relative w-24 h-20 rounded-xl overflow-hidden shrink-0 border border-gray-700">
+                            <img src={p} alt="Car" className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => updateCurrentCar({ photos: currentCar.photos.filter((_, i) => i !== idx) })}
+                              className="absolute top-1 right-1 bg-black/80 hover:bg-black rounded-full w-5 h-5 flex items-center justify-center text-[10px] text-white"
+                              title="Remove photo"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+
+                        {currentCar.photos.length < 10 && (
+                          <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
+                            <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <line x1="12" y1="5" x2="12" y2="19"/>
+                              <line x1="5" y1="12" x2="19" y2="12"/>
+                            </svg>
+                            <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleFileUpload(e, (url) => updateCurrentCar({ photos: [...currentCar.photos, url] }))}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Car Vehicle Specifications */}
+                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Manufacturer *</label>
+                          <div className="relative">
+                            <select
+                              value={currentCar.manufacturer}
+                              onChange={(e) => {
+                                const newManufacturer = e.target.value;
+                                const models = INDIAN_CAR_MODELS[newManufacturer] || [];
+                                const isStillValid = models.includes(currentCar.model);
+                                updateCurrentCar({ 
+                                  manufacturer: newManufacturer,
+                                  model: isStillValid ? currentCar.model : ''
+                                });
+                              }}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Manufacturer</option>
+                              {INDIAN_MANUFACTURERS.map((m) => (
+                                <option key={m} value={m}>{m}</option>
+                              ))}
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Model *</label>
+                          <div className="relative">
+                            <select
+                              value={currentCar.model}
+                              onChange={(e) => updateCurrentCar({ model: e.target.value })}
+                              disabled={!currentCar.manufacturer}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                              <option value="">
+                                {currentCar.manufacturer ? 'Select Model' : 'Select Manufacturer first'}
+                              </option>
+                              {currentCar.manufacturer && (INDIAN_CAR_MODELS[currentCar.manufacturer] || []).map((mod) => (
+                                <option key={mod} value={mod}>{mod}</option>
+                              ))}
+                              {currentCar.model && currentCar.manufacturer && !(INDIAN_CAR_MODELS[currentCar.manufacturer] || []).includes(currentCar.model) && (
+                                <option value={currentCar.model}>{currentCar.model}</option>
+                              )}
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Variant *</label>
+                          <div className="relative">
+                            <select
+                              value={currentCar.variant}
+                              onChange={(e) => updateCurrentCar({ variant: e.target.value })}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Variant</option>
+                              <option value="Base">Base</option>
+                              <option value="Mid">Mid</option>
+                              <option value="High-end">High-end</option>
+                            </select>
+                            <svg className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Year *</label>
+                          <div className="relative">
+                            <select
+                              value={currentCar.year}
+                              onChange={(e) => updateCurrentCar({ year: e.target.value ? parseInt(e.target.value) : '' })}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Year</option>
+                              {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
+                                <option key={y} value={y}>{y}</option>
+                              ))}
+                            </select>
+                            <svg className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats *</label>
+                          <div className="relative">
+                            <select
+                              value={currentCar.seats}
+                              onChange={(e) => updateCurrentCar({ seats: e.target.value ? parseInt(e.target.value) : '' })}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Seats</option>
+                              <option value={4}>4 Seats</option>
+                              <option value={5}>5 Seats</option>
+                              <option value={7}>7 Seats</option>
+                              <option value={8}>8 Seats</option>
+                            </select>
+                            <svg className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Fuel Type *</label>
+                          <div className="relative">
+                            <select
+                              value={currentCar.fuelType}
+                              onChange={(e) => updateCurrentCar({ fuelType: e.target.value })}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Fuel</option>
+                              <option value="Petrol">Petrol</option>
+                              <option value="Diesel">Diesel</option>
+                              <option value="Electric">Electric</option>
+                              <option value="Hybrid">Hybrid</option>
+                              <option value="CNG">CNG</option>
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Transmission *</label>
+                          <div className="relative">
+                            <select
+                              value={currentCar.transmission}
+                              onChange={(e) => updateCurrentCar({ transmission: e.target.value })}
+                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                            >
+                              <option value="">Select Transmission</option>
+                              <option value="Manual">Manual</option>
+                              <option value="Automatic">Automatic</option>
+                            </select>
+                            <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* RC Number */}
+                      <div>
+                        <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number *</label>
+                        <input
+                          type="text"
+                          value={currentCar.rcNumber}
+                          onChange={(e) => updateCurrentCar({ rcNumber: e.target.value.toUpperCase() })}
+                          className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono uppercase focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Sanitisation & Mileage Policies */}
+                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                      <div>
+                        <label className="text-xs font-bold text-white block mb-1">Vehicle Sanitisation Policy</label>
+                        <div className="flex items-center gap-3 bg-[#1A1A1A] p-2.5 rounded-xl border border-gray-700">
+                          <input
+                            type="checkbox"
+                            id="isSanitized"
+                            checked={currentCar.isSanitized}
+                            onChange={(e) => updateCurrentCar({ isSanitized: e.target.checked })}
+                            className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
+                          />
+                          <label htmlFor="isSanitized" className="text-xs text-gray-300 cursor-pointer">
+                            Vehicle is fully sanitised & vacuumed before handover
+                          </label>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-xs font-bold text-white block mb-1">Mileage Policy</label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => updateCurrentCar({
+                              mileagePolicy: 'unlimited',
+                              includedKmPerDay: undefined,
+                              extraKmCharge: undefined
+                            })}
+                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                              currentCar.mileagePolicy === 'unlimited'
+                                ? 'border-[#2B5CE0] bg-[#202020] text-white'
+                                : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
+                            }`}
+                          >
+                            Unlimited km
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateCurrentCar({
+                              mileagePolicy: 'limited',
+                              includedKmPerDay: currentCar.includedKmPerDay ?? 300
+                            })}
+                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                              currentCar.mileagePolicy === 'limited'
+                                ? 'border-[#2B5CE0] bg-[#202020] text-white'
+                                : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
+                            }`}
+                          >
+                            Limited km / day
+                          </button>
+                        </div>
+
+                        {currentCar.mileagePolicy === 'limited' && (
+                          <div className="grid grid-cols-2 gap-2 mt-2">
+                            <div>
+                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day *</span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300}
+                                onChange={(e) => {
+                                  const val = e.target.value.trim();
+                                  updateCurrentCar({ includedKmPerDay: val === '' ? undefined : (parseInt(val) || 0) });
+                                }}
+                                className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹) *</span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={currentCar.extraKmCharge ?? ''}
+                                onChange={(e) => updateCurrentCar({ extraKmCharge: e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1) })}
+                                className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Daily Rental Price (₹/day) */}
+                      <div className="pt-2 border-t border-gray-800">
+                        <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹) *</label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={currentCar.pricePerDay || ''}
+                            onChange={(e) => updateCurrentCar({ pricePerDay: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
+                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                        </div>
+                        <p className="text-[10px] text-gray-500 mt-1">
+                          Customer delivery & pickup fee (₹350) is separate and never added to your vehicle price.
+                        </p>
+                      </div>
+                    </div>
+                  </>
                 )}
-              </div>
-
-              {/* Daily Rental Price (₹/day) */}
-              <div className="pt-2 border-t border-gray-800">
-                <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹) *</label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={currentCar.pricePerDay || ''}
-                    onChange={(e) => updateCurrentCar({ pricePerDay: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
-                    className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  />
-                </div>
-                <p className="text-[10px] text-gray-500 mt-1">
-                  Customer delivery & pickup fee (₹350) is separate and never added to your vehicle price.
-                </p>
-              </div>
-            </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1815,6 +2398,24 @@ export default function DealerOnboarding() {
                   onClick={() => {
                     if (currentStep === 2 && mapAdjustMode) {
                       setMapAdjustMode(false);
+                    } else if (currentStep === 5) {
+                      if (isFleetSelected) {
+                        if (fleetCategory === 'both' && activeFleetTab === 'bike') {
+                          if (currentBikeIndex > 0) {
+                            setCurrentBikeIndex(prev => prev - 1);
+                          } else {
+                            setActiveFleetTab('car');
+                          }
+                        } else if (activeFleetTab === 'car' && currentCarIndex > 0) {
+                          setCurrentCarIndex(prev => prev - 1);
+                        } else if (activeFleetTab === 'bike' && currentBikeIndex > 0) {
+                          setCurrentBikeIndex(prev => prev - 1);
+                        } else {
+                          setIsFleetSelected(false);
+                        }
+                      } else {
+                        setCurrentStep(4);
+                      }
                     } else {
                       setCurrentStep(prev => prev - 1);
                     }
@@ -1877,11 +2478,32 @@ export default function DealerOnboarding() {
               {currentStep === 5 && !isEditMode && (
                 <button
                   type="button"
-                  disabled={isSubmitting}
-                  onClick={handleListCar}
+                  disabled={isSubmitting || (!isFleetSelected && !fleetCategory)}
+                  onClick={() => {
+                    if (!isFleetSelected) {
+                      if (!fleetCategory) return;
+                      setIsFleetSelected(true);
+                      if (fleetCategory === 'bikes') setActiveFleetTab('bike');
+                      else setActiveFleetTab('car');
+                      if (stepContainerRef.current) stepContainerRef.current.scrollTop = 0;
+                      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+                    } else {
+                      handleListVehicle();
+                    }
+                  }}
                   className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Listing...' : (currentCarIndex < totalCarsCount - 1 ? 'Save & Next Car' : 'List Car')}
+                  {isSubmitting
+                    ? 'Listing...'
+                    : !isFleetSelected
+                    ? 'Continue'
+                    : (activeFleetTab === 'bike' || fleetCategory === 'bikes')
+                    ? (currentBikeIndex < totalBikesCount - 1
+                        ? 'Save & Next Bike'
+                        : (fleetCategory === 'both' ? 'Complete Fleet Registration' : 'List Bike'))
+                    : (currentCarIndex < totalCarsCount - 1
+                        ? 'Save & Next Car'
+                        : (fleetCategory === 'both' ? 'Save & Proceed to Bikes' : 'List Car'))}
                 </button>
               )}
             </div>

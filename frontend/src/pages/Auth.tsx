@@ -32,6 +32,29 @@ export default function Auth() {
 
     if (token) {
       localStorage.setItem('token', token);
+      if (paramEmail) {
+        localStorage.setItem('auth_email', paramEmail);
+        localStorage.setItem('user', JSON.stringify({ email: paramEmail }));
+        try {
+          const profileRaw = localStorage.getItem('ab_user_profile');
+          const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};
+          localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, email: paramEmail }));
+        } catch {}
+      }
+      try {
+        if (token.includes('.')) {
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          if (payload?.email) {
+            localStorage.setItem('auth_email', payload.email);
+            localStorage.setItem('user', JSON.stringify({ id: payload.id, email: payload.email }));
+            try {
+              const profileRaw = localStorage.getItem('ab_user_profile');
+              const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};
+              localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, email: payload.email }));
+            } catch {}
+          }
+        }
+      } catch {}
       window.history.replaceState({}, document.title, window.location.pathname);
       window.location.href = '/explore';
     }
@@ -80,7 +103,15 @@ export default function Auth() {
       const res = await axios.post(`${API_URL}/auth/verify-otp`, { email, otp });
       // Assuming response contains a token
       const token = res.data.token;
+      const verifiedEmail = res.data.user?.email || email;
       localStorage.setItem('token', token);
+      localStorage.setItem('auth_email', verifiedEmail);
+      localStorage.setItem('user', JSON.stringify({ id: res.data.user?.id, email: verifiedEmail }));
+      try {
+        const profileRaw = localStorage.getItem('ab_user_profile');
+        const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};
+        localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, email: verifiedEmail }));
+      } catch {}
       window.location.href = '/explore';
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');

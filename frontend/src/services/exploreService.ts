@@ -65,6 +65,7 @@ export const searchDealers = async (
   } catch {}
 
   try {
+    const vType = filters?.vehicleType || sessionStorage.getItem('explore_vehicle_type') || localStorage.getItem('ab_search_vehicle_type') || 'cars';
     const response = await axios.get(`${API_URL}/dealers/search`, {
       params: { 
         location, 
@@ -72,6 +73,7 @@ export const searchDealers = async (
         endDate, 
         userLat: coords?.lat,
         userLng: coords?.lng,
+        vehicleType: vType,
         ...filters 
       }
     });
@@ -82,7 +84,7 @@ export const searchDealers = async (
     if (results.length === 0) {
       try {
         const approvedRes = await axios.get(`${API_URL}/dealer/public/approved-dealers`, {
-          params: { startDate, endDate }
+          params: { startDate, endDate, vehicleType: vType }
         });
         if (approvedRes.data?.success && Array.isArray(approvedRes.data.dealers) && approvedRes.data.dealers.length > 0) {
           results = approvedRes.data.dealers;
@@ -176,6 +178,7 @@ function getLocalDealersFallback(
 ): Dealer[] {
   let localResults: Dealer[] = [];
   try {
+    const vType = sessionStorage.getItem('explore_vehicle_type') || localStorage.getItem('ab_search_vehicle_type') || 'cars';
     const cachedProfile = localStorage.getItem('ab_dealer_profile');
     const cachedVehicles = localStorage.getItem('ab_dealer_vehicles');
     if (cachedProfile && cachedVehicles) {
@@ -194,6 +197,12 @@ function getLocalDealersFallback(
       const approvedCars = vehicles
         .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
         .filter(v => {
+          const itemType = v.vehicleType || 'car';
+          if (vType === 'bikes') return itemType === 'bike';
+          if (vType === 'cars') return itemType === 'car';
+          return true;
+        })
+        .filter(v => {
           if (!startDate || !endDate) return true;
           const sStart = startDate.slice(0, 10);
           const sEnd = endDate.slice(0, 10);
@@ -210,6 +219,8 @@ function getLocalDealersFallback(
         })
         .map(v => ({
           id: v.id,
+          vehicleType: v.vehicleType || 'car',
+          cc: v.cc,
           manufacturer: v.manufacturer,
           model: v.model,
           variant: v.variant || '',
@@ -221,6 +232,7 @@ function getLocalDealersFallback(
           rcNumber: v.rcNumber || '',
           plateNumber: v.rcNumber || v.plateNumber || '',
           availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+          deliveryOption: v.deliveryOption || 'delivery_and_pickup',
           isSanitized: v.isSanitized ?? true,
           sanitizationPolicy: v.sanitizationPolicy || 'Fully sanitised before every trip',
           dealerName: profile.businessName || 'After Brakes Partner',
@@ -255,3 +267,101 @@ function getLocalDealersFallback(
 
   return localResults;
 }
+
+export interface AvailableFilterOptions {
+  manufacturers: string[];
+  models: Record<string, string[]>;
+  transmissions: string[];
+  fuelTypes: string[];
+  minPrice: number;
+  maxPrice: number;
+  totalVehicles: number;
+}
+
+/**
+ * Fetch available filter choices directly from listed dealer vehicles
+ */
+export const fetchAvailableFilterOptions = async (
+  vehicleType: 'cars' | 'bikes' = 'cars'
+): Promise<AvailableFilterOptions> => {
+  const manufacturersSet = new Set<string>();
+  const modelsMap: Record<string, Set<string>> = {};
+  const transmissionsSet = new Set<string>();
+  const fuelTypesSet = new Set<string>();
+  let minPrice = Infinity;
+  let maxPrice = 0;
+  let totalVehicles = 0;
+
+  // 1. Fetch from server endpoint
+  try {
+    const res = await axios.get(`${API_URL}/dealers/filter-options`, {
+      params: { vehicleType }
+    });
+    if (res.data?.success) {
+      const data = res.data;
+      (data.manufacturers || []).forEach((m: string) => manufacturersSet.add(m));
+      if (data.models) {
+        for (const [m, mList] of Object.entries(data.models as Record<string, string[]>)) {
+          if (!modelsMap[m]) modelsMap[m] = new Set<string>();
+          (mList || []).forEach((mod: string) => modelsMap[m].add(mod));
+        }
+      }
+      (data.transmissions || []).forEach((t: string) => transmissionsSet.add(t));
+      (data.fuelTypes || []).forEach((f: string) => fuelTypesSet.add(f));
+      if (typeof data.minPrice === 'number' && data.minPrice < minPrice) minPrice = data.minPrice;
+      if (typeof data.maxPrice === 'number' && data.maxPrice > maxPrice) maxPrice = data.maxPrice;
+      totalVehicles += (data.totalVehicles || 0);
+    }
+  } catch (err) {
+    console.warn('Failed to fetch filter options from backend, falling back to local store:', err);
+  }
+
+  // 2. Also merge from local dealer vehicles if available
+  try {
+    const cachedVehiclesRaw = localStorage.getItem('ab_dealer_vehicles');
+    if (cachedVehiclesRaw) {
+      const vehicles = JSON.parse(cachedVehiclesRaw);
+      if (Array.isArray(vehicles)) {
+        vehicles.forEach((v: any) => {
+          const isBike = v.vehicleType === 'bike';
+          if (vehicleType === 'bikes' && !isBike) return;
+          if (vehicleType === 'cars' && isBike) return;
+          if (String(v.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return;
+          if (String(v.availabilityStatus || '').toUpperCase() === 'UNLISTED') return;
+
+          const m = (v.manufacturer || '').trim();
+          const mod = (v.model || '').trim();
+          if (m) {
+            manufacturersSet.add(m);
+            if (!modelsMap[m]) modelsMap[m] = new Set<string>();
+            if (mod) modelsMap[m].add(mod);
+          }
+          if (v.transmission) transmissionsSet.add(v.transmission.trim());
+          if (v.fuelType) fuelTypesSet.add(v.fuelType.trim());
+          if (typeof v.pricePerDay === 'number' && v.pricePerDay > 0) {
+            if (v.pricePerDay < minPrice) minPrice = v.pricePerDay;
+            if (v.pricePerDay > maxPrice) maxPrice = v.pricePerDay;
+          }
+          totalVehicles++;
+        });
+      }
+    }
+  } catch {}
+
+  const manufacturers = Array.from(manufacturersSet).sort();
+  const models: Record<string, string[]> = {};
+  for (const [m, mSet] of Object.entries(modelsMap)) {
+    models[m] = Array.from(mSet).sort();
+  }
+
+  return {
+    manufacturers,
+    models,
+    transmissions: Array.from(transmissionsSet),
+    fuelTypes: Array.from(fuelTypesSet),
+    minPrice: minPrice === Infinity ? (vehicleType === 'bikes' ? 300 : 1000) : minPrice,
+    maxPrice: maxPrice === 0 ? (vehicleType === 'bikes' ? 5000 : 20000) : maxPrice,
+    totalVehicles
+  };
+};
+

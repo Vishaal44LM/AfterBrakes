@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Star, X, Check, Car, Sparkles } from 'lucide-react';
 import { rateDealer } from '../../services/dealerService';
 
 export interface RatingBooking {
@@ -44,6 +43,36 @@ const QUICK_TAGS = [
   'Well maintained',
   'Polite communication'
 ];
+
+export function deduplicateBookings(bookingsList: any[]): any[] {
+  if (!Array.isArray(bookingsList)) return [];
+
+  const map = new Map<string, any>();
+
+  for (const b of bookingsList) {
+    if (!b) continue;
+    const vehicleKey = b.car?.id || b.vehicleId || `${b.car?.manufacturer || ''}_${b.car?.model || ''}`;
+    const sDate = (b.startDate || '').slice(0, 10);
+    const eDate = (b.endDate || '').slice(0, 10);
+    const tripKey = vehicleKey && sDate ? `${vehicleKey}_${sDate}_${eDate}` : (b.id || Math.random().toString());
+
+    if (!map.has(tripKey)) {
+      map.set(tripKey, b);
+    } else {
+      const existing = map.get(tripKey);
+      // Prioritize rated item
+      if (b.rated && !existing.rated) {
+        map.set(tripKey, { ...existing, ...b, rated: true, rating: b.rating });
+      } else if (existing.rated && !b.rated) {
+        map.set(tripKey, { ...b, ...existing, rated: true, rating: existing.rating });
+      } else {
+        map.set(tripKey, { ...existing, ...b });
+      }
+    }
+  }
+
+  return Array.from(map.values());
+}
 
 export function isBookingTripEnded(booking: any): boolean {
   if (!booking) return false;
@@ -116,18 +145,23 @@ export default function TripRatingModal({
       const feedback = selectedTags.join(', ');
       await rateDealer(dealerId, rating, booking.id, feedback);
 
-      // Update local storage bookings
+      // Update local storage bookings with deduplication
       try {
         const savedRaw = localStorage.getItem('ab_bookings');
         if (savedRaw) {
           const list = JSON.parse(savedRaw);
           const updated = list.map((b: any) => {
-            if (b.id === booking.id) {
+            const isMatch = b.id === booking.id ||
+              (b.car?.id === booking.car?.id && 
+               (b.startDate || '').slice(0, 10) === (booking.startDate || '').slice(0, 10) &&
+               (b.endDate || '').slice(0, 10) === (booking.endDate || '').slice(0, 10));
+            if (isMatch) {
               return { ...b, rated: true, rating };
             }
             return b;
           });
-          localStorage.setItem('ab_bookings', JSON.stringify(updated));
+          const deduped = deduplicateBookings(updated);
+          localStorage.setItem('ab_bookings', JSON.stringify(deduped));
         }
       } catch {}
 
@@ -145,12 +179,17 @@ export default function TripRatingModal({
         if (savedRaw) {
           const list = JSON.parse(savedRaw);
           const updated = list.map((b: any) => {
-            if (b.id === booking.id) {
+            const isMatch = b.id === booking.id ||
+              (b.car?.id === booking.car?.id && 
+               (b.startDate || '').slice(0, 10) === (booking.startDate || '').slice(0, 10) &&
+               (b.endDate || '').slice(0, 10) === (booking.endDate || '').slice(0, 10));
+            if (isMatch) {
               return { ...b, rated: true, rating };
             }
             return b;
           });
-          localStorage.setItem('ab_bookings', JSON.stringify(updated));
+          const deduped = deduplicateBookings(updated);
+          localStorage.setItem('ab_bookings', JSON.stringify(deduped));
         }
       } catch {}
       setSubmitted(true);
@@ -164,6 +203,7 @@ export default function TripRatingModal({
   };
 
   const handleDismiss = () => {
+    localStorage.setItem(`ab_dismissed_rate_${booking.id}`, 'true');
     sessionStorage.setItem(`ab_dismissed_rate_${booking.id}`, 'true');
     onClose();
   };
@@ -180,13 +220,17 @@ export default function TripRatingModal({
           className="absolute top-4 right-4 p-2 rounded-full bg-[#202020] hover:bg-[#282828] text-gray-400 hover:text-white transition-colors"
           aria-label="Close"
         >
-          <X size={16} />
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
         </button>
 
         {submitted ? (
           <div className="py-8 flex flex-col items-center animate-in zoom-in-95 duration-300">
             <div className="w-16 h-16 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-4 text-emerald-400">
-              <Check size={32} strokeWidth={2.5} />
+              <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
             </div>
             <h3 className="text-xl font-bold text-white tracking-tight">Rating Submitted!</h3>
             <p className="text-xs text-gray-400 mt-1 max-w-[220px]">
@@ -195,23 +239,16 @@ export default function TripRatingModal({
           </div>
         ) : (
           <>
-            {/* Minimal Trip Ended Badge */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold mb-3">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              Drive Ended
-            </div>
-
             {/* Dealer Header */}
-            <h3 className="text-xl font-extrabold text-white tracking-tight">
+            <h3 className="text-xl font-extrabold text-white tracking-tight pt-1">
               Rate {dealerName}
             </h3>
-            <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
-              <Car size={13} className="text-[#2B5CE0]" />
-              <span>{carName}</span>
+            <p className="text-xs text-gray-400 mt-1">
+              {carName}
             </p>
 
-            {/* 5 Yellow Stars Interactive Rating Card */}
-            <div className="w-full bg-[#1C1C1C] border border-gray-800 rounded-2xl p-4 my-4 flex flex-col items-center">
+            {/* 5 Subtle Yellow Stars Interactive Rating Card */}
+            <div className="w-full bg-black border border-gray-800 rounded-2xl p-4 my-4 flex flex-col items-center">
               <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2.5">
                 Tap to rate dealer
               </span>
@@ -229,16 +266,23 @@ export default function TripRatingModal({
                       }}
                       onMouseEnter={() => setHoverRating(star)}
                       onMouseLeave={() => setHoverRating(0)}
-                      className="p-1 rounded-lg transition-transform hover:scale-115 active:scale-95 focus:outline-none"
+                      className="p-1 rounded-lg transition-transform hover:scale-110 active:scale-95 focus:outline-none"
+                      aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
                     >
-                      <Star
-                        size={32}
-                        className={`transition-colors duration-150 ${
+                      <svg
+                        className={`w-7 h-7 sm:w-8 sm:h-8 transition-colors duration-150 ${
                           isGold
-                            ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.4)]'
-                            : 'fill-transparent text-gray-600 hover:text-gray-400'
+                            ? 'fill-[#F5CD47] text-[#F5CD47]'
+                            : 'fill-transparent text-[#383838] hover:text-[#525252]'
                         }`}
-                      />
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={1.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                      </svg>
                     </button>
                   );
                 })}
@@ -247,7 +291,7 @@ export default function TripRatingModal({
               {/* Rating Description Label */}
               <div className="h-5 mt-2 flex items-center justify-center">
                 {displayRating > 0 ? (
-                  <span className="text-xs font-bold text-amber-400 animate-in fade-in">
+                  <span className="text-xs font-semibold text-[#F5CD47] animate-in fade-in">
                     {RATING_LABELS[displayRating] || `${displayRating} Stars`}
                   </span>
                 ) : (
@@ -296,10 +340,7 @@ export default function TripRatingModal({
                 {isSubmitting ? (
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
-                  <>
-                    <Sparkles size={15} />
-                    <span>Submit Rating</span>
-                  </>
+                  <span>Submit Rating</span>
                 )}
               </button>
 

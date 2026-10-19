@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 
 export default function Profile() {
   const navigate = useNavigate();
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const [userName, setUserName] = useState<string>(() => {
     try {
@@ -80,13 +83,28 @@ export default function Profile() {
     window.location.href = '/auth';
   };
 
+  const handleDeleteAccount = async () => {
+    setIsDeleting(true);
+    try {
+      const token = localStorage.getItem('token');
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      await axios.delete(`${apiBase}/auth/me`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+    } catch (e) {
+      console.warn('API error during account deletion:', e);
+    }
+    localStorage.clear();
+    sessionStorage.clear();
+    window.location.href = '/auth';
+  };
+
   return (
     <div className="px-5 pt-8 min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative pb-32 animate-in fade-in duration-150">
 
       {/* Page heading */}
       <div className="w-full mb-6">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Profile</h1>
-        <p className="text-xs text-gray-400 mt-1">Manage your account and partner privileges</p>
       </div>
 
       {/* Name card — no avatar, clean typographic focus */}
@@ -152,6 +170,16 @@ export default function Profile() {
         >
           <span className="text-sm font-semibold text-red-400">Log out</span>
         </button>
+
+        <div className="h-px bg-gray-800 mx-5" />
+
+        {/* Delete account */}
+        <button
+          onClick={() => setShowDeleteModal(true)}
+          className="w-full flex items-center justify-between px-5 py-4 hover:bg-red-500/10 active:bg-red-500/15 transition-colors text-left"
+        >
+          <span className="text-sm font-semibold text-red-500">Delete account</span>
+        </button>
       </div>
 
       {/* Floating Switch to Dealer Button */}
@@ -160,6 +188,41 @@ export default function Profile() {
           label="Switch to dealer"
           onClick={() => navigate('/dealer/dashboard?tab=profile')}
         />
+      )}
+
+      {/* Delete Account Confirmation Modal — no Lucide icons */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-[#18181C] border border-gray-800 rounded-3xl p-6 max-w-sm w-full space-y-4 text-center shadow-2xl">
+            <div className="w-12 h-12 rounded-full bg-red-500/15 border border-red-500/30 text-red-500 mx-auto flex items-center justify-center text-xl font-bold">
+              !
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-white">Delete account?</h3>
+              <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+                Are you sure you want to permanently delete your account? All your personal information, bookings, and saved items will be erased. This action cannot be undone.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setShowDeleteModal(false)}
+                className="w-full py-2.5 rounded-xl border border-gray-700 bg-transparent hover:bg-gray-800 text-xs font-semibold text-gray-300 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleDeleteAccount}
+                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-md shadow-red-900/30"
+              >
+                {isDeleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

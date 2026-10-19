@@ -17,8 +17,6 @@ import DeliveryMapModal from './components/explore/DeliveryMapModal';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import ScrollToTop from './components/common/ScrollToTop';
-import { HIGH_ACCURACY_GEO_OPTIONS } from './utils/maps';
-import { reverseGeocodeLocation } from './services/deliveryService';
 
 function App() {
   const [loading, setLoading] = useState(true);
@@ -33,28 +31,6 @@ function App() {
     // Simulate preloader time
     const timer = setTimeout(() => {
       setLoading(false);
-      
-      // Request location natively with high accuracy from the browser as soon as the app loads
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          async (position) => {
-            const lat = position.coords.latitude;
-            const lng = position.coords.longitude;
-            localStorage.setItem('userLat', lat.toString());
-            localStorage.setItem('userLng', lng.toString());
-            try {
-              const locality = await reverseGeocodeLocation(lat, lng);
-              if (locality) {
-                localStorage.setItem('userLocation', locality);
-              }
-            } catch {}
-          },
-          (error) => {
-            console.warn('Initial location access notice:', error.message);
-          },
-          HIGH_ACCURACY_GEO_OPTIONS
-        );
-      }
     }, 2000);
     
     return () => clearTimeout(timer);

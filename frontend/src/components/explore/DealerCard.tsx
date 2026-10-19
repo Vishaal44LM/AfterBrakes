@@ -17,9 +17,20 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
           alt={dealer.name} 
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
-        <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur px-2.5 py-0.5 rounded-full text-[10px] font-bold text-black shadow-sm uppercase tracking-wider">
-          {dealer.cars.length} {dealer.cars.length === 1 ? 'Car' : 'Cars'}
-        </div>
+        {(() => {
+          const hasCars = dealer.cars.some(c => c.vehicleType !== 'bike');
+          const hasBikes = dealer.cars.some(c => c.vehicleType === 'bike');
+          const countLabel = hasCars && hasBikes
+            ? `${dealer.cars.length} Vehicles`
+            : hasBikes
+            ? `${dealer.cars.length} ${dealer.cars.length === 1 ? 'Bike' : 'Bikes'}`
+            : `${dealer.cars.length} ${dealer.cars.length === 1 ? 'Car' : 'Cars'}`;
+          return (
+            <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur px-2.5 py-0.5 rounded-full text-[10px] font-bold text-black shadow-sm uppercase tracking-wider">
+              {countLabel}
+            </div>
+          );
+        })()}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -51,7 +62,7 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
             Starting at <span className="text-white font-bold text-xs">₹{dealer.startingPrice.toLocaleString()}</span> / day
           </p>
         </div>
-        <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#181818] border border-gray-800 text-white shrink-0">
+        <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black border border-gray-800 text-white shrink-0">
           <Star size={11} className="fill-amber-400 text-amber-400" />
           <span className="text-[11px] font-bold">{dealer.rating ? dealer.rating.toFixed(1) : '0.0'}</span>
         </div>

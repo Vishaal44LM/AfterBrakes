@@ -8,31 +8,118 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.verifyOTP = exports.requestOTP = void 0;
+exports.verifyOTP = exports.requestOTP = exports.generateAndSendOTP = exports.getVerifiedEmailForUser = exports.deleteUserFromStore = exports.saveUserToStore = exports.loadUsersFromStore = exports.memoryUsers = void 0;
+const fs_1 = __importDefault(require("fs"));
+const path_1 = __importDefault(require("path"));
 const prisma_1 = require("../utils/prisma");
 const jwt_1 = require("../utils/jwt");
 const email_1 = require("../utils/email");
 const OTP_COOLDOWN_MS = 60 * 1000; // 1 minute
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
-const requestOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+const DATA_DIR = path_1.default.resolve(__dirname, '../../data');
+const STORE_FILE = path_1.default.join(DATA_DIR, 'store.json');
+// IN-MEMORY & FILE-BACKED USER STORE for testing/fallback
+exports.memoryUsers = new Map();
+const loadUsersFromStore = () => {
     try {
-        const { email } = req.body;
-        if (!email) {
-            res.status(400).json({ message: 'Email is required' });
-            return;
+        if (fs_1.default.existsSync(STORE_FILE)) {
+            const raw = fs_1.default.readFileSync(STORE_FILE, 'utf-8');
+            const data = JSON.parse(raw);
+            if (Array.isArray(data.users)) {
+                for (const u of data.users) {
+                    if (u.id && u.email) {
+                        exports.memoryUsers.set(u.id, u);
+                        exports.memoryUsers.set(u.email, u);
+                    }
+                }
+            }
         }
-        // Check if there is an active OTP for this email
-        const recentOTP = yield prisma_1.prisma.oTP.findFirst({
-            where: { email },
-            orderBy: { createdAt: 'desc' }
-        });
-        if (recentOTP && new Date().getTime() - recentOTP.createdAt.getTime() < OTP_COOLDOWN_MS) {
-            res.status(429).json({ message: 'Please wait before requesting a new OTP' });
-            return;
+    }
+    catch (err) {
+        console.warn('Error loading users from store:', err);
+    }
+};
+exports.loadUsersFromStore = loadUsersFromStore;
+const saveUserToStore = (id, email, name) => {
+    try {
+        const userObj = { id, email, name: name || 'User' };
+        exports.memoryUsers.set(id, userObj);
+        exports.memoryUsers.set(email, userObj);
+        exports.memoryUsers.set('fallback_user_id', userObj);
+        let data = {};
+        if (fs_1.default.existsSync(STORE_FILE)) {
+            data = JSON.parse(fs_1.default.readFileSync(STORE_FILE, 'utf-8'));
         }
-        const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits
-        // Create user if not exists
+        if (!Array.isArray(data.users)) {
+            data.users = [];
+        }
+        const idx = data.users.findIndex((u) => u.id === id || u.email === email);
+        if (idx >= 0) {
+            data.users[idx] = Object.assign(Object.assign({}, data.users[idx]), { id, email, name: name || data.users[idx].name });
+        }
+        else {
+            data.users.push({ id, email, name: name || 'User' });
+        }
+        if (Array.isArray(data.dealers) && data.dealers.length > 0) {
+            data.dealers[0].email = email;
+        }
+        fs_1.default.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    }
+    catch (err) {
+        console.warn('Error saving user to store:', err);
+    }
+};
+exports.saveUserToStore = saveUserToStore;
+const deleteUserFromStore = (id, email) => {
+    try {
+        if (id)
+            exports.memoryUsers.delete(id);
+        if (email)
+            exports.memoryUsers.delete(email);
+        exports.memoryUsers.delete('fallback_user_id');
+        if (fs_1.default.existsSync(STORE_FILE)) {
+            const data = JSON.parse(fs_1.default.readFileSync(STORE_FILE, 'utf-8'));
+            if (Array.isArray(data.users)) {
+                data.users = data.users.filter((u) => u.id !== id && u.email !== email && u.id !== 'fallback_user_id');
+            }
+            fs_1.default.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
+        }
+    }
+    catch (err) {
+        console.warn('Error deleting user from store:', err);
+    }
+};
+exports.deleteUserFromStore = deleteUserFromStore;
+const getVerifiedEmailForUser = (userId) => {
+    if (userId && exports.memoryUsers.has(userId)) {
+        return exports.memoryUsers.get(userId).email;
+    }
+    if (exports.memoryUsers.has('fallback_user_id')) {
+        return exports.memoryUsers.get('fallback_user_id').email;
+    }
+    return null;
+};
+exports.getVerifiedEmailForUser = getVerifiedEmailForUser;
+(0, exports.loadUsersFromStore)();
+// IN-MEMORY FALLBACK for testing if Postgres is not running.
+const memoryOTP = new Map();
+const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [email_2, userId_1, ...args_1], void 0, function* (email, userId, ignoreCooldown = false) {
+    const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits
+    const expiresAt = Date.now() + OTP_EXPIRY_MS;
+    try {
+        if (!ignoreCooldown) {
+            const recentOTP = yield prisma_1.prisma.oTP.findFirst({
+                where: { email },
+                orderBy: { createdAt: 'desc' }
+            });
+            if (recentOTP && new Date().getTime() - recentOTP.createdAt.getTime() < OTP_COOLDOWN_MS) {
+                throw new Error('COOLDOWN');
+            }
+        }
         let user = yield prisma_1.prisma.user.findUnique({ where: { email } });
         if (!user) {
             user = yield prisma_1.prisma.user.create({ data: { email, provider: 'email' } });
@@ -40,13 +127,49 @@ const requestOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () 
         yield prisma_1.prisma.oTP.create({
             data: {
                 email,
-                code, // In production, consider hashing this
-                expiresAt: new Date(Date.now() + OTP_EXPIRY_MS),
+                code,
+                expiresAt: new Date(expiresAt),
                 userId: user.id
             }
         });
-        yield (0, email_1.sendOTP)(email, code);
-        res.status(200).json({ message: 'OTP sent successfully' });
+    }
+    catch (error) {
+        if (error.message === 'COOLDOWN')
+            throw error;
+        console.warn('[Database] Prisma failed to connect or write. Using in-memory fallback for testing.', error.message);
+        if (!ignoreCooldown) {
+            const recent = memoryOTP.get(email);
+            if (recent && Date.now() - (recent.expiresAt - OTP_EXPIRY_MS) < OTP_COOLDOWN_MS) {
+                throw new Error('COOLDOWN');
+            }
+        }
+        memoryOTP.set(email, { code, expiresAt });
+    }
+    const previewUrl = yield (0, email_1.sendOTP)(email, code);
+    return previewUrl;
+});
+exports.generateAndSendOTP = generateAndSendOTP;
+const requestOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const { email } = req.body;
+        if (!email) {
+            res.status(400).json({ message: 'Email is required' });
+            return;
+        }
+        try {
+            const previewUrl = yield (0, exports.generateAndSendOTP)(email);
+            res.status(200).json({
+                message: 'OTP sent successfully',
+                previewUrl
+            });
+        }
+        catch (e) {
+            if (e.message === 'COOLDOWN') {
+                res.status(429).json({ message: 'Please wait before requesting a new OTP' });
+                return;
+            }
+            throw e;
+        }
     }
     catch (error) {
         console.error(error);
@@ -61,28 +184,36 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             res.status(400).json({ message: 'Email and OTP are required' });
             return;
         }
-        const record = yield prisma_1.prisma.oTP.findFirst({
-            where: { email, code: otp },
-            orderBy: { createdAt: 'desc' }
-        });
-        if (!record) {
-            res.status(400).json({ message: 'Invalid OTP' });
+        let isValid = false;
+        let userId = 'fallback_user_id';
+        try {
+            const record = yield prisma_1.prisma.oTP.findFirst({
+                where: { email, code: otp },
+                orderBy: { createdAt: 'desc' }
+            });
+            if (record && record.expiresAt >= new Date()) {
+                isValid = true;
+                yield prisma_1.prisma.oTP.deleteMany({ where: { email } });
+                const user = yield prisma_1.prisma.user.findUnique({ where: { email } });
+                if (user)
+                    userId = user.id;
+            }
+        }
+        catch (dbError) {
+            // In-memory fallback
+            const record = memoryOTP.get(email);
+            if (record && record.code === otp && record.expiresAt >= Date.now()) {
+                isValid = true;
+                memoryOTP.delete(email);
+            }
+        }
+        if (!isValid) {
+            res.status(400).json({ message: 'Invalid or expired OTP' });
             return;
         }
-        if (record.expiresAt < new Date()) {
-            res.status(400).json({ message: 'OTP has expired' });
-            return;
-        }
-        // OTP is valid
-        // Delete OTPs for this user
-        yield prisma_1.prisma.oTP.deleteMany({ where: { email } });
-        const user = yield prisma_1.prisma.user.findUnique({ where: { email } });
-        if (!user) {
-            res.status(400).json({ message: 'User not found' });
-            return;
-        }
-        const token = (0, jwt_1.generateToken)(user.id);
-        res.status(200).json({ token, user });
+        (0, exports.saveUserToStore)(userId, email);
+        const token = (0, jwt_1.generateToken)(userId, email);
+        res.status(200).json({ token, user: { id: userId, email } });
     }
     catch (error) {
         console.error(error);

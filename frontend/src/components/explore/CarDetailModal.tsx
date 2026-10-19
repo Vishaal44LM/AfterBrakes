@@ -137,11 +137,13 @@ export default function CarDetailModal({
               <span className="text-gray-400">Fuel Type</span>
               <span className="text-white font-medium">{car.fuelType}</span>
             </div>
-            <div className={`flex justify-between items-center py-1 ${car.variant ? 'border-b border-gray-800/60' : ''}`}>
-              <span className="text-gray-400">Seating Capacity</span>
-              <span className="text-white font-medium">{car.seats} Passengers</span>
-            </div>
-            {car.variant && (
+            {car.vehicleType !== 'bike' && (
+              <div className={`flex justify-between items-center py-1 ${car.variant ? 'border-b border-gray-800/60' : ''}`}>
+                <span className="text-gray-400">Seating Capacity</span>
+                <span className="text-white font-medium">{car.seats} Passengers</span>
+              </div>
+            )}
+            {car.vehicleType !== 'bike' && car.variant && (
               <div className="flex justify-between items-center py-1">
                 <span className="text-gray-400">Variant</span>
                 <span className="text-white font-medium">{car.variant}</span>
@@ -149,7 +151,8 @@ export default function CarDetailModal({
             )}
           </div>
 
-          {/* Delivery & Pickup Section */}
+          {/* Delivery & Pickup Section: Not available for bikes or if dealer opted for self-pickup only */}
+          {car.vehicleType === 'bike' || car.deliveryOption === 'self_pickup' ? null : (
           <div className="mb-5 rounded-2xl bg-[#2A2A2A] border border-gray-700 overflow-hidden">
             {eligibility.status === 'unavailable' && (
               <div
@@ -221,6 +224,7 @@ export default function CarDetailModal({
               </div>
             )}
           </div>
+          )}
 
           {/* Car features list */}
           <ul className="space-y-2.5 mb-4">
@@ -238,7 +242,7 @@ export default function CarDetailModal({
           <div>
             <p className="text-2xl font-bold text-white">₹{car.pricePerDay}</p>
             <p className="text-xs text-gray-400">
-              {isDeliverySelected && eligibility.eligible ? '+ ₹350 Delivery & Pickup' : 'per day • self-pickup'}
+              {car.deliveryOption !== 'self_pickup' && isDeliverySelected && eligibility.eligible ? '+ ₹350 Delivery & Pickup' : 'per day • self-pickup'}
             </p>
           </div>
           <button 
