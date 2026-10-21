@@ -16,85 +16,109 @@ interface Section {
 const PRIVACY_SECTIONS: Section[] = [
   {
     title: 'Information We Collect',
-    content: `We collect information you provide directly to us when you register, book a vehicle, or interact with our platform. This includes your name, phone number, email address, location data (only when you grant permission), and payment method details. We also collect device and usage information automatically when you use the After Brakes app.`,
+    content: `We collect information you provide directly to us when you register, book a vehicle (Car, Motorcycle, or Scooter), or partner with us as a host. This includes your full legal name, phone number, email address, physical delivery and pickup addresses, and device identifiers. To ensure community safety and fulfill regulatory requirements for motor vehicle rentals, we also collect Government identification proofs (Driving Licence and Aadhaar documents) for KYC verification.`,
+  },
+  {
+    title: 'KYC & Government ID Verification Data',
+    content: `Under applicable Indian transport regulations, renting a motor vehicle requires mandatory verification of driver qualifications. We collect and verify your Driving Licence to ensure category compliance (LMV for cars; MCWG/MCWOG for motorcycles and scooters). Aadhaar card documents and numbers are securely processed strictly for identity confirmation and fraud prevention at vehicle handover, in full compliance with UIDAI guidelines. We do not use identity documents for marketing or profiling.`,
+  },
+  {
+    title: 'Location Data & Doorstep Delivery Tracking',
+    content: `After Brakes uses real-time device location to display nearby dealer hubs, filter vehicles by proximity, calculate accurate doorstep delivery and return pickup routes, and determine transparent distance-based delivery fees. Location sharing is requested when you search or request doorstep delivery. For host vehicles equipped with GPS telematics, location data is monitored solely for delivery coordination, state border geofencing, and theft/emergency recovery.`,
   },
   {
     title: 'How We Use Your Information',
-    content: `Your information is used to facilitate vehicle bookings, match you with nearby dealers, provide real-time delivery and pickup coordination, send booking confirmations and reminders, improve our services through usage analytics, and comply with legal obligations. We do not sell your personal data to third parties.`,
+    content: `Your information is utilized to: (a) facilitate vehicle discovery, reservation, and booking confirmation for cars and bikes; (b) coordinate doorstep vehicle handover and return inspections with dealer partners; (c) communicate booking status, digital invoices, and KYC approval updates via SMS, WhatsApp, and email; (d) manage security deposit verifications; (e) resolve traffic violations or toll charges incurred during rentals; and (f) comply with statutory legal and law enforcement obligations.`,
   },
   {
-    title: 'Location Data',
-    content: `After Brakes uses your device location to show nearby vehicles, calculate delivery routes, and coordinate drop-off and return logistics. Location access is optional — you can set a manual delivery address instead. We only access location data while you are actively using the app unless you explicitly allow background access.`,
+    title: 'Data Sharing with Dealers & Partners',
+    content: `When your booking is confirmed, relevant trip details (your name, verified contact number, delivery location, and booking reference) are shared exclusively with the assigned dealer host to execute vehicle delivery and pre-trip handover. Hosts are legally bound not to misuse customer data or initiate off-platform solicitation. We never sell your personal information to third-party advertisers.`,
   },
   {
-    title: 'Data Sharing',
-    content: `We share your information only with registered After Brakes dealer partners for the purpose of fulfilling your booking. Dealers receive your name and contact number to coordinate delivery. We may share anonymised, aggregated data with analytics partners. We comply with all applicable Indian data protection regulations.`,
+    title: 'Data Retention & Account Deletion',
+    content: `We retain your profile and KYC data as long as your account remains active or as needed to provide platform services. You may request account closure and deletion of your personal records by contacting support, provided there are no active bookings, pending traffic challans, or unresolved damage claims. Financial invoices and tax receipts are archived for statutory periods mandated under Indian tax laws.`,
   },
   {
-    title: 'Data Retention & Deletion',
-    content: `We retain your account data for as long as your account is active, or as needed to provide our services. You may request deletion of your account and associated personal data at any time by contacting us. Booking records may be retained for a minimum period required by applicable law.`,
+    title: 'Cookies & Platform Storage',
+    content: `We use essential cookies and browser storage to maintain secure authentication sessions, remember your vehicle preferences (Cars/Bikes, hourly/daily filters), and retain cookie consent choices. You can manage cookies via your browser settings, though disabling essential cookies may impact app functionality.`,
   },
   {
-    title: 'Cookies & Tracking',
-    content: `We use cookies and similar technologies to keep you logged in, remember your preferences, and analyse usage patterns. Essential cookies are required for the app to function. You accepted our cookie policy when you first opened the app. You can clear cookies via your device or browser settings.`,
-  },
-  {
-    title: 'Security',
-    content: `We implement industry-standard security measures including HTTPS encryption, JWT-based authentication, and secure server infrastructure to protect your data. However, no method of transmission over the internet is 100% secure, and we cannot guarantee absolute security.`,
+    title: 'Data Security & Grievance Redressal',
+    content: `We enforce industry-standard security safeguards including TLS/HTTPS data-in-transit encryption, JWT authentication, and restricted database access controls. For privacy inquiries or grievances under the Information Technology Act, 2000 and Digital Personal Data Protection rules, contact our Grievance Officer at grievance@afterbrakes.com (Chennai, Tamil Nadu, India).`,
   },
 ];
 
 const TERMS_SECTIONS: Section[] = [
   {
-    title: 'Acceptance of Terms',
-    content: `By accessing or using the After Brakes platform ("Service"), you agree to be bound by these Terms and Conditions. If you do not agree with any part of these terms, you must not use our Service. These terms apply to all users including customers and dealer partners.`,
+    title: 'Acceptance of Terms & Platform Scope',
+    content: `By accessing or using the After Brakes marketplace platform ("Service"), you agree to be bound by these Terms and Conditions. After Brakes is an online vehicle rental marketplace connecting customers with verified host dealers offering multi-category rentals including Cars, Motorcycles (Bikes), and Scooters/Scooties. These terms apply to all visitors, registered renters, and dealer partners.`,
   },
   {
-    title: 'Eligibility',
-    content: `You must be at least 18 years of age and possess a valid Indian driving licence to rent a vehicle through After Brakes. By registering, you represent and warrant that you meet these requirements. We reserve the right to verify eligibility at any time.`,
+    title: 'Eligibility & Driving Licence Requirements (Cars & Bikes)',
+    content: `Renters must be at least 18 years of age (21 years for premium cars or high-capacity motorcycles) and hold a valid, active Indian Driving Licence appropriate for the booked category: Light Motor Vehicle (LMV) licence for cars; Motorcycle with Gear (MCWG) licence for geared motorcycles; and Motorcycle without Gear (MCWOG) or MCWG licence for scooters/scooties. Learner's Licences (LLR) and expired licences are strictly rejected. Original physical licences and Aadhaar proofs must be presented at vehicle handover.`,
   },
   {
-    title: 'Bookings & Payments',
-    content: `All vehicle bookings are subject to availability and confirmation by the dealer. Prices displayed are inclusive of applicable taxes unless otherwise stated. Payment must be completed as specified at checkout. After Brakes acts as a facilitator between customers and dealers; payment terms specific to each booking will be confirmed at the time of booking.`,
+    title: 'Mandatory Helmet & Two-Wheeler Safety Gear Policy',
+    content: `In strict compliance with Section 129 of the Motor Vehicles Act, wearing an ISI or DOT-certified protective helmet is mandatory for BOTH the rider and pillion passenger at all times when operating any rented Motorcycle or Scooter. Failure to wear a helmet is a punishable offence under Indian law. Hosts provide compliant helmets upon request. Renters are strictly prohibited from operating two-wheelers without approved helmets. Pillion capacity is strictly limited to one person; tripling, overloading, stunt riding, and racing are strictly prohibited and result in immediate rental termination and deposit forfeiture.`,
   },
   {
-    title: 'No Cancellation Policy',
-    content: `After Brakes maintains a strict no-cancellation policy. All bookings are final once confirmed and cannot be cancelled or modified under any circumstances. No refunds will be issued for confirmed bookings. We strongly recommend customers review all booking details carefully before confirming. By completing a booking, you acknowledge and accept this no-cancellation policy.`,
+    title: 'Bookings, Pricing & Strict No-Cancellation Policy',
+    content: `All reservations are subject to host availability and confirmation. Displayed rental charges cover the vehicle package and any selected doorstep delivery and pickup fees. After Brakes enforces a strict no-cancellation and no-refund policy: all confirmed bookings are final, non-cancellable, and non-refundable under any circumstance. Renters must thoroughly review vehicle category, rental dates, time slots, and locations prior to payment.`,
   },
   {
-    title: 'Vehicle Use',
-    content: `The rented vehicle must only be used for lawful purposes. You are responsible for all traffic violations, tolls, and fines incurred during your rental period. The vehicle must be returned in the same condition as received. Damage caused by negligence or misuse is the responsibility of the renter.`,
+    title: 'Refundable Security Deposit & Payment Terms (Pay Later)',
+    content: `A refundable security deposit is required for each rental and is payable directly to the dealer host at the time of vehicle delivery or pickup ("Pay Later"). Deposit amounts vary by vehicle category (standard for bikes/scooters; higher for cars and luxury models). The deposit is refunded in full upon safe return of the vehicle, subject to verification of vehicle condition, fuel/charge level, absence of new damages, and settlement of any traffic challans or late return charges.`,
   },
   {
-    title: 'Dealer Partner Terms',
-    content: `Dealers listing vehicles on After Brakes must provide accurate vehicle information, maintain vehicles in road-worthy condition, and honour all confirmed bookings without exception. After Brakes maintains a strict no-cancellation policy that applies to dealers as well. Cancelling a confirmed booking without valid reason will result in immediate account suspension.`,
+    title: 'Doorstep Delivery, Pickup & Pre-Trip Joint Inspection',
+    content: `When doorstep delivery is opted, the host delivers the vehicle to your specified address at the scheduled time. Renter and host must conduct a mutual pre-trip inspection recording: (a) odometer reading; (b) fuel level or EV battery percentage; and (c) any existing exterior scratches, dents, or mechanical defects via walkaround photos or video. The vehicle must be returned in the same condition.`,
   },
   {
-    title: 'Limitation of Liability',
-    content: `After Brakes is a technology platform connecting customers with vehicle dealers. We are not the owner or operator of any listed vehicles. We are not liable for any loss, injury, or damage arising from vehicle use, dealer conduct, or circumstances beyond our control. Our maximum liability to you for any claim is limited to the amount you paid for the booking in question.`,
+    title: 'Fuel Policy & Electric Vehicle (EV) Charging',
+    content: `For Internal Combustion Engine (ICE) vehicles (petrol/diesel cars and bikes), a "same-to-same" fuel policy applies. The vehicle must be returned with the same fuel gauge level as documented at handover. Any fuel deficit is charged to the renter at prevailing fuel rates plus a refueling convenience fee. For Electric Vehicles (EV cars and scooties), vehicles must be returned with at least 20% battery charge (or matching handover percentage). Renters bear all public charging costs during the rental.`,
   },
   {
-    title: 'Governing Law',
-    content: `These Terms are governed by and construed in accordance with the laws of India. Any disputes arising out of or relating to these Terms shall be subject to the exclusive jurisdiction of the courts in Chennai, Tamil Nadu.`,
+    title: 'Traffic Rules, e-Challans, Speed Limits & FASTag',
+    content: `Renters must strictly obey Indian road rules, traffic signals, and statutory speed limits (maximum 80-100 km/h for cars; 60-70 km/h for two-wheelers, or lower as posted). The renter is 100% legally and financially liable for all traffic violations, speeding camera tickets, red-light jumps, no-helmet fines, and parking penalties incurred between delivery and return times. Highway FASTag toll charges are tracked and reconciled upon vehicle return.`,
   },
   {
-    title: 'Changes to Terms',
-    content: `After Brakes reserves the right to modify these Terms at any time. Changes will be communicated via the app or email. Continued use of the Service after changes constitutes your acceptance of the revised Terms.`,
+    title: 'Late Return, Grace Period & Excess Hour Tariffs',
+    content: `Vehicles must be returned on or before the scheduled return time. A grace period of 30 minutes is permitted. Extensions must be requested in advance through the app or host. Unauthorized late returns beyond the grace period incur standard hourly rental rates plus late return penalty surcharges to compensate for scheduling disruption.`,
+  },
+  {
+    title: 'Vehicle Maintenance, Punctures & Breakdown Assistance',
+    content: `Hosts ensure vehicles are roadworthy and serviced prior to delivery. Tire punctures occurring during the rental period are the operational responsibility of the renter. In the event of an unexpected mechanical breakdown or accident, the renter must immediately notify the host and After Brakes customer support and must not abandon the vehicle. Driving or riding under the influence of alcohol, drugs, or intoxicating substances is strictly prohibited and immediately voids all insurance coverages.`,
+  },
+  {
+    title: 'Limitation of Liability & Insurance Disclaimer',
+    content: `After Brakes operates solely as a technology platform connecting renters with independent dealer hosts and does not own the listed fleet. Vehicles are covered under the host's third-party / commercial insurance policies. To the maximum extent permitted by law, After Brakes is not liable for personal injuries, accidents, third-party liabilities, or loss of personal belongings. Renter liability is governed by applicable vehicle insurance terms and conditions.`,
+  },
+  {
+    title: 'Governing Law & Dispute Resolution',
+    content: `These Terms are governed by and construed in accordance with the substantive laws of India. Any legal dispute, controversy, or claim arising out of or related to these Terms or vehicle rentals on After Brakes shall be subject to the exclusive jurisdiction of the competent courts in Chennai, Tamil Nadu.`,
   },
 ];
 
 const DEALER_TERMS_EXTRA: Section[] = [
   {
-    title: 'Vehicle Listing Standards',
-    content: `All vehicles listed on After Brakes must have valid registration (RC), insurance, and pollution under control (PUC) certificates. Vehicles must be roadworthy, clean, and match the description and photos provided in the listing. Misleading listings will result in immediate suspension.`,
+    title: 'Fleet Standards for Cars, Bikes & Scooters',
+    content: `All vehicles listed on After Brakes must possess valid Registration Certificates (RC), active comprehensive insurance, valid Pollution Under Control (PUC) certificates, and road fitness. Two-wheelers must have fully operational headlamps, brake lights, turn indicators, dual rear-view mirrors, functional horns, and roadworthy tires with adequate tread depth. Dealers must provide clean, sanitized vehicles and supply at least one ISI-certified helmet with every bike/scooter booking upon customer request.`,
   },
   {
-    title: 'Commission & Payouts',
-    content: `After Brakes charges a platform commission on each successful booking. Commission rates are communicated at onboarding and may be revised with 30 days' notice. Payouts are processed within the agreed settlement cycle to your registered bank account.`,
+    title: 'Mandatory Customer Handover Verification Protocol',
+    content: `Prior to releasing vehicle keys, dealers are legally required to verify the renter's original Driving Licence (confirming valid LMV for cars, MCWG for geared bikes, or MCWOG/MCWG for scooters) and match the customer's Aadhaar identification. Releasing a vehicle to an unverified individual or unlicensed driver is a severe violation that results in immediate, permanent platform expulsion and legal liability.`,
   },
   {
-    title: 'Availability Management',
-    content: `Dealers are responsible for keeping their vehicle availability updated on the platform. All confirmed bookings are non-cancellable per our strict no-cancellation policy. Cancelling a booking without valid reason will result in penalties or account suspension. Vehicles under maintenance must be marked accordingly before any bookings are accepted.`,
+    title: 'Security Deposit Custody & Fair Refund Ethics',
+    content: `Dealers collect and hold the refundable security deposit in fiduciary trust. Deductions are strictly limited to verifiable vehicle damage, documented traffic e-challans incurred during the rental, or fuel/battery deficits supported by timestamped pre-trip and post-trip photo/video evidence. Arbitrary or retaliatory deposit withholding is strictly prohibited and subject to dealer penalties and de-listing.`,
+  },
+  {
+    title: 'Strict No-Cancellation Enforcement for Hosts',
+    content: `Once a booking is confirmed, dealer hosts are strictly bound to honor the reservation. Cancelling a confirmed booking without an emergency, verified mechanical failure will result in financial penalty deductions, loss of platform visibility, or account suspension. All fleet availability must be kept up-to-date in real time.`,
+  },
+  {
+    title: 'Commission, Payout Settlements & Non-Circumvention',
+    content: `After Brakes deducts an agreed platform commission from in-app rental totals, with net earnings settled to the dealer's verified bank account on the designated cycle. Dealers are strictly prohibited from soliciting After Brakes renters for direct, off-platform cash bookings (non-circumvention clause). Violating non-circumvention terms results in immediate account termination and forfeiture of unpaid balances.`,
   },
 ];
 
@@ -187,9 +211,9 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
       <div className="flex-1 px-5 pt-5 space-y-3">
         {/* Last updated */}
         <div className="flex items-center gap-2 bg-[#111111] border border-gray-800 rounded-xl px-4 py-2.5">
-          <div className="w-1.5 h-1.5 rounded-full bg-gray-600 shrink-0" />
+          <div className="w-1.5 h-1.5 rounded-full bg-[#2B5CE0] shrink-0" />
           <p className="text-[11px] text-gray-500">
-            Last updated: <span className="text-gray-400 font-medium">October 2026</span>
+            Last updated: <span className="text-gray-300 font-medium">October 21, 2026</span>
           </p>
         </div>
 
@@ -199,18 +223,18 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
             <>
               <span className="text-[13px] font-bold text-white block mb-2">Your Privacy Matters</span>
               <p className="text-[12px] text-gray-400 leading-relaxed">
-                After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, and your rights as a user of our platform.
+                After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.
               </p>
             </>
           ) : (
             <>
               <span className="text-[13px] font-bold text-white block mb-2">
-                {side === 'dealer' ? 'Partner Agreement Summary' : 'Terms of Service'}
+                {side === 'dealer' ? 'Host & Dealer Partner Agreement' : 'Rental Terms of Service'}
               </span>
               <p className="text-[12px] text-gray-400 leading-relaxed">
                 {side === 'dealer'
-                  ? 'These terms govern your partnership with After Brakes as a vehicle listing dealer. Please read them carefully before listing vehicles on our platform.'
-                  : 'By using After Brakes, you agree to these terms. Please read them carefully to understand your rights and responsibilities as a user.'}
+                  ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, and deposit handling policies.'
+                  : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our strict no-cancellation policy.'}
               </p>
             </>
           )}
