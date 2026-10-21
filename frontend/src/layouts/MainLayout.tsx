@@ -78,15 +78,15 @@ export default function MainLayout() {
               const Icon = item.icon;
               return (
                 <li key={item.to} className="flex-1">
-                  <NavLink to={item.to}>
+                  <NavLink to={item.to} className="w-full block">
                     {({ isActive }) => (
                       <div
-                        className={`flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                        className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
                           isActive ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                         }`}
                       >
                         <Icon 
-                          size={22} 
+                          size={20} 
                           className={`mb-1 transition-colors ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} 
                         />
                         <span 

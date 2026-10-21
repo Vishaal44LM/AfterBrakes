@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Car } from '../../components/explore/CarCard';
-import { MapPin, Calendar, CheckCircle2, Truck, ExternalLink, Star, Mail, Check, Loader2 } from 'lucide-react';
+import { MapPin, Calendar, Truck, ExternalLink, Star, Mail, Check, Loader2 } from 'lucide-react';
 import axios from 'axios';
 import { getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
 import TripRatingModal, { isBookingTripEnded, deduplicateBookings } from '../../components/customer/TripRatingModal';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
+import { computeAccurateBookingStatus } from '../../services/dealerService';
+import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 
 interface Booking {
   id: string;
@@ -124,7 +126,11 @@ export default function Bookings() {
                 year: match.year || b.car.year,
                 plateNumber: match.rcNumber || match.plateNumber || (b.car as any).plateNumber,
                 rcNumber: match.rcNumber || (b.car as any).rcNumber,
-                photos: match.photos && match.photos.length > 0 ? match.photos : b.car.photos
+                photos: match.photos && match.photos.length > 0 ? match.photos : b.car.photos,
+                dealerName: match.dealerName || b.car.dealerName,
+                dealerAddress: match.dealerAddress || b.car.dealerAddress,
+                dealerPhone: match.dealerPhone || b.car.dealerPhone,
+                dealerEmail: match.dealerEmail || b.car.dealerEmail
               }
             };
           }
@@ -180,7 +186,7 @@ export default function Bookings() {
       }
 
       const vehicleName = `${b.car.manufacturer} ${b.car.model}`;
-      const invoiceNum = 'AB-INV-' + (b.id ? b.id.toString().slice(-6).toUpperCase() : '668610');
+      const invoiceNum = formatBookingId(b.id);
 
       await axios.post(`${API_URL}/dealer/send-invoice`, {
         email: customerEmail,
@@ -188,6 +194,7 @@ export default function Bookings() {
         vehicleName,
         invoiceNum,
         totalAmount: b.estimatedTotal,
+        depositAmount: (b as any).depositAmount || b.car?.depositAmount || 0,
         startDate: b.startDate,
         endDate: b.endDate,
         startTime: b.startTime,
@@ -211,7 +218,7 @@ export default function Bookings() {
   };
 
   return (
-    <div className="px-5 pt-8 pb-24 h-full bg-[#1E1E1E] min-h-screen text-white overflow-y-auto max-w-md mx-auto w-full">
+    <div className="px-4 sm:px-5 pt-6 sm:pt-8 pb-28 sm:pb-24 h-full bg-[#1E1E1E] min-h-screen text-white overflow-y-auto max-w-xl mx-auto w-full">
       <div className="w-full mb-6">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Bookings</h1>
       </div>
@@ -270,16 +277,20 @@ export default function Bookings() {
                       </p>
                     </div>
                   </div>
-                  {isBookingTripEnded(b) ? (
-                    <div className="bg-white/10 border border-white/20 text-white text-[10px] font-bold px-3 py-1 rounded-full shadow-sm shrink-0">
-                      Completed
-                    </div>
-                  ) : (
-                    <div className="bg-white text-black text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm shrink-0">
-                      <CheckCircle2 size={10} />
-                      Confirmed
-                    </div>
-                  )}
+                  {(() => {
+                    const status = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
+                    return (
+                      <div className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-sans shrink-0 ${
+                        status === 'ACTIVE'
+                          ? 'bg-[#2B5CE0] text-white shadow-sm'
+                          : status === 'COMPLETED'
+                          ? 'bg-[#222222] text-gray-300 border border-gray-700'
+                          : 'bg-blue-950/80 text-white border border-blue-800/80'
+                      }`}>
+                        {status}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="grid grid-cols-4 gap-2 bg-[#1A1A1A] p-3 rounded-xl border border-gray-800 mt-1 mb-1 shadow-inner">
@@ -310,58 +321,70 @@ export default function Bookings() {
                   </div>
                 </div>
                 
-                <div className="flex justify-between items-end border-t border-gray-800 pt-3">
-                  <div className="flex flex-col flex-1 mr-3 min-w-0">
-                    <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Trip Details</span>
-                    <span className="font-medium text-xs text-gray-300">
-                      {b.startDate} ({b.startTime || '9:00 AM'}) to {b.endDate} ({b.endTime || '6:00 PM'}) &bull; {b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}
+                <div className="border-t border-gray-800 pt-3 flex flex-col gap-2.5">
+                  <div>
+                    <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5 block">Trip Details</span>
+                    <span className="font-medium text-xs text-gray-300 block">
+                      {formatDateDDMMYYYY(b.startDate)} ({b.startTime || '9:00 AM'}) to {formatDateDDMMYYYY(b.endDate)} ({b.endTime || '6:00 PM'}) <span className="whitespace-nowrap">&bull; {b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}</span>
                     </span>
-                    {(b as any).hasDelivery && (
-                      <div className="mt-2.5 flex flex-col gap-1.5 bg-[#181818] p-2.5 rounded-xl border border-gray-800">
-                        <div className="inline-flex items-center gap-1.5 text-blue-400 text-[11px] font-semibold">
-                          <Truck size={12} className="shrink-0" />
-                          <span>Doorstep Delivery & Pickup</span>
+                  </div>
+
+                  {(b as any).hasDelivery && (
+                    <div className="flex flex-col gap-1.5 bg-[#181818] p-2.5 rounded-xl border border-gray-800">
+                      <div className="inline-flex items-center gap-1.5 text-blue-400 text-[11px] font-semibold">
+                        <Truck size={12} className="shrink-0" />
+                        <span>Doorstep Delivery & Pickup</span>
+                      </div>
+
+                      <div className="space-y-1.5 pt-1 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-gray-400 text-[11px] shrink-0">
+                            {isSameLoc ? 'Delivery & Pickup:' : 'Dropoff:'}
+                          </span>
+                          <a
+                            href={dropoffGmapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-white hover:text-blue-400 font-medium truncate flex items-center gap-1 text-[11px] underline decoration-gray-600 hover:decoration-blue-400"
+                            title="Open exact dropoff on Google Maps"
+                          >
+                            <span className="truncate">{formatCrispAddress(dropoffAddr) || 'View Dropoff Map'}</span>
+                            <ExternalLink size={10} className="text-gray-400 shrink-0" />
+                          </a>
                         </div>
 
-                        <div className="space-y-1.5 pt-1 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-gray-400 text-[11px] shrink-0">
-                              {isSameLoc ? 'Delivery & Pickup:' : 'Dropoff:'}
-                            </span>
+                        {!isSameLoc && returnAddr && returnAddr !== dropoffAddr && (
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-800/60">
+                            <span className="text-gray-400 text-[11px] shrink-0">Return Pickup:</span>
                             <a
-                              href={dropoffGmapsUrl}
+                              href={returnGmapsUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-white hover:text-blue-400 font-medium truncate flex items-center gap-1 text-[11px] underline decoration-gray-600 hover:decoration-blue-400"
-                              title="Open exact dropoff on Google Maps"
+                              title="Open exact return pickup on Google Maps"
                             >
-                              <span className="truncate max-w-[170px]">{formatCrispAddress(dropoffAddr) || 'View Dropoff Map'}</span>
+                              <span className="truncate">{formatCrispAddress(returnAddr) || 'View Return Map'}</span>
                               <ExternalLink size={10} className="text-gray-400 shrink-0" />
                             </a>
                           </div>
-
-                          {!isSameLoc && returnAddr && returnAddr !== dropoffAddr && (
-                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-800/60">
-                              <span className="text-gray-400 text-[11px] shrink-0">Return Pickup:</span>
-                              <a
-                                href={returnGmapsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-white hover:text-blue-400 font-medium truncate flex items-center gap-1 text-[11px] underline decoration-gray-600 hover:decoration-blue-400"
-                                title="Open exact return pickup on Google Maps"
-                              >
-                                <span className="truncate max-w-[170px]">{formatCrispAddress(returnAddr) || 'View Return Map'}</span>
-                                <ExternalLink size={10} className="text-gray-400 shrink-0" />
-                              </a>
-                            </div>
-                          )}
-                        </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col items-end shrink-0">
-                    <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Total</span>
-                    <span className="font-bold text-white text-lg leading-none">₹{b.estimatedTotal.toLocaleString()}</span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-between items-center pt-2 border-t border-gray-800/60">
+                    <div className="flex flex-col">
+                      <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Total Paid</span>
+                      <span className="font-bold text-white text-lg leading-none font-mono">₹{b.estimatedTotal.toLocaleString()}</span>
+                    </div>
+                    {((b as any).depositAmount || b.car?.depositAmount) ? (
+                      <div className="flex flex-col items-end">
+                        <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Deposit (Pay later)</span>
+                        <span className="text-xs text-gray-300 font-mono font-semibold">
+                          ₹{((b as any).depositAmount || b.car?.depositAmount).toLocaleString()}
+                        </span>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
 

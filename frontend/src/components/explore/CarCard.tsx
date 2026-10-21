@@ -11,6 +11,8 @@ export interface Car {
   year: number;
   seats: number;
   pricePerDay: number;
+  depositAmount?: number;
+  hourlyRates?: Record<number, number>;
   photos: string[];
   dealerName: string;
   dealerId?: string;
@@ -28,9 +30,27 @@ export interface Car {
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
 }
 
-export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) => void }) {
+export default function CarCard({ 
+  car, 
+  onBook,
+  isHourly,
+  selectedHours
+}: { 
+  car: Car; 
+  onBook: (car: Car) => void;
+  isHourly?: boolean;
+  selectedHours?: number;
+}) {
   const [currentImage, setCurrentImage] = useState(0);
   const { isCarInWishlist, toggleWishlistCar } = useWishlist();
+
+  const hourlyActive = isHourly ?? (sessionStorage.getItem('explore_is_hourly') === 'true');
+  const hoursCount = selectedHours || parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1;
+  const isBike = car.vehicleType === 'bike';
+  const effectiveHourlyRate = car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8));
+  const totalPackagePrice = hourlyActive 
+    ? (car.hourlyRates?.[hoursCount] || effectiveHourlyRate * hoursCount)
+    : car.pricePerDay;
 
   const photos = car.photos && car.photos.length > 0
     ? car.photos
@@ -53,7 +73,7 @@ export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) 
   return (
     <div 
       onClick={() => onBook(car)}
-      className="flex flex-col group cursor-pointer relative bg-white rounded-2xl p-3 shadow-sm border border-gray-100 transition-all hover:shadow-md"
+      className="flex flex-col group cursor-pointer relative bg-white rounded-2xl p-3 shadow-sm border border-gray-100 transition-all hover:shadow-md font-sans"
     >
 
       {/* Heart Wishlist Overlay */}
@@ -132,8 +152,19 @@ export default function CarCard({ car, onBook }: { car: Car; onBook: (car: Car) 
 
       <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100">
         <div>
-          <span className="text-[20px] font-bold text-gray-900">₹{car.pricePerDay.toLocaleString()}</span>
-          <span className="text-xs font-medium text-gray-500"> / day</span>
+          <div className="flex items-baseline gap-1">
+            <span className="text-[20px] font-bold text-gray-900">
+              ₹{(hourlyActive ? effectiveHourlyRate : car.pricePerDay).toLocaleString()}
+            </span>
+            <span className="text-xs font-medium text-gray-500">
+              {hourlyActive ? ' / hr' : ' / day'}
+            </span>
+          </div>
+          {hourlyActive && hoursCount > 1 && (
+            <span className="text-[11px] text-gray-400 block font-medium">
+              ₹{totalPackagePrice.toLocaleString()} for {hoursCount} hrs
+            </span>
+          )}
         </div>
         <button 
           type="button"

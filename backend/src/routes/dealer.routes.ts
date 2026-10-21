@@ -59,6 +59,8 @@ export interface InMemoryVehicle {
   includedKmPerDay?: number;
   extraKmCharge?: number;
   pricePerDay: number;
+  depositAmount?: number;
+  hourlyRates?: Record<number, number>;
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
@@ -82,6 +84,7 @@ export interface InMemoryBooking {
   endTime?: string;
   durationDays: number;
   rentalPrice: number;
+  depositAmount?: number;
   hasDelivery: boolean;
   deliveryFee: number;
   deliveryAddress?: string;
@@ -94,6 +97,14 @@ export interface InMemoryBooking {
   estimatedTotal: number;
   status: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
   createdAt: string;
+  dlDocUrl?: string;
+  aadhaarDocUrl?: string;
+  dlNumber?: string;
+  aadhaarNumber?: string;
+  dealerPhone?: string;
+  dealerEmail?: string;
+  dealerName?: string;
+  dealerAddress?: string;
 }
 
 const memoryDealers = new Map<string, InMemoryDealer>();
@@ -645,6 +656,8 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
     includedKmPerDay: includedKmPerDay ? Number(includedKmPerDay) : undefined,
     extraKmCharge: extraKmCharge ? Number(extraKmCharge) : undefined,
     pricePerDay: Number(pricePerDay),
+    depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
+    hourlyRates: req.body.hourlyRates || undefined,
     photos: photos || [],
     listingStatus: isDraft ? 'DRAFT' : 'APPROVED',
     availabilityStatus: 'AVAILABLE',
@@ -802,6 +815,7 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
  * Bookings for this dealer's fleet
  */
 router.get('/bookings', authenticateDealerUser, async (req: Request, res: Response) => {
+  loadStoreFromDisk();
   const dealerId = getDealerId(req);
   const { status } = req.query;
   let dealerBookings = Array.from(memoryBookings.values()).filter(b => b.dealerId === dealerId);
@@ -809,23 +823,81 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
     dealerBookings = Array.from(memoryBookings.values());
   }
 
-  let filtered = dealerBookings;
-  if (status && status !== 'all') {
-    filtered = dealerBookings.filter(b => b.status.toLowerCase() === (status as string).toLowerCase());
-  }
+  const now = new Date();
+  const enriched = dealerBookings.map(b => {
+    let resolvedStatus: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED' = b.status || 'UPCOMING';
+    if (resolvedStatus !== 'CANCELLED' && b.startDate) {
+      try {
+        const parsePoint = (dateStr: string, timeStr?: string, isEnd = false): Date => {
+          const raw = String(dateStr).trim();
+          let year = 0, month = 0, day = 0;
+          if (raw.includes('T')) {
+            const d = new Date(raw);
+            if (!isNaN(d.getTime())) return d;
+          }
+          if (raw.includes('-')) {
+            const parts = raw.split('T')[0].split('-').map(Number);
+            if (parts[0] > 1000) { year = parts[0]; month = parts[1]; day = parts[2]; }
+            else { day = parts[0]; month = parts[1]; year = parts[2]; }
+          } else if (raw.includes('/')) {
+            const parts = raw.split('T')[0].split('/').map(Number);
+            if (parts[0] > 1000) { year = parts[0]; month = parts[1]; day = parts[2]; }
+            else { day = parts[0]; month = parts[1]; year = parts[2]; }
+          } else {
+            const d = new Date(raw);
+            if (!isNaN(d.getTime())) return d;
+            return new Date();
+          }
 
-  // Attach vehicle details to each booking
-  const enriched = filtered.map(b => {
+          let hours = isEnd ? 23 : 0, minutes = isEnd ? 59 : 0, seconds = isEnd ? 59 : 0;
+          if (timeStr && timeStr.trim()) {
+            const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+            if (match) {
+              let h = parseInt(match[1], 10);
+              const m = parseInt(match[2], 10);
+              const s = match[3] ? parseInt(match[3], 10) : 0;
+              const ampm = match[4]?.toUpperCase();
+              if (ampm === 'PM' && h < 12) h += 12;
+              if (ampm === 'AM' && h === 12) h = 0;
+              hours = h; minutes = m; seconds = s;
+            }
+          }
+          return new Date(year, month - 1, day, hours, minutes, seconds, 0);
+        };
+
+        const startPoint = parsePoint(b.startDate, b.startTime, false);
+        const endPoint = parsePoint(b.endDate || b.startDate, b.endTime, true);
+        if (now.getTime() < startPoint.getTime()) {
+          resolvedStatus = 'UPCOMING';
+        } else if (now.getTime() > endPoint.getTime()) {
+          resolvedStatus = 'COMPLETED';
+        } else {
+          resolvedStatus = 'ACTIVE';
+        }
+      } catch {}
+    }
     const vehicle = memoryVehicles.get(b.vehicleId);
+    const targetDealerId = (b.dealerId || vehicle?.dealerId || '') as string;
+    const dealer = (targetDealerId ? memoryDealers.get(targetDealerId) : undefined) || memoryDealers.values().next().value;
     return {
       ...b,
-      vehicle: vehicle || undefined
+      status: resolvedStatus,
+      vehicle: vehicle || undefined,
+      dealerPhone: b.dealerPhone || dealer?.phone || '+91 7305260551',
+      dealerEmail: b.dealerEmail || dealer?.email || 'veeeeshaaaal@gmail.com',
+      dealerName: b.dealerName || dealer?.businessName || (vehicle as any)?.dealerName || 'After Brakes',
+      dealerAddress: b.dealerAddress || dealer?.fullAddress || (vehicle as any)?.dealerAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202'
     };
   });
 
+  let filtered = enriched;
+  if (status && status !== 'all') {
+    filtered = enriched.filter(b => b.status.toLowerCase() === (status as string).toLowerCase());
+  }
+
   return res.json({
     success: true,
-    bookings: enriched
+    bookings: filtered
   });
 });
 
@@ -915,6 +987,7 @@ router.post('/bookings', async (req: Request, res: Response) => {
     endTime,
     durationDays: durationDays || 1,
     rentalPrice: rentalPrice || 2500,
+    depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
     hasDelivery: Boolean(hasDelivery),
     deliveryFee: hasDelivery ? 350 : 0,
     deliveryAddress,
@@ -926,7 +999,11 @@ router.post('/bookings', async (req: Request, res: Response) => {
     sameAsDelivery: Boolean(sameAsDelivery),
     estimatedTotal: estimatedTotal || (rentalPrice + (hasDelivery ? 350 : 0)),
     status: 'UPCOMING',
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    dlDocUrl: req.body.dlDocUrl || undefined,
+    aadhaarDocUrl: req.body.aadhaarDocUrl || undefined,
+    dlNumber: req.body.dlNumber || undefined,
+    aadhaarNumber: req.body.aadhaarNumber || undefined
   };
 
   memoryBookings.set(id, newBooking);
@@ -944,7 +1021,7 @@ router.post('/bookings', async (req: Request, res: Response) => {
  */
 router.post('/send-invoice', async (req: Request, res: Response) => {
   try {
-    const { email, customerName, vehicleName, invoiceNum, totalAmount, pdfBase64, startDate, endDate, startTime, endTime } = req.body;
+    const { email, customerName, vehicleName, invoiceNum, totalAmount, depositAmount, pdfBase64, startDate, endDate, startTime, endTime } = req.body;
     if (!email) {
       return res.status(400).json({ success: false, error: 'Recipient email address is required' });
     }
@@ -955,6 +1032,7 @@ router.post('/send-invoice', async (req: Request, res: Response) => {
       vehicleName: vehicleName || 'Vehicle',
       invoiceNum: invoiceNum || 'AB-INV',
       totalAmount: Number(totalAmount) || 0,
+      depositAmount: depositAmount ? Number(depositAmount) : undefined,
       startDate,
       endDate,
       startTime,
@@ -1169,6 +1247,8 @@ router.get('/search', async (req: Request, res: Response) => {
         dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
         dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
         isBooked,
+        depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
+        hourlyRates: v.hourlyRates || undefined,
         photos: v.photos && v.photos.length > 0 ? v.photos : [
           'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
         ]
@@ -1353,6 +1433,8 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
           listingStatus: v.listingStatus || 'APPROVED',
           availabilityStatus: v.availabilityStatus || 'AVAILABLE',
           pricePerDay: Number(v.pricePerDay) || 2500,
+          depositAmount: v.depositAmount !== undefined ? Number(v.depositAmount) : 0,
+          hourlyRates: v.hourlyRates || undefined,
           updatedAt: new Date().toISOString()
         });
       }
@@ -1421,7 +1503,11 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
             dealerId: dealer.id,
             dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
             dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+            dealerPhone: dealer.phone || '+91 7305260551',
+            dealerEmail: dealer.email || 'veeeeshaaaal@gmail.com',
             isBooked,
+            depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
+            hourlyRates: v.hourlyRates || undefined,
             photos: v.photos && v.photos.length > 0 ? v.photos : [
               'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
             ]

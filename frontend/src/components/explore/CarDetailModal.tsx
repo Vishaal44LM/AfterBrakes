@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Heart, ChevronLeft, ChevronRight, Check } from 'lucide-react';
+import { X, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Car } from './CarCard';
 import { useDelivery } from '../../context/DeliveryContext';
 import { useWishlist } from '../../context/WishlistContext';
@@ -149,10 +149,16 @@ export default function CarDetailModal({
                 <span className="text-white font-medium">{car.variant}</span>
               </div>
             )}
+            {car.depositAmount ? (
+              <div className="flex justify-between items-center py-1 border-t border-gray-800/60 pt-1">
+                <span className="text-gray-400">Security Deposit</span>
+                <span className="text-white font-medium">₹{car.depositAmount.toLocaleString()} <span className="text-gray-400 text-[11px]">(Pay later at delivery)</span></span>
+              </div>
+            ) : null}
           </div>
 
-          {/* Delivery & Pickup Section: Not available for bikes or if dealer opted for self-pickup only */}
-          {car.vehicleType === 'bike' || car.deliveryOption === 'self_pickup' ? null : (
+          {/* Delivery & Pickup Section: Available for both cars and bikes if dealer opted for delivery & pickup */}
+          {car.deliveryOption === 'self_pickup' ? null : (
           <div className="mb-5 rounded-2xl bg-[#2A2A2A] border border-gray-700 overflow-hidden">
             {eligibility.status === 'unavailable' && (
               <div
@@ -180,8 +186,8 @@ export default function CarDetailModal({
               <div className="p-3.5 sm:p-4 space-y-3">
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <span className="text-xs font-bold text-emerald-400">Delivery Available</span>
+                    <span className="w-2 h-2 rounded-full bg-[#2B5CE0]" />
+                    <span className="text-xs font-bold text-white">Delivery Available</span>
                   </div>
                   <button
                     type="button"
@@ -212,7 +218,7 @@ export default function CarDetailModal({
             {eligibility.status === 'ineligible' && (
               <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <span className="text-xs font-bold text-amber-400 block">Out of Delivery Range</span>
+                  <span className="text-xs font-bold text-gray-300 block">Out of Delivery Range</span>
                 </div>
                 <button
                   type="button"
@@ -227,31 +233,46 @@ export default function CarDetailModal({
           )}
 
           {/* Car features list */}
-          <ul className="space-y-2.5 mb-4">
+          <ul className="space-y-2.5 mb-4 font-sans">
             <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
-              <Check size={16} className="text-[#2B5CE0] shrink-0" /> {car.sanitizationPolicy || 'Regularly serviced & sanitised before every trip'}
+              <span className="text-[#2B5CE0] font-bold">✓</span> {car.sanitizationPolicy || 'Regularly serviced & sanitised before every trip'}
             </li>
             <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
-              <Check size={16} className="text-[#2B5CE0] shrink-0" /> Verified RC registration & comprehensive coverage
+              <span className="text-[#2B5CE0] font-bold">✓</span> Verified RC registration & comprehensive coverage
             </li>
           </ul>
         </div>
 
         {/* Sticky Footer */}
-        <div className="p-4 sm:p-5 bg-[#1E1E1E]/95 backdrop-blur-md border-t border-gray-800 flex items-center justify-between shrink-0">
-          <div>
-            <p className="text-2xl font-bold text-white">₹{car.pricePerDay}</p>
-            <p className="text-xs text-gray-400">
-              {car.deliveryOption !== 'self_pickup' && isDeliverySelected && eligibility.eligible ? '+ ₹350 Delivery & Pickup' : 'per day • self-pickup'}
-            </p>
-          </div>
-          <button 
-            onClick={onBook}
-            className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-10 rounded-2xl transition-colors"
-          >
-            Book Now
-          </button>
-        </div>
+        {(() => {
+          const hourlyActive = sessionStorage.getItem('explore_is_hourly') === 'true';
+          const hoursCount = parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1;
+          const isBike = car.vehicleType === 'bike';
+          const rate1hr = car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8));
+          const totalPackage = hourlyActive ? (car.hourlyRates?.[hoursCount] || rate1hr * hoursCount) : car.pricePerDay;
+
+          return (
+            <div className="p-4 sm:p-5 bg-[#1E1E1E]/95 backdrop-blur-md border-t border-gray-800 flex items-center justify-between shrink-0 font-sans">
+              <div>
+                <p className="text-2xl font-bold text-white flex items-baseline gap-1">
+                  ₹{(hourlyActive ? rate1hr : car.pricePerDay).toLocaleString()}
+                  <span className="text-xs font-normal text-gray-400">{hourlyActive ? '/hr' : '/day'}</span>
+                </p>
+                <p className="text-xs text-gray-400">
+                  {hourlyActive
+                    ? `₹${totalPackage.toLocaleString()} for ${hoursCount} hrs • ${car.deliveryOption !== 'self_pickup' && isDeliverySelected && eligibility.eligible ? '+ ₹350 Delivery & Pickup' : 'self-pickup'}`
+                    : (car.deliveryOption !== 'self_pickup' && isDeliverySelected && eligibility.eligible ? '+ ₹350 Delivery & Pickup' : 'per day • self-pickup')}
+                </p>
+              </div>
+              <button 
+                onClick={onBook}
+                className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-10 rounded-2xl transition-colors font-sans"
+              >
+                Book Now
+              </button>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

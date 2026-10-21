@@ -11,6 +11,7 @@ import PaymentPlaceholder from './pages/main/PaymentPlaceholder';
 import LegalPage from './pages/main/LegalPage';
 import DealerOnboarding from './pages/dealer/DealerOnboarding';
 import DealerDashboard from './pages/dealer/DealerDashboard';
+import InvoicePreview from './pages/InvoicePreview';
 import { WishlistProvider } from './context/WishlistContext';
 import { DeliveryProvider } from './context/DeliveryContext';
 import DeliveryMapModal from './components/explore/DeliveryMapModal';
@@ -55,6 +56,7 @@ function App() {
               <Route path="/payment" element={<PaymentPlaceholder />} />
               <Route path="/dealer/onboard" element={<DealerOnboarding />} />
               <Route path="/dealer/dashboard" element={<DealerDashboard />} />
+              <Route path="/invoice-preview" element={<InvoicePreview />} />
               {/* Legal pages */}
               <Route path="/legal" element={<LegalPage side="customer" />} />
               <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />

@@ -143,9 +143,27 @@ export default function DealerView({
                   </div>
 
                   <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">
-                    <p className="font-bold text-base text-white">
-                      ₹{car.pricePerDay.toLocaleString()} <span className="text-xs font-normal text-gray-400">/day</span>
-                    </p>
+                    {(() => {
+                      const hourlyActive = sessionStorage.getItem('explore_is_hourly') === 'true';
+                      const hoursCount = parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1;
+                      const isBike = car.vehicleType === 'bike';
+                      const rate1hr = car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8));
+                      const displayPrice = hourlyActive ? rate1hr : car.pricePerDay;
+                      const displayUnit = hourlyActive ? '/hr' : '/day';
+
+                      return (
+                        <div>
+                          <p className="font-bold text-base text-white font-sans">
+                            ₹{displayPrice.toLocaleString()} <span className="text-xs font-normal text-gray-400">{displayUnit}</span>
+                          </p>
+                          {hourlyActive && hoursCount > 1 && (
+                            <span className="text-[10px] text-gray-400 block font-sans">
+                              ₹{(car.hourlyRates?.[hoursCount] || rate1hr * hoursCount).toLocaleString()} for {hoursCount}h
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <button 
                       onClick={(e) => {
                         e.stopPropagation();

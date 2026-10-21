@@ -47,6 +47,14 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
 exports.sendOTP = sendOTP;
 const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function* () {
     console.log(`[Email Service] Sending Invoice ${params.invoiceNum} to ${params.toEmail}`);
+    const formatDateDDMMYYYY = (dateVal) => {
+        if (!dateVal)
+            return '';
+        const ymdMatch = String(dateVal).trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (ymdMatch)
+            return `${ymdMatch[3].padStart(2, '0')}/${ymdMatch[2].padStart(2, '0')}/${ymdMatch[1]}`;
+        return dateVal;
+    };
     const htmlContent = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px;">
       <div style="border-bottom: 1px solid #282828; padding-bottom: 16px; margin-bottom: 24px;">
@@ -61,7 +69,7 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
       <div style="background-color: #1c1c1c; border: 1px solid #2e2e2e; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
         <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #cccccc;">
           <tr>
-            <td style="padding: 6px 0; color: #888888;">Invoice Number</td>
+            <td style="padding: 6px 0; color: #888888;">Booking ID</td>
             <td style="padding: 6px 0; text-align: right; color: #ffffff; font-family: monospace; font-weight: bold;">${params.invoiceNum}</td>
           </tr>
           <tr>
@@ -71,19 +79,28 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
           ${params.startDate || params.startTime ? `
           <tr>
             <td style="padding: 6px 0; color: #888888;">From (Pickup)</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.startDate || ''}${params.startTime ? ` • ${params.startTime}` : ''}</td>
+            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${formatDateDDMMYYYY(params.startDate)}${params.startTime ? ` • ${params.startTime}` : ''}</td>
           </tr>
           ` : ''}
           ${params.endDate || params.endTime ? `
           <tr>
             <td style="padding: 6px 0; color: #888888;">To (Return)</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.endDate || ''}${params.endTime ? ` • ${params.endTime}` : ''}</td>
+            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${formatDateDDMMYYYY(params.endDate)}${params.endTime ? ` • ${params.endTime}` : ''}</td>
           </tr>
           ` : ''}
           <tr style="border-top: 1px solid #2e2e2e;">
-            <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #ffffff;">Total Amount Paid</td>
+            <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #ffffff;">Total Amount Paid Online</td>
             <td style="padding: 12px 0 6px 0; text-align: right; font-size: 18px; font-weight: 800; color: #ffffff; font-family: monospace;">₹${params.totalAmount.toLocaleString('en-IN')}</td>
           </tr>
+          ${params.depositAmount && params.depositAmount > 0 ? `
+          <tr style="border-top: 1px dashed #333333;">
+            <td style="padding: 10px 0 4px 0; font-size: 13px; font-weight: 600; color: #e0e0e0;">
+              Security Deposit (Pay Later)
+              <div style="font-size: 11px; color: #888888; font-weight: normal;">To be paid directly to host at delivery • Refundable</div>
+            </td>
+            <td style="padding: 10px 0 4px 0; text-align: right; font-size: 15px; font-weight: 700; color: #ffffff; font-family: monospace;">₹${params.depositAmount.toLocaleString('en-IN')}</td>
+          </tr>
+          ` : ''}
         </table>
       </div>
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
+import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 
 export interface PrintableInvoiceProps {
   booking: any;
@@ -35,14 +36,7 @@ function detectVehicleCategory(modelName: string, vehicleType?: string): 'Car' |
 }
 
 function formatDisplayDate(dateStr?: string): string {
-  if (!dateStr) return '';
-  try {
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    }
-  } catch {}
-  return dateStr;
+  return formatDateDDMMYYYY(dateStr);
 }
 
 function formatCleanAddress(addr?: string): string {
@@ -116,7 +110,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
   ({ booking }, ref) => {
     if (!booking) return null;
 
-    const invoiceNum = 'AB-INV-' + (booking.id ? booking.id.toString().slice(-6).toUpperCase() : '668610');
+    const bookingIdCode = formatBookingId(booking.id);
     const carObj = booking.car || booking.vehicle || {};
     const manufacturer = carObj.manufacturer || 'Hyundai';
     const model = carObj.model || 'Venue';
@@ -132,8 +126,26 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
 
     const rawDealerName = carObj.dealerName || booking.dealerName || 'After Brakes';
     const dealerName = rawDealerName.replace(/\bHub\b/gi, '').trim() || 'After Brakes';
-    const rawDealerAddr = carObj.dealerAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202';
+    const rawDealerAddr = carObj.dealerAddress || booking.dealerAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202';
     const dealerAddress = formatCleanAddress(rawDealerAddr);
+
+    // Resolve dealer genuine contact information
+    let resolvedDealerPhone = booking.dealerPhone || carObj.dealerPhone || booking.vehicle?.dealerPhone;
+    let resolvedDealerEmail = booking.dealerEmail || carObj.dealerEmail || booking.vehicle?.dealerEmail;
+
+    if (!resolvedDealerPhone || !resolvedDealerEmail) {
+      try {
+        const dealerRaw = localStorage.getItem('ab_dealer_profile');
+        if (dealerRaw) {
+          const dp = JSON.parse(dealerRaw);
+          if (!resolvedDealerPhone && dp?.phone) resolvedDealerPhone = dp.phone;
+          if (!resolvedDealerEmail && dp?.email) resolvedDealerEmail = dp.email;
+        }
+      } catch {}
+    }
+
+    const dealerPhone = resolvedDealerPhone || '+91 7305260551';
+    const dealerEmail = resolvedDealerEmail || 'veeeeshaaaal@gmail.com';
 
     const customerName = booking.customerName || booking.renterName || 'Vishaal';
     const customerPhone = booking.customerPhone || booking.renterPhone || '+91 7305260551';
@@ -152,6 +164,12 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
     const returnAddr = formatCleanAddress(returnRaw);
 
     const grandTotal = Number(booking.estimatedTotal || (booking.rentalPrice ? booking.rentalPrice + (hasDelivery ? 350 : 0) : 56350));
+    const depositAmount = Number(
+      booking.depositAmount ||
+      booking.car?.depositAmount ||
+      booking.vehicle?.depositAmount ||
+      0
+    );
     const deliveryFee = hasDelivery ? (Number(booking.deliveryFee) || 350) : 0;
     const baseTotal = Math.max(0, grandTotal - deliveryFee);
     const baseRatePerDay = Math.round(baseTotal / Math.max(1, durationDays));
@@ -166,44 +184,45 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
           minHeight: '1123px',
           boxSizing: 'border-box',
         }}
-        className="bg-[#0F0F12] text-white p-12 min-h-[1123px] flex flex-col justify-center border border-[#242428] rounded-xl shadow-2xl leading-normal selection:bg-white/20"
+        className="bg-white text-gray-900 p-12 min-h-[1123px] flex flex-col justify-center border border-gray-200 rounded-xl shadow-none leading-normal selection:bg-gray-100"
       >
         {/* CENTERED CONTENT SECTION */}
         <div className="space-y-6 my-auto">
 
-          {/* 1. BRAND HEADER & INVOICE REFERENCE */}
-          <div className="flex justify-between items-center pb-5 border-b border-[#242428]">
-            <div className="flex items-center gap-2.5">
-              {/* After Brakes Logo fetched from preloader */}
+          {/* 1. BRAND HEADER & BOOKING ID */}
+          <div className="flex justify-between items-center pb-5 border-b border-gray-200">
+            <div className="flex items-center">
+              {/* After Brakes Logo placed beside text - same visual size and centered */}
               <img
                 src={AFTER_BRAKES_LOGO_DATA_URI}
                 alt="After Brakes Logo"
-                className="w-10 h-10 object-contain shrink-0"
+                className="w-[38px] h-[38px] object-contain shrink-0"
               />
-              <span
-                style={{ fontFamily: "'Tillana', cursive, sans-serif", fontWeight: 500 }}
-                className="text-[34px] font-medium text-white tracking-normal leading-none"
+              <div
+                style={{ fontFamily: "'Tillana', cursive, sans-serif", fontWeight: 600 }}
+                className="text-[30px] font-semibold text-gray-900 tracking-normal leading-none ml-3 inline-flex items-center"
               >
-                After Brakes
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-white border border-white/20 uppercase tracking-widest leading-normal">
+                <span>After</span>
+                <span className="ml-2">Brakes</span>
+              </div>
+              <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider ml-3.5">
                 Official Receipt
               </span>
             </div>
 
             <div className="text-right">
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">
-                Invoice Reference
+              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest block mb-0.5">
+                Booking ID
               </span>
-              <span className="text-base font-mono font-bold text-white tracking-wider block">
-                {invoiceNum}
+              <span className="text-base font-mono font-bold text-gray-900 tracking-wider block">
+                {bookingIdCode}
               </span>
-              <div className="flex items-center justify-end gap-2 mt-1.5">
-                <span className="text-[11px] text-gray-400">
+              <div className="flex items-center justify-end gap-2 mt-1">
+                <span className="text-[11px] text-gray-500 font-medium">
                   {formatDisplayDate(startDate)}
                 </span>
-                <span className="w-1 h-1 rounded-full bg-gray-600" />
-                <span className="text-[10px] font-semibold text-white uppercase tracking-wider bg-white/10 px-2 py-0.5 rounded border border-white/20">
+                <span className="w-1 h-1 rounded-full bg-gray-300" />
+                <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">
                   Paid
                 </span>
               </div>
@@ -211,111 +230,123 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
           </div>
 
           {/* 2. PARTIES OVERVIEW (ISSUED BY / BILLED TO) */}
-          <div className="grid grid-cols-2 gap-8 py-1">
+          <div className="grid grid-cols-2 gap-8 py-2">
             {/* Dealer Column */}
             <div>
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.14em] block mb-2">
+              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.14em] block mb-1.5">
                 ISSUED BY (HOST / DEALER)
               </span>
-              <h4 className="text-sm font-bold text-white tracking-wide">{dealerName}</h4>
-              <p className="text-xs text-gray-300 mt-1 leading-relaxed">
+              <h4 className="text-sm font-bold text-gray-900 tracking-wide">{dealerName}</h4>
+              <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">
                 {dealerAddress}
               </p>
+              <p className="text-xs text-gray-600 mt-1 font-mono">
+                {dealerEmail}
+              </p>
+              <div className="flex items-center gap-2 mt-1 text-[11px] text-gray-500">
+                <span className="font-mono text-gray-700">{dealerPhone}</span>
+                <span className="w-1 h-1 rounded-full bg-gray-300" />
+                <span className="text-[11px] font-semibold text-emerald-600">
+                  KYC Verified
+                </span>
+              </div>
             </div>
 
             {/* Customer Column */}
             <div>
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.14em] block mb-2">
+              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.14em] block mb-1.5">
                 BILLED TO (RENTER / CUSTOMER)
               </span>
-              <h4 className="text-sm font-bold text-white tracking-wide">{customerName}</h4>
-              <p className="text-xs text-gray-300 mt-1 font-mono">
+              <h4 className="text-sm font-bold text-gray-900 tracking-wide">{customerName}</h4>
+              <p className="text-xs text-gray-600 mt-1 font-mono">
                 {customerEmail}
               </p>
-              <div className="flex items-center gap-3 mt-1 text-[11px] text-gray-400">
-                <span className="font-mono text-gray-300">{customerPhone}</span>
-                <span className="w-1 h-1 rounded-full bg-gray-600" />
-                <span className="text-white font-medium">KYC Verified</span>
+              <div className="flex items-center gap-2 mt-1 text-[11px] text-gray-500">
+                <span className="font-mono text-gray-700">{customerPhone}</span>
+                <span className="w-1 h-1 rounded-full bg-gray-300" />
+                <span className="text-[11px] font-semibold text-emerald-600">
+                  KYC Verified
+                </span>
               </div>
             </div>
           </div>
 
           {/* 3. VEHICLE SPECIFICATIONS & TRIP SCHEDULE */}
-          <div className="border-t border-[#242428] pt-5">
+          <div className="border-t border-gray-200 pt-5">
             <div className="grid grid-cols-2 gap-8 items-stretch">
               
               {/* Vehicle Specifications */}
               <div className="flex flex-col">
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between mb-2.5">
                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.14em]">
                     VEHICLE DETAILS
                   </span>
-                  <span className="text-[10px] font-bold text-white uppercase tracking-wider bg-white/10 px-2 py-0.5 rounded border border-white/20">
+                  <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">
                     {category}
                   </span>
                 </div>
 
-                <div className="bg-[#151518] border border-[#242428] rounded-xl p-4 flex-1 flex flex-col justify-between space-y-2.5">
+                <div className="bg-[#F8F9FA] border border-gray-200 rounded-xl p-4 flex-1 flex flex-col justify-between space-y-2.5">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-gray-400">Model:</span>
-                    <span className="font-bold text-white">{vehicleName}</span>
+                    <span className="text-gray-500">Model:</span>
+                    <span className="font-bold text-gray-900">{vehicleName}</span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-gray-400">Registration:</span>
-                    <span className="font-mono font-bold text-white tracking-wider bg-[#1F1F24] px-2 py-0.5 rounded border border-gray-700 text-[11px]">
+                    <span className="text-gray-500">Registration:</span>
+                    <span className="font-mono font-bold text-gray-900 tracking-wider text-xs">
                       {plateNumber}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-gray-400">Drivetrain:</span>
-                    <span className="text-gray-200 font-medium">{transmission} • {fuelType}</span>
+                    <span className="text-gray-500">Drivetrain:</span>
+                    <span className="text-gray-800 font-medium">{transmission} • {fuelType}</span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-gray-400">Capacity &amp; Year:</span>
-                    <span className="text-gray-200 font-medium">{seats} • {year}</span>
+                    <span className="text-gray-500">Capacity &amp; Year:</span>
+                    <span className="text-gray-800 font-medium">{seats} • {year}</span>
                   </div>
                 </div>
               </div>
 
               {/* Trip Schedule */}
               <div className="flex flex-col">
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between mb-2.5">
                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.14em]">
                     TRIP SCHEDULE
                   </span>
-                  <span className="text-xs font-semibold text-gray-300">
-                    Duration: <strong className="text-white font-bold">{durationDays} {durationDays === 1 ? 'Day' : 'Days'}</strong>
+                  <span className="text-xs font-semibold text-gray-600">
+                    Duration: <strong className="text-gray-900 font-bold">{durationDays} {durationDays === 1 ? 'Day' : 'Days'}</strong>
                   </span>
                 </div>
 
-                <div className="bg-[#151518] border border-[#242428] rounded-xl p-4 flex-1 flex flex-col justify-between text-xs space-y-3">
+                <div className="bg-[#F8F9FA] border border-gray-200 rounded-xl p-4 flex-1 flex flex-col justify-between text-xs space-y-3">
                   <div>
                     <div className="flex justify-between items-center leading-normal">
-                      <span className="text-gray-400">From (Pickup):</span>
-                      <span className="font-bold text-white font-mono">
+                      <span className="text-gray-500">From (Pickup):</span>
+                      <span className="font-bold text-gray-900 font-mono">
                         {formatDisplayDate(startDate)} • {startTime}
                       </span>
                     </div>
-                    <p className="text-[11px] text-gray-400 mt-1 leading-normal break-words line-clamp-1" title={dropoffAddr}>
+                    <p className="text-[11px] text-gray-600 mt-1 leading-normal break-words" title={dropoffAddr}>
                       {dropoffAddr}
                     </p>
                   </div>
 
-                  <div className="pt-2.5 border-t border-[#242428]">
+                  <div className="pt-2.5 border-t border-gray-200">
                     <div className="flex justify-between items-center leading-normal">
-                      <span className="text-gray-400">To (Return):</span>
-                      <span className="font-bold text-white font-mono">
+                      <span className="text-gray-500">To (Return):</span>
+                      <span className="font-bold text-gray-900 font-mono">
                         {formatDisplayDate(endDate)} • {endTime}
                       </span>
                     </div>
-                    <p className="text-[11px] text-gray-400 mt-1 leading-normal break-words line-clamp-1" title={returnAddr}>
+                    <p className="text-[11px] text-gray-600 mt-1 leading-normal break-words" title={returnAddr}>
                       {returnAddr}
                     </p>
                   </div>
 
-                  <div className="pt-2.5 border-t border-[#242428] flex justify-between items-center text-[11px] leading-normal">
-                    <span className="text-gray-400">Handover:</span>
-                    <span className="text-gray-200 font-medium">
+                  <div className="pt-2.5 border-t border-gray-200 flex justify-between items-center text-[11px] leading-normal">
+                    <span className="text-gray-500">Handover:</span>
+                    <span className="text-gray-800 font-medium">
                       {hasDelivery ? 'Doorstep Delivery & Return Pickup' : 'Self-Pickup & Return'}
                     </span>
                   </div>
@@ -326,31 +357,31 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
           </div>
 
           {/* 4. FINANCIAL BREAKDOWN TABLE */}
-          <div className="border-t border-[#242428] pt-5">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.14em] block mb-3">
+          <div className="border-t border-gray-200 pt-5">
+            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.14em] block mb-2.5">
               TARIFF BREAKDOWN &amp; BILLING SUMMARY
             </span>
 
-            <div className="border border-[#242428] rounded-lg overflow-hidden bg-[#151518]">
+            <div className="border border-gray-200 rounded-lg overflow-hidden bg-white">
               {/* Table Header */}
-              <div className="px-4 py-2.5 bg-[#1B1B1F] border-b border-[#242428] grid grid-cols-12 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+              <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-200 grid grid-cols-12 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
                 <span className="col-span-6">TARIFF DESCRIPTION</span>
                 <span className="col-span-3 text-center">RATE &amp; DURATION</span>
                 <span className="col-span-3 text-right">AMOUNT (INR)</span>
               </div>
 
               {/* Table Body */}
-              <div className="divide-y divide-[#242428] text-xs">
+              <div className="divide-y divide-gray-200 text-xs">
                 {/* Vehicle Rental Row */}
                 <div className="px-4 py-3 grid grid-cols-12 items-center">
                   <div className="col-span-6">
-                    <span className="font-bold text-white block">{vehicleName} Rental Charges</span>
-                    <span className="text-[11px] text-gray-400">Comprehensive rental package</span>
+                    <span className="font-bold text-gray-900 block">{vehicleName} Rental Charges</span>
+                    <span className="text-[11px] text-gray-500">Comprehensive rental package</span>
                   </div>
-                  <div className="col-span-3 text-center text-gray-300 font-medium">
+                  <div className="col-span-3 text-center text-gray-700 font-medium">
                     ₹{baseRatePerDay.toLocaleString('en-IN')} × {durationDays}d
                   </div>
-                  <div className="col-span-3 text-right font-mono font-bold text-white text-sm">
+                  <div className="col-span-3 text-right font-mono font-bold text-gray-900 text-sm">
                     ₹{baseTotal.toLocaleString('en-IN')}
                   </div>
                 </div>
@@ -359,36 +390,87 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                 {hasDelivery && (
                   <div className="px-4 py-3 grid grid-cols-12 items-center">
                     <div className="col-span-6">
-                      <span className="font-bold text-white block">Doorstep Delivery &amp; Pickup</span>
-                      <span className="text-[11px] text-gray-400">Direct vehicle delivery to doorstep and return pickup</span>
+                      <span className="font-bold text-gray-900 block">Doorstep Delivery &amp; Pickup</span>
+                      <span className="text-[11px] text-gray-500">Direct vehicle delivery to doorstep and return pickup</span>
                     </div>
-                    <div className="col-span-3 text-center text-gray-300 font-medium">
+                    <div className="col-span-3 text-center text-gray-700 font-medium">
                       Two-Way Flat Fee
                     </div>
-                    <div className="col-span-3 text-right font-mono font-bold text-white text-sm">
+                    <div className="col-span-3 text-right font-mono font-bold text-gray-900 text-sm">
                       ₹{deliveryFee.toLocaleString('en-IN')}
                     </div>
                   </div>
                 )}
+
+                {/* Pay Later: Refundable Security Deposit */}
+                <div className="px-4 py-3 grid grid-cols-12 items-center bg-[#F9FAFB]">
+                  <div className="col-span-6">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-gray-900">Refundable Security Deposit</span>
+                      <span className="text-[11px] font-semibold text-blue-600">
+                        (Pay Later)
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-gray-500">
+                      Must be paid directly to host at delivery • Refundable upon return
+                    </span>
+                  </div>
+                  <div className="col-span-3 text-center text-gray-600 font-medium">
+                    Due at Handover
+                  </div>
+                  <div className="col-span-3 text-right font-mono font-bold text-gray-900 text-sm">
+                    ₹{depositAmount.toLocaleString('en-IN')}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* 5. GRAND TOTAL PAID SUMMARY BOX */}
-          <div className="bg-[#18181C] border border-[#2A2A30] rounded-xl p-5 flex justify-between items-center">
-            <div>
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">
-                TOTAL AMOUNT PAID
-              </span>
-              <span className="text-xs text-gray-300 italic block mt-1">
-                {numberToWordsINR(grandTotal)}
-              </span>
+          {/* 5. SUMMARY BILLING BOX */}
+          <div className="bg-[#F8F9FA] border border-gray-200 rounded-xl p-5 space-y-3">
+            <div className="flex justify-between items-center pb-3 border-b border-gray-200">
+              <div>
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">
+                  TOTAL AMOUNT PAID (IN-APP)
+                </span>
+                <span className="text-xs text-gray-600 italic block mt-1">
+                  {numberToWordsINR(grandTotal)}
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-2xl font-black text-gray-900 font-mono tracking-tight block">
+                  ₹{grandTotal.toLocaleString('en-IN')}
+                </span>
+                <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider block mt-0.5">
+                  Paid Online
+                </span>
+              </div>
             </div>
-            <div className="text-right">
-              <span className="text-3xl font-black text-white font-mono tracking-tight block">
-                ₹{grandTotal.toLocaleString('en-IN')}
-              </span>
-            </div>
+
+            {depositAmount > 0 && (
+              <div className="flex justify-between items-center text-xs pt-1">
+                <div>
+                  <span className="font-bold text-gray-900 block">
+                    Security Deposit to be Paid at Delivery (Pay Later)
+                  </span>
+                  <span className="text-[11px] text-gray-500">
+                    Pay directly to host at vehicle handover ({numberToWordsINR(depositAmount)})
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="font-mono font-bold text-gray-900 text-base">
+                    ₹{depositAmount.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 6. MINIMALIST FOOTER */}
+          <div className="text-center pt-2">
+            <span className="text-[10px] text-gray-400 tracking-wider uppercase font-medium">
+              AFTER BRAKES CAR &amp; BIKE RENTALS MARKETPLACE APP
+            </span>
           </div>
 
         </div>

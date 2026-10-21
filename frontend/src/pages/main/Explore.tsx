@@ -9,6 +9,7 @@ import type { Car } from '../../components/explore/CarCard';
 import type { Dealer } from '../../services/exploreService';
 import BookingModal from '../../components/explore/BookingModal';
 import { searchDealers } from '../../services/exploreService';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 export default function Explore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -132,14 +133,10 @@ export default function Explore() {
 
   const formatDateDisplay = () => {
     if (!startDate) return 'Select dates';
-    const s = new Date(startDate);
-    const sStr = `${s.getDate()} ${s.toLocaleString('default', { month: 'short' })}`;
     if (endDate && endDate !== startDate) {
-      const e = new Date(endDate);
-      const eStr = `${e.getDate()} ${e.toLocaleString('default', { month: 'short' })}`;
-      return `${sStr} – ${eStr}`;
+      return `${formatDateDDMMYYYY(startDate)} – ${formatDateDDMMYYYY(endDate)}`;
     }
-    return sStr;
+    return formatDateDDMMYYYY(startDate);
   };
 
   const formatTimeDisplay = () => {

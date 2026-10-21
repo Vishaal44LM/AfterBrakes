@@ -17,6 +17,7 @@ import {
 } from '../../services/dealerService';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
+import { getDefaultHourlyRates } from '../../utils/pricing';
 import { 
   INDIAN_CAR_MODELS, 
   INDIAN_MANUFACTURERS,
@@ -69,6 +70,8 @@ interface VehicleFormData {
   includedKmPerDay?: number;
   extraKmCharge?: number;
   pricePerDay: number | '';
+  depositAmount?: number | '';
+  hourlyRates?: Record<number, number>;
   photos: string[];
 }
 
@@ -90,6 +93,7 @@ const DEFAULT_CAR: VehicleFormData = {
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
   pricePerDay: '',
+  depositAmount: '',
   photos: []
 };
 
@@ -110,6 +114,7 @@ const DEFAULT_BIKE: VehicleFormData = {
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
   pricePerDay: '',
+  depositAmount: '',
   photos: []
 };
 
@@ -846,12 +851,15 @@ export default function DealerOnboarding() {
       setIsSubmitting(true);
       setErrorMessage('');
       try {
+        const bikePrice = Number(currentBike.pricePerDay) || 0;
         await saveVehicleListing({
           ...currentBike,
           vehicleType: 'bike',
           year: Number(currentBike.year),
           seats: 2,
-          pricePerDay: Number(currentBike.pricePerDay),
+          pricePerDay: bikePrice,
+          depositAmount: Number(currentBike.depositAmount) || 0,
+          hourlyRates: currentBike.hourlyRates || (getDefaultHourlyRates(bikePrice, true) as Record<number, number>),
           includedKmPerDay: currentBike.mileagePolicy === 'limited' ? (currentBike.includedKmPerDay !== undefined ? Number(currentBike.includedKmPerDay) : 300) : undefined,
           extraKmCharge: currentBike.mileagePolicy === 'limited' ? (Number(currentBike.extraKmCharge) || undefined) : undefined,
           photos: currentBike.photos
@@ -948,12 +956,15 @@ export default function DealerOnboarding() {
       setIsSubmitting(true);
       setErrorMessage('');
       try {
+        const carPrice = Number(currentCar.pricePerDay) || 0;
         await saveVehicleListing({
           ...currentCar,
           vehicleType: 'car',
           year: Number(currentCar.year),
           seats: Number(currentCar.seats),
-          pricePerDay: Number(currentCar.pricePerDay),
+          pricePerDay: carPrice,
+          depositAmount: Number(currentCar.depositAmount) || 0,
+          hourlyRates: currentCar.hourlyRates || (getDefaultHourlyRates(carPrice, false) as Record<number, number>),
           includedKmPerDay: currentCar.mileagePolicy === 'limited' ? (currentCar.includedKmPerDay !== undefined ? Number(currentCar.includedKmPerDay) : 300) : undefined,
           extraKmCharge: currentCar.mileagePolicy === 'limited' ? (Number(currentCar.extraKmCharge) || undefined) : undefined,
           photos: currentCar.photos
@@ -1949,6 +1960,61 @@ export default function DealerOnboarding() {
                           Bike rentals are self-pickup at your shop address. Doorstep delivery is not offered for bikes.
                         </p>
                       </div>
+
+                      {/* Bike Hourly Pricing (1hr to 6hr) */}
+                      <div className="pt-2 border-t border-gray-800 space-y-2">
+                        <div>
+                          <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
+                          <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 6hr rentals</span>
+                        </div>
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                          {[1, 2, 3, 4, 5, 6].map(hr => {
+                            const p = Number(currentBike.pricePerDay) || 0;
+                            const defs = getDefaultHourlyRates(p, true);
+                            const val = currentBike.hourlyRates?.[hr] !== undefined ? currentBike.hourlyRates[hr] : (p > 0 ? defs[hr] : '');
+                            return (
+                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2 text-center">
+                                <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
+                                <div className="flex items-center justify-center gap-0.5">
+                                  <span className="text-xs text-gray-400 font-bold">₹</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={val ?? ''}
+                                    onChange={(e) => {
+                                      const num = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
+                                      const currentRates: Record<number, number> = { ...(currentBike.hourlyRates || (defs as Record<number, number>)) };
+                                      currentRates[hr] = num;
+                                      updateCurrentBike({ hourlyRates: currentRates });
+                                    }}
+                                    className="w-full bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none"
+                                    placeholder="0"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Bike Security Deposit Amount (Pay Later) */}
+                      <div className="pt-2 border-t border-gray-800">
+                        <label className="text-xs font-bold text-white block mb-1">Security Deposit Amount (₹)</label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={currentBike.depositAmount ?? ''}
+                            onChange={(e) => updateCurrentBike({ depositAmount: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
+                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            placeholder="0"
+                          />
+                        </div>
+                        <p className="text-[10px] text-gray-400 mt-1">
+                          Refundable security deposit collected directly from customer at delivery (Pay Later).
+                        </p>
+                      </div>
                     </div>
                   </>
                 ) : (
@@ -2291,6 +2357,61 @@ export default function DealerOnboarding() {
                         </div>
                         <p className="text-[10px] text-gray-500 mt-1">
                           Customer delivery & pickup fee (₹350) is separate and never added to your vehicle price.
+                        </p>
+                      </div>
+
+                      {/* Car Hourly Pricing (1hr to 8hr) */}
+                      <div className="pt-2 border-t border-gray-800 space-y-2">
+                        <div>
+                          <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
+                          <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 8hr rentals</span>
+                        </div>
+                        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                          {[1, 2, 3, 4, 5, 6, 7, 8].map(hr => {
+                            const p = Number(currentCar.pricePerDay) || 0;
+                            const defs = getDefaultHourlyRates(p, false);
+                            const val = currentCar.hourlyRates?.[hr] !== undefined ? currentCar.hourlyRates[hr] : (p > 0 ? defs[hr] : '');
+                            return (
+                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2 text-center">
+                                <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
+                                <div className="flex items-center justify-center gap-0.5">
+                                  <span className="text-xs text-gray-400 font-bold">₹</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={val ?? ''}
+                                    onChange={(e) => {
+                                      const num = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
+                                      const currentRates: Record<number, number> = { ...(currentCar.hourlyRates || (defs as Record<number, number>)) };
+                                      currentRates[hr] = num;
+                                      updateCurrentCar({ hourlyRates: currentRates });
+                                    }}
+                                    className="w-full bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none"
+                                    placeholder="0"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Car Security Deposit Amount (Pay Later) */}
+                      <div className="pt-2 border-t border-gray-800">
+                        <label className="text-xs font-bold text-white block mb-1">Security Deposit Amount (₹)</label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={currentCar.depositAmount ?? ''}
+                            onChange={(e) => updateCurrentCar({ depositAmount: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
+                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            placeholder="0"
+                          />
+                        </div>
+                        <p className="text-[10px] text-gray-400 mt-1">
+                          Refundable security deposit collected directly from customer at delivery (Pay Later).
                         </p>
                       </div>
                     </div>

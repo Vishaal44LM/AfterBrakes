@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Mail, Check, AlertCircle } from 'lucide-react';
 import { downloadInvoicePdf, generateInvoicePdfBase64 } from '../../utils/invoicePdf';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 export interface InvoiceModalProps {
   isOpen: boolean;
@@ -130,8 +131,8 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
   const dealerName = carObj.dealerName || booking.dealerName || 'After Brakes';
   const dealerAddress = carObj.dealerAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202';
 
-  const customerName = booking.customerName || booking.renterName || 'Kishan Thennarasu';
-  const customerPhone = booking.customerPhone || booking.renterPhone || '+91 98401 92831';
+  const customerName = booking.customerName || booking.renterName || 'Vishaal Thennarasu';
+  const customerPhone = booking.customerPhone || booking.renterPhone || '+91 73052 60551';
 
   const startDate = booking.startDate || '2026-10-12';
   const endDate = booking.endDate || '2026-10-20';
@@ -409,7 +410,7 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
                   <span className="text-[10px] text-gray-400 uppercase font-bold block mb-1">
                     From (Pickup)
                   </span>
-                  <p className="text-white font-bold text-xs">{startDate} • {startTime}</p>
+                  <p className="text-white font-bold text-xs">{formatDateDDMMYYYY(startDate)} • {startTime}</p>
                   <p className="text-gray-400 text-[11px] mt-1 leading-snug">
                     <strong className="text-gray-300">Location:</strong> {dropoffAddr}
                   </p>
@@ -419,7 +420,7 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
                   <span className="text-[10px] text-gray-400 uppercase font-bold block mb-1">
                     To (Return)
                   </span>
-                  <p className="text-white font-bold text-xs">{endDate} • {endTime}</p>
+                  <p className="text-white font-bold text-xs">{formatDateDDMMYYYY(endDate)} • {endTime}</p>
                   <p className="text-gray-400 text-[11px] mt-1 leading-snug">
                     <strong className="text-gray-300">Location:</strong> {returnAddr}
                   </p>

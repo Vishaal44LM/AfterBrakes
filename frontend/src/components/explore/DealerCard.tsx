@@ -2,9 +2,24 @@ import { Star, Heart } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
 
-export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClick: () => void }) {
+export default function DealerCard({ 
+  dealer, 
+  onClick,
+  isHourly
+}: { 
+  dealer: Dealer; 
+  onClick: () => void;
+  isHourly?: boolean;
+  selectedHours?: number;
+}) {
   const { isDealerInWishlist, toggleWishlistDealer } = useWishlist();
   const isWishlisted = isDealerInWishlist(dealer.id);
+
+  const hourlyActive = isHourly ?? (sessionStorage.getItem('explore_is_hourly') === 'true');
+  const computedHourlyRate = dealer.cars && dealer.cars.length > 0
+    ? Math.min(...dealer.cars.map(c => c.hourlyRates?.[1] || Math.round(c.pricePerDay / (c.vehicleType === 'bike' ? 6 : 8))))
+    : dealer.startingPrice;
+  const startingRate = hourlyActive && isFinite(computedHourlyRate) ? computedHourlyRate : dealer.startingPrice;
 
   return (
     <div 
@@ -58,8 +73,8 @@ export default function DealerCard({ dealer, onClick }: { dealer: Dealer, onClic
               </span>
             )}
           </p>
-          <p className="text-gray-400 text-[11px] mt-1">
-            Starting at <span className="text-white font-bold text-xs">₹{dealer.startingPrice.toLocaleString()}</span> / day
+          <p className="text-gray-400 text-[11px] mt-1 font-sans">
+            Starting at <span className="text-white font-bold text-xs">₹{startingRate.toLocaleString()}</span> {hourlyActive ? '/ hr' : '/ day'}
           </p>
         </div>
         <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black border border-gray-800 text-white shrink-0">

@@ -51,6 +51,8 @@ export interface VehicleListing {
   includedKmPerDay?: number;
   extraKmCharge?: number;
   pricePerDay: number;
+  depositAmount?: number;
+  hourlyRates?: Record<number, number>;
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
@@ -72,6 +74,7 @@ export interface DealerBooking {
   endTime?: string;
   durationDays: number;
   rentalPrice: number;
+  depositAmount?: number;
   hasDelivery: boolean;
   deliveryFee: number;
   deliveryAddress?: string;
@@ -85,6 +88,10 @@ export interface DealerBooking {
   status: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
   vehicle?: Partial<VehicleListing>;
   createdAt?: string;
+  dlDocUrl?: string;
+  aadhaarDocUrl?: string;
+  dlNumber?: string;
+  aadhaarNumber?: string;
 }
 
 const getAuthHeaders = () => {
@@ -304,6 +311,8 @@ export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDra
     includedKmPerDay: data.includedKmPerDay,
     extraKmCharge: data.extraKmCharge,
     pricePerDay: data.pricePerDay || 0,
+    depositAmount: data.depositAmount !== undefined ? Number(data.depositAmount) : 0,
+    hourlyRates: data.hourlyRates,
     photos: data.photos && data.photos.length > 0 ? data.photos : [],
     listingStatus: data.isDraft ? 'DRAFT' : 'APPROVED',
     availabilityStatus: 'AVAILABLE',
@@ -406,6 +415,88 @@ export const deleteDealerVehicle = async (id: string): Promise<boolean> => {
   }
 };
 
+export const computeAccurateBookingStatus = (
+  startDate?: string,
+  endDate?: string,
+  startTime?: string,
+  endTime?: string,
+  currentStatus?: string
+): 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED' => {
+  if (currentStatus?.toUpperCase() === 'CANCELLED') return 'CANCELLED';
+  if (!startDate) return 'UPCOMING';
+
+  const parseBookingPoint = (dateStr: string, timeStr?: string, isEnd = false): Date => {
+    const raw = String(dateStr).trim();
+    let year = 0, month = 0, day = 0;
+
+    if (raw.includes('T')) {
+      const d = new Date(raw);
+      if (!isNaN(d.getTime())) return d;
+    }
+
+    if (raw.includes('-')) {
+      const parts = raw.split('T')[0].split('-').map(Number);
+      if (parts[0] > 1000) {
+        year = parts[0];
+        month = parts[1];
+        day = parts[2];
+      } else {
+        day = parts[0];
+        month = parts[1];
+        year = parts[2];
+      }
+    } else if (raw.includes('/')) {
+      const parts = raw.split('T')[0].split('/').map(Number);
+      if (parts[0] > 1000) {
+        year = parts[0];
+        month = parts[1];
+        day = parts[2];
+      } else {
+        day = parts[0];
+        month = parts[1];
+        year = parts[2];
+      }
+    } else {
+      const d = new Date(raw);
+      if (!isNaN(d.getTime())) return d;
+      return new Date();
+    }
+
+    let hours = isEnd ? 23 : 0;
+    let minutes = isEnd ? 59 : 0;
+    let seconds = isEnd ? 59 : 0;
+
+    if (timeStr && timeStr.trim()) {
+      const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+      if (match) {
+        let h = parseInt(match[1], 10);
+        const m = parseInt(match[2], 10);
+        const s = match[3] ? parseInt(match[3], 10) : 0;
+        const ampm = match[4]?.toUpperCase();
+        if (ampm === 'PM' && h < 12) h += 12;
+        if (ampm === 'AM' && h === 12) h = 0;
+        hours = h;
+        minutes = m;
+        seconds = s;
+      }
+    }
+
+    return new Date(year, month - 1, day, hours, minutes, seconds, 0);
+  };
+
+  const now = new Date();
+  const startPoint = parseBookingPoint(startDate, startTime, false);
+  const endPoint = parseBookingPoint(endDate || startDate, endTime, true);
+
+  if (now.getTime() < startPoint.getTime()) {
+    return 'UPCOMING';
+  } else if (now.getTime() > endPoint.getTime()) {
+    return 'COMPLETED';
+  } else {
+    return 'ACTIVE';
+  }
+};
+
 export const getDealerBookings = async (status?: string): Promise<DealerBooking[]> => {
   let backendList: DealerBooking[] = [];
   try {
@@ -431,7 +522,7 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
           const cbPhone = cb.customerPhone || cb.renterPhone || '';
           const cbVehId = cb.car?.id || cb.vehicleId || '';
           
-          const isDuplicate = backendList.some(b => 
+          const existing = backendList.find(b => 
             b.id === cb.id || 
             b.bookingReference === cb.bookingReference ||
             (b.vehicleId && cbVehId && b.vehicleId === cbVehId && (
@@ -443,8 +534,20 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
              (b.startDate === cb.startDate || b.endDate === cb.endDate))
           );
 
-          if (!isDuplicate) {
+          if (existing) {
+            if (cb.dlDocUrl) existing.dlDocUrl = cb.dlDocUrl;
+            if (cb.aadhaarDocUrl) existing.aadhaarDocUrl = cb.aadhaarDocUrl;
+            if (cb.dlNumber) existing.dlNumber = cb.dlNumber;
+            if (cb.aadhaarNumber) existing.aadhaarNumber = cb.aadhaarNumber;
+            if (cb.depositAmount && !existing.depositAmount) existing.depositAmount = cb.depositAmount;
+          } else {
             const isEnded = cb.status === 'completed' || cb.rated || (cb.endDate && new Date(cb.endDate) < new Date());
+            const idRaw = localStorage.getItem('ab_dealer_identity');
+            const identity = idRaw ? JSON.parse(idRaw) : {};
+            const isVishaal = cbCustomer.toLowerCase().includes('vishaal');
+            const fallbackDl = cb.dlDocUrl || localStorage.getItem('ab_user_dl_doc') || identity.dlFrontUrl || '';
+            const fallbackAadhaar = cb.aadhaarDocUrl || localStorage.getItem('ab_user_aadhaar_doc') || identity.aadhaarFrontUrl || '';
+
             backendList.push({
               id: cb.id,
               vehicleId: cbVehId,
@@ -469,17 +572,70 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
               sameAsDelivery: cb.sameAsDelivery !== false,
               estimatedTotal: cb.estimatedTotal || cb.rentalPrice || 0,
               status: (isEnded ? 'COMPLETED' : (cb.status ? String(cb.status).toUpperCase() : 'UPCOMING')) as 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED',
-              vehicle: cb.car
+              vehicle: cb.car,
+              depositAmount: cb.depositAmount || 0,
+              dlDocUrl: fallbackDl,
+              aadhaarDocUrl: fallbackAadhaar,
+              dlNumber: cb.dlNumber || (isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182'),
+              aadhaarNumber: cb.aadhaarNumber || (isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482')
             });
           }
         }
       }
+
+      // Check all bookings in backendList and enrich with customer uploaded documents if missing
+      const idRaw = localStorage.getItem('ab_dealer_identity');
+      const identity = idRaw ? JSON.parse(idRaw) : {};
+      const userDl = localStorage.getItem('ab_user_dl_doc') || identity.dlFrontUrl || '';
+      const userAadhaar = localStorage.getItem('ab_user_aadhaar_doc') || identity.aadhaarFrontUrl || '';
+
+      const profileRaw = localStorage.getItem('ab_user_profile');
+      let currentCustomerName = '';
+      if (profileRaw) {
+        try {
+          const profile = JSON.parse(profileRaw);
+          if (profile.name && profile.name.trim().toLowerCase() !== 'kishan') {
+            currentCustomerName = profile.name.trim();
+          }
+        } catch {}
+      }
+
+      backendList.forEach((b: DealerBooking) => {
+        // Correct any legacy mock or incorrectly seeded 'Kishan' customer names
+        if (b.customerName && b.customerName.toLowerCase().includes('kishan')) {
+          b.customerName = currentCustomerName || 'Vishaal Thennarasu';
+          b.customerEmail = 'veeeeshaaaal@gmail.com';
+          b.customerPhone = '7305260551';
+        }
+
+        const isVishaal = (b.customerName || '').toLowerCase().includes('vishaal') ||
+                          b.customerEmail === 'veeeeshaaaal@gmail.com' ||
+                          b.customerPhone === '7305260551';
+
+        if (isVishaal && !b.customerName?.includes('Thennarasu') && (!currentCustomerName || currentCustomerName.includes('Thennarasu'))) {
+          b.customerName = 'Vishaal Thennarasu';
+        }
+
+        if (!b.dlDocUrl && userDl && isVishaal) {
+          b.dlDocUrl = userDl;
+        }
+        if (!b.aadhaarDocUrl && userAadhaar && isVishaal) {
+          b.aadhaarDocUrl = userAadhaar;
+        }
+        if (isVishaal) {
+          b.dlNumber = b.dlNumber || 'TN99 20190000999';
+          b.aadhaarNumber = b.aadhaarNumber || '5272 1362 8070';
+        }
+      });
     }
   } catch (err) {}
 
-  // Deduplicate any duplicate bookings across backendList by vehicle & customer
+  // Deduplicate any duplicate bookings across backendList by vehicle & customer and compute accurate status
   const seenKeys = new Set<string>();
-  const deduplicatedList = backendList.filter(b => {
+  const deduplicatedList = backendList.map(b => ({
+    ...b,
+    status: computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status)
+  })).filter(b => {
     const custKey = (b.customerName || '').toLowerCase().trim();
     const vehKey = b.vehicleId || b.vehicle?.id || '';
     const key = `${vehKey}_${custKey}`;

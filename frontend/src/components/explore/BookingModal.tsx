@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import type { Car } from './CarCard';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import Tesseract from 'tesseract.js';
 import { useDelivery } from '../../context/DeliveryContext';
 import { validateDeliveryEligibility, formatCrispArea } from '../../services/deliveryService';
 import DeliveryMap from './DeliveryMap';
+import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pricing';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 export default function BookingModal({
   car,
@@ -33,6 +35,33 @@ export default function BookingModal({
   const [isAadhaarVerifying, setIsAadhaarVerifying] = useState(false);
   const [isValidatingDelivery, setIsValidatingDelivery] = useState(false);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
+  const [depositConsent, setDepositConsent] = useState(false);
+  const [dlUrl, setDlUrl] = useState<string>(() => {
+    try {
+      const fromDoc = localStorage.getItem('ab_user_dl_doc');
+      if (fromDoc) return fromDoc;
+      const idRaw = localStorage.getItem('ab_dealer_identity');
+      if (idRaw) {
+        const idData = JSON.parse(idRaw);
+        return idData.dlFrontUrl || '';
+      }
+      return '';
+    } catch { return ''; }
+  });
+  const [aadhaarUrl, setAadhaarUrl] = useState<string>(() => {
+    try {
+      const fromDoc = localStorage.getItem('ab_user_aadhaar_doc');
+      if (fromDoc) return fromDoc;
+      const idRaw = localStorage.getItem('ab_dealer_identity');
+      if (idRaw) {
+        const idData = JSON.parse(idRaw);
+        return idData.aadhaarFrontUrl || '';
+      }
+      return '';
+    } catch { return ''; }
+  });
+
+  const depositAmount = car.depositAmount || 0;
 
   const {
     deliveryLocation,
@@ -57,8 +86,12 @@ export default function BookingModal({
         if (profile.name) setName(profile.name);
         if (profile.phone) setPhone(profile.phone);
         if (profile.docsUploaded) {
-          setDlFile(new File([''], 'Saved_Driving_Licence.jpg', { type: 'image/jpeg' }));
-          setAadhaarFile(new File([''], 'Saved_Aadhaar_Card.jpg', { type: 'image/jpeg' }));
+          const storedDl = localStorage.getItem('ab_user_dl_doc') || JSON.parse(localStorage.getItem('ab_dealer_identity') || '{}').dlFrontUrl;
+          const storedAadhaar = localStorage.getItem('ab_user_aadhaar_doc') || JSON.parse(localStorage.getItem('ab_dealer_identity') || '{}').aadhaarFrontUrl;
+          if (storedDl && !dlUrl) setDlUrl(storedDl);
+          if (storedAadhaar && !aadhaarUrl) setAadhaarUrl(storedAadhaar);
+          setDlFile(new File([''], storedDl?.includes('pdf') ? 'Saved_Driving_Licence.pdf' : 'Saved_Driving_Licence.jpg', { type: storedDl?.includes('pdf') ? 'application/pdf' : 'image/jpeg' }));
+          setAadhaarFile(new File([''], storedAadhaar?.includes('pdf') ? 'Saved_Aadhaar_Card.pdf' : 'Saved_Aadhaar_Card.jpg', { type: storedAadhaar?.includes('pdf') ? 'application/pdf' : 'image/jpeg' }));
         }
       } catch (e) {
         console.error(e);
@@ -66,12 +99,30 @@ export default function BookingModal({
     }
   }, []);
 
-  // Document upload handlers with Tesseract OCR verification
+  // Document upload handlers with Tesseract OCR verification & native PDF support
   const handleDlChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setDlError('');
     setIsDlVerifying(true);
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result as string;
+      if (dataUrl) {
+        setDlUrl(dataUrl);
+        try { localStorage.setItem('ab_user_dl_doc', dataUrl); } catch {}
+      }
+    };
+    reader.readAsDataURL(file);
+
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (isPdf) {
+      setDlFile(file);
+      setIsDlVerifying(false);
+      return;
+    }
+
     try {
       const result = await Tesseract.recognize(file, 'eng');
       const text = result.data.text.toUpperCase();
@@ -93,6 +144,24 @@ export default function BookingModal({
     if (!file) return;
     setAadhaarError('');
     setIsAadhaarVerifying(true);
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result as string;
+      if (dataUrl) {
+        setAadhaarUrl(dataUrl);
+        try { localStorage.setItem('ab_user_aadhaar_doc', dataUrl); } catch {}
+      }
+    };
+    reader.readAsDataURL(file);
+
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (isPdf) {
+      setAadhaarFile(file);
+      setIsAadhaarVerifying(false);
+      return;
+    }
+
     try {
       const result = await Tesseract.recognize(file, 'eng');
       const text = result.data.text.toUpperCase();
@@ -109,15 +178,28 @@ export default function BookingModal({
     }
   };
 
-  // Duration and transparent price calculation — guard against empty/invalid dates
+  // Duration and transparent price calculation — handles hourly vs daily limits
   const isBike = car.vehicleType === 'bike';
   const isSelfPickupOnly = car.deliveryOption === 'self_pickup';
-  const start = startDate ? new Date(startDate) : new Date();
-  const end = endDate ? new Date(endDate) : new Date(Date.now() + 86400000);
-  const rawDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24));
-  const durationDays = isNaN(rawDays) || rawDays < 1 ? 1 : rawDays;
-  const rentalPrice = durationDays * car.pricePerDay;
-  const isDeliveryActive = !isBike && !isSelfPickupOnly && isDeliverySelected && eligibility.eligible;
+
+  const pricingResult = calculatePricingDuration(
+    startDate,
+    endDate || startDate,
+    startTime,
+    endTime,
+    car.vehicleType || 'car'
+  );
+
+  const durationDays = pricingResult.durationDays;
+  const isHourlyActive = pricingResult.isHourly;
+  const hoursCount = pricingResult.hours;
+
+  const rentalPrice = isHourlyActive
+    ? getVehicleHourlyPrice(car, hoursCount)
+    : durationDays * car.pricePerDay;
+
+  // Doorstep delivery and return pickup available for both cars and bikes (unless dealer marked as self-pickup only)
+  const isDeliveryActive = !isSelfPickupOnly && isDeliverySelected && eligibility.eligible;
   const deliveryFee = isDeliveryActive ? 350 : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
 
@@ -125,6 +207,11 @@ export default function BookingModal({
     e.preventDefault();
     if (!name || !phone || !dlFile || !aadhaarFile) {
       alert("Please fill in all details and upload the required original documents.");
+      return;
+    }
+
+    if (!depositConsent) {
+      alert("Please tick the mandatory checkbox to confirm your consent for the refundable security deposit payable at delivery.");
       return;
     }
 
@@ -149,8 +236,8 @@ export default function BookingModal({
       }
     }
 
-    // Revalidate customer delivery & pickup locations & distance before proceeding (only for cars)
-    if (!isBike && !isSelfPickupOnly && isDeliverySelected) {
+    // Revalidate customer delivery & pickup locations & distance before proceeding (for cars and bikes)
+    if (!isSelfPickupOnly && isDeliverySelected) {
       if (!deliveryLocation || !effectivePickup) {
         alert("Please select delivery and pickup locations on the map to proceed with delivery.");
         return;
@@ -193,10 +280,12 @@ export default function BookingModal({
       state: {
         car,
         startDate,
-        endDate,
+        endDate: endDate || startDate,
         startTime,
         endTime,
         durationDays,
+        isHourly: isHourlyActive,
+        hoursCount: isHourlyActive ? hoursCount : undefined,
         rentalPrice,
         hasDelivery: isDeliveryActive,
         deliveryFee,
@@ -206,8 +295,12 @@ export default function BookingModal({
         deliveryDistanceKm: isDeliveryActive ? eligibility.deliveryDistanceKm : null,
         pickupDistanceKm: isDeliveryActive ? eligibility.pickupDistanceKm : null,
         estimatedTotal,
+        depositAmount,
+        depositConsent: true,
         renterName: name,
-        renterPhone: phone
+        renterPhone: phone,
+        dlDocUrl: dlUrl || localStorage.getItem('ab_user_dl_doc') || '',
+        aadhaarDocUrl: aadhaarUrl || localStorage.getItem('ab_user_aadhaar_doc') || ''
       }
     });
   };
@@ -227,20 +320,20 @@ export default function BookingModal({
           
           {/* Location change notification banner */}
           {locationAlert && (
-            <div className="p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl text-xs text-amber-200 flex justify-between items-center animate-in fade-in">
+            <div className="p-3 bg-white/10 border border-white/20 rounded-xl text-xs text-gray-200 flex justify-between items-center animate-in fade-in">
               <span>{locationAlert}</span>
               <button 
                 type="button" 
                 onClick={dismissLocationAlert} 
-                className="text-amber-300 font-bold ml-2 hover:text-white"
+                className="text-white font-bold ml-2 hover:text-gray-300"
               >
                 ✕
               </button>
             </div>
           )}
 
-          {/* Delivery & Pickup Section: Hidden for Bikes or if dealer opted for Self-Pickup */}
-          {isBike || isSelfPickupOnly ? null : (
+          {/* Delivery & Pickup Section: Available for both cars and bikes if dealer opted for delivery & pickup */}
+          {isSelfPickupOnly ? null : (
             <div className="bg-[#242424] p-4 rounded-2xl border border-gray-700/80 shadow-md">
               <DeliveryMap
                 dealerCoords={car.dealerCoordinates}
@@ -277,7 +370,7 @@ export default function BookingModal({
 
                 {eligibility.status === 'ineligible' && (
                   <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300">
-                    <span className="font-bold text-amber-400 block mb-0.5">
+                    <span className="font-bold text-white block mb-0.5">
                       Beyond 5 km delivery range
                     </span>
                     <span className="text-gray-400 leading-snug block">
@@ -319,17 +412,27 @@ export default function BookingModal({
             <div className="pt-1 space-y-1.5 text-xs sm:text-sm">
               <div className="flex justify-between items-center text-gray-300">
                 <span className="text-gray-400">Schedule:</span>
-                <span className="text-white font-medium">{startDate} ({startTime}) — {endDate} ({endTime})</span>
+                <span className="text-white font-medium">{formatDateDDMMYYYY(startDate)} ({startTime}) — {formatDateDDMMYYYY(endDate || startDate)} ({endTime})</span>
               </div>
               <div className="flex justify-between items-center text-gray-300">
                 <span className="text-gray-400">Duration:</span>
-                <span className="text-white font-medium">{durationDays} days</span>
+                <span className="text-white font-medium">
+                  {isHourlyActive ? `${hoursCount} hrs` : `${durationDays} ${durationDays === 1 ? 'day' : 'days'}`}
+                </span>
               </div>
               <div className="flex justify-between items-center text-gray-300">
-                <span className="text-gray-400">{isBike ? 'Bike rental' : 'Car rental'} ({durationDays}d × ₹{car.pricePerDay}):</span>
+                <span className="text-gray-400">
+                  {isBike ? 'Bike rental' : 'Car rental'}{' '}
+                  {isHourlyActive ? `(${hoursCount} hrs)` : `(${durationDays}d × ₹${car.pricePerDay})`}:
+                </span>
                 <span className="text-white font-medium">₹{rentalPrice.toLocaleString()}</span>
               </div>
-              {!isSelfPickupOnly && !isBike && (
+              {pricingResult.exceededLimit && (
+                <div className="text-[11px] text-gray-400 pl-2 border-l border-gray-600">
+                  Duration exceeds {pricingResult.maxHourlyHours}h hourly limit — standard day fee applied.
+                </div>
+              )}
+              {!isSelfPickupOnly && (
                 <div className="flex justify-between items-center text-gray-300">
                   <span className="text-gray-400">Delivery & Pickup:</span>
                   <span className={`font-medium ${isDeliveryActive ? 'text-blue-400' : 'text-gray-400'}`}>
@@ -346,9 +449,19 @@ export default function BookingModal({
             </div>
 
             <div className="flex justify-between items-center border-t border-gray-700 pt-2.5 mt-2">
-              <span className="font-semibold text-sm text-gray-200">Estimated Total</span>
+              <span className="font-semibold text-sm text-gray-200">Total In-App Payment</span>
               <span className="font-bold text-white text-lg sm:text-xl">₹{estimatedTotal.toLocaleString()}</span>
             </div>
+
+            {depositAmount > 0 && (
+              <div className="flex justify-between items-center border-t border-dashed border-gray-700/80 pt-2 text-xs">
+                <div>
+                  <span className="font-semibold text-white block">Security Deposit (Pay Later)</span>
+                  <span className="text-[11px] text-gray-400">Pay directly to dealer at delivery • Refundable</span>
+                </div>
+                <span className="font-bold text-white font-mono text-sm">₹{depositAmount.toLocaleString()}</span>
+              </div>
+            )}
           </div>
 
           <form id="booking-form" onSubmit={handleSubmit} className="space-y-3.5">
@@ -376,7 +489,7 @@ export default function BookingModal({
               />
             </div>
 
-            <div className="bg-[#2A2A2A] p-2.5 sm:p-3 rounded-xl border border-amber-500/20 text-xs text-amber-200/80 font-normal leading-relaxed">
+            <div className="bg-[#2A2A2A] p-2.5 sm:p-3 rounded-xl border border-gray-700 text-xs text-gray-300 font-normal leading-relaxed">
               Original physical document required for identity verification. Do not upload screenshots or soft copies.
             </div>
 
@@ -384,7 +497,13 @@ export default function BookingModal({
               <div className="flex justify-between items-center mb-1">
                 <label className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
                   Driving Licence (Original)
-                  {dlFile && <CheckCircle2 size={15} className="text-[#2B5CE0]" />}
+                  {dlFile && (
+                    <span className="w-4 h-4 rounded bg-white flex items-center justify-center shrink-0">
+                      <svg className="w-2.5 h-2.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    </span>
+                  )}
                 </label>
                 {dlFile && (
                   <button type="button" onClick={() => setDlFile(null)} className="text-xs font-semibold text-[#2B5CE0] hover:text-blue-400 underline">
@@ -428,7 +547,13 @@ export default function BookingModal({
               <div className="flex justify-between items-center mb-1">
                 <label className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
                   Aadhaar Card (Original)
-                  {aadhaarFile && <CheckCircle2 size={15} className="text-[#2B5CE0]" />}
+                  {aadhaarFile && (
+                    <span className="w-4 h-4 rounded bg-white flex items-center justify-center shrink-0">
+                      <svg className="w-2.5 h-2.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    </span>
+                  )}
                 </label>
                 {aadhaarFile && (
                   <button type="button" onClick={() => setAadhaarFile(null)} className="text-xs font-semibold text-[#2B5CE0] hover:text-blue-400 underline">
@@ -467,6 +592,42 @@ export default function BookingModal({
                 </div>
               )}
             </div>
+
+            {/* Mandatory Security Deposit Consent Checkbox */}
+            <div className="bg-[#242424] p-3.5 sm:p-4 rounded-xl border border-gray-700 select-none">
+              <label 
+                htmlFor="deposit-consent-checkbox"
+                className="flex items-start gap-3 cursor-pointer"
+              >
+                <div 
+                  className={`w-5 h-5 rounded bg-white flex items-center justify-center shrink-0 mt-0.5 transition-all cursor-pointer ${depositConsent ? 'ring-2 ring-[#2B5CE0]' : 'border border-gray-300'}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setDepositConsent(!depositConsent);
+                  }}
+                >
+                  {depositConsent && (
+                    <svg className="w-3.5 h-3.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </div>
+                <input
+                  id="deposit-consent-checkbox"
+                  type="checkbox"
+                  checked={depositConsent}
+                  onChange={(e) => setDepositConsent(e.target.checked)}
+                  className="sr-only"
+                  required
+                />
+                <div className="text-xs text-gray-300 leading-relaxed font-sans">
+                  <span className="font-bold text-white block mb-0.5">
+                    Security Deposit Consent
+                  </span>
+                  I consent and agree to pay the refundable security deposit of <span className="font-bold text-white font-mono">₹{depositAmount.toLocaleString()}</span> directly to the dealer at the time of delivery (Pay Later).
+                </div>
+              </label>
+            </div>
           </form>
         </div>
         
@@ -474,8 +635,8 @@ export default function BookingModal({
           <button 
             type="submit"
             form="booking-form"
-            disabled={isValidatingDelivery || isDlVerifying || isAadhaarVerifying}
-            className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed"
+            disabled={isValidatingDelivery || isDlVerifying || isAadhaarVerifying || !depositConsent}
+            className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed font-sans"
           >
             {isValidatingDelivery ? 'Validating Delivery...' : 'Continue to Payment'}
           </button>

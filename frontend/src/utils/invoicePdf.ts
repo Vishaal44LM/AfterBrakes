@@ -10,7 +10,7 @@ export async function generateInvoicePdfBlob(element: HTMLElement): Promise<{ pd
     scale: 2, // 2x retina clarity
     useCORS: true,
     allowTaint: true,
-    backgroundColor: '#0F0F12',
+    backgroundColor: '#FFFFFF',
     logging: false,
     windowWidth: 1200,
     windowHeight: 1600,
@@ -33,8 +33,8 @@ export async function generateInvoicePdfBlob(element: HTMLElement): Promise<{ pd
   const pageWidth = pdf.internal.pageSize.getWidth();   // 210 mm
   const pageHeight = pdf.internal.pageSize.getHeight(); // 297 mm
 
-  // Fill entire A4 canvas with deep luxury dark background matching the document (#0F0F12)
-  pdf.setFillColor(15, 15, 18);
+  // Fill entire A4 canvas with clean crisp white background
+  pdf.setFillColor(255, 255, 255);
   pdf.rect(0, 0, pageWidth, pageHeight, 'F');
 
   // Exact full A4 mapping with proportional aspect preservation

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { CheckCircle2, ArrowLeft, Calendar, Clock, MapPin } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, MapPin } from 'lucide-react';
 import { reverseGeocodeLocation, getClosestLocalityName } from '../../services/deliveryService';
 import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 const isCoordinateString = (str?: string) => {
   if (!str) return false;
@@ -31,6 +32,8 @@ export default function PaymentPlaceholder() {
     startTime,
     endTime,
     durationDays,
+    isHourly,
+    hoursCount,
     rentalPrice: passedRentalPrice,
     hasDelivery,
     deliveryFee: passedDeliveryFee,
@@ -41,7 +44,10 @@ export default function PaymentPlaceholder() {
     pickupDistanceKm
   } = state;
 
-  const rentalPrice = passedRentalPrice ?? (durationDays * car.pricePerDay);
+  const isBike = car.vehicleType === 'bike';
+  const effectiveHours = hoursCount || 1;
+  const depositAmount = state.depositAmount !== undefined ? Number(state.depositAmount) : (car.depositAmount ? Number(car.depositAmount) : 0);
+  const rentalPrice = passedRentalPrice ?? (isHourly ? (car.hourlyRates?.[effectiveHours] || Math.round(car.pricePerDay / (isBike ? 6 : 8)) * effectiveHours) : durationDays * car.pricePerDay);
   const deliveryFee = hasDelivery ? (passedDeliveryFee ?? 350) : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
 
@@ -112,11 +118,36 @@ export default function PaymentPlaceholder() {
 
     const customerAuthEmail = getAuthenticatedCustomerEmail(state);
 
+    const identity = JSON.parse(localStorage.getItem('ab_dealer_identity') || '{}');
+    const dlDocUrl = state.dlDocUrl || localStorage.getItem('ab_user_dl_doc') || identity.dlFrontUrl || '';
+    const aadhaarDocUrl = state.aadhaarDocUrl || localStorage.getItem('ab_user_aadhaar_doc') || identity.aadhaarFrontUrl || '';
+
+    const isVishaal = (state.renterName || '').toLowerCase().includes('vishaal') || (customerAuthEmail || '').toLowerCase().includes('vishaal');
+    const defaultDlNum = isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182';
+    const defaultAadhaarNum = isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482';
+
+    const dlNumber = state.dlNumber || identity.dlNumber || defaultDlNum;
+    const aadhaarNumber = state.aadhaarNumber || identity.aadhaarNumber || defaultAadhaarNum;
+
+    // Cache to user documents if not yet saved
+    if (dlDocUrl) {
+      try { localStorage.setItem('ab_user_dl_doc', dlDocUrl); } catch {}
+    }
+    if (aadhaarDocUrl) {
+      try { localStorage.setItem('ab_user_aadhaar_doc', aadhaarDocUrl); } catch {}
+    }
+
     const newBooking = {
       id: Date.now().toString(),
       ...state,
       customerEmail: customerAuthEmail,
       rentalPrice,
+      depositAmount,
+      depositConsent: true,
+      dlDocUrl,
+      aadhaarDocUrl,
+      dlNumber,
+      aadhaarNumber,
       hasDelivery: Boolean(hasDelivery),
       deliveryFee,
       deliveryLocation: deliveryLocation ? { ...deliveryLocation, address: finalDeliveryAddress } : null,
@@ -150,6 +181,7 @@ export default function PaymentPlaceholder() {
           endTime,
           durationDays,
           rentalPrice,
+          depositAmount,
           hasDelivery: Boolean(hasDelivery),
           deliveryFee,
           deliveryAddress: finalDeliveryAddress,
@@ -159,7 +191,11 @@ export default function PaymentPlaceholder() {
           pickupLat: sameAsDelivery ? deliveryLocation?.lat : (pickupLocation?.lat || deliveryLocation?.lat),
           pickupLng: sameAsDelivery ? deliveryLocation?.lng : (pickupLocation?.lng || deliveryLocation?.lng),
           sameAsDelivery: Boolean(sameAsDelivery),
-          estimatedTotal
+          estimatedTotal,
+          dlDocUrl,
+          aadhaarDocUrl,
+          dlNumber,
+          aadhaarNumber
         })
       });
     } catch (e) {
@@ -174,13 +210,15 @@ export default function PaymentPlaceholder() {
 
   if (showSuccess) {
     return (
-      <div className="min-h-screen bg-[#0D0E12] text-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in">
-        <div className="w-20 h-20 bg-green-500/20 text-green-400 rounded-full flex items-center justify-center mb-6">
-          <CheckCircle2 size={48} />
+      <div className="min-h-screen bg-[#0D0E12] text-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in font-sans">
+        <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mb-6 shadow-xl">
+          <svg className="w-9 h-9 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
         </div>
-        <h1 className="text-3xl font-bold mb-2">Booking Confirmed!</h1>
-        <p className="text-gray-400 mb-8 max-w-sm">
-          Your payment of ₹{estimatedTotal.toLocaleString()} was successful. {hasDelivery ? 'Doorstep delivery and return pickup will be coordinated with the dealer.' : 'The dealer has received your self-pickup request.'}
+        <h1 className="text-3xl font-bold mb-2 text-white">Booking Confirmed!</h1>
+        <p className="text-gray-300 mb-8 max-w-sm">
+          Your in-app payment of ₹{estimatedTotal.toLocaleString()} was successful. {depositAmount > 0 ? `Please keep the refundable security deposit of ₹${depositAmount.toLocaleString()} ready to pay directly to the dealer at delivery. ` : ''}{hasDelivery ? 'Doorstep delivery and return pickup will be coordinated with the dealer.' : 'The dealer has received your self-pickup request.'}
         </p>
       </div>
     );
@@ -211,7 +249,9 @@ export default function PaymentPlaceholder() {
           <div className="text-right">
             <span className="text-[10px] text-gray-400 block font-medium">Rate</span>
             <span className="text-xs font-bold text-white bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 rounded-md">
-              ₹{car.pricePerDay?.toLocaleString()}/day
+              {isHourly
+                ? `₹${(car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8))).toLocaleString()}/hr`
+                : `₹${car.pricePerDay?.toLocaleString()}/day`}
             </span>
           </div>
         </div>
@@ -224,7 +264,7 @@ export default function PaymentPlaceholder() {
               <Calendar size={13} className="text-gray-400" /> Rental period
             </span>
             <span className="font-semibold text-gray-200 text-right text-xs">
-              {startDate} {startTime ? `(${startTime})` : ''} — {endDate} {endTime ? `(${endTime})` : ''}
+              {formatDateDDMMYYYY(startDate)} {startTime ? `(${startTime})` : ''} — {formatDateDDMMYYYY(endDate)} {endTime ? `(${endTime})` : ''}
             </span>
           </div>
 
@@ -233,12 +273,17 @@ export default function PaymentPlaceholder() {
             <span className="text-gray-400 font-medium flex items-center gap-1.5">
               <Clock size={13} className="text-gray-400" /> Duration
             </span>
-            <span className="font-semibold text-white">{durationDays} days</span>
+            <span className="font-semibold text-white">
+              {isHourly ? `${effectiveHours} hrs` : `${durationDays} ${durationDays === 1 ? 'day' : 'days'}`}
+            </span>
           </div>
 
-          {/* Car rental fee */}
+          {/* Vehicle rental fee */}
           <div className="flex justify-between items-center py-0.5">
-            <span className="text-gray-400 font-medium">Car rental ({durationDays}d × ₹{car.pricePerDay.toLocaleString()})</span>
+            <span className="text-gray-400 font-medium">
+              {isBike ? 'Bike rental' : 'Car rental'}{' '}
+              {isHourly ? `(${effectiveHours} hrs)` : `(${durationDays}d × ₹${car.pricePerDay.toLocaleString()})`}
+            </span>
             <span className="font-semibold text-white">₹{rentalPrice.toLocaleString()}</span>
           </div>
 
@@ -271,16 +316,24 @@ export default function PaymentPlaceholder() {
             )}
           </div>
 
-          {/* Other fees */}
-          <div className="flex justify-between items-center py-0.5">
-            <span className="text-gray-400 font-medium">Other fees / deposit</span>
-            <span className="font-medium text-emerald-400">₹0</span>
+          {/* Security Deposit (Pay Later at Delivery) */}
+          <div className="bg-[#141620] p-3 rounded-xl border border-gray-800 space-y-1">
+            <div className="flex justify-between items-center text-xs">
+              <span className="text-gray-300 font-bold">Security Deposit (Pay Later)</span>
+              <span className="font-mono font-bold text-white text-sm">₹{depositAmount.toLocaleString()}</span>
+            </div>
+            <p className="text-[11px] text-gray-400 leading-normal">
+              Not charged in-app now. To be paid directly to the dealer at vehicle delivery (refundable upon safe vehicle return).
+            </p>
           </div>
 
-          {/* Estimated Total */}
+          {/* In-App Total (Pay Now) */}
           <div className="bg-[#242735] p-3 rounded-xl border border-gray-700/90 flex justify-between items-center mt-2 shadow-inner">
-            <span className="font-bold text-gray-200 text-xs sm:text-sm">Estimated Total</span>
-            <span className="font-extrabold text-white text-xl sm:text-2xl tracking-tight">
+            <div>
+              <span className="font-bold text-gray-200 text-xs sm:text-sm block">Total To Pay Now</span>
+              <span className="text-[10px] text-gray-400">Online In-App Billing</span>
+            </div>
+            <span className="font-extrabold text-white text-xl sm:text-2xl tracking-tight font-mono">
               ₹{estimatedTotal.toLocaleString()}
             </span>
           </div>

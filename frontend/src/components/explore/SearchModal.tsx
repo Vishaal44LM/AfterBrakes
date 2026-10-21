@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Navigation } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
+import { calculatePricingDuration } from '../../utils/pricing';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 const TIME_OPTIONS = [
   '8:00 AM',
@@ -63,19 +65,7 @@ export default function SearchModal({
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
   const formatDateDisplay = (dateStr: string) => {
-    if (!dateStr) return '';
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
-  };
-
-  const getDurationDays = (start: string, end: string) => {
-    if (!start || !end) return 1;
-    const [y1, m1, d1] = start.split('-').map(Number);
-    const [y2, m2, d2] = end.split('-').map(Number);
-    const t1 = new Date(y1, m1 - 1, d1).getTime();
-    const t2 = new Date(y2, m2 - 1, d2).getTime();
-    return Math.max(1, Math.round((t2 - t1) / (1000 * 3600 * 24)));
+    return formatDateDDMMYYYY(dateStr);
   };
 
   // Debounced search for real-time location suggestions across India
@@ -189,10 +179,24 @@ export default function SearchModal({
       } catch {}
     }
 
+    const durationInfo = calculatePricingDuration(startDate, finalEndDate, startTime, endTime, vehicleType);
+    sessionStorage.setItem('explore_is_hourly', durationInfo.isHourly ? 'true' : 'false');
+    sessionStorage.setItem('explore_hourly_hours', durationInfo.isHourly ? String(durationInfo.hours) : '');
+    localStorage.setItem('ab_search_is_hourly', durationInfo.isHourly ? 'true' : 'false');
+    localStorage.setItem('ab_search_hours', durationInfo.isHourly ? String(durationInfo.hours) : '');
+
     localStorage.setItem('ab_search_vehicle_type', vehicleType);
     onSearch(location, startDate, finalEndDate, startTime, endTime, coords, vehicleType);
     onClose();
   };
+
+  const pricingDuration = calculatePricingDuration(
+    startDate,
+    endDate || startDate,
+    startTime,
+    endTime,
+    vehicleType
+  );
 
   if (!isOpen) return null;
 
@@ -356,31 +360,39 @@ export default function SearchModal({
               )}
             </div>
 
-            {/* Selected Dates Display Box */}
-            <div className="mb-4 p-3 bg-[#1A1A1A] rounded-2xl border border-gray-700/80">
-              {startDate && endDate ? (
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Selected Schedule</span>
-                    <span className="text-sm sm:text-base font-bold text-white">
-                      {formatDateDisplay(startDate)}{startTime ? ` (${startTime})` : ''} — {formatDateDisplay(endDate)}{endTime ? ` (${endTime})` : ''}
+            {/* Selected Schedule Display Box */}
+            <div className="mb-4 p-3 bg-[#1A1A1A] rounded-2xl border border-gray-700/80 font-sans">
+              {startDate ? (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">
+                        Selected Schedule
+                      </span>
+                      <span className="text-sm sm:text-base font-bold text-white truncate block">
+                        {formatDateDisplay(startDate)}{startTime ? ` (${startTime})` : ''}
+                        {endDate && endDate !== startDate 
+                          ? ` — ${formatDateDisplay(endDate)}${endTime ? ` (${endTime})` : ''}` 
+                          : (endTime ? ` to ${endTime}` : '')}
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
+                      {pricingDuration.isHourly
+                        ? `${pricingDuration.hours} hr${pricingDuration.hours > 1 ? 's' : ''} (Hourly)`
+                        : pricingDuration.exceededLimit
+                        ? `${pricingDuration.hours}h • Daily fee`
+                        : `${pricingDuration.durationDays} ${pricingDuration.durationDays === 1 ? 'day' : 'days'}`}
                     </span>
                   </div>
-                  <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
-                    {getDurationDays(startDate, endDate)} {getDurationDays(startDate, endDate) === 1 ? 'day' : 'days'}
-                  </span>
-                </div>
-              ) : startDate ? (
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Starting Schedule</span>
-                    <span className="text-sm font-bold text-white">
-                      {formatDateDisplay(startDate)}{startTime ? ` at ${startTime}` : ''}
-                    </span>
-                  </div>
-                  <span className="text-xs font-semibold text-blue-400 animate-pulse">
-                    Select return date
-                  </span>
+                  {pricingDuration.isSingleDay && startTime && endTime && (
+                    <div className="mt-2 pt-2 border-t border-gray-800 text-[11px] text-gray-300 flex items-center justify-between">
+                      <span className="text-white">
+                        {pricingDuration.isHourly
+                          ? `Single-day ${vehicleType === 'bikes' ? 'bike' : 'car'} rental (≤ ${pricingDuration.maxHourlyHours} hrs): Hourly rate applies.`
+                          : `Timings span ${pricingDuration.hours} hrs (exceeds ${pricingDuration.maxHourlyHours} hrs limit): Full /day fee applies.`}
+                      </span>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="flex items-center justify-between text-xs text-gray-400">
@@ -580,11 +592,11 @@ export default function SearchModal({
           </div>
         </div>
         
-        {location.trim() && startDate && endDate && startTime && endTime ? (
+        {location.trim() && startDate && (endDate || startDate) && startTime && endTime ? (
           <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex justify-end">
             <button 
               onClick={handleSearch}
-              className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-8 rounded-xl flex items-center gap-2 transition-all cursor-pointer"
+              className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-8 rounded-xl flex items-center gap-2 transition-all cursor-pointer font-sans"
             >
               Search {vehicleType === 'bikes' ? 'Bikes' : 'Cars'}
             </button>
