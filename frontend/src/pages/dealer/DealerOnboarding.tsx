@@ -18,6 +18,7 @@ import {
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { getDefaultHourlyRates } from '../../utils/pricing';
+import PhoneInput from '../../components/common/PhoneInput';
 import { 
   INDIAN_CAR_MODELS, 
   INDIAN_MANUFACTURERS,
@@ -1307,12 +1308,11 @@ export default function DealerOnboarding() {
 
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number *</label>
-                <input
-                  type="text"
+                <PhoneInput
                   value={identityData.phone}
-                  onChange={(e) => setIdentityData({ ...identityData, phone: e.target.value })}
-                  placeholder="+91 98401 23456"
-                  className="w-full bg-[#1A1A1A] border border-gray-700/80 rounded-xl px-3 py-2 text-sm text-white focus:outline-none font-mono"
+                  onChange={(val) => setIdentityData({ ...identityData, phone: val })}
+                  inputClassName="bg-[#1A1A1A] border-gray-700/80"
+                  buttonClassName="bg-[#1A1A1A] border-gray-700/80"
                 />
               </div>
             </div>

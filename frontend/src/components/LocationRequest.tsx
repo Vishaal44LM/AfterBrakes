@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { HIGH_ACCURACY_GEO_OPTIONS } from '../utils/maps';
+import { detectUserCountry } from '../utils/countryPhoneUtils';
 
 export default function LocationRequest({ onComplete }: { onComplete: () => void }) {
   const [status, setStatus] = useState<'IDLE' | 'LOADING' | 'ERROR'>('IDLE');
@@ -19,6 +20,7 @@ export default function LocationRequest({ onComplete }: { onComplete: () => void
         // Save the location so other parts of the app can use it
         localStorage.setItem('userLat', position.coords.latitude.toString());
         localStorage.setItem('userLng', position.coords.longitude.toString());
+        detectUserCountry().catch(() => {});
         onComplete();
       },
       (error) => {

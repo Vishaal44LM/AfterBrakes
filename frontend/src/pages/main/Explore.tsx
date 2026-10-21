@@ -100,6 +100,14 @@ export default function Explore() {
     vType: 'cars' | 'bikes' = vehicleType
   ) => {
     setLocation(loc);
+    if (loc) {
+      localStorage.setItem('ab_search_location', loc);
+      localStorage.setItem('userLocation', loc);
+    }
+    if (userCoords) {
+      localStorage.setItem('ab_search_lat', userCoords.lat.toString());
+      localStorage.setItem('ab_search_lng', userCoords.lng.toString());
+    }
     setStartDate(start);
     setEndDate(end);
     setStartTime(sTime);
@@ -167,9 +175,9 @@ export default function Explore() {
               <div className="flex justify-center">
                 <button 
                   onClick={() => setIsSearchOpen(true)}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
                 >
-                  <Search size={22} className="text-white shrink-0 group-hover:scale-110 transition-transform" />
+                  <Search size={22} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-base tracking-wide">
                     Search
                   </span>
@@ -231,9 +239,9 @@ export default function Explore() {
             </h1>
             <button 
               onClick={() => setIsSearchOpen(true)}
-              className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
+              className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
             >
-              <Search size={22} className="text-white shrink-0 group-hover:scale-110 transition-transform" />
+              <Search size={22} className="text-white shrink-0" />
               <span className="text-gray-200 font-semibold text-base tracking-wide">
                 Search
               </span>

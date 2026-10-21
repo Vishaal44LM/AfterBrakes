@@ -39,6 +39,7 @@ import {
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import { getDefaultHourlyRates } from '../../utils/pricing';
+import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 
 // Helper to detect bike listings
 const isBikeVehicle = (v: VehicleListing): boolean => {
@@ -781,7 +782,7 @@ export default function DealerDashboard() {
     const resolvedName = getResolvedCustomerName(b);
     const isVishaal = resolvedName.toLowerCase().includes('vishaal') ||
                       b.customerEmail === 'veeeeshaaaal@gmail.com' ||
-                      b.customerPhone === '7305260551';
+                      (b.customerPhone && b.customerPhone.includes('7305260551'));
     const defaultDlNum = isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182';
     const defaultAadhaarNum = isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482';
     const docNumber = isDL ? (b.dlNumber || defaultDlNum) : (b.aadhaarNumber || defaultAadhaarNum);
@@ -804,7 +805,7 @@ export default function DealerDashboard() {
     const resolvedName = getResolvedCustomerName(b);
     const isVishaal = resolvedName.toLowerCase().includes('vishaal') ||
                       b.customerEmail === 'veeeeshaaaal@gmail.com' ||
-                      b.customerPhone === '7305260551';
+                      (b.customerPhone && b.customerPhone.includes('7305260551'));
     setViewingProofsBooking({
       ...b,
       customerName: resolvedName,
@@ -1021,7 +1022,7 @@ export default function DealerDashboard() {
                         </div>
                         <div className="flex justify-between text-gray-300">
                           <span className="text-gray-500">Contact</span>
-                          <span className="font-mono text-gray-300">{b.customerPhone || 'Direct App'}</span>
+                          <span className="font-mono text-gray-300">{formatDisplayPhoneNumber(b.customerPhone) || 'Direct App'}</span>
                         </div>
                         <div className="flex justify-between text-gray-300">
                           <span className="text-gray-500">From (Pickup)</span>
@@ -1822,7 +1823,7 @@ export default function DealerDashboard() {
                 </div>
               )}
               <div className="flex justify-between"><span className="text-gray-500">Renter</span><span className="text-white font-semibold">{getResolvedCustomerName(selectedBookingSummary)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Contact</span><span className="text-white font-mono">{selectedBookingSummary.customerPhone || 'Direct App'}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Contact</span><span className="text-white font-mono">{formatDisplayPhoneNumber(selectedBookingSummary.customerPhone) || 'Direct App'}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">From (Pickup)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.startDate)} &bull; {selectedBookingSummary.startTime || '9:00 AM'}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">To (Return)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.endDate)} &bull; {selectedBookingSummary.endTime || '6:00 PM'}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">Duration</span><span className="text-white">{selectedBookingSummary.durationDays} Days</span></div>

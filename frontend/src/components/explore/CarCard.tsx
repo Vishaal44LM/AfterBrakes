@@ -73,7 +73,7 @@ export default function CarCard({
   return (
     <div 
       onClick={() => onBook(car)}
-      className="flex flex-col group cursor-pointer relative bg-white rounded-2xl p-3 shadow-sm border border-gray-100 transition-all hover:shadow-md font-sans"
+      className="flex flex-col group cursor-pointer relative bg-white rounded-2xl p-3 shadow-sm border border-gray-100 font-sans"
     >
 
       {/* Heart Wishlist Overlay */}
@@ -98,7 +98,7 @@ export default function CarCard({
         <img 
           src={photos[currentImage]} 
           alt={`${car.manufacturer} ${car.model}`}
-          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className="w-full h-full object-cover"
         />
 
         {/* Carousel Prev/Next Arrows */}

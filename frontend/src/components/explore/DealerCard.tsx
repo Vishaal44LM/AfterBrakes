@@ -30,7 +30,7 @@ export default function DealerCard({
         <img 
           src={dealer.image} 
           alt={dealer.name} 
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className="w-full h-full object-cover"
         />
         {(() => {
           const hasCars = dealer.cars.some(c => c.vehicleType !== 'bike');

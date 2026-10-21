@@ -244,7 +244,7 @@ export default function SearchModal({
                   <img
                     src="/assets/car-select.png"
                     alt="Cars"
-                    className="max-h-16 sm:max-h-20 max-w-[90%] object-contain filter drop-shadow-md group-hover:scale-105 transition-transform"
+                    className="max-h-16 sm:max-h-20 max-w-[90%] object-contain filter drop-shadow-md"
                   />
                 </div>
               </button>
@@ -267,12 +267,12 @@ export default function SearchModal({
                   <img
                     src="/assets/bike-select.png"
                     alt="Bike"
-                    className="h-14 sm:h-18 w-auto object-contain -mr-2 z-10 filter drop-shadow-md group-hover:scale-105 transition-transform"
+                    className="h-14 sm:h-18 w-auto object-contain -mr-2 z-10 filter drop-shadow-md"
                   />
                   <img
                     src="/assets/scooty-select.png"
                     alt="Scooty"
-                    className="h-13 sm:h-16 w-auto object-contain -ml-2 z-20 filter drop-shadow-md group-hover:scale-105 transition-transform"
+                    className="h-13 sm:h-16 w-auto object-contain -ml-2 z-20 filter drop-shadow-md"
                   />
                 </div>
               </button>

@@ -2,6 +2,7 @@ import React from 'react';
 import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
+import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 
 export interface PrintableInvoiceProps {
   booking: any;
@@ -144,11 +145,11 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
       } catch {}
     }
 
-    const dealerPhone = resolvedDealerPhone || '+91 7305260551';
+    const dealerPhone = formatDisplayPhoneNumber(resolvedDealerPhone || '+91 7305260551');
     const dealerEmail = resolvedDealerEmail || 'veeeeshaaaal@gmail.com';
 
     const customerName = booking.customerName || booking.renterName || 'Vishaal';
-    const customerPhone = booking.customerPhone || booking.renterPhone || '+91 7305260551';
+    const customerPhone = formatDisplayPhoneNumber(booking.customerPhone || booking.renterPhone || '+91 7305260551');
     const customerEmail = getAuthenticatedCustomerEmail(booking) || booking.customerEmail || 'veeeeshaaaal@gmail.com';
 
     const startDate = booking.startDate || '2026-10-12';

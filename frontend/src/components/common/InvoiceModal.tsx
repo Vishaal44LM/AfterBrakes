@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Mail, Check, AlertCircle } from 'lucide-react';
 import { downloadInvoicePdf, generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 
 export interface InvoiceModalProps {
   isOpen: boolean;
@@ -132,7 +133,7 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
   const dealerAddress = carObj.dealerAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202';
 
   const customerName = booking.customerName || booking.renterName || 'Vishaal Thennarasu';
-  const customerPhone = booking.customerPhone || booking.renterPhone || '+91 73052 60551';
+  const customerPhone = formatDisplayPhoneNumber(booking.customerPhone || booking.renterPhone || '+91 73052 60551');
 
   const startDate = booking.startDate || '2026-10-12';
   const endDate = booking.endDate || '2026-10-20';

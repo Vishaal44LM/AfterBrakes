@@ -4,6 +4,7 @@ import { ArrowLeft, Calendar, Clock, MapPin } from 'lucide-react';
 import { reverseGeocodeLocation, getClosestLocalityName } from '../../services/deliveryService';
 import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 
 const isCoordinateString = (str?: string) => {
   if (!str) return false;
@@ -173,7 +174,7 @@ export default function PaymentPlaceholder() {
           vehicleId: car?.id,
           dealerId: car?.dealerId || 'dealer-main',
           customerName: state.renterName || 'Verified Customer',
-          customerPhone: state.renterPhone || '+91 98401 92831',
+          customerPhone: state.renterPhone ? formatDisplayPhoneNumber(state.renterPhone) : '+91 98401 92831',
           customerEmail: customerAuthEmail,
           startDate,
           endDate,

@@ -8,6 +8,7 @@ import { validateDeliveryEligibility, formatCrispArea } from '../../services/del
 import DeliveryMap from './DeliveryMap';
 import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import PhoneInput from '../common/PhoneInput';
 
 export default function BookingModal({
   car,
@@ -479,13 +480,10 @@ export default function BookingModal({
             
             <div>
               <label className="block text-xs font-semibold text-gray-300 mb-1">Phone Number</label>
-              <input 
-                type="tel"
+              <PhoneInput 
                 required
                 value={phone}
-                onChange={e => setPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-[#2A2A2A] border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors"
-                placeholder="10-digit mobile number"
+                onChange={setPhone}
               />
             </div>
 

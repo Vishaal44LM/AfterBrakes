@@ -66,7 +66,7 @@ export default function Wishlists() {
                 {wishlistCars.map(car => (
                   <div 
                     key={car.id} 
-                    className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 flex flex-col cursor-pointer transition-transform hover:-translate-y-1"
+                    className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 flex flex-col cursor-pointer"
                     onClick={() => setDetailCar(car)}
                   >
                     <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">

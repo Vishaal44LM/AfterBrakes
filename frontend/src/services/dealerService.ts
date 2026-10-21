@@ -605,12 +605,12 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
         if (b.customerName && b.customerName.toLowerCase().includes('kishan')) {
           b.customerName = currentCustomerName || 'Vishaal Thennarasu';
           b.customerEmail = 'veeeeshaaaal@gmail.com';
-          b.customerPhone = '7305260551';
+          b.customerPhone = '+91 7305260551';
         }
 
         const isVishaal = (b.customerName || '').toLowerCase().includes('vishaal') ||
                           b.customerEmail === 'veeeeshaaaal@gmail.com' ||
-                          b.customerPhone === '7305260551';
+                          (b.customerPhone && b.customerPhone.includes('7305260551'));
 
         if (isVishaal && !b.customerName?.includes('Thennarasu') && (!currentCustomerName || currentCustomerName.includes('Thennarasu'))) {
           b.customerName = 'Vishaal Thennarasu';

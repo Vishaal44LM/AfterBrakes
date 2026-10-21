@@ -114,11 +114,11 @@ export default function DealerView({
             {filteredCars.map(car => (
               <div 
                 key={car.id} 
-                className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 cursor-pointer group flex flex-col transition-transform hover:-translate-y-1"
+                className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 cursor-pointer group flex flex-col"
                 onClick={() => onCarClick(car)}
               >
                 <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">
-                   <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                   <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover" />
                    <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
                      {car.fuelType}
                    </div>
