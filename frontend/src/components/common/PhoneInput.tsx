@@ -20,6 +20,7 @@ interface PhoneInputProps {
   className?: string;
   inputClassName?: string;
   buttonClassName?: string;
+  hasError?: boolean;
 }
 
 export default function PhoneInput({
@@ -32,7 +33,8 @@ export default function PhoneInput({
   name,
   className = '',
   inputClassName = '',
-  buttonClassName = ''
+  buttonClassName = '',
+  hasError = false
 }: PhoneInputProps) {
   // Initialize with detected country
   const [selectedCountry, setSelectedCountry] = useState<CountryInfo>(() => {
@@ -149,9 +151,11 @@ export default function PhoneInput({
           onClick={() => setIsOpen(!isOpen)}
           aria-expanded={isOpen}
           aria-haspopup="listbox"
-          className={`flex items-center gap-1.5 px-3 py-2.5 bg-[#2A2A2A] hover:bg-[#333333] border border-gray-700 rounded-xl text-white text-sm font-semibold transition-colors shrink-0 ${buttonClassName} ${
-            disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-          }`}
+          className={`flex items-center gap-1.5 px-3 py-2.5 bg-[#2A2A2A] hover:bg-[#333333] rounded-xl text-white text-sm font-semibold transition-colors shrink-0 ${buttonClassName} ${
+            hasError
+              ? 'border border-red-500/80 ring-1 ring-red-500/30'
+              : 'border border-gray-700'
+          } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
           title={`${selectedCountry.name} (${selectedCountry.dialCode})`}
         >
           <span className="text-base leading-none select-none">{selectedCountry.flag}</span>
@@ -172,7 +176,11 @@ export default function PhoneInput({
             value={nationalNumber}
             onChange={handleNumberChange}
             placeholder={placeholder || selectedCountry.placeholder}
-            className={`w-full px-3.5 py-2.5 bg-[#2A2A2A] border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors font-mono tracking-wide ${inputClassName}`}
+            className={`w-full px-3.5 py-2.5 bg-[#2A2A2A] rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors font-mono tracking-wide ${inputClassName} ${
+              hasError
+                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                : 'border border-gray-700'
+            }`}
           />
         </div>
       </div>

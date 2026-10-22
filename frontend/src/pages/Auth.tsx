@@ -11,6 +11,8 @@ export default function Auth() {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [hasEmailError, setHasEmailError] = useState(false);
+  const [hasOtpError, setHasOtpError] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(60);
 
   useEffect(() => {
@@ -74,10 +76,12 @@ export default function Auth() {
   
   const handleContinue = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) {
-      setError('Email is required');
+    if (!email || !email.trim()) {
+      setHasEmailError(true);
+      setError('Please enter all of the required fields.');
       return;
     }
+    setHasEmailError(false);
     setError('');
     setLoading(true);
     try {
@@ -94,9 +98,11 @@ export default function Auth() {
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!otp || otp.length < 6) {
-      setError('Please enter a valid 6-digit OTP');
+      setHasOtpError(true);
+      setError('Please enter all of the required fields.');
       return;
     }
+    setHasOtpError(false);
     setError('');
     setLoading(true);
     try {
@@ -224,7 +230,7 @@ export default function Auth() {
           )}
 
           {error && (
-            <div className="mb-6 text-red-500 text-sm font-medium text-center animate-in fade-in slide-in-from-top-1">
+            <div className="mb-6 p-3 bg-red-900/30 border border-red-700/60 rounded-xl text-xs text-red-200 text-center animate-in fade-in slide-in-from-top-1">
               {error}
             </div>
           )}
@@ -236,10 +242,18 @@ export default function Auth() {
                   <input
                     type="email"
                     id="email"
-                    className="block w-full px-4 py-3 bg-transparent text-white border border-gray-600 rounded-lg focus:ring-2 focus:ring-[#2B5CE0] focus:border-[#2B5CE0] outline-none transition-colors placeholder-gray-500"
+                    className={`block w-full px-4 py-3 bg-transparent text-white rounded-lg focus:ring-2 focus:ring-[#2B5CE0] focus:border-[#2B5CE0] outline-none transition-colors placeholder-gray-500 ${
+                      hasEmailError
+                        ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                        : 'border border-gray-600'
+                    }`}
                     placeholder="Email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (hasEmailError) setHasEmailError(false);
+                      if (error) setError('');
+                    }}
                     disabled={loading}
                   />
                 </div>
@@ -281,7 +295,11 @@ export default function Auth() {
           ) : (
             <form onSubmit={handleVerify} className="space-y-8 mt-4">
               <div className="flex justify-center">
-                <div className="flex justify-center items-center gap-1 sm:gap-3 w-full px-4 py-4 bg-transparent border border-gray-500 rounded-2xl focus-within:border-[#2B5CE0] transition-colors">
+                <div className={`flex justify-center items-center gap-1 sm:gap-3 w-full px-4 py-4 bg-transparent rounded-2xl focus-within:border-[#2B5CE0] transition-colors ${
+                  hasOtpError
+                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                    : 'border border-gray-500'
+                }`}>
                   {[0, 1, 2, 3, 4, 5].map((index) => (
                     <input
                       key={index}
@@ -290,7 +308,11 @@ export default function Auth() {
                       inputMode="numeric"
                       maxLength={1}
                       value={otp[index] || ''}
-                      onChange={(e) => handleOtpChange(index, e.target.value)}
+                      onChange={(e) => {
+                        handleOtpChange(index, e.target.value);
+                        if (hasOtpError) setHasOtpError(false);
+                        if (error) setError('');
+                      }}
                       onKeyDown={(e) => handleOtpKeyDown(index, e)}
                       onFocus={(e) => e.target.select()}
                       className="w-8 h-10 sm:w-10 sm:h-12 text-center text-2xl bg-transparent text-white border-none focus:outline-none focus:ring-0 placeholder-gray-500 font-medium tracking-widest caret-transparent"

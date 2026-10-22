@@ -37,6 +37,18 @@ export default function BookingModal({
   const [isValidatingDelivery, setIsValidatingDelivery] = useState(false);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [depositConsent, setDepositConsent] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
+
+  const clearInvalidField = (field: string) => {
+    setInvalidFields(prev => {
+      if (!prev.has(field)) return prev;
+      const next = new Set(prev);
+      next.delete(field);
+      return next;
+    });
+    if (errorMessage) setErrorMessage('');
+  };
   const [dlUrl, setDlUrl] = useState<string>(() => {
     try {
       const fromDoc = localStorage.getItem('ab_user_dl_doc');
@@ -206,13 +218,16 @@ export default function BookingModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !phone || !dlFile || !aadhaarFile) {
-      alert("Please fill in all details and upload the required original documents.");
-      return;
-    }
+    const missing = new Set<string>();
+    if (!name || !name.trim()) missing.add('name');
+    if (!phone || !phone.trim()) missing.add('phone');
+    if (!dlFile) missing.add('dlFile');
+    if (!aadhaarFile) missing.add('aadhaarFile');
+    if (!depositConsent) missing.add('depositConsent');
 
-    if (!depositConsent) {
-      alert("Please tick the mandatory checkbox to confirm your consent for the refundable security deposit payable at delivery.");
+    if (missing.size > 0) {
+      setInvalidFields(missing);
+      setErrorMessage('Please enter all of the required fields.');
       return;
     }
 
@@ -465,15 +480,27 @@ export default function BookingModal({
             )}
           </div>
 
+          {errorMessage && (
+            <div className="p-3 bg-red-900/30 border border-red-700/60 rounded-xl text-xs text-red-200">
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
           <form id="booking-form" onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label className="block text-xs font-semibold text-gray-300 mb-1">Full Name</label>
               <input 
                 type="text"
-                required
                 value={name}
-                onChange={e => setName(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-[#2A2A2A] border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors"
+                onChange={e => {
+                  setName(e.target.value);
+                  if (e.target.value.trim()) clearInvalidField('name');
+                }}
+                className={`w-full px-3.5 py-2.5 bg-[#2A2A2A] rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors ${
+                  invalidFields.has('name')
+                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                    : 'border border-gray-700'
+                }`}
                 placeholder="As per your ID"
               />
             </div>
@@ -481,9 +508,12 @@ export default function BookingModal({
             <div>
               <label className="block text-xs font-semibold text-gray-300 mb-1">Phone Number</label>
               <PhoneInput 
-                required
                 value={phone}
-                onChange={setPhone}
+                hasError={invalidFields.has('phone')}
+                onChange={(val) => {
+                  setPhone(val);
+                  if (val.trim()) clearInvalidField('phone');
+                }}
               />
             </div>
 
@@ -511,14 +541,20 @@ export default function BookingModal({
               </div>
               
               {!dlFile && (
-                <div className={`border border-dashed ${dlError ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'} rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
+                <div className={`border border-dashed ${
+                  invalidFields.has('dlFile')
+                    ? 'border-red-500/80 ring-1 ring-red-500/30 bg-[#252525]'
+                    : dlError ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'
+                } rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
                   <input 
                     type="file" 
                     accept="image/png, image/jpeg, application/pdf"
                     capture="environment"
-                    onChange={handleDlChange}
+                    onChange={(e) => {
+                      handleDlChange(e);
+                      clearInvalidField('dlFile');
+                    }}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                    required
                   />
                   {isDlVerifying ? (
                     <>
@@ -561,14 +597,20 @@ export default function BookingModal({
               </div>
               
               {!aadhaarFile && (
-                <div className={`border border-dashed ${aadhaarError ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'} rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
+                <div className={`border border-dashed ${
+                  invalidFields.has('aadhaarFile')
+                    ? 'border-red-500/80 ring-1 ring-red-500/30 bg-[#252525]'
+                    : aadhaarError ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'
+                } rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
                   <input 
                     type="file" 
                     accept="image/png, image/jpeg, application/pdf"
                     capture="environment"
-                    onChange={handleAadhaarChange}
+                    onChange={(e) => {
+                      handleAadhaarChange(e);
+                      clearInvalidField('aadhaarFile');
+                    }}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                    required
                   />
                   {isAadhaarVerifying ? (
                     <>
@@ -592,7 +634,11 @@ export default function BookingModal({
             </div>
 
             {/* Mandatory Security Deposit Consent Checkbox */}
-            <div className="bg-[#242424] p-3.5 sm:p-4 rounded-xl border border-gray-700 select-none">
+            <div className={`p-3.5 sm:p-4 rounded-xl transition-colors select-none ${
+              invalidFields.has('depositConsent')
+                ? 'border border-red-500/80 ring-1 ring-red-500/30 bg-[#242424]'
+                : 'border border-gray-700 bg-[#242424]'
+            }`}>
               <label 
                 htmlFor="deposit-consent-checkbox"
                 className="flex items-start gap-3 cursor-pointer"
@@ -602,6 +648,7 @@ export default function BookingModal({
                   onClick={(e) => {
                     e.preventDefault();
                     setDepositConsent(!depositConsent);
+                    if (!depositConsent) clearInvalidField('depositConsent');
                   }}
                 >
                   {depositConsent && (
@@ -614,9 +661,11 @@ export default function BookingModal({
                   id="deposit-consent-checkbox"
                   type="checkbox"
                   checked={depositConsent}
-                  onChange={(e) => setDepositConsent(e.target.checked)}
+                  onChange={(e) => {
+                    setDepositConsent(e.target.checked);
+                    if (e.target.checked) clearInvalidField('depositConsent');
+                  }}
                   className="sr-only"
-                  required
                 />
                 <div className="text-xs text-gray-300 leading-relaxed font-sans">
                   <span className="font-bold text-white block mb-0.5">

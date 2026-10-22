@@ -125,6 +125,8 @@ export default function DealerOnboarding() {
   const isAddingCarMode = searchParams.get('step') === '5' || searchParams.get('mode') === 'addCar';
   // Edit mode: comes from dealer dashboard "Edit Business Information" — shows steps 1-4, skips step 5 (cars)
   const isEditMode = searchParams.get('edit') === 'true';
+  const isBranchMode = searchParams.get('branch') === 'new';
+  const branchIdRef = useRef<string>(searchParams.get('branchId') || (isBranchMode ? `branch-${Date.now()}` : ''));
 
   // Step 1: Location search, Step 2: Address fields & map, Step 3: Identity, Step 4: Shop photo, Step 5: Cars, Step 6: Submitted
   const [currentStep, setCurrentStep] = useState<number>(() => {
@@ -140,9 +142,24 @@ export default function DealerOnboarding() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
+    setInvalidFields(new Set());
+    setErrorMessage('');
   }, [currentStep]);
   const [showQuestionsModal, setShowQuestionsModal] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
+
+  const clearInvalidField = (field: string) => {
+    setInvalidFields(prev => {
+      if (!prev.has(field)) return prev;
+      const next = new Set(prev);
+      next.delete(field);
+      if (next.size === 0) {
+        setErrorMessage('');
+      }
+      return next;
+    });
+  };
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Step 1 state
@@ -217,11 +234,11 @@ export default function DealerOnboarding() {
   useEffect(() => {
     if (currentStep === 6) {
       const timer = setTimeout(() => {
-        navigate('/dealer/dashboard');
+        navigate(isBranchMode ? '/dealer/dashboard?tab=profile' : '/dealer/dashboard');
       }, 1500);
       return () => clearTimeout(timer);
     }
-  }, [currentStep, navigate]);
+  }, [currentStep, isBranchMode, navigate]);
 
   // Load existing profile or draft on mount with pre-filled documents & shop photo
   useEffect(() => {
@@ -245,9 +262,9 @@ export default function DealerOnboarding() {
       } catch {}
     }
 
-    // 2. Shop photo pre-filling from dedicated shop photo cache
+    // 2. Shop photo pre-filling (skip if creating a brand new branch)
     const cachedShopPhoto = localStorage.getItem('ab_dealer_shop_photo');
-    if (cachedShopPhoto) {
+    if (cachedShopPhoto && !isBranchMode) {
       setShopPhoto(cachedShopPhoto);
     }
 
@@ -256,28 +273,30 @@ export default function DealerOnboarding() {
     if (cachedProfile) {
       try {
         const parsed = JSON.parse(cachedProfile);
-        const resolvedName = parsed.businessName || 'After Brakes';
-        setAddressData(prev => ({
-          ...prev,
-          businessName: resolvedName,
-          country: parsed.country || prev.country,
-          flatHouse: parsed.flatHouse || prev.flatHouse,
-          street: parsed.street || prev.street,
-          landmark: parsed.landmark || prev.landmark,
-          locality: parsed.locality || prev.locality,
-          city: parsed.city || prev.city,
-          state: parsed.state || prev.state,
-          pincode: parsed.pincode || prev.pincode,
-          latitude: parsed.latitude || prev.latitude,
-          longitude: parsed.longitude || prev.longitude,
-          fullAddress: parsed.fullAddress || prev.fullAddress
-        }));
-        if (parsed.fullAddress || parsed.street) {
-          setSearchQuery(parsed.fullAddress || `${parsed.street}, ${parsed.city || ''}`);
-          setIsAddressSelected(true);
-        }
-        if (parsed.shopPhoto || cachedShopPhoto) {
-          setShopPhoto(parsed.shopPhoto || cachedShopPhoto || '');
+        if (!isBranchMode) {
+          const resolvedName = parsed.businessName || 'After Brakes';
+          setAddressData(prev => ({
+            ...prev,
+            businessName: resolvedName,
+            country: parsed.country || prev.country,
+            flatHouse: parsed.flatHouse || prev.flatHouse,
+            street: parsed.street || prev.street,
+            landmark: parsed.landmark || prev.landmark,
+            locality: parsed.locality || prev.locality,
+            city: parsed.city || prev.city,
+            state: parsed.state || prev.state,
+            pincode: parsed.pincode || prev.pincode,
+            latitude: parsed.latitude || prev.latitude,
+            longitude: parsed.longitude || prev.longitude,
+            fullAddress: parsed.fullAddress || prev.fullAddress
+          }));
+          if (parsed.fullAddress || parsed.street) {
+            setSearchQuery(parsed.fullAddress || `${parsed.street}, ${parsed.city || ''}`);
+            setIsAddressSelected(true);
+          }
+          if (parsed.shopPhoto || cachedShopPhoto) {
+            setShopPhoto(parsed.shopPhoto || cachedShopPhoto || '');
+          }
         }
         if (parsed.identityData) {
           setIdentityData(prev => ({
@@ -318,29 +337,31 @@ export default function DealerOnboarding() {
     // 4. Fetch dealer profile from server to ensure complete pre-fill for existing dealers
     getDealerProfile().then(({ isDealer, dealer }) => {
       if (isDealer && dealer) {
-        if (dealer.businessName) {
-          setAddressData(prev => ({
-            ...prev,
-            businessName: dealer.businessName || prev.businessName,
-            country: dealer.country || prev.country,
-            flatHouse: dealer.flatHouse || prev.flatHouse,
-            street: dealer.street || prev.street,
-            landmark: dealer.landmark || prev.landmark,
-            locality: dealer.locality || prev.locality,
-            city: dealer.city || prev.city,
-            state: dealer.state || prev.state,
-            pincode: dealer.pincode || prev.pincode,
-            latitude: dealer.latitude || prev.latitude,
-            longitude: dealer.longitude || prev.longitude,
-            fullAddress: dealer.fullAddress || prev.fullAddress
-          }));
-          if (dealer.fullAddress) {
-            setSearchQuery(dealer.fullAddress);
-            setIsAddressSelected(true);
+        if (!isBranchMode) {
+          if (dealer.businessName) {
+            setAddressData(prev => ({
+              ...prev,
+              businessName: dealer.businessName || prev.businessName,
+              country: dealer.country || prev.country,
+              flatHouse: dealer.flatHouse || prev.flatHouse,
+              street: dealer.street || prev.street,
+              landmark: dealer.landmark || prev.landmark,
+              locality: dealer.locality || prev.locality,
+              city: dealer.city || prev.city,
+              state: dealer.state || prev.state,
+              pincode: dealer.pincode || prev.pincode,
+              latitude: dealer.latitude || prev.latitude,
+              longitude: dealer.longitude || prev.longitude,
+              fullAddress: dealer.fullAddress || prev.fullAddress
+            }));
+            if (dealer.fullAddress) {
+              setSearchQuery(dealer.fullAddress);
+              setIsAddressSelected(true);
+            }
           }
-        }
-        if (dealer.shopPhoto) {
-          setShopPhoto(dealer.shopPhoto);
+          if (dealer.shopPhoto) {
+            setShopPhoto(dealer.shopPhoto);
+          }
         }
         setIdentityData(prev => ({
           ...prev,
@@ -352,7 +373,7 @@ export default function DealerOnboarding() {
         }));
       }
     }).catch(() => {});
-  }, []);
+  }, [isBranchMode]);
 
   // Location search effect for Step 1
   useEffect(() => {
@@ -644,20 +665,34 @@ export default function DealerOnboarding() {
 
   // Handle Step 1 Next button
   const handleStep1Next = () => {
-    if (!isAddressSelected && !addressData.fullAddress.trim()) {
-      setErrorMessage('Please select an address or use your current location to continue.');
+    if (!isAddressSelected && !addressData.fullAddress.trim() && !searchQuery.trim()) {
+      setInvalidFields(new Set(['location']));
+      setErrorMessage('Please enter all of the required fields.');
       return;
     }
+    setInvalidFields(new Set());
+    setErrorMessage('');
     setCurrentStep(2);
     setMapAdjustMode(false);
   };
 
   // Handle Step 2 Next (Address confirmation)
   const handleStep2Next = async () => {
-    if (!addressData.businessName.trim() || !addressData.street.trim() || !addressData.city.trim() || !addressData.pincode.trim()) {
-      setErrorMessage('Please fill in business name, street, city, and PIN code.');
+    const missing = new Set<string>();
+    if (!addressData.businessName.trim()) missing.add('businessName');
+    if (!addressData.street.trim()) missing.add('street');
+    if (!addressData.city.trim()) missing.add('city');
+    if (!addressData.state.trim()) missing.add('state');
+    if (!addressData.pincode.trim()) missing.add('pincode');
+
+    if (missing.size > 0) {
+      setInvalidFields(missing);
+      setErrorMessage('Please enter all of the required fields.');
       return;
     }
+
+    setInvalidFields(new Set());
+    setErrorMessage('');
 
     if (!mapAdjustMode) {
       // Transition to precise pin adjustment on map
@@ -685,7 +720,7 @@ export default function DealerOnboarding() {
     setIsSubmitting(true);
     setErrorMessage('');
     try {
-      await saveBusinessAddress(addressData);
+      await saveBusinessAddress(addressData, isBranchMode ? branchIdRef.current : undefined);
       setCurrentStep(3);
     } catch (e: any) {
       setErrorMessage(e.message || 'Error saving address');
@@ -696,28 +731,22 @@ export default function DealerOnboarding() {
 
   // Handle Step 3 Next (Identity Verification)
   const handleStep3Next = async () => {
-    if (!identityData.legalName.trim() || !identityData.phone.trim()) {
-      setErrorMessage('Please enter your full legal name and contact phone number.');
+    const missing = new Set<string>();
+    if (!identityData.legalName.trim()) missing.add('legalName');
+    if (!identityData.phone.trim()) missing.add('phone');
+    if (!identityData.dlFrontUrl) missing.add('dlFrontUrl');
+    if (!identityData.aadhaarFrontUrl) missing.add('aadhaarFrontUrl');
+    if (!identityData.consentGiven) missing.add('consentGiven');
+
+    if (missing.size > 0) {
+      setInvalidFields(missing);
+      setErrorMessage('Please enter all of the required fields.');
       return;
     }
 
-    if (!identityData.dlFrontUrl) {
-      setErrorMessage('Please upload a valid Driving Licence document.');
-      return;
-    }
-
-    if (!identityData.aadhaarFrontUrl) {
-      setErrorMessage('Please upload a valid Aadhaar Card document.');
-      return;
-    }
-
-    if (!identityData.consentGiven) {
-      setErrorMessage('Consent is required to verify identity documents.');
-      return;
-    }
-
-    setIsSubmitting(true);
+    setInvalidFields(new Set());
     setErrorMessage('');
+    setIsSubmitting(true);
     try {
       const res = await submitIdentityVerification({
         ...identityData,
@@ -737,11 +766,13 @@ export default function DealerOnboarding() {
   // Handle Step 4 Next (Shop Photo)
   const handleStep4Next = async () => {
     if (!shopPhoto) {
-      setErrorMessage('Please upload a shop photograph before continuing.');
+      setInvalidFields(new Set(['shopPhoto']));
+      setErrorMessage('Please enter all of the required fields.');
       return;
     }
-    setIsSubmitting(true);
+    setInvalidFields(new Set());
     setErrorMessage('');
+    setIsSubmitting(true);
     try {
       await uploadShopPhoto(shopPhoto);
       setCurrentStep(5);
@@ -755,11 +786,26 @@ export default function DealerOnboarding() {
 
   // Handle Save in Edit Mode (Step 4 in edit mode = final step, save and return)
   const handleSaveEdits = async () => {
-    setIsSubmitting(true);
+    const missing = new Set<string>();
+    if (!addressData.businessName.trim()) missing.add('businessName');
+    if (!addressData.street.trim()) missing.add('street');
+    if (!addressData.city.trim()) missing.add('city');
+    if (!addressData.state.trim()) missing.add('state');
+    if (!addressData.pincode.trim()) missing.add('pincode');
+    if (!shopPhoto) missing.add('shopPhoto');
+
+    if (missing.size > 0) {
+      setInvalidFields(missing);
+      setErrorMessage('Please enter all of the required fields.');
+      return;
+    }
+
+    setInvalidFields(new Set());
     setErrorMessage('');
+    setIsSubmitting(true);
     try {
       if (addressData.businessName.trim()) {
-        await saveBusinessAddress(addressData);
+        await saveBusinessAddress(addressData, isBranchMode ? branchIdRef.current : undefined);
       }
       if (shopPhoto) {
         await uploadShopPhoto(shopPhoto);
@@ -796,65 +842,37 @@ export default function DealerOnboarding() {
 
     if (isBike) {
       const currentBike = bikesList[currentBikeIndex] || DEFAULT_BIKE;
+      const missing = new Set<string>();
 
-      if (!currentBike.photos || currentBike.photos.length === 0) {
-        setErrorMessage('Please upload at least one vehicle photo.');
-        return;
-      }
-
-      if (!currentBike.manufacturer) {
-        setErrorMessage('Please select a bike manufacturer.');
-        return;
-      }
-
-      if (!currentBike.model || !currentBike.model.trim()) {
-        setErrorMessage('Please select or enter the bike model.');
-        return;
-      }
-
-      if (!currentBike.year) {
-        setErrorMessage('Please select the manufacturing year.');
-        return;
-      }
-
-      if (!currentBike.fuelType) {
-        setErrorMessage('Please select the fuel type.');
-        return;
-      }
-
-      if (!currentBike.transmission) {
-        setErrorMessage('Please select the transmission.');
-        return;
-      }
-
-      if (!currentBike.rcNumber || !currentBike.rcNumber.trim()) {
-        setErrorMessage('Please enter the RC plate number.');
-        return;
-      }
-
-      if (!currentBike.pricePerDay || Number(currentBike.pricePerDay) <= 0) {
-        setErrorMessage('Please enter the rental price per day.');
-        return;
-      }
+      if (!currentBike.photos || currentBike.photos.length === 0) missing.add('bikePhotos');
+      if (!currentBike.manufacturer) missing.add('bikeManufacturer');
+      if (!currentBike.model || !currentBike.model.trim()) missing.add('bikeModel');
+      if (!currentBike.year) missing.add('bikeYear');
+      if (!currentBike.fuelType) missing.add('bikeFuelType');
+      if (!currentBike.transmission) missing.add('bikeTransmission');
+      if (!currentBike.rcNumber || !currentBike.rcNumber.trim()) missing.add('bikeRcNumber');
+      if (!currentBike.pricePerDay || Number(currentBike.pricePerDay) <= 0) missing.add('bikePricePerDay');
 
       if (currentBike.mileagePolicy === 'limited') {
-        const km = currentBike.includedKmPerDay !== undefined ? currentBike.includedKmPerDay : 300;
-        if (km === undefined || km === null || km <= 0) {
-          setErrorMessage('Please enter included km per day.');
-          return;
-        }
-        if (!currentBike.extraKmCharge || currentBike.extraKmCharge < 1) {
-          setErrorMessage('Extra km charge must be ₹1 or more.');
-          return;
-        }
+        const km = currentBike.includedKmPerDay;
+        if (km === undefined || km === null || km <= 0) missing.add('bikeIncludedKmPerDay');
+        if (!currentBike.extraKmCharge || currentBike.extraKmCharge < 1) missing.add('bikeExtraKmCharge');
       }
 
-      setIsSubmitting(true);
+      if (missing.size > 0) {
+        setInvalidFields(missing);
+        setErrorMessage('Please enter all of the required fields.');
+        return;
+      }
+
+      setInvalidFields(new Set());
       setErrorMessage('');
+      setIsSubmitting(true);
       try {
         const bikePrice = Number(currentBike.pricePerDay) || 0;
         await saveVehicleListing({
           ...currentBike,
+          dealerId: isBranchMode ? branchIdRef.current : undefined,
           vehicleType: 'bike',
           year: Number(currentBike.year),
           seats: 2,
@@ -891,75 +909,38 @@ export default function DealerOnboarding() {
     } else {
       // Car listing
       const currentCar = carsList[currentCarIndex] || DEFAULT_CAR;
+      const missing = new Set<string>();
 
-      if (!currentCar.photos || currentCar.photos.length === 0) {
-        setErrorMessage('Please upload at least one vehicle photo.');
-        return;
-      }
-
-      if (!currentCar.manufacturer) {
-        setErrorMessage('Please select a manufacturer.');
-        return;
-      }
-
-      if (!currentCar.model || !currentCar.model.trim()) {
-        setErrorMessage('Please enter the car model.');
-        return;
-      }
-
-      if (!currentCar.variant) {
-        setErrorMessage('Please select a variant.');
-        return;
-      }
-
-      if (!currentCar.year) {
-        setErrorMessage('Please select the manufacturing year.');
-        return;
-      }
-
-      if (!currentCar.seats) {
-        setErrorMessage('Please select the number of seats.');
-        return;
-      }
-
-      if (!currentCar.fuelType) {
-        setErrorMessage('Please select the fuel type.');
-        return;
-      }
-
-      if (!currentCar.transmission) {
-        setErrorMessage('Please select the transmission.');
-        return;
-      }
-
-      if (!currentCar.rcNumber || !currentCar.rcNumber.trim()) {
-        setErrorMessage('Please enter the RC plate number.');
-        return;
-      }
-
-      if (!currentCar.pricePerDay || Number(currentCar.pricePerDay) <= 0) {
-        setErrorMessage('Please enter the rental price per day.');
-        return;
-      }
+      if (!currentCar.photos || currentCar.photos.length === 0) missing.add('carPhotos');
+      if (!currentCar.manufacturer) missing.add('carManufacturer');
+      if (!currentCar.model || !currentCar.model.trim()) missing.add('carModel');
+      if (!currentCar.variant) missing.add('carVariant');
+      if (!currentCar.year) missing.add('carYear');
+      if (!currentCar.seats) missing.add('carSeats');
+      if (!currentCar.fuelType) missing.add('carFuelType');
+      if (!currentCar.transmission) missing.add('carTransmission');
+      if (!currentCar.rcNumber || !currentCar.rcNumber.trim()) missing.add('carRcNumber');
+      if (!currentCar.pricePerDay || Number(currentCar.pricePerDay) <= 0) missing.add('carPricePerDay');
 
       if (currentCar.mileagePolicy === 'limited') {
-        const km = currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300;
-        if (km === undefined || km === null || km <= 0) {
-          setErrorMessage('Please enter included km per day.');
-          return;
-        }
-        if (!currentCar.extraKmCharge || currentCar.extraKmCharge < 1) {
-          setErrorMessage('Extra km charge must be ₹1 or more.');
-          return;
-        }
+        const km = currentCar.includedKmPerDay;
+        if (km === undefined || km === null || km <= 0) missing.add('carIncludedKmPerDay');
+        if (!currentCar.extraKmCharge || currentCar.extraKmCharge < 1) missing.add('carExtraKmCharge');
       }
 
-      setIsSubmitting(true);
+      if (missing.size > 0) {
+        setInvalidFields(missing);
+        setErrorMessage('Please enter all of the required fields.');
+        return;
+      }
+
+      setInvalidFields(new Set());
       setErrorMessage('');
       try {
         const carPrice = Number(currentCar.pricePerDay) || 0;
         await saveVehicleListing({
           ...currentCar,
+          dealerId: isBranchMode ? branchIdRef.current : undefined,
           vehicleType: 'car',
           year: Number(currentCar.year),
           seats: Number(currentCar.seats),
@@ -1026,9 +1007,8 @@ export default function DealerOnboarding() {
 
       {/* Error alert if any */}
       {errorMessage && (
-        <div className="mx-5 mt-4 p-3 bg-red-900/30 border border-red-700/60 rounded-xl text-xs text-red-200 flex justify-between items-center">
+        <div className="mx-5 mt-4 p-3 bg-red-900/30 border border-red-700/60 rounded-xl text-xs text-red-200">
           <span>{errorMessage}</span>
-          <button onClick={() => setErrorMessage('')} className="text-red-400 font-bold ml-2">✕</button>
         </div>
       )}
 
@@ -1053,7 +1033,9 @@ export default function DealerOnboarding() {
 
             {/* Address Search Input matching media_1791985648847.jpg */}
             <div className="relative mt-2">
-              <div className="flex items-center gap-3 bg-[#111111] border border-gray-700 rounded-full px-5 py-4 focus-within:border-[#2B5CE0] transition-colors shadow-inner">
+              <div className={`flex items-center gap-3 bg-[#111111] rounded-full px-5 py-4 transition-colors shadow-inner ${
+                invalidFields.has('location') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700 focus-within:border-[#2B5CE0]'
+              }`}>
                 <svg className="w-5 h-5 text-gray-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                   <circle cx="11" cy="11" r="8"/>
                   <line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -1063,6 +1045,7 @@ export default function DealerOnboarding() {
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
+                    clearInvalidField('location');
                     if (isAddressSelected) setIsAddressSelected(false);
                   }}
                   placeholder="Enter your address"
@@ -1160,12 +1143,17 @@ export default function DealerOnboarding() {
                 </div>
 
                 {/* Business Name */}
-                <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3">
+                <div className={`bg-[#111111] rounded-2xl p-3 transition-colors ${
+                  invalidFields.has('businessName') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+                }`}>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Business / Garage Name</label>
                   <input
                     type="text"
                     value={addressData.businessName}
-                    onChange={(e) => setAddressData({ ...addressData, businessName: e.target.value })}
+                    onChange={(e) => {
+                      setAddressData({ ...addressData, businessName: e.target.value });
+                      clearInvalidField('businessName');
+                    }}
                     placeholder="e.g. Royal Auto Rentals"
                     className="w-full bg-transparent text-sm font-semibold text-white focus:outline-none"
                   />
@@ -1184,12 +1172,15 @@ export default function DealerOnboarding() {
                     />
                   </div>
 
-                  <div className="p-3">
+                  <div className={`p-3 transition-colors ${invalidFields.has('street') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Street address *</label>
                     <input
                       type="text"
                       value={addressData.street}
-                      onChange={(e) => setAddressData({ ...addressData, street: e.target.value })}
+                      onChange={(e) => {
+                        setAddressData({ ...addressData, street: e.target.value });
+                        clearInvalidField('street');
+                      }}
                       placeholder="GST Road"
                       className="w-full bg-transparent text-sm text-white font-medium focus:outline-none"
                     />
@@ -1217,34 +1208,43 @@ export default function DealerOnboarding() {
                     />
                   </div>
 
-                  <div className="p-3">
+                  <div className={`p-3 transition-colors ${invalidFields.has('city') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">City / Town *</label>
                     <input
                       type="text"
                       value={addressData.city}
-                      onChange={(e) => setAddressData({ ...addressData, city: e.target.value })}
+                      onChange={(e) => {
+                        setAddressData({ ...addressData, city: e.target.value });
+                        clearInvalidField('city');
+                      }}
                       placeholder="Chennai"
                       className="w-full bg-transparent text-sm text-white focus:outline-none"
                     />
                   </div>
 
-                  <div className="p-3">
+                  <div className={`p-3 transition-colors ${invalidFields.has('state') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">State / Union territory *</label>
                     <input
                       type="text"
                       value={addressData.state}
-                      onChange={(e) => setAddressData({ ...addressData, state: e.target.value })}
+                      onChange={(e) => {
+                        setAddressData({ ...addressData, state: e.target.value });
+                        clearInvalidField('state');
+                      }}
                       placeholder="Tamil Nadu"
                       className="w-full bg-transparent text-sm text-white focus:outline-none"
                     />
                   </div>
 
-                  <div className="p-3">
+                  <div className={`p-3 transition-colors ${invalidFields.has('pincode') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">PIN code *</label>
                     <input
                       type="text"
                       value={addressData.pincode}
-                      onChange={(e) => setAddressData({ ...addressData, pincode: e.target.value })}
+                      onChange={(e) => {
+                        setAddressData({ ...addressData, pincode: e.target.value });
+                        clearInvalidField('pincode');
+                      }}
                       placeholder="603202"
                       className="w-full bg-transparent text-sm text-white font-mono focus:outline-none"
                     />
@@ -1300,25 +1300,39 @@ export default function DealerOnboarding() {
                 <input
                   type="text"
                   value={identityData.legalName}
-                  onChange={(e) => setIdentityData({ ...identityData, legalName: e.target.value })}
+                  onChange={(e) => {
+                    setIdentityData({ ...identityData, legalName: e.target.value });
+                    clearInvalidField('legalName');
+                  }}
                   placeholder="Karthik Raja"
-                  className="w-full bg-[#1A1A1A] border border-gray-700/80 rounded-xl px-3 py-2 text-sm text-white focus:outline-none"
+                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white focus:outline-none transition-colors ${
+                    invalidFields.has('legalName') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
+                  }`}
                 />
               </div>
 
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number *</label>
-                <PhoneInput
-                  value={identityData.phone}
-                  onChange={(val) => setIdentityData({ ...identityData, phone: val })}
-                  inputClassName="bg-[#1A1A1A] border-gray-700/80"
-                  buttonClassName="bg-[#1A1A1A] border-gray-700/80"
-                />
+                <div className={`rounded-xl transition-colors ${
+                  invalidFields.has('phone') ? 'border border-red-500/80 ring-1 ring-red-500/30' : ''
+                }`}>
+                  <PhoneInput
+                    value={identityData.phone}
+                    onChange={(val) => {
+                      setIdentityData({ ...identityData, phone: val });
+                      clearInvalidField('phone');
+                    }}
+                    inputClassName="bg-[#1A1A1A] border-gray-700/80"
+                    buttonClassName="bg-[#1A1A1A] border-gray-700/80"
+                  />
+                </div>
               </div>
             </div>
 
             {/* Driving Licence Upload Card */}
-            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+            <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${
+              invalidFields.has('dlFrontUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+            }`}>
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Driving Licence</h3>
@@ -1361,7 +1375,10 @@ export default function DealerOnboarding() {
                   <input
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={handleDlUpload}
+                    onChange={(e) => {
+                      handleDlUpload(e);
+                      clearInvalidField('dlFrontUrl');
+                    }}
                     className="hidden"
                   />
                 </label>
@@ -1378,7 +1395,10 @@ export default function DealerOnboarding() {
                   <input
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={handleDlUpload}
+                    onChange={(e) => {
+                      handleDlUpload(e);
+                      clearInvalidField('dlFrontUrl');
+                    }}
                     className="hidden"
                   />
                 </label>
@@ -1386,7 +1406,9 @@ export default function DealerOnboarding() {
             </div>
 
             {/* Aadhaar Card Upload Card */}
-            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+            <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${
+              invalidFields.has('aadhaarFrontUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+            }`}>
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Aadhaar Card</h3>
@@ -1429,7 +1451,10 @@ export default function DealerOnboarding() {
                   <input
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={handleAadhaarUpload}
+                    onChange={(e) => {
+                      handleAadhaarUpload(e);
+                      clearInvalidField('aadhaarFrontUrl');
+                    }}
                     className="hidden"
                   />
                 </label>
@@ -1446,7 +1471,10 @@ export default function DealerOnboarding() {
                   <input
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={handleAadhaarUpload}
+                    onChange={(e) => {
+                      handleAadhaarUpload(e);
+                      clearInvalidField('aadhaarFrontUrl');
+                    }}
                     className="hidden"
                   />
                 </label>
@@ -1454,12 +1482,17 @@ export default function DealerOnboarding() {
             </div>
 
             {/* Explicit Consent Checkbox */}
-            <div className="bg-[#1A1A1A] p-3.5 rounded-2xl border border-gray-800 flex items-start gap-3">
+            <div className={`bg-[#1A1A1A] p-3.5 rounded-2xl flex items-start gap-3 transition-colors ${
+              invalidFields.has('consentGiven') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+            }`}>
               <input
                 type="checkbox"
                 id="dealerConsent"
                 checked={identityData.consentGiven}
-                onChange={(e) => setIdentityData({ ...identityData, consentGiven: e.target.checked })}
+                onChange={(e) => {
+                  setIdentityData({ ...identityData, consentGiven: e.target.checked });
+                  if (e.target.checked) clearInvalidField('consentGiven');
+                }}
                 className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-[#2B5CE0] focus:ring-[#2B5CE0] shrink-0 mt-0.5"
               />
               <label htmlFor="dealerConsent" className="text-[11px] text-gray-300 leading-snug cursor-pointer select-none">
@@ -1512,7 +1545,9 @@ export default function DealerOnboarding() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3 pt-2">
+              <div className={`space-y-3 pt-2 rounded-2xl transition-colors ${
+                invalidFields.has('shopPhoto') ? 'border border-red-500/80 ring-1 ring-red-500/30 p-2' : ''
+              }`}>
                 {/* Add photos pill button matching reference */}
                 <label className="w-full flex items-center gap-3.5 p-4 bg-[#111111] hover:bg-[#1A1A1A] border border-gray-700/80 rounded-2xl cursor-pointer transition-colors shadow-sm">
                   <svg className="w-5 h-5 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -1523,7 +1558,10 @@ export default function DealerOnboarding() {
                   <input
                     type="file"
                     accept="image/*"
-                    onChange={handleShopPhotoSelect}
+                    onChange={(e) => {
+                      handleShopPhotoSelect(e);
+                      clearInvalidField('shopPhoto');
+                    }}
                     className="hidden"
                   />
                 </label>
@@ -1539,7 +1577,10 @@ export default function DealerOnboarding() {
                     type="file"
                     accept="image/*"
                     capture="environment"
-                    onChange={handleShopPhotoSelect}
+                    onChange={(e) => {
+                      handleShopPhotoSelect(e);
+                      clearInvalidField('shopPhoto');
+                    }}
                     className="hidden"
                   />
                 </label>
@@ -1695,7 +1736,7 @@ export default function DealerOnboarding() {
                     </div>
 
                     {/* Bike Photos Carousel */}
-                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                    <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('bikePhotos') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'}`}>
                       <div className="flex justify-between items-center">
                         <span className="text-xs font-bold text-white">Vehicle Photos * ({currentBike.photos.length}/10)</span>
                         <span className="text-[10px] text-gray-400">4+ recommended</span>
@@ -1726,7 +1767,10 @@ export default function DealerOnboarding() {
                             <input
                               type="file"
                               accept="image/*"
-                              onChange={(e) => handleFileUpload(e, (url) => updateCurrentBike({ photos: [...currentBike.photos, url] }))}
+                              onChange={(e) => handleFileUpload(e, (url) => {
+                                updateCurrentBike({ photos: [...currentBike.photos, url] });
+                                clearInvalidField('bikePhotos');
+                              })}
                               className="hidden"
                             />
                           </label>
@@ -1750,8 +1794,13 @@ export default function DealerOnboarding() {
                                   manufacturer: newManufacturer,
                                   model: isStillValid ? currentBike.model : ''
                                 });
+                                if (newManufacturer) clearInvalidField('bikeManufacturer');
                               }}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('bikeManufacturer')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Manufacturer</option>
                               {INDIAN_BIKE_MANUFACTURERS.map((m) => (
@@ -1769,9 +1818,16 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentBike.model}
-                              onChange={(e) => updateCurrentBike({ model: e.target.value })}
+                              onChange={(e) => {
+                                updateCurrentBike({ model: e.target.value });
+                                if (e.target.value) clearInvalidField('bikeModel');
+                              }}
                               disabled={!currentBike.manufacturer}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                                invalidFields.has('bikeModel')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">
                                 {currentBike.manufacturer ? 'Select Model' : 'Select Manufacturer first'}
@@ -1797,8 +1853,16 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentBike.year}
-                              onChange={(e) => updateCurrentBike({ year: e.target.value ? parseInt(e.target.value) : '' })}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              onChange={(e) => {
+                                const val = e.target.value ? parseInt(e.target.value) : '';
+                                updateCurrentBike({ year: val });
+                                if (val) clearInvalidField('bikeYear');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('bikeYear')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Year</option>
                               {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
@@ -1816,8 +1880,15 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentBike.fuelType}
-                              onChange={(e) => updateCurrentBike({ fuelType: e.target.value })}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              onChange={(e) => {
+                                updateCurrentBike({ fuelType: e.target.value });
+                                if (e.target.value) clearInvalidField('bikeFuelType');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('bikeFuelType')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Fuel</option>
                               <option value="Petrol">Petrol</option>
@@ -1837,8 +1908,15 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentBike.transmission}
-                              onChange={(e) => updateCurrentBike({ transmission: e.target.value })}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              onChange={(e) => {
+                                updateCurrentBike({ transmission: e.target.value });
+                                if (e.target.value) clearInvalidField('bikeTransmission');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('bikeTransmission')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Transmission</option>
                               <option value="Manual">Manual</option>
@@ -1855,8 +1933,16 @@ export default function DealerOnboarding() {
                           <input
                             type="text"
                             value={currentBike.rcNumber}
-                            onChange={(e) => updateCurrentBike({ rcNumber: e.target.value.toUpperCase() })}
-                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase focus:outline-none"
+                            onChange={(e) => {
+                              const val = e.target.value.toUpperCase();
+                              updateCurrentBike({ rcNumber: val });
+                              if (val.trim()) clearInvalidField('bikeRcNumber');
+                            }}
+                            className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-xs text-white font-mono uppercase focus:outline-none ${
+                              invalidFields.has('bikeRcNumber')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                            }`}
                           />
                         </div>
                       </div>
@@ -1925,8 +2011,13 @@ export default function DealerOnboarding() {
                                 onChange={(e) => {
                                   const val = e.target.value.trim();
                                   updateCurrentBike({ includedKmPerDay: val === '' ? undefined : (parseInt(val) || 0) });
+                                  if (val !== '' && (parseInt(val) || 0) > 0) clearInvalidField('bikeIncludedKmPerDay');
                                 }}
-                                className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                                  invalidFields.has('bikeIncludedKmPerDay')
+                                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                    : 'border border-gray-700'
+                                }`}
                               />
                             </div>
                             <div>
@@ -1935,8 +2026,16 @@ export default function DealerOnboarding() {
                                 type="number"
                                 min="1"
                                 value={currentBike.extraKmCharge ?? ''}
-                                onChange={(e) => updateCurrentBike({ extraKmCharge: e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1) })}
-                                className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                onChange={(e) => {
+                                  const val = e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1);
+                                  updateCurrentBike({ extraKmCharge: val });
+                                  if (val && val >= 1) clearInvalidField('bikeExtraKmCharge');
+                                }}
+                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                                  invalidFields.has('bikeExtraKmCharge')
+                                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                    : 'border border-gray-700'
+                                }`}
                               />
                             </div>
                           </div>
@@ -1952,8 +2051,16 @@ export default function DealerOnboarding() {
                             type="number"
                             min="0"
                             value={currentBike.pricePerDay || ''}
-                            onChange={(e) => updateCurrentBike({ pricePerDay: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
-                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                              updateCurrentBike({ pricePerDay: val });
+                              if (val && Number(val) > 0) clearInvalidField('bikePricePerDay');
+                            }}
+                            className={`w-full bg-[#1A1A1A] rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                              invalidFields.has('bikePricePerDay')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                            }`}
                           />
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">
@@ -2053,7 +2160,7 @@ export default function DealerOnboarding() {
                     </div>
 
                     {/* Photos Upload Carousel / List */}
-                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                    <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('carPhotos') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'}`}>
                       <div className="flex justify-between items-center">
                         <span className="text-xs font-bold text-white">Vehicle Photos * ({currentCar.photos.length}/10)</span>
                         <span className="text-[10px] text-gray-400">4+ recommended</span>
@@ -2084,7 +2191,10 @@ export default function DealerOnboarding() {
                             <input
                               type="file"
                               accept="image/*"
-                              onChange={(e) => handleFileUpload(e, (url) => updateCurrentCar({ photos: [...currentCar.photos, url] }))}
+                              onChange={(e) => handleFileUpload(e, (url) => {
+                                updateCurrentCar({ photos: [...currentCar.photos, url] });
+                                clearInvalidField('carPhotos');
+                              })}
                               className="hidden"
                             />
                           </label>
@@ -2108,8 +2218,13 @@ export default function DealerOnboarding() {
                                   manufacturer: newManufacturer,
                                   model: isStillValid ? currentCar.model : ''
                                 });
+                                if (newManufacturer) clearInvalidField('carManufacturer');
                               }}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('carManufacturer')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Manufacturer</option>
                               {INDIAN_MANUFACTURERS.map((m) => (
@@ -2127,9 +2242,16 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentCar.model}
-                              onChange={(e) => updateCurrentCar({ model: e.target.value })}
+                              onChange={(e) => {
+                                updateCurrentCar({ model: e.target.value });
+                                if (e.target.value) clearInvalidField('carModel');
+                              }}
                               disabled={!currentCar.manufacturer}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                                invalidFields.has('carModel')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">
                                 {currentCar.manufacturer ? 'Select Model' : 'Select Manufacturer first'}
@@ -2154,8 +2276,15 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentCar.variant}
-                              onChange={(e) => updateCurrentCar({ variant: e.target.value })}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              onChange={(e) => {
+                                updateCurrentCar({ variant: e.target.value });
+                                if (e.target.value) clearInvalidField('carVariant');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('carVariant')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Variant</option>
                               <option value="Base">Base</option>
@@ -2173,8 +2302,16 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentCar.year}
-                              onChange={(e) => updateCurrentCar({ year: e.target.value ? parseInt(e.target.value) : '' })}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              onChange={(e) => {
+                                const val = e.target.value ? parseInt(e.target.value) : '';
+                                updateCurrentCar({ year: val });
+                                if (val) clearInvalidField('carYear');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('carYear')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Year</option>
                               {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
@@ -2192,8 +2329,16 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentCar.seats}
-                              onChange={(e) => updateCurrentCar({ seats: e.target.value ? parseInt(e.target.value) : '' })}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              onChange={(e) => {
+                                const val = e.target.value ? parseInt(e.target.value) : '';
+                                updateCurrentCar({ seats: val });
+                                if (val) clearInvalidField('carSeats');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('carSeats')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Seats</option>
                               <option value={4}>4 Seats</option>
@@ -2214,8 +2359,15 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentCar.fuelType}
-                              onChange={(e) => updateCurrentCar({ fuelType: e.target.value })}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              onChange={(e) => {
+                                updateCurrentCar({ fuelType: e.target.value });
+                                if (e.target.value) clearInvalidField('carFuelType');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('carFuelType')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Fuel</option>
                               <option value="Petrol">Petrol</option>
@@ -2235,8 +2387,15 @@ export default function DealerOnboarding() {
                           <div className="relative">
                             <select
                               value={currentCar.transmission}
-                              onChange={(e) => updateCurrentCar({ transmission: e.target.value })}
-                              className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                              onChange={(e) => {
+                                updateCurrentCar({ transmission: e.target.value });
+                                if (e.target.value) clearInvalidField('carTransmission');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
+                                invalidFields.has('carTransmission')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                              }`}
                             >
                               <option value="">Select Transmission</option>
                               <option value="Manual">Manual</option>
@@ -2255,8 +2414,16 @@ export default function DealerOnboarding() {
                         <input
                           type="text"
                           value={currentCar.rcNumber}
-                          onChange={(e) => updateCurrentCar({ rcNumber: e.target.value.toUpperCase() })}
-                          className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2.5 py-2 text-xs text-white font-mono uppercase focus:outline-none"
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            updateCurrentCar({ rcNumber: val });
+                            if (val.trim()) clearInvalidField('carRcNumber');
+                          }}
+                          className={`w-full bg-[#1A1A1A] rounded-xl px-2.5 py-2 text-xs text-white font-mono uppercase focus:outline-none ${
+                            invalidFields.has('carRcNumber')
+                              ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                              : 'border border-gray-700'
+                          }`}
                         />
                       </div>
                     </div>
@@ -2324,8 +2491,13 @@ export default function DealerOnboarding() {
                                 onChange={(e) => {
                                   const val = e.target.value.trim();
                                   updateCurrentCar({ includedKmPerDay: val === '' ? undefined : (parseInt(val) || 0) });
+                                  if (val !== '' && (parseInt(val) || 0) > 0) clearInvalidField('carIncludedKmPerDay');
                                 }}
-                                className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                                  invalidFields.has('carIncludedKmPerDay')
+                                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                    : 'border border-gray-700'
+                                }`}
                               />
                             </div>
                             <div>
@@ -2334,8 +2506,16 @@ export default function DealerOnboarding() {
                                 type="number"
                                 min="1"
                                 value={currentCar.extraKmCharge ?? ''}
-                                onChange={(e) => updateCurrentCar({ extraKmCharge: e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1) })}
-                                className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                onChange={(e) => {
+                                  const val = e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1);
+                                  updateCurrentCar({ extraKmCharge: val });
+                                  if (val && val >= 1) clearInvalidField('carExtraKmCharge');
+                                }}
+                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                                  invalidFields.has('carExtraKmCharge')
+                                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                    : 'border border-gray-700'
+                                }`}
                               />
                             </div>
                           </div>
@@ -2351,8 +2531,16 @@ export default function DealerOnboarding() {
                             type="number"
                             min="0"
                             value={currentCar.pricePerDay || ''}
-                            onChange={(e) => updateCurrentCar({ pricePerDay: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
-                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                              updateCurrentCar({ pricePerDay: val });
+                              if (val && Number(val) > 0) clearInvalidField('carPricePerDay');
+                            }}
+                            className={`w-full bg-[#1A1A1A] rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                              invalidFields.has('carPricePerDay')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                            }`}
                           />
                         </div>
                         <p className="text-[10px] text-gray-500 mt-1">

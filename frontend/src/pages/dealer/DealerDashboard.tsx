@@ -32,6 +32,8 @@ import {
   deleteDealerVehicle,
   deleteDealerAccount,
   computeAccurateBookingStatus,
+  getDealerBranches,
+  switchActiveBranch,
   type DealerProfile, 
   type VehicleListing, 
   type DealerBooking 
@@ -305,6 +307,9 @@ export default function DealerDashboard() {
     if (mainRef.current) {
       mainRef.current.scrollTop = 0;
     }
+    if (activeTab !== 'profile') {
+      setShowBranchView(false);
+    }
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
@@ -356,6 +361,18 @@ export default function DealerDashboard() {
     return [];
   });
   const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'active' | 'completed'>('all');
+  const [showBranchView, setShowBranchView] = useState<boolean>(false);
+  const [branches, setBranches] = useState<DealerProfile[]>(() => {
+    try {
+      const raw = localStorage.getItem('ab_dealer_branches');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [activeBranchId, setActiveBranchId] = useState<string>(() => {
+    return localStorage.getItem('ab_active_branch_id') || '';
+  });
   const [isLoading, setIsLoading] = useState<boolean>(() => {
     return !localStorage.getItem('ab_dealer_vehicles');
   });
@@ -424,6 +441,17 @@ export default function DealerDashboard() {
 
   const loadDashboardData = async () => {
     try {
+      const branchList = await getDealerBranches();
+      if (branchList && branchList.length > 0) {
+        setBranches(branchList);
+      }
+      const currentActive = localStorage.getItem('ab_active_branch_id');
+      if (currentActive) {
+        setActiveBranchId(currentActive);
+      } else if (branchList && branchList.length > 0) {
+        setActiveBranchId(branchList[0].id);
+      }
+
       const pRes = await getDealerProfile();
       if (pRes.dealer) {
         setProfile(pRes.dealer);
@@ -471,6 +499,13 @@ export default function DealerDashboard() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleBranchSelect = (branch: DealerProfile) => {
+    switchActiveBranch(branch);
+    setActiveBranchId(branch.id);
+    setProfile(branch);
+    loadDashboardData();
   };
 
   const handleDeleteVehicle = async (veh: VehicleListing) => {
@@ -1261,118 +1296,224 @@ export default function DealerDashboard() {
 
         {/* TAB 4: DEALER PROFILE */}
         {activeTab === 'profile' && (
-          <div className="space-y-4 animate-in fade-in">
-            <div className="w-full mb-6">
-              <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Dealer Profile</h1>
-            </div>
+          <div className="space-y-4 animate-in fade-in font-['Manrope']">
+            {showBranchView ? (
+              <div className="space-y-4 font-['Manrope']">
+                {/* Back button */}
+                <button
+                  type="button"
+                  onClick={() => setShowBranchView(false)}
+                  className="inline-flex items-center gap-1.5 text-white font-['Manrope'] text-sm font-medium hover:text-gray-300 transition-colors"
+                >
+                  <span>←</span>
+                  <span>Back</span>
+                </button>
 
-            {/* Business name card — clean typographic focus, rating, and verified partner */}
-            <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg">
-              <h2 className="text-2xl sm:text-[26px] font-extrabold text-white tracking-tight text-center">
-                {profile?.businessName || 'After Brakes'}
-              </h2>
-              <span className="text-sm text-gray-500 mt-1.5 font-medium">
-                {[profile?.city, profile?.state].filter(Boolean).join(', ') || 'Chennai, Tamil Nadu'}
-              </span>
+                <div className="w-full mb-2">
+                  <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight font-['Manrope']">
+                    Branch
+                  </h1>
+                </div>
 
-              {/* Rating on card with 5 yellow stars badge */}
-              <div className="flex items-center gap-1.5 mt-3">
-                <div className="flex items-center gap-1.5 bg-black border border-gray-800 px-3 py-1 rounded-full shadow-sm">
-                  <div className="flex items-center gap-0.5">
-                    {[1, 2, 3, 4, 5].map((star) => {
-                      const ratingVal = profile?.rating || 0;
-                      const isFilled = ratingVal >= star;
-                      const isHalf = !isFilled && ratingVal >= star - 0.5;
-                      return (
-                        <Star
-                          key={star}
-                          size={13}
-                          className={
-                            isFilled
-                              ? 'fill-amber-400 text-amber-400'
-                              : isHalf
-                              ? 'fill-amber-400/50 text-amber-400'
-                              : 'fill-transparent text-gray-600'
-                          }
-                        />
-                      );
-                    })}
+                {/* Add Branch Card — minimalistic & compact */}
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 font-['Manrope'] shadow-md">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-base font-semibold text-white font-['Manrope']">Add Branch</h2>
+                      <p className="text-xs text-gray-400 font-['Manrope'] mt-0.5">Register an additional shop or fleet</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newBranchId = `branch-${Date.now()}`;
+                        navigate(`/dealer/onboard?branch=new&branchId=${newBranchId}`);
+                      }}
+                      className="px-4 py-2 bg-white text-black text-xs font-semibold rounded-xl hover:bg-gray-200 active:scale-95 transition-all font-['Manrope']"
+                    >
+                      + Add
+                    </button>
                   </div>
-                  <span className="text-xs font-bold text-white ml-0.5">
-                    {profile?.rating ? profile.rating.toFixed(1) : '0.0'}
+                </div>
+
+                {/* Manage Branch - Only shown if 2 or more branches exist */}
+                {branches.length >= 2 && (
+                  <div className="w-full space-y-2.5 pt-3 font-['Manrope']">
+                    <div className="px-1">
+                      <h2 className="text-sm font-semibold text-white tracking-wide font-['Manrope']">
+                        Manage Branch
+                      </h2>
+                    </div>
+
+                    <div className="space-y-2">
+                      {branches.map((b) => {
+                        const isActive = b.id === (activeBranchId || profile?.id);
+                        const shopName = b.businessName || 'After Brakes';
+                        const locationText = [b.locality, b.city, b.state].filter(Boolean).join(', ') || b.fullAddress || 'Location not specified';
+
+                        return (
+                          <div
+                            key={b.id}
+                            onClick={() => handleBranchSelect(b)}
+                            className={`w-full p-3.5 rounded-xl border text-left cursor-pointer transition-all duration-200 font-['Manrope'] ${
+                              isActive
+                                ? 'bg-[#181818] border-white/30 shadow-md'
+                                : 'bg-[#111111] border-gray-800 hover:border-gray-700 hover:bg-[#141414]'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-medium text-white font-['Manrope'] truncate">
+                                  {shopName}
+                                </div>
+                                <div className="text-xs text-gray-400 font-['Manrope'] mt-0.5 truncate">
+                                  {locationText}
+                                </div>
+                              </div>
+                              {isActive && (
+                                <span className="shrink-0 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/10 text-white font-['Manrope'] border border-white/20">
+                                  Active
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="w-full mb-6">
+                  <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight font-['Manrope']">Dealer Profile</h1>
+                </div>
+
+                {/* Business name card — clean typographic focus, rating, and verified partner */}
+                <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg font-['Manrope']">
+                  <h2 className="text-2xl sm:text-[26px] font-extrabold text-white tracking-tight text-center font-['Manrope']">
+                    {profile?.businessName || 'After Brakes'}
+                  </h2>
+                  <span className="text-sm text-gray-500 mt-1.5 font-medium font-['Manrope']">
+                    {[profile?.city, profile?.state].filter(Boolean).join(', ') || 'Chennai, Tamil Nadu'}
+                  </span>
+
+                  {/* Rating on card with 5 yellow stars badge */}
+                  <div className="flex items-center gap-1.5 mt-3">
+                    <div className="flex items-center gap-1.5 bg-black border border-gray-800 px-3 py-1 rounded-full shadow-sm">
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((star) => {
+                          const ratingVal = profile?.rating || 0;
+                          const isFilled = ratingVal >= star;
+                          const isHalf = !isFilled && ratingVal >= star - 0.5;
+                          return (
+                            <Star
+                              key={star}
+                              size={13}
+                              className={
+                                isFilled
+                                  ? 'fill-amber-400 text-amber-400'
+                                  : isHalf
+                                  ? 'fill-amber-400/50 text-amber-400'
+                                  : 'fill-transparent text-gray-600'
+                              }
+                            />
+                          );
+                        })}
+                      </div>
+                      <span className="text-xs font-bold text-white ml-0.5 font-['Manrope']">
+                        {profile?.rating ? profile.rating.toFixed(1) : '0.0'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm font-['Manrope']">
+                    Verified Partner
                   </span>
                 </div>
-              </div>
 
-              <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
-                Verified Partner
-              </span>
-            </div>
+                {/* Unified action list */}
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md font-['Manrope']">
 
-            {/* Unified action list */}
-            <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md">
+                  {/* Branch */}
+                  <button
+                    type="button"
+                    onClick={() => setShowBranchView(true)}
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
+                  >
+                    <div>
+                      <span className="text-sm font-semibold text-white block font-['Manrope']">Branch</span>
+                      <span className="text-[11px] text-gray-500 font-['Manrope']">
+                        {branches.length > 1 ? `${branches.length} branches registered` : 'Add or manage branches'}
+                      </span>
+                    </div>
+                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
+                  </button>
 
-              {/* Business Information */}
-              <button
-                onClick={() => navigate('/dealer/onboard?edit=true')}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
-              >
-                <span className="text-sm font-semibold text-white">Business Information</span>
-                <span className="text-xs text-gray-500">→</span>
-              </button>
+                  <div className="h-px bg-gray-800 mx-5" />
 
-              <div className="h-px bg-gray-800 mx-5" />
+                  {/* Business Information */}
+                  <button
+                    onClick={() => navigate('/dealer/onboard?edit=true')}
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
+                  >
+                    <span className="text-sm font-semibold text-white font-['Manrope']">Business Information</span>
+                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
+                  </button>
 
-              {/* Legal */}
-              <button
-                onClick={() => navigate('/dealer/legal')}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
-              >
-                <div>
-                  <span className="text-sm font-semibold text-white block">Legal</span>
-                  <span className="text-[11px] text-gray-500">Privacy Policy &amp; Partner Terms</span>
+                  <div className="h-px bg-gray-800 mx-5" />
+
+                  {/* Legal */}
+                  <button
+                    onClick={() => navigate('/dealer/legal')}
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
+                  >
+                    <div>
+                      <span className="text-sm font-semibold text-white block font-['Manrope']">Legal</span>
+                      <span className="text-[11px] text-gray-500 font-['Manrope']">Privacy Policy &amp; Partner Terms</span>
+                    </div>
+                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
+                  </button>
+
+                  <div className="h-px bg-gray-800 mx-5" />
+
+                  {/* Contact Us */}
+                  <a
+                    href="mailto:afterbrakes@gmail.com"
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors font-['Manrope']"
+                  >
+                    <span className="text-sm font-semibold text-white font-['Manrope']">Contact Us</span>
+                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
+                  </a>
+
+                  <div className="h-px bg-gray-800 mx-5" />
+
+                  {/* Log out */}
+                  <button
+                    onClick={handleLogout}
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
+                  >
+                    <span className="text-sm font-semibold text-red-400 font-['Manrope']">Log out</span>
+                  </button>
+
+                  <div className="h-px bg-gray-800 mx-5" />
+
+                  {/* Delete account */}
+                  <button
+                    onClick={() => setShowDeleteAccountModal(true)}
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-red-500/10 active:bg-red-500/15 transition-colors text-left font-['Manrope']"
+                  >
+                    <span className="text-sm font-semibold text-red-500 font-['Manrope']">Delete account</span>
+                  </button>
                 </div>
-                <span className="text-xs text-gray-500">→</span>
-              </button>
-
-              <div className="h-px bg-gray-800 mx-5" />
-
-              {/* Contact Us */}
-              <a
-                href="mailto:afterbrakes@gmail.com"
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors"
-              >
-                <span className="text-sm font-semibold text-white">Contact Us</span>
-                <span className="text-xs text-gray-500">→</span>
-              </a>
-
-              <div className="h-px bg-gray-800 mx-5" />
-
-              {/* Log out */}
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
-              >
-                <span className="text-sm font-semibold text-red-400">Log out</span>
-              </button>
-
-              <div className="h-px bg-gray-800 mx-5" />
-
-              {/* Delete account */}
-              <button
-                onClick={() => setShowDeleteAccountModal(true)}
-                className="w-full flex items-center justify-between px-5 py-4 hover:bg-red-500/10 active:bg-red-500/15 transition-colors text-left"
-              >
-                <span className="text-sm font-semibold text-red-500">Delete account</span>
-              </button>
-            </div>
+              </>
+            )}
           </div>
         )}
 
       </main>
 
-      {/* Floating Switch to Customer button above bottom nav bar (Profile tab only) */}
-      {activeTab === 'profile' && (
+      {/* Floating Switch to Customer button above bottom nav bar (Profile tab only, when not in branch view) */}
+      {activeTab === 'profile' && !showBranchView && (
         <SwitchPillButton
           label="Switch to customer"
           onClick={() => navigate('/profile')}

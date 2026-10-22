@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Mail, Check, AlertCircle } from 'lucide-react';
+import { Mail, Check } from 'lucide-react';
 import { downloadInvoicePdf, generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
@@ -85,6 +85,7 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [sendSuccessMessage, setSendSuccessMessage] = useState<string | null>(null);
   const [sendErrorMessage, setSendErrorMessage] = useState<string | null>(null);
+  const [isEmailInvalid, setIsEmailInvalid] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
 
   const invoiceRef = useRef<HTMLDivElement>(null);
@@ -168,10 +169,12 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
 
   const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!recipientEmail || !recipientEmail.includes('@')) {
-      setSendErrorMessage('Please enter a valid email address');
+    if (!recipientEmail || !recipientEmail.trim() || !recipientEmail.includes('@')) {
+      setIsEmailInvalid(true);
+      setSendErrorMessage('Please enter all of the required fields.');
       return;
     }
+    setIsEmailInvalid(false);
 
     setIsSendingEmail(true);
     setSendErrorMessage(null);
@@ -263,11 +266,18 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
               <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="email"
-                required
                 value={recipientEmail}
-                onChange={(e) => setRecipientEmail(e.target.value)}
+                onChange={(e) => {
+                  setRecipientEmail(e.target.value);
+                  if (isEmailInvalid) setIsEmailInvalid(false);
+                  if (sendErrorMessage) setSendErrorMessage(null);
+                }}
                 placeholder="Enter email address (e.g. user@example.com)"
-                className="w-full bg-[#101010] border border-gray-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-white transition-colors"
+                className={`w-full bg-[#101010] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-white transition-colors ${
+                  isEmailInvalid
+                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                    : 'border border-gray-700'
+                }`}
               />
             </div>
             <button
@@ -288,8 +298,7 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
           )}
 
           {sendErrorMessage && (
-            <div className="mt-2.5 px-3 py-2 bg-red-900/30 border border-red-700/50 rounded-xl text-xs text-red-200 flex items-center gap-2">
-              <AlertCircle size={14} className="text-red-400 shrink-0" />
+            <div className="mt-2.5 px-3 py-2 bg-red-900/30 border border-red-700/50 rounded-xl text-xs text-red-200">
               <span>{sendErrorMessage}</span>
             </div>
           )}

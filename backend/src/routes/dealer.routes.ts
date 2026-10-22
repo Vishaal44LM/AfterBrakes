@@ -184,12 +184,9 @@ export const calculateHaversineKm = (lat1: number, lon1: number, lat2: number, l
 };
 
 export const getDealerId = (req: Request): string => {
+  const branchId = req.headers['x-branch-id'] || req.headers['x-dealer-id'] || req.body?.branchId || req.body?.dealerId || (req.query?.branchId as string);
+  if (branchId && typeof branchId === 'string' && branchId.trim()) return branchId.trim();
   if ((req as any).userId) return `dealer-${(req as any).userId}`;
-  const headerId = req.headers['x-dealer-id'];
-  if (headerId && typeof headerId === 'string' && headerId.trim()) return headerId.trim();
-  if (req.body && req.body.dealerId && typeof req.body.dealerId === 'string' && req.body.dealerId.trim()) {
-    return req.body.dealerId.trim();
-  }
   return 'dealer-main';
 };
 
@@ -215,11 +212,30 @@ export const authenticateDealerUser = (req: Request, res: Response, next: Functi
 
 /**
  * GET /api/dealer/me
- * Retrieves dealer profile for the authenticated user
+ * Retrieves dealer profile for the authenticated user and active branch
  */
 router.get('/me', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
   const dId = getDealerId(req);
+
+  // 1. If active branch ID requested is found in memoryDealers, return it directly
+  if (dId && memoryDealers.has(dId)) {
+    const dealer = memoryDealers.get(dId)!;
+    const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+    return res.json({
+      success: true,
+      isDealer: true,
+      dealer: {
+        ...dealer,
+        email: dealer.email || (req as any).userEmail,
+        rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+        ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+        applicationStatus: 'APPROVED',
+        vehicles,
+        vehicleCount: vehicles.length
+      }
+    });
+  }
 
   try {
     if (userId) {
@@ -261,7 +277,6 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
           ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
           applicationStatus: 'APPROVED',
           vehicles,
-          vehicleCount: vehicles.length
         }
       });
     }
@@ -291,6 +306,66 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
     success: true,
     isDealer: false,
     message: 'User is not currently registered as a dealer'
+  });
+});
+
+/**
+ * GET /api/dealer/branches
+ * Retrieves all branches/shops owned by the authenticated dealer user
+ */
+router.get('/branches', authenticateDealerUser, async (req: Request, res: Response) => {
+  const userId = (req as any).userId;
+  const currentId = getDealerId(req);
+
+  const branchesMap = new Map<string, InMemoryDealer>();
+
+  // 1. Find all dealers belonging to this userId
+  for (const d of memoryDealers.values()) {
+    if (userId && d.userId === userId) {
+      branchesMap.set(d.id, d);
+    }
+  }
+
+  // 2. Also ensure current active dealer or main dealer is included
+  if (currentId && memoryDealers.has(currentId)) {
+    const d = memoryDealers.get(currentId)!;
+    if (!userId || d.userId === userId || d.userId === 'current-user') {
+      branchesMap.set(d.id, d);
+    }
+  }
+
+  // 3. Fallback: if user is logged in as single dealer
+  if (branchesMap.size === 0 && memoryDealers.size > 0) {
+    for (const d of memoryDealers.values()) {
+      branchesMap.set(d.id, d);
+    }
+  }
+
+  const branches = Array.from(branchesMap.values()).map(d => {
+    const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === d.id);
+    return {
+      id: d.id,
+      userId: d.userId,
+      businessName: d.businessName,
+      country: d.country,
+      street: d.street,
+      city: d.city,
+      state: d.state,
+      pincode: d.pincode,
+      fullAddress: d.fullAddress || [d.street, d.city, d.state].filter(Boolean).join(', '),
+      latitude: d.latitude,
+      longitude: d.longitude,
+      shopPhoto: d.shopPhoto,
+      rating: typeof d.rating === 'number' ? d.rating : 0,
+      ratingCount: typeof d.ratingCount === 'number' ? d.ratingCount : 0,
+      applicationStatus: d.applicationStatus || 'APPROVED',
+      vehicleCount: vehicles.length
+    };
+  });
+
+  return res.json({
+    success: true,
+    branches
   });
 });
 

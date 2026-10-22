@@ -96,9 +96,10 @@ export interface DealerBooking {
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
+  const activeBranchId = localStorage.getItem('ab_active_branch_id');
   const cached = localStorage.getItem('ab_dealer_profile');
-  let dealerId = '';
-  if (cached) {
+  let dealerId = activeBranchId || '';
+  if (!dealerId && cached) {
     try {
       const p = JSON.parse(cached);
       dealerId = p.id || '';
@@ -106,7 +107,7 @@ const getAuthHeaders = () => {
   }
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(dealerId ? { 'x-dealer-id': dealerId } : {})
+    ...(dealerId ? { 'x-dealer-id': dealerId, 'x-branch-id': dealerId } : {})
   };
 };
 
@@ -171,6 +172,58 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
   return { isDealer: false };
 };
 
+export const getDealerBranches = async (): Promise<DealerProfile[]> => {
+  let branches: DealerProfile[] = [];
+  try {
+    const cached = localStorage.getItem('ab_dealer_branches');
+    if (cached) {
+      branches = JSON.parse(cached);
+    }
+  } catch {}
+
+  // Include active profile if not yet in branches
+  try {
+    const active = localStorage.getItem('ab_dealer_profile');
+    if (active) {
+      const p = JSON.parse(active);
+      if (p.id && !branches.some(b => b.id === p.id)) {
+        branches.unshift(p);
+        localStorage.setItem('ab_dealer_branches', JSON.stringify(branches));
+      }
+    }
+  } catch {}
+
+  try {
+    const res = await axios.get(`${API_URL}/dealer/branches`, { headers: getAuthHeaders() });
+    if (res.data?.success && Array.isArray(res.data.branches)) {
+      const serverBranches = res.data.branches;
+      if (serverBranches.length > 0) {
+        const map = new Map<string, DealerProfile>();
+        branches.forEach(b => map.set(b.id, b));
+        serverBranches.forEach((sb: any) => {
+          map.set(sb.id, { ...map.get(sb.id), ...sb });
+        });
+        branches = Array.from(map.values());
+        localStorage.setItem('ab_dealer_branches', JSON.stringify(branches));
+      }
+    }
+  } catch (e) {
+    console.warn('API error fetching branches, using local cache', e);
+  }
+
+  return branches;
+};
+
+export const switchActiveBranch = (branch: DealerProfile) => {
+  localStorage.setItem('ab_active_branch_id', branch.id);
+  localStorage.setItem('ab_dealer_profile', JSON.stringify(branch));
+  if (branch.shopPhoto) {
+    localStorage.setItem('ab_dealer_shop_photo', branch.shopPhoto);
+  }
+  // Clear cached vehicles to force fresh load for switched branch
+  localStorage.removeItem('ab_dealer_vehicles');
+};
+
 export const saveBusinessAddress = async (data: {
   businessName: string;
   country?: string;
@@ -184,11 +237,13 @@ export const saveBusinessAddress = async (data: {
   latitude: number;
   longitude: number;
   fullAddress?: string;
-}): Promise<DealerProfile> => {
+  branchId?: string;
+}, branchIdParam?: string): Promise<DealerProfile> => {
+  const branchId = branchIdParam || data.branchId;
   // Read existing cached profile to avoid overwriting previously entered user fields
   const existingCached = localStorage.getItem('ab_dealer_profile');
   let currentProfile: Partial<DealerProfile> = {};
-  if (existingCached) {
+  if (existingCached && !branchId) {
     try {
       currentProfile = JSON.parse(existingCached);
     } catch {}
@@ -202,18 +257,34 @@ export const saveBusinessAddress = async (data: {
   );
   const existingPhoto = currentProfile.shopPhoto || localStorage.getItem('ab_dealer_shop_photo') || undefined;
 
+  const effectiveId = branchId || currentProfile.id || `dealer-${Date.now()}`;
   const updatedProfile: DealerProfile = {
-    id: currentProfile.id || `dealer-${Date.now()}`,
     userId: currentProfile.userId || 'current-user',
     ...currentProfile,
     ...data,
-    shopPhoto: existingPhoto,
+    id: effectiveId,
+    shopPhoto: branchId ? undefined : existingPhoto,
     country: data.country || 'India',
     applicationStatus: isAlreadyApproved ? 'APPROVED' : (currentProfile.applicationStatus || 'DRAFT'),
     identityStatus: currentProfile.identityStatus || 'NOT_SUBMITTED',
     locationStatus: 'APPROVED'
   };
   localStorage.setItem('ab_dealer_profile', JSON.stringify(updatedProfile));
+
+  if (branchId) {
+    localStorage.setItem('ab_active_branch_id', branchId);
+    try {
+      const raw = localStorage.getItem('ab_dealer_branches');
+      const list: DealerProfile[] = raw ? JSON.parse(raw) : [];
+      const idx = list.findIndex(b => b.id === branchId);
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], ...updatedProfile };
+      } else {
+        list.push(updatedProfile);
+      }
+      localStorage.setItem('ab_dealer_branches', JSON.stringify(list));
+    } catch {}
+  }
 
   try {
     const res = await axios.post(`${API_URL}/dealer/onboarding/address`, data, { headers: getAuthHeaders() });
@@ -271,6 +342,7 @@ export const submitIdentityVerification = async (data: {
 
 export const uploadShopPhoto = async (shopPhoto: string) => {
   localStorage.setItem('ab_dealer_shop_photo', shopPhoto);
+  const activeBranchId = localStorage.getItem('ab_active_branch_id');
   const cached = localStorage.getItem('ab_dealer_profile');
   if (cached) {
     try {
@@ -278,6 +350,19 @@ export const uploadShopPhoto = async (shopPhoto: string) => {
       p.shopPhoto = shopPhoto;
       p.applicationStatus = 'APPROVED';
       localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
+    } catch {}
+  }
+  if (activeBranchId) {
+    try {
+      const raw = localStorage.getItem('ab_dealer_branches');
+      if (raw) {
+        const list: DealerProfile[] = JSON.parse(raw);
+        const idx = list.findIndex(b => b.id === activeBranchId);
+        if (idx >= 0) {
+          list[idx].shopPhoto = shopPhoto;
+          localStorage.setItem('ab_dealer_branches', JSON.stringify(list));
+        }
+      }
     } catch {}
   }
   try {
@@ -291,9 +376,10 @@ export const uploadShopPhoto = async (shopPhoto: string) => {
 
 export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDraft?: boolean }) => {
   const savedList: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+  const effectiveDealerId = data.dealerId || localStorage.getItem('ab_active_branch_id') || 'current-dealer';
   const newVeh: VehicleListing = {
     id: `veh-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    dealerId: 'current-dealer',
+    dealerId: effectiveDealerId,
     vehicleType: data.vehicleType || 'car',
     cc: data.cc || '',
     manufacturer: data.manufacturer || '',
@@ -377,6 +463,7 @@ export const updateDealerVehicle = async (id: string, updates: Partial<VehicleLi
 
 export const submitDealerApplication = async () => {
   const cached = localStorage.getItem('ab_dealer_profile');
+  const activeBranchId = localStorage.getItem('ab_active_branch_id');
   let currentDealer: any = null;
   if (cached) {
     try {
@@ -384,6 +471,19 @@ export const submitDealerApplication = async () => {
       parsed.applicationStatus = 'APPROVED';
       localStorage.setItem('ab_dealer_profile', JSON.stringify(parsed));
       currentDealer = parsed;
+    } catch {}
+  }
+  if (activeBranchId) {
+    try {
+      const raw = localStorage.getItem('ab_dealer_branches');
+      if (raw) {
+        const list: DealerProfile[] = JSON.parse(raw);
+        const idx = list.findIndex(b => b.id === activeBranchId);
+        if (idx >= 0) {
+          list[idx].applicationStatus = 'APPROVED';
+          localStorage.setItem('ab_dealer_branches', JSON.stringify(list));
+        }
+      }
     } catch {}
   }
 
