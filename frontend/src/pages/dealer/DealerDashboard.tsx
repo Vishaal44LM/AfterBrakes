@@ -199,7 +199,7 @@ function DealerVehicleCard({
               <span className="text-xs font-bold text-white">₹{vehicle.pricePerDay.toLocaleString()}</span>
               <span className="text-[10px] text-gray-400">/ day</span>
               <span className="text-[10px] text-gray-400 border-l border-gray-700 pl-1.5">
-                Deposit: <span className="text-white font-mono font-bold">₹{(vehicle.depositAmount || 0).toLocaleString()}</span> <span className="text-gray-400">(Pay later)</span>
+                Deposit: <span className="text-white font-mono font-bold">₹{(vehicle.depositAmount || 0).toLocaleString()}</span>
               </span>
             </div>
 
