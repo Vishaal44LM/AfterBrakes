@@ -8,11 +8,12 @@ import { getDealerShopMapUrl } from '../../utils/maps';
 export default function DealerView({ 
   dealer, 
   onBack, 
-  onCarClick 
+  onCarClick
 }: { 
   dealer: Dealer; 
   onBack: () => void; 
   onCarClick: (car: Car) => void;
+  isLoading?: boolean;
 }) {
   const { isCarInWishlist, toggleWishlistCar } = useWishlist();
   const [searchQuery, setSearchQuery] = useState('');

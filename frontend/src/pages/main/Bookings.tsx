@@ -224,14 +224,14 @@ export default function Bookings() {
       </div>
       
       {bookings.length === 0 ? (
-          <div className="flex flex-col items-center justify-center text-center mt-20">
-            <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mb-4">
-              <Calendar className="text-gray-400" size={32} />
-            </div>
-            <h2 className="text-xl font-bold mb-2 text-white">No bookings yet</h2>
-            <p className="text-gray-400">You don't have any upcoming trips.</p>
+        <div className="flex flex-col items-center justify-center text-center mt-20">
+          <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mb-4">
+            <Calendar className="text-gray-400" size={32} />
           </div>
-        ) : (
+          <h2 className="text-xl font-bold mb-2 text-white">No bookings yet</h2>
+          <p className="text-gray-400">You don't have any upcoming trips.</p>
+        </div>
+      ) : (
           <div className="space-y-4">
           {bookings.map((b) => {
             const rawPlate = (b.car as any).rcNumber || (b.car as any).plateNumber || 'PY05M7626';

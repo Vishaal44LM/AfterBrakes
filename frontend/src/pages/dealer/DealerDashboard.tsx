@@ -40,6 +40,7 @@ import SwitchPillButton from '../../components/common/SwitchPillButton';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import { getDefaultHourlyRates } from '../../utils/pricing';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
+import { DealerListingSkeleton, BookingCardSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 
 // Helper to detect bike listings
 const isBikeVehicle = (v: VehicleListing): boolean => {
@@ -358,6 +359,8 @@ export default function DealerDashboard() {
   const [isLoading, setIsLoading] = useState<boolean>(() => {
     return !localStorage.getItem('ab_dealer_vehicles');
   });
+  const showVehiclesSkeleton = useDelayedLoading(isLoading && vehicles.length === 0, 300);
+  const showBookingsSkeleton = useDelayedLoading(isLoading && bookings.length === 0, 300);
 
   // Modals
   const [selectedVehicleDetails, setSelectedVehicleDetails] = useState<VehicleListing | null>(null);
@@ -906,10 +909,11 @@ export default function DealerDashboard() {
               </button>
             </div>
 
-            {isLoading && vehicles.length === 0 ? (
+            {showVehiclesSkeleton ? (
               <div className="space-y-3 mt-4">
-                <div className="h-28 bg-[#111111] rounded-2xl animate-pulse border border-gray-800" />
-                <div className="h-28 bg-[#111111] rounded-2xl animate-pulse border border-gray-800" />
+                <DealerListingSkeleton />
+                <DealerListingSkeleton />
+                <DealerListingSkeleton />
               </div>
             ) : vehicles.length === 0 ? (
               <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
@@ -970,7 +974,12 @@ export default function DealerDashboard() {
               ))}
             </div>
 
-            {filteredBookings.length === 0 ? (
+            {showBookingsSkeleton ? (
+              <div className="space-y-4 mt-2">
+                <BookingCardSkeleton />
+                <BookingCardSkeleton />
+              </div>
+            ) : filteredBookings.length === 0 ? (
               <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
                 <CalendarCheck size={36} className="mx-auto text-gray-600" />
                 <h3 className="text-base font-bold text-white">No {bookingFilter !== 'all' ? bookingFilter : ''} bookings found</h3>

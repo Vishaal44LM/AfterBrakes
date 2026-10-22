@@ -101,17 +101,16 @@ export default function Profile() {
 
   return (
     <div className="px-5 pt-8 min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative pb-32 animate-in fade-in duration-150">
-
       {/* Page heading */}
       <div className="w-full mb-6">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Profile</h1>
       </div>
 
-      {/* Name card — no avatar, clean typographic focus */}
-      <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg mb-5">
-        <h2 className="text-2xl font-bold text-white tracking-tight">{userName || 'Your Profile'}</h2>
-        <span className="text-xs text-gray-500 mt-1.5">Verified Member</span>
-      </div>
+          {/* Name card — no avatar, clean typographic focus */}
+          <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg mb-5">
+            <h2 className="text-2xl font-bold text-white tracking-tight">{userName || 'Your Profile'}</h2>
+            <span className="text-xs text-gray-500 mt-1.5">Verified Member</span>
+          </div>
 
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
@@ -182,13 +181,13 @@ export default function Profile() {
         </button>
       </div>
 
-      {/* Floating Switch to Dealer Button */}
-      {isDealer && (
-        <SwitchPillButton
-          label="Switch to dealer"
-          onClick={() => navigate('/dealer/dashboard?tab=profile')}
-        />
-      )}
+        {/* Floating Switch to Dealer Button */}
+        {isDealer && (
+          <SwitchPillButton
+            label="Switch to dealer"
+            onClick={() => navigate('/dealer/dashboard?tab=profile')}
+          />
+        )}
 
       {/* Delete Account Confirmation Modal — no Lucide icons */}
       {showDeleteModal && (

@@ -12,6 +12,7 @@ import LegalPage from './pages/main/LegalPage';
 import DealerOnboarding from './pages/dealer/DealerOnboarding';
 import DealerDashboard from './pages/dealer/DealerDashboard';
 import InvoicePreview from './pages/InvoicePreview';
+import NotFound from './pages/NotFound';
 import { WishlistProvider } from './context/WishlistContext';
 import { DeliveryProvider } from './context/DeliveryContext';
 import DeliveryMapModal from './components/explore/DeliveryMapModal';
@@ -67,6 +68,8 @@ function App() {
                 <Route path="/profile" element={<Profile />} />
               </Route>
               <Route path="/" element={<Navigate to={localStorage.getItem('token') ? '/explore' : '/auth'} replace />} />
+              <Route path="/404" element={<NotFound />} />
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </BrowserRouter>
         </DeliveryProvider>

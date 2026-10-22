@@ -10,6 +10,7 @@ import type { Dealer } from '../../services/exploreService';
 import BookingModal from '../../components/explore/BookingModal';
 import { searchDealers } from '../../services/exploreService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 
 export default function Explore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -53,6 +54,7 @@ export default function Explore() {
     }
   });
   const [loading, setLoading] = useState(false);
+  const showSkeleton = useDelayedLoading(loading, 300);
   const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
 
   // Synchronize vehicleType from sessionStorage/localStorage when modals change
@@ -68,9 +70,10 @@ export default function Explore() {
   // On mount: if user had already searched, trigger fresh search to ensure data is updated
   useEffect(() => {
     if (location && startDate && endDate && hasSearched) {
+      setLoading(true);
       searchDealers(location, startDate, endDate, { ...filters, vehicleType }).then(results => {
         setDealers(results);
-      }).catch(console.error);
+      }).catch(console.error).finally(() => setLoading(false));
     }
   }, []);
 
@@ -262,10 +265,8 @@ export default function Explore() {
               </div>
             ) : (
               <>
-                {loading ? (
-                  <div className="flex justify-center items-center h-64">
-                    <div className="w-10 h-10 border-4 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
-                  </div>
+                {showSkeleton ? (
+                  <ExploreResultsSkeleton />
                 ) : (
                   <>
                     <div className="mb-6">
