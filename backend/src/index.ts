@@ -5,12 +5,14 @@ import authRoutes from './routes/auth.routes';
 import deliveryRoutes from './routes/delivery.routes';
 import dealerRoutes from './routes/dealer.routes';
 import passport from './utils/passport';
+import rateLimiter from './rateLimiter';
 
 const app = express();
 
 app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 app.use(passport.initialize());
+app.use(rateLimiter);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/delivery', deliveryRoutes);

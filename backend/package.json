@@ -19,6 +19,7 @@
     "dotenv": "^18.0.6",
     "express": "^5.2.1",
     "google-auth-library": "^10.9.1",
+    "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.3",
     "nodemailer": "^10.0.16",
     "passport": "^0.7.0",
@@ -28,6 +29,7 @@
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/ioredis": "^4.28.10",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.4",
     "@types/nodemailer": "^8.0.2",
