@@ -19,7 +19,7 @@
       "identityStatus": "APPROVED",
       "locationStatus": "APPROVED",
       "createdAt": "2026-10-16T18:20:38.461Z",
-      "updatedAt": "2026-10-22T10:12:23.135Z"
+      "updatedAt": "2026-10-23T05:38:29.375Z"
     }
   ],
   "vehicles": [
@@ -37,7 +37,7 @@
       "rcDocUrl": "",
       "odometer": 0,
       "isSanitized": true,
-      "sanitizationPolicy": "Fully sanitised with disinfectant before handover",
+      "sanitizationPolicy": "Deep cleaned & Safety Checked",
       "mileagePolicy": "limited",
       "includedKmPerDay": 350,
       "extraKmCharge": 105,
@@ -50,7 +50,7 @@
       "listingStatus": "APPROVED",
       "availabilityStatus": "AVAILABLE",
       "createdAt": "2026-10-16T16:30:10.730Z",
-      "updatedAt": "2026-10-22T10:12:23.135Z",
+      "updatedAt": "2026-10-23T05:38:29.375Z",
       "deliveryOption": "self_pickup",
       "depositAmount": 0
     },
@@ -75,8 +75,8 @@
       "availabilityStatus": "AVAILABLE",
       "deliveryOption": "self_pickup",
       "isSanitized": true,
-      "sanitizationPolicy": "Sanitised thoroughly before every handover",
-      "updatedAt": "2026-10-22T10:12:23.135Z",
+      "sanitizationPolicy": "Deep cleaned & Safety Checked",
+      "updatedAt": "2026-10-23T05:38:29.375Z",
       "depositAmount": 0
     },
     {
@@ -100,8 +100,8 @@
       "availabilityStatus": "AVAILABLE",
       "deliveryOption": "self_pickup",
       "isSanitized": true,
-      "sanitizationPolicy": "Sanitised thoroughly before every handover",
-      "updatedAt": "2026-10-22T10:12:23.135Z",
+      "sanitizationPolicy": "Deep cleaned & Safety Checked",
+      "updatedAt": "2026-10-23T05:38:29.375Z",
       "depositAmount": 0
     }
   ],

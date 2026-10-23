@@ -138,15 +138,21 @@ export default function CarDetailModal({
               <span className="text-white font-medium">{car.fuelType}</span>
             </div>
             {car.vehicleType !== 'bike' && (
-              <div className={`flex justify-between items-center py-1 ${car.variant ? 'border-b border-gray-800/60' : ''}`}>
+              <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
                 <span className="text-gray-400">Seating Capacity</span>
                 <span className="text-white font-medium">{car.seats} Passengers</span>
               </div>
             )}
             {car.vehicleType !== 'bike' && car.variant && (
-              <div className="flex justify-between items-center py-1">
+              <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
                 <span className="text-gray-400">Variant</span>
                 <span className="text-white font-medium">{car.variant}</span>
+              </div>
+            )}
+            {car.vehicleType !== 'bike' && (
+              <div className="flex justify-between items-center py-1">
+                <span className="text-gray-400">Air Conditioning</span>
+                <span className="text-white font-medium">Yes</span>
               </div>
             )}
             {car.depositAmount ? (
@@ -235,10 +241,10 @@ export default function CarDetailModal({
           {/* Car features list */}
           <ul className="space-y-2.5 mb-4 font-sans">
             <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
-              <span className="text-[#2B5CE0] font-bold">✓</span> {car.sanitizationPolicy || 'Regularly serviced & sanitised before every trip'}
+              <span className="text-[#2B5CE0] font-bold">✓</span> Deep cleaned &amp; Safety Checked
             </li>
             <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
-              <span className="text-[#2B5CE0] font-bold">✓</span> Verified RC registration & comprehensive coverage
+              <span className="text-[#2B5CE0] font-bold">✓</span> Verified RC registration &amp; comprehensive coverage
             </li>
           </ul>
         </div>

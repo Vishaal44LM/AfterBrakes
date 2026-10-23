@@ -236,7 +236,7 @@ function getLocalDealersFallback(
           availabilityStatus: v.availabilityStatus || 'AVAILABLE',
           deliveryOption: v.deliveryOption || 'delivery_and_pickup',
           isSanitized: v.isSanitized ?? true,
-          sanitizationPolicy: v.sanitizationPolicy || 'Fully sanitised before every trip',
+          sanitizationPolicy: v.sanitizationPolicy || 'Deep cleaned & Safety Checked',
           dealerName: profile.businessName || 'After Brakes Partner',
           dealerId: profile.id,
           dealerCoordinates: { lat: profile.latitude || 12.8534106, lng: profile.longitude || 80.0680474 },

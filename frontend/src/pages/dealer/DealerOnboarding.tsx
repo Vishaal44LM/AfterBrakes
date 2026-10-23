@@ -89,7 +89,7 @@ const DEFAULT_CAR: VehicleFormData = {
   rcNumber: '',
   rcDocUrl: '',
   isSanitized: true,
-  sanitizationPolicy: 'Fully sanitised with disinfectant before handover',
+  sanitizationPolicy: 'Deep cleaned & Safety Checked',
   mileagePolicy: 'unlimited',
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
@@ -110,7 +110,7 @@ const DEFAULT_BIKE: VehicleFormData = {
   rcNumber: '',
   rcDocUrl: '',
   isSanitized: true,
-  sanitizationPolicy: 'Fully sanitised & cleaned before handover',
+  sanitizationPolicy: 'Deep cleaned & Safety Checked',
   mileagePolicy: 'unlimited',
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
@@ -1961,7 +1961,7 @@ export default function DealerOnboarding() {
                             className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
                           />
                           <label htmlFor="isBikeSanitized" className="text-xs text-gray-300 cursor-pointer">
-                            Vehicle is fully sanitised & cleaned before handover
+                            Deep cleaned &amp; Safety Checked
                           </label>
                         </div>
                       </div>
@@ -2074,27 +2074,28 @@ export default function DealerOnboarding() {
                           <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
                           <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 6hr rentals</span>
                         </div>
-                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        <div className="grid grid-cols-3 gap-2">
                           {[1, 2, 3, 4, 5, 6].map(hr => {
                             const p = Number(currentBike.pricePerDay) || 0;
                             const defs = getDefaultHourlyRates(p, true);
                             const val = currentBike.hourlyRates?.[hr] !== undefined ? currentBike.hourlyRates[hr] : (p > 0 ? defs[hr] : '');
                             return (
-                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2 text-center">
+                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2.5 text-center">
                                 <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
-                                <div className="flex items-center justify-center gap-0.5">
-                                  <span className="text-xs text-gray-400 font-bold">₹</span>
+                                <div className="flex items-center justify-center gap-1">
+                                  <span className="text-xs text-gray-400 font-bold shrink-0">₹</span>
                                   <input
                                     type="number"
                                     min="0"
-                                    value={val ?? ''}
+                                    value={val === 0 ? '' : (val ?? '')}
+                                    onFocus={(e) => e.target.select()}
                                     onChange={(e) => {
                                       const num = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
                                       const currentRates: Record<number, number> = { ...(currentBike.hourlyRates || (defs as Record<number, number>)) };
                                       currentRates[hr] = num;
                                       updateCurrentBike({ hourlyRates: currentRates });
                                     }}
-                                    className="w-full bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none"
+                                    className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                     placeholder="0"
                                   />
                                 </div>
@@ -2408,23 +2409,32 @@ export default function DealerOnboarding() {
                         </div>
                       </div>
 
-                      {/* RC Number */}
-                      <div>
-                        <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number *</label>
-                        <input
-                          type="text"
-                          value={currentCar.rcNumber}
-                          onChange={(e) => {
-                            const val = e.target.value.toUpperCase();
-                            updateCurrentCar({ rcNumber: val });
-                            if (val.trim()) clearInvalidField('carRcNumber');
-                          }}
-                          className={`w-full bg-[#1A1A1A] rounded-xl px-2.5 py-2 text-xs text-white font-mono uppercase focus:outline-none ${
-                            invalidFields.has('carRcNumber')
-                              ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                              : 'border border-gray-700'
-                          }`}
-                        />
+                      {/* RC Number & Air Conditioning */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number *</label>
+                          <input
+                            type="text"
+                            value={currentCar.rcNumber}
+                            onChange={(e) => {
+                              const val = e.target.value.toUpperCase();
+                              updateCurrentCar({ rcNumber: val });
+                              if (val.trim()) clearInvalidField('carRcNumber');
+                            }}
+                            className={`w-full bg-[#1A1A1A] rounded-xl px-2.5 py-2 text-xs text-white font-mono uppercase focus:outline-none ${
+                              invalidFields.has('carRcNumber')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                            }`}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Air Conditioning</label>
+                          <div className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-semibold flex items-center justify-between">
+                            <span>Yes</span>
+                            <span className="text-[10px] text-gray-400 font-normal">Standard</span>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
@@ -2441,7 +2451,7 @@ export default function DealerOnboarding() {
                             className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
                           />
                           <label htmlFor="isSanitized" className="text-xs text-gray-300 cursor-pointer">
-                            Vehicle is fully sanitised & vacuumed before handover
+                            Deep cleaned &amp; Safety Checked
                           </label>
                         </div>
                       </div>
@@ -2554,27 +2564,28 @@ export default function DealerOnboarding() {
                           <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
                           <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 8hr rentals</span>
                         </div>
-                        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                        <div className="grid grid-cols-4 gap-2">
                           {[1, 2, 3, 4, 5, 6, 7, 8].map(hr => {
                             const p = Number(currentCar.pricePerDay) || 0;
                             const defs = getDefaultHourlyRates(p, false);
                             const val = currentCar.hourlyRates?.[hr] !== undefined ? currentCar.hourlyRates[hr] : (p > 0 ? defs[hr] : '');
                             return (
-                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2 text-center">
+                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2.5 text-center">
                                 <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
-                                <div className="flex items-center justify-center gap-0.5">
-                                  <span className="text-xs text-gray-400 font-bold">₹</span>
+                                <div className="flex items-center justify-center gap-1">
+                                  <span className="text-xs text-gray-400 font-bold shrink-0">₹</span>
                                   <input
                                     type="number"
                                     min="0"
-                                    value={val ?? ''}
+                                    value={val === 0 ? '' : (val ?? '')}
+                                    onFocus={(e) => e.target.select()}
                                     onChange={(e) => {
                                       const num = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
                                       const currentRates: Record<number, number> = { ...(currentCar.hourlyRates || (defs as Record<number, number>)) };
                                       currentRates[hr] = num;
                                       updateCurrentCar({ hourlyRates: currentRates });
                                     }}
-                                    className="w-full bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none"
+                                    className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                     placeholder="0"
                                   />
                                 </div>

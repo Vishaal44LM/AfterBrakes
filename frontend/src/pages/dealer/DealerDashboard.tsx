@@ -1787,23 +1787,32 @@ export default function DealerDashboard() {
                 </div>
               </div>
 
-              {/* Seats & RC Number */}
+              {/* Seats, Air Conditioning & RC Number */}
               {editingVehicle?.vehicleType !== 'bike' ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats</label>
-                    <div className="relative">
-                      <select
-                        value={editSeats}
-                        onChange={(e) => setEditSeats(parseInt(e.target.value) || 5)}
-                        className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
-                      >
-                        <option value={4}>4 Seater</option>
-                        <option value={5}>5 Seater</option>
-                        <option value={7}>7 Seater</option>
-                        <option value={8}>8 Seater</option>
-                      </select>
-                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats</label>
+                      <div className="relative">
+                        <select
+                          value={editSeats}
+                          onChange={(e) => setEditSeats(parseInt(e.target.value) || 5)}
+                          className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                        >
+                          <option value={4}>4 Seater</option>
+                          <option value={5}>5 Seater</option>
+                          <option value={7}>7 Seater</option>
+                          <option value={8}>8 Seater</option>
+                        </select>
+                        <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Air Conditioning</label>
+                      <div className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-medium flex items-center justify-between">
+                        <span>Yes</span>
+                        <span className="text-[10px] text-gray-400">Standard</span>
+                      </div>
                     </div>
                   </div>
                   <div>
@@ -1815,7 +1824,7 @@ export default function DealerDashboard() {
                       className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase"
                     />
                   </div>
-                </div>
+                </>
               ) : (
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate No</label>
@@ -1874,18 +1883,20 @@ export default function DealerDashboard() {
 
                     <div className={`grid ${isBike ? 'grid-cols-3' : 'grid-cols-4'} gap-2 pt-1`}>
                       {hoursList.map((hr) => (
-                        <div key={hr} className="bg-[#111111] border border-gray-700/80 rounded-xl p-2 text-center">
+                        <div key={hr} className="bg-[#111111] border border-gray-700/80 rounded-xl p-2.5 text-center">
                           <label className="text-[10px] text-gray-400 font-bold block mb-1">{hr} hr</label>
-                          <div className="flex items-center justify-center gap-0.5">
-                            <span className="text-xs text-gray-400 font-bold">₹</span>
+                          <div className="flex items-center justify-center gap-1">
+                            <span className="text-xs text-gray-400 font-bold shrink-0">₹</span>
                             <input
                               type="number"
-                              value={editHourlyRates[hr] ?? ''}
+                              min="0"
+                              value={editHourlyRates[hr] === 0 ? '' : (editHourlyRates[hr] ?? '')}
+                              onFocus={(e) => e.target.select()}
                               onChange={(e) => {
                                 const val = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
                                 setEditHourlyRates(prev => ({ ...prev, [hr]: val }));
                               }}
-                              className="w-full bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none"
+                              className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                               placeholder="0"
                             />
                           </div>
@@ -2263,17 +2274,14 @@ export default function DealerDashboard() {
       {/* Delete Dealer Account Modal — no Lucide icons */}
       {showDeleteAccountModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-[#18181C] border border-gray-800 rounded-3xl p-6 max-w-sm w-full space-y-4 text-center shadow-2xl">
-            <div className="w-12 h-12 rounded-full bg-red-500/15 border border-red-500/30 text-red-500 mx-auto flex items-center justify-center text-xl font-bold">
-              !
-            </div>
+          <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
             <div>
-              <h3 className="text-lg font-bold text-white">Delete dealer account?</h3>
+              <h3 className="text-base font-bold text-white">Delete dealer account?</h3>
               <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
                 Are you sure you want to permanently delete your dealership account? All your vehicle listings, bookings, and business records will be permanently removed. This action cannot be undone.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 pt-2">
+            <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
                 disabled={isDeletingAccount}
