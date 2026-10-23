@@ -199,7 +199,7 @@ export default function Explore() {
                     {formatDateDisplay()}
                   </span>
                   {formatTimeDisplay() && (
-                    <span className="text-blue-400 font-medium text-xs whitespace-nowrap shrink-0">
+                    <span className="text-white font-medium text-xs whitespace-nowrap shrink-0">
                       {formatTimeDisplay()}
                     </span>
                   )}
