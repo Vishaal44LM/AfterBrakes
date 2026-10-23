@@ -187,21 +187,12 @@ export default function Explore() {
                 </button>
               </div>
             ) : (
-              /* Split Bar: Search Icon, Date/Time Pill, Filters Button */
-              <div className="flex items-center gap-2.5">
-                {/* Search Icon Button */}
-                <button 
-                  onClick={() => setIsSearchOpen(true)}
-                  className="w-13 h-13 sm:w-14 sm:h-14 bg-[#2A2A2A] border border-gray-700 rounded-full flex items-center justify-center shadow-lg transition-transform hover:bg-[#333333] active:scale-95 shrink-0"
-                  aria-label="Search"
-                >
-                  <Search size={20} className="text-white" />
-                </button>
-
+              /* Header Bar: Date/Time Pill & Filters Button centered */
+              <div className="flex items-center justify-center gap-2.5">
                 {/* Separate Card for Date & Time */}
                 <button 
                   onClick={() => setIsSearchOpen(true)}
-                  className="flex-1 bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-12 min-w-0 group"
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-12 min-w-0 group cursor-pointer"
                 >
                   <Calendar size={17} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-xs sm:text-sm truncate">
@@ -222,7 +213,7 @@ export default function Explore() {
                 {/* Filters Button */}
                 <button 
                   onClick={() => setIsFilterOpen(true)}
-                  className="w-12 h-12 flex items-center justify-center text-gray-300 hover:text-white transition-colors shrink-0"
+                  className="w-11 h-11 flex items-center justify-center text-gray-300 hover:text-white transition-colors shrink-0 cursor-pointer"
                   aria-label="Filters"
                 >
                   <SlidersHorizontal size={20} />
