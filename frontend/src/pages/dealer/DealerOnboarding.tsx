@@ -1146,7 +1146,7 @@ export default function DealerOnboarding() {
                     clearInvalidField('location');
                     if (isAddressSelected) setIsAddressSelected(false);
                   }}
-                  placeholder="Enter your address"
+
                   className="bg-transparent text-white placeholder-gray-500 text-sm focus:outline-none w-full"
                 />
                 {searchQuery && (
@@ -1252,7 +1252,7 @@ export default function DealerOnboarding() {
                       setAddressData({ ...addressData, businessName: e.target.value });
                       clearInvalidField('businessName');
                     }}
-                    placeholder="e.g. Royal Auto Rentals"
+
                     className="w-full bg-transparent text-sm font-semibold text-white focus:outline-none"
                   />
                 </div>
@@ -1265,7 +1265,7 @@ export default function DealerOnboarding() {
                       type="text"
                       value={addressData.flatHouse}
                       onChange={(e) => setAddressData({ ...addressData, flatHouse: e.target.value })}
-                      placeholder="Shop 4, Building B"
+
                       className="w-full bg-transparent text-sm text-white focus:outline-none"
                     />
                   </div>
@@ -1279,7 +1279,7 @@ export default function DealerOnboarding() {
                         setAddressData({ ...addressData, street: e.target.value });
                         clearInvalidField('street');
                       }}
-                      placeholder="GST Road"
+
                       className="w-full bg-transparent text-sm text-white font-medium focus:outline-none"
                     />
                   </div>
@@ -1290,7 +1290,7 @@ export default function DealerOnboarding() {
                       type="text"
                       value={addressData.landmark}
                       onChange={(e) => setAddressData({ ...addressData, landmark: e.target.value })}
-                      placeholder="Opposite Metro Station"
+
                       className="w-full bg-transparent text-sm text-white focus:outline-none"
                     />
                   </div>
@@ -1301,7 +1301,7 @@ export default function DealerOnboarding() {
                       type="text"
                       value={addressData.locality}
                       onChange={(e) => setAddressData({ ...addressData, locality: e.target.value })}
-                      placeholder="Urapakkam"
+
                       className="w-full bg-transparent text-sm text-white focus:outline-none"
                     />
                   </div>
@@ -1315,7 +1315,7 @@ export default function DealerOnboarding() {
                         setAddressData({ ...addressData, city: e.target.value });
                         clearInvalidField('city');
                       }}
-                      placeholder="Chennai"
+
                       className="w-full bg-transparent text-sm text-white focus:outline-none"
                     />
                   </div>
@@ -1329,7 +1329,7 @@ export default function DealerOnboarding() {
                         setAddressData({ ...addressData, state: e.target.value });
                         clearInvalidField('state');
                       }}
-                      placeholder="Tamil Nadu"
+
                       className="w-full bg-transparent text-sm text-white focus:outline-none"
                     />
                   </div>
@@ -1343,7 +1343,7 @@ export default function DealerOnboarding() {
                         setAddressData({ ...addressData, pincode: e.target.value });
                         clearInvalidField('pincode');
                       }}
-                      placeholder="603202"
+
                       className="w-full bg-transparent text-sm text-white font-mono focus:outline-none"
                     />
                   </div>
@@ -1402,7 +1402,7 @@ export default function DealerOnboarding() {
                     setIdentityData({ ...identityData, legalName: e.target.value });
                     clearInvalidField('legalName');
                   }}
-                  placeholder="Karthik Raja"
+
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white focus:outline-none transition-colors ${
                     invalidFields.has('legalName') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
                   }`}
@@ -2194,7 +2194,6 @@ export default function DealerOnboarding() {
                                       updateCurrentBike({ hourlyRates: currentRates });
                                     }}
                                     className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                    placeholder="0"
                                   />
                                 </div>
                               </div>
@@ -2214,7 +2213,6 @@ export default function DealerOnboarding() {
                             value={currentBike.depositAmount ?? ''}
                             onChange={(e) => updateCurrentBike({ depositAmount: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
                             className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            placeholder="0"
                           />
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">
@@ -2684,7 +2682,6 @@ export default function DealerOnboarding() {
                                       updateCurrentCar({ hourlyRates: currentRates });
                                     }}
                                     className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                    placeholder="0"
                                   />
                                 </div>
                               </div>
@@ -2704,7 +2701,6 @@ export default function DealerOnboarding() {
                             value={currentCar.depositAmount ?? ''}
                             onChange={(e) => updateCurrentCar({ depositAmount: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
                             className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            placeholder="0"
                           />
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">
@@ -2724,9 +2720,6 @@ export default function DealerOnboarding() {
           <div className="flex flex-col gap-5 animate-in fade-in">
             <div>
               <h1 className="text-2xl font-bold text-white tracking-tight">Payout Setup</h1>
-              <p className="text-xs text-gray-400 mt-1 leading-relaxed">
-                Add your bank and PAN card details to receive direct rental payouts securely.
-              </p>
             </div>
 
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-5 space-y-4">
@@ -2737,7 +2730,7 @@ export default function DealerOnboarding() {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Rahul Sharma"
+
                   value={payoutData.accountHolderName}
                   onChange={(e) => {
                     clearInvalidField('accountHolderName');
@@ -2759,7 +2752,7 @@ export default function DealerOnboarding() {
                 <input
                   type="text"
                   inputMode="numeric"
-                  placeholder="e.g. 123456789012"
+
                   value={payoutData.accountNumber}
                   onChange={(e) => {
                     clearInvalidField('accountNumber');
@@ -2782,7 +2775,7 @@ export default function DealerOnboarding() {
                 <input
                   type="text"
                   maxLength={11}
-                  placeholder="e.g. HDFC0001234"
+
                   value={payoutData.ifscCode}
                   onChange={(e) => {
                     clearInvalidField('ifscCode');
@@ -2806,7 +2799,7 @@ export default function DealerOnboarding() {
                 <input
                   type="text"
                   maxLength={10}
-                  placeholder="e.g. ABCDE1234F"
+
                   value={payoutData.panNumber}
                   onChange={(e) => {
                     clearInvalidField('panNumber');

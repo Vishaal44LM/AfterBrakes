@@ -713,7 +713,6 @@ export default function DeliveryMap({
               </svg>
               <input
                 type="text"
-                placeholder={activeMapTab === 'delivery' ? 'Search location in India or enter address' : 'Search return pickup location'}
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);

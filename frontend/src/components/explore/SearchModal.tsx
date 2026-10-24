@@ -284,7 +284,6 @@ export default function SearchModal({
             <div className="relative">
               <input 
                 type="text"
-                placeholder="Enter city or area"
                 value={location}
                 onChange={e => {
                   setLocation(e.target.value);

@@ -81,7 +81,6 @@ export default function DealerView({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search in ${dealer.name}`}
             className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500 text-sm sm:text-base"
           />
           {searchQuery && (

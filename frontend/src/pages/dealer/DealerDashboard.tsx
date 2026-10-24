@@ -1873,7 +1873,6 @@ export default function DealerDashboard() {
                   value={editDepositAmount}
                   onChange={(e) => setEditDepositAmount(Math.max(0, parseInt(e.target.value) || 0))}
                   className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-sm text-white font-mono font-bold"
-                  placeholder="0"
                 />
                 <span className="text-[10px] text-gray-400 block mt-1">
                   Refundable security deposit collected directly from customer at delivery.
@@ -1911,7 +1910,6 @@ export default function DealerDashboard() {
                                 setEditHourlyRates(prev => ({ ...prev, [hr]: val }));
                               }}
                               className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              placeholder="0"
                             />
                           </div>
                         </div>

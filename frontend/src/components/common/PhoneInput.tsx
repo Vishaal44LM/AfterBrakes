@@ -12,7 +12,6 @@ import {
 interface PhoneInputProps {
   value?: string;
   onChange: (fullPhoneNumber: string) => void;
-  placeholder?: string;
   required?: boolean;
   disabled?: boolean;
   id?: string;
@@ -26,7 +25,6 @@ interface PhoneInputProps {
 export default function PhoneInput({
   value = '',
   onChange,
-  placeholder,
   required = false,
   disabled = false,
   id,
@@ -175,7 +173,6 @@ export default function PhoneInput({
             disabled={disabled}
             value={nationalNumber}
             onChange={handleNumberChange}
-            placeholder={placeholder || selectedCountry.placeholder}
             className={`w-full px-3.5 py-2.5 bg-[#2A2A2A] rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors font-mono tracking-wide ${inputClassName} ${
               hasError
                 ? 'border border-red-500/80 ring-1 ring-red-500/30'
@@ -197,7 +194,6 @@ export default function PhoneInput({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search country or code..."
                 className="bg-transparent border-none text-xs text-white placeholder-gray-500 focus:outline-none w-full"
               />
             </div>

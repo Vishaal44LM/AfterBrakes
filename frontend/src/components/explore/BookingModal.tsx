@@ -501,7 +501,6 @@ export default function BookingModal({
                     ? 'border border-red-500/80 ring-1 ring-red-500/30'
                     : 'border border-gray-700'
                 }`}
-                placeholder="As per your ID"
               />
             </div>
             

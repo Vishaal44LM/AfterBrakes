@@ -272,7 +272,6 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
                   if (isEmailInvalid) setIsEmailInvalid(false);
                   if (sendErrorMessage) setSendErrorMessage(null);
                 }}
-                placeholder="Enter email address (e.g. user@example.com)"
                 className={`w-full bg-[#101010] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-white transition-colors ${
                   isEmailInvalid
                     ? 'border border-red-500/80 ring-1 ring-red-500/30'

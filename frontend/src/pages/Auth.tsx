@@ -247,7 +247,6 @@ export default function Auth() {
                         ? 'border border-red-500/80 ring-1 ring-red-500/30'
                         : 'border border-gray-600'
                     }`}
-                    placeholder="Email"
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
@@ -316,7 +315,6 @@ export default function Auth() {
                       onKeyDown={(e) => handleOtpKeyDown(index, e)}
                       onFocus={(e) => e.target.select()}
                       className="w-8 h-10 sm:w-10 sm:h-12 text-center text-2xl bg-transparent text-white border-none focus:outline-none focus:ring-0 placeholder-gray-500 font-medium tracking-widest caret-transparent"
-                      placeholder="-"
                       autoComplete="one-time-code"
                     />
                   ))}
