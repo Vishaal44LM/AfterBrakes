@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Cookie } from 'lucide-react';
 
 const COOKIE_KEY = 'ab_cookie_consent';
 
@@ -43,36 +42,33 @@ export default function CookieBanner() {
       `}</style>
 
       <div
-        className="pointer-events-auto w-full max-w-md bg-[#111111] border border-gray-700/80 rounded-2xl shadow-2xl shadow-black/60 px-5 py-4 flex flex-col gap-3"
+        className="pointer-events-auto w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-2xl shadow-black/70 p-4 sm:p-4.5 flex flex-col gap-3"
         style={{ backdropFilter: 'blur(16px)' }}
       >
-        {/* Top row — icon + message */}
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#2B5CE0]/15 border border-[#2B5CE0]/30 flex items-center justify-center shrink-0 mt-0.5">
-            <Cookie size={18} className="text-[#4B7FFF]" />
-          </div>
-          <p className="text-[13px] text-gray-300 leading-relaxed">
-            We use cookies to enhance your experience, remember your preferences, and keep your sessions secure.
-          </p>
-        </div>
+        {/* Message */}
+        <p className="text-xs sm:text-[13px] text-gray-300 leading-relaxed">
+          We use cookies to enhance your experience, remember your preferences, and keep your sessions secure.
+        </p>
 
-        {/* Bottom row — accept + privacy policy on same line */}
-        <div className="flex items-center justify-between gap-3">
+        {/* Action row — Privacy Policy link + Accept button */}
+        <div className="flex items-center justify-between gap-3 pt-0.5">
           <button
+            type="button"
             onClick={() => {
               handleAccept();
               navigate('/legal');
             }}
-            className="text-xs text-gray-500 hover:text-gray-300 underline underline-offset-2 transition-colors whitespace-nowrap"
+            className="text-xs text-gray-400 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             Privacy Policy
           </button>
 
           <button
+            type="button"
             onClick={handleAccept}
-            className="flex-1 max-w-[160px] py-2.5 px-4 bg-[#2B5CE0] hover:bg-[#3B6CF0] active:scale-[0.97] text-white text-xs font-bold rounded-xl transition-all duration-150 ml-auto"
+            className="py-2 px-4 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.98] text-white text-xs font-bold rounded-xl transition-all cursor-pointer shadow-md shadow-blue-900/30 ml-auto"
           >
-            Accept & Continue
+            Accept &amp; Continue
           </button>
         </div>
       </div>
