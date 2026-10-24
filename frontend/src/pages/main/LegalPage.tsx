@@ -173,7 +173,13 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
       <div className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-sm pt-8 pb-4 px-5 border-b border-gray-800/60">
         <div className="flex items-center gap-3 mb-5">
           <button
-            onClick={() => navigate(-1)}
+            onClick={() => {
+              if (side === 'dealer') {
+                navigate('/dealer/dashboard?tab=profile');
+              } else {
+                navigate(-1);
+              }
+            }}
             className="w-9 h-9 rounded-full bg-[#2A2A2A] hover:bg-[#333333] border border-gray-700 flex items-center justify-center transition-colors shrink-0"
           >
             <ArrowLeft size={16} className="text-white" />

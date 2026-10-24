@@ -292,7 +292,7 @@ function DealerVehicleCard({
 
 export default function DealerDashboard() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'listings' | 'bookings' | 'calendar' | 'profile'>(() => {
     const tabParam = searchParams.get('tab');
     if (tabParam === 'profile' || tabParam === 'bookings' || tabParam === 'calendar' || tabParam === 'listings') {
@@ -300,6 +300,11 @@ export default function DealerDashboard() {
     }
     return 'listings';
   });
+
+  const handleTabChange = (tab: 'listings' | 'bookings' | 'calendar' | 'profile') => {
+    setActiveTab(tab);
+    setSearchParams({ tab }, { replace: true });
+  };
 
   const mainRef = useRef<HTMLElement>(null);
 
@@ -1541,7 +1546,7 @@ export default function DealerDashboard() {
             {/* 1. Listings with FileText Icon */}
             <li className="flex-1">
               <button
-                onClick={() => setActiveTab('listings')}
+                onClick={() => handleTabChange('listings')}
                 className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
                   activeTab === 'listings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}
@@ -1561,7 +1566,7 @@ export default function DealerDashboard() {
             {/* 2. Bookings */}
             <li className="flex-1">
               <button
-                onClick={() => setActiveTab('bookings')}
+                onClick={() => handleTabChange('bookings')}
                 className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
                   activeTab === 'bookings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}
@@ -1581,7 +1586,7 @@ export default function DealerDashboard() {
             {/* 3. Calendar */}
             <li className="flex-1">
               <button
-                onClick={() => setActiveTab('calendar')}
+                onClick={() => handleTabChange('calendar')}
                 className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
                   activeTab === 'calendar' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}
@@ -1601,7 +1606,7 @@ export default function DealerDashboard() {
             {/* 4. Profile */}
             <li className="flex-1">
               <button
-                onClick={() => setActiveTab('profile')}
+                onClick={() => handleTabChange('profile')}
                 className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
                   activeTab === 'profile' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}

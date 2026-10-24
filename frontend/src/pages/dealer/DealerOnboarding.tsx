@@ -519,7 +519,7 @@ export default function DealerOnboarding() {
       navigate('/dealer/dashboard?tab=listings');
       return;
     }
-    if (isEditMode) {
+    if (isEditMode || searchParams.get('editPayout') === 'true' || isBranchMode) {
       navigate('/dealer/dashboard?tab=profile');
       return;
     }
@@ -2916,11 +2916,13 @@ export default function DealerOnboarding() {
             )}
 
             <div className={`flex items-center ${isAddingCarMode ? 'justify-end' : 'justify-between'} pt-1`}>
-              {!isAddingCarMode && currentStep > 1 && (
+              {!isAddingCarMode && (currentStep > 1 || isEditMode || searchParams.get('editPayout') === 'true') && (
                 <button
                   type="button"
                   onClick={() => {
-                    if (currentStep === 2 && mapAdjustMode) {
+                    if (currentStep === 1 && isEditMode) {
+                      navigate('/dealer/dashboard?tab=profile');
+                    } else if (currentStep === 2 && mapAdjustMode) {
                       setMapAdjustMode(false);
                     } else if (currentStep === 6) {
                       if (searchParams.get('editPayout') === 'true') {
@@ -2950,12 +2952,12 @@ export default function DealerOnboarding() {
                       setCurrentStep(prev => prev - 1);
                     }
                   }}
-                  className="text-sm font-semibold text-gray-300 hover:text-white underline"
+                  className="text-sm font-semibold text-gray-300 hover:text-white underline cursor-pointer"
                 >
                   Back
                 </button>
               )}
-              {!isAddingCarMode && currentStep === 1 && <div />}
+              {!isAddingCarMode && currentStep === 1 && !isEditMode && !searchParams.get('editPayout') && <div />}
 
               {currentStep === 1 && (
                 <button
