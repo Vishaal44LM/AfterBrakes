@@ -34,6 +34,16 @@ export interface InMemoryDealer {
   identityStatus: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
   locationStatus: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
   rejectionReason?: string;
+  bankAccountHolder?: string;
+  bankAccountNumber?: string;
+  bankIfsc?: string;
+  panNumber?: string;
+  payoutDetails?: {
+    accountHolderName: string;
+    accountNumber: string;
+    ifscCode: string;
+    panNumber: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -842,6 +852,100 @@ router.delete('/vehicles/:id', async (req: Request, res: Response) => {
   return res.status(404).json({
     success: false,
     message: 'Vehicle not found.'
+  });
+});
+
+/**
+ * POST /api/dealer/onboarding/payout
+ * Save dealer payout bank details & PAN
+ */
+router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, res: Response) => {
+  const dealerId = getDealerId(req);
+  const { accountHolderName, accountNumber, ifscCode, panNumber, branchId } = req.body;
+
+  if (!accountHolderName || !accountNumber || !ifscCode || !panNumber) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please enter all of the required fields.'
+    });
+  }
+
+  const targetId = branchId || dealerId;
+  let dealer = memoryDealers.get(targetId) || memoryDealers.get(dealerId);
+  if (!dealer) {
+    dealer = {
+      id: targetId,
+      userId: (req as any).userId || 'current-user',
+      businessName: 'After Brakes Partner',
+      country: 'India',
+      city: 'Chennai',
+      state: 'Tamil Nadu',
+      fullAddress: 'Grand Southern Trunk Road, Nandhivaram, Chennai',
+      latitude: 12.834,
+      longitude: 80.065,
+      applicationStatus: 'DRAFT',
+      identityStatus: 'NOT_SUBMITTED',
+      locationStatus: 'NOT_SUBMITTED',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  dealer.bankAccountHolder = String(accountHolderName).trim();
+  dealer.bankAccountNumber = String(accountNumber).trim();
+  dealer.bankIfsc = String(ifscCode).trim().toUpperCase();
+  dealer.panNumber = String(panNumber).trim().toUpperCase();
+  dealer.payoutDetails = {
+    accountHolderName: dealer.bankAccountHolder,
+    accountNumber: dealer.bankAccountNumber,
+    ifscCode: dealer.bankIfsc,
+    panNumber: dealer.panNumber
+  };
+  dealer.updatedAt = new Date().toISOString();
+
+  memoryDealers.set(dealer.id, dealer);
+  saveStoreToDisk();
+
+  try {
+    await (prisma as any).dealer?.updateMany({
+      where: { id: dealer.id },
+      data: {
+        bankAccountHolder: dealer.bankAccountHolder,
+        bankAccountNumber: dealer.bankAccountNumber,
+        bankIfsc: dealer.bankIfsc,
+        panNumber: dealer.panNumber
+      }
+    });
+  } catch (err) {
+    // In-memory fallback is already updated
+  }
+
+  return res.json({
+    success: true,
+    message: 'Payout details saved successfully',
+    payoutDetails: dealer.payoutDetails,
+    dealer
+  });
+});
+
+/**
+ * GET /api/dealer/onboarding/payout
+ * Retrieve dealer payout bank details & PAN
+ */
+router.get('/onboarding/payout', authenticateDealerUser, async (req: Request, res: Response) => {
+  const dealerId = getDealerId(req);
+  const dealer = memoryDealers.get(dealerId);
+
+  const payout = dealer?.payoutDetails || (dealer?.bankAccountNumber ? {
+    accountHolderName: dealer.bankAccountHolder || '',
+    accountNumber: dealer.bankAccountNumber || '',
+    ifscCode: dealer.bankIfsc || '',
+    panNumber: dealer.panNumber || ''
+  } : null);
+
+  return res.json({
+    success: true,
+    payoutDetails: payout
   });
 });
 

@@ -24,10 +24,22 @@ export interface DealerProfile {
   rating?: number;
   ratingCount?: number;
   applicationStatus: 'DRAFT' | 'SUBMITTED' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+  locationStatus?: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
   identityStatus: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
-  locationStatus: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
   rejectionReason?: string;
   vehicleCount?: number;
+  bankAccountHolder?: string;
+  bankAccountNumber?: string;
+  bankIfsc?: string;
+  panNumber?: string;
+  payoutDetails?: DealerPayoutDetails;
+}
+
+export interface DealerPayoutDetails {
+  accountHolderName: string;
+  accountNumber: string;
+  ifscCode: string;
+  panNumber: string;
 }
 
 export interface VehicleListing {
@@ -801,6 +813,46 @@ export const deleteDealerAccount = async (): Promise<boolean> => {
   localStorage.removeItem('ab_dealer_profile');
   localStorage.removeItem('ab_dealer_vehicles');
   localStorage.removeItem('ab_dealer_bookings');
+  localStorage.removeItem('ab_dealer_payout');
   return true;
+};
+
+export const saveDealerPayoutSetup = async (data: DealerPayoutDetails & { branchId?: string }) => {
+  const cached = localStorage.getItem('ab_dealer_profile');
+  if (cached) {
+    try {
+      const p = JSON.parse(cached);
+      p.payoutDetails = data;
+      p.bankAccountHolder = data.accountHolderName;
+      p.bankAccountNumber = data.accountNumber;
+      p.bankIfsc = data.ifscCode;
+      p.panNumber = data.panNumber;
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
+    } catch {}
+  }
+  localStorage.setItem('ab_dealer_payout', JSON.stringify(data));
+
+  try {
+    const res = await axios.post(`${API_URL}/dealer/onboarding/payout`, data, { headers: getAuthHeaders() });
+    return res.data;
+  } catch (e) {
+    console.warn('Payout setup API error, saved locally', e);
+    return { success: true, payoutDetails: data };
+  }
+};
+
+export const getDealerPayoutSetup = async (): Promise<DealerPayoutDetails | null> => {
+  const cached = localStorage.getItem('ab_dealer_payout');
+  if (cached) {
+    try { return JSON.parse(cached); } catch {}
+  }
+  try {
+    const res = await axios.get(`${API_URL}/dealer/onboarding/payout`, { headers: getAuthHeaders() });
+    if (res.data?.success && res.data.payoutDetails) {
+      localStorage.setItem('ab_dealer_payout', JSON.stringify(res.data.payoutDetails));
+      return res.data.payoutDetails;
+    }
+  } catch {}
+  return null;
 };
 

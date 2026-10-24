@@ -93,6 +93,10 @@ model Dealer {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
+  bankAccountHolder String?
+  bankAccountNumber String?
+  bankIfsc          String?
+  panNumber         String?
   identityDoc      DealerIdentityDoc?
   vehicles         Vehicle[]
   bookings         Booking[]

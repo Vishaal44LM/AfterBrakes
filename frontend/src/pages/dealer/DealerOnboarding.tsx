@@ -13,7 +13,9 @@ import {
   uploadShopPhoto, 
   saveVehicleListing, 
   submitDealerApplication,
-  getDealerProfile 
+  getDealerProfile,
+  saveDealerPayoutSetup,
+  getDealerPayoutSetup
 } from '../../services/dealerService';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
@@ -128,8 +130,9 @@ export default function DealerOnboarding() {
   const isBranchMode = searchParams.get('branch') === 'new';
   const branchIdRef = useRef<string>(searchParams.get('branchId') || (isBranchMode ? `branch-${Date.now()}` : ''));
 
-  // Step 1: Location search, Step 2: Address fields & map, Step 3: Identity, Step 4: Shop photo, Step 5: Cars, Step 6: Submitted
+  // Step 1: Location search, Step 2: Address fields & map, Step 3: Identity, Step 4: Shop photo, Step 5: Cars, Step 6: Payout Setup, Step 7: Submitted
   const [currentStep, setCurrentStep] = useState<number>(() => {
+    if (searchParams.get('step') === '6' || searchParams.get('editPayout') === 'true') return 6;
     return (searchParams.get('step') === '5' || searchParams.get('mode') === 'addCar') ? 5 : 1;
   });
 
@@ -223,16 +226,26 @@ export default function DealerOnboarding() {
   const [currentBikeIndex, setCurrentBikeIndex] = useState<number>(0);
   const [bikesList, setBikesList] = useState<VehicleFormData[]>([{ ...DEFAULT_BIKE }]);
 
+  // Step 6 state: Payout Setup
+  const [payoutData, setPayoutData] = useState({
+    accountHolderName: '',
+    accountNumber: '',
+    ifscCode: '',
+    panNumber: ''
+  });
+
   // Sync step if search query parameter changes
   useEffect(() => {
-    if (searchParams.get('step') === '5' || searchParams.get('mode') === 'addCar') {
+    if (searchParams.get('step') === '6' || searchParams.get('editPayout') === 'true') {
+      setCurrentStep(6);
+    } else if (searchParams.get('step') === '5' || searchParams.get('mode') === 'addCar') {
       setCurrentStep(5);
     }
   }, [searchParams]);
 
-  // Auto-redirect to dealer dashboard when step 6 (confirmation tick) is reached
+  // Auto-redirect to dealer dashboard when step 7 (confirmation tick) is reached
   useEffect(() => {
-    if (currentStep === 6) {
+    if (currentStep === 7) {
       const timer = setTimeout(() => {
         navigate(isBranchMode ? '/dealer/dashboard?tab=profile' : '/dealer/dashboard');
       }, 1500);
@@ -370,6 +383,38 @@ export default function DealerOnboarding() {
           dlFrontUrl: (dealer as any).dlFrontUrl || prev.dlFrontUrl || '',
           aadhaarFrontUrl: (dealer as any).aadhaarFrontUrl || prev.aadhaarFrontUrl || '',
           consentGiven: true
+        }));
+        if (dealer.bankAccountHolder || dealer.bankAccountNumber || dealer.bankIfsc || dealer.panNumber) {
+          setPayoutData(prev => ({
+            accountHolderName: dealer.bankAccountHolder || prev.accountHolderName,
+            accountNumber: dealer.bankAccountNumber || prev.accountNumber,
+            ifscCode: dealer.bankIfsc || prev.ifscCode,
+            panNumber: dealer.panNumber || prev.panNumber
+          }));
+        }
+      }
+    }).catch(() => {});
+
+    // Payout pre-filling from cache & API
+    const cachedPayout = localStorage.getItem('ab_dealer_payout');
+    if (cachedPayout) {
+      try {
+        const p = JSON.parse(cachedPayout);
+        setPayoutData(prev => ({
+          accountHolderName: p.accountHolderName || prev.accountHolderName,
+          accountNumber: p.accountNumber || prev.accountNumber,
+          ifscCode: p.ifscCode || prev.ifscCode,
+          panNumber: p.panNumber || prev.panNumber
+        }));
+      } catch {}
+    }
+    getDealerPayoutSetup().then((details) => {
+      if (details) {
+        setPayoutData(prev => ({
+          accountHolderName: details.accountHolderName || prev.accountHolderName,
+          accountNumber: details.accountNumber || prev.accountNumber,
+          ifscCode: details.ifscCode || prev.ifscCode,
+          panNumber: details.panNumber || prev.panNumber
         }));
       }
     }).catch(() => {});
@@ -896,8 +941,9 @@ export default function DealerOnboarding() {
           if (isAddingCarMode) {
             navigate('/dealer/dashboard?tab=listings');
           } else {
-            await submitDealerApplication();
             setCurrentStep(6);
+            if (stepContainerRef.current) stepContainerRef.current.scrollTop = 0;
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
           }
         }
       } catch (e: any) {
@@ -969,8 +1015,9 @@ export default function DealerOnboarding() {
           if (isAddingCarMode) {
             navigate('/dealer/dashboard?tab=listings');
           } else {
-            await submitDealerApplication();
             setCurrentStep(6);
+            if (stepContainerRef.current) stepContainerRef.current.scrollTop = 0;
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
           }
         }
       } catch (e: any) {
@@ -981,13 +1028,64 @@ export default function DealerOnboarding() {
     }
   };
 
+  const handleStep6Submit = async () => {
+    const missing = new Set<string>();
+    const holder = payoutData.accountHolderName.trim();
+    const accNum = payoutData.accountNumber.trim().replace(/\s+/g, '');
+    const ifsc = payoutData.ifscCode.trim().toUpperCase();
+    const pan = payoutData.panNumber.trim().toUpperCase();
+
+    if (!holder) missing.add('accountHolderName');
+    if (!accNum || accNum.length < 8) missing.add('accountNumber');
+    if (!ifsc || ifsc.length !== 11) missing.add('ifscCode');
+    if (!pan || pan.length !== 10) missing.add('panNumber');
+
+    if (missing.size > 0) {
+      setInvalidFields(missing);
+      if (missing.has('ifscCode') && ifsc && ifsc.length !== 11) {
+        setErrorMessage('IFSC code must be exactly 11 characters (e.g. HDFC0001234).');
+      } else if (missing.has('panNumber') && pan && pan.length !== 10) {
+        setErrorMessage('PAN Card Number must be exactly 10 characters (e.g. ABCDE1234F).');
+      } else {
+        setErrorMessage('Please enter all of the required fields.');
+      }
+      return;
+    }
+
+    setInvalidFields(new Set());
+    setErrorMessage('');
+    setIsSubmitting(true);
+
+    try {
+      await saveDealerPayoutSetup({
+        accountHolderName: holder,
+        accountNumber: accNum,
+        ifscCode: ifsc,
+        panNumber: pan,
+        branchId: isBranchMode ? branchIdRef.current : undefined
+      });
+
+      if (searchParams.get('editPayout') === 'true') {
+        navigate('/dealer/dashboard?tab=profile');
+        return;
+      }
+
+      await submitDealerApplication();
+      setCurrentStep(7);
+    } catch (e: any) {
+      setErrorMessage(e.message || 'Failed to save payout setup');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const currentCar = carsList[currentCarIndex] || DEFAULT_CAR;
   const currentBike = bikesList[currentBikeIndex] || DEFAULT_BIKE;
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full relative pb-28">
-      {/* Top Header Pills matching media_1791985712427.png & media_1791985782803.jpg - hidden on step 6 */}
-      {currentStep < 6 && (
+      {/* Top Header Pills - hidden on step 7 */}
+      {currentStep < 7 && (
         <div className="px-5 pt-8 pb-4 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E]/90 backdrop-blur-md sticky top-0 z-40">
           <button
             onClick={handleExit}
@@ -2621,8 +2719,121 @@ export default function DealerOnboarding() {
           </div>
         )}
 
-        {/* STEP 6: MINIMALISTIC BLUE TICK ANIMATION & AUTO-REDIRECT */}
+        {/* STEP 6: PAYOUT SETUP */}
         {currentStep === 6 && (
+          <div className="flex flex-col gap-5 animate-in fade-in">
+            <div>
+              <h1 className="text-2xl font-bold text-white tracking-tight">Payout Setup</h1>
+              <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                Add your bank and PAN card details to receive direct rental payouts securely.
+              </p>
+            </div>
+
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-5 space-y-4">
+              {/* 1. Account Holder Name */}
+              <div>
+                <label className="text-xs font-bold text-gray-300 block mb-1.5">
+                  Account Holder Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Rahul Sharma"
+                  value={payoutData.accountHolderName}
+                  onChange={(e) => {
+                    clearInvalidField('accountHolderName');
+                    setPayoutData(prev => ({ ...prev, accountHolderName: e.target.value }));
+                  }}
+                  className={`w-full bg-[#1A1A1A] border ${
+                    invalidFields.has('accountHolderName')
+                      ? 'border-red-500/80 ring-1 ring-red-500/30'
+                      : 'border-gray-700 focus:border-[#2B5CE0]'
+                  } rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors`}
+                />
+              </div>
+
+              {/* 2. Bank Account Number */}
+              <div>
+                <label className="text-xs font-bold text-gray-300 block mb-1.5">
+                  Bank Account Number
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="e.g. 123456789012"
+                  value={payoutData.accountNumber}
+                  onChange={(e) => {
+                    clearInvalidField('accountNumber');
+                    const val = e.target.value.replace(/[^0-9]/g, '');
+                    setPayoutData(prev => ({ ...prev, accountNumber: val }));
+                  }}
+                  className={`w-full bg-[#1A1A1A] border ${
+                    invalidFields.has('accountNumber')
+                      ? 'border-red-500/80 ring-1 ring-red-500/30'
+                      : 'border-gray-700 focus:border-[#2B5CE0]'
+                  } rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-gray-500 focus:outline-none transition-colors`}
+                />
+              </div>
+
+              {/* 3. IFSC Code */}
+              <div>
+                <label className="text-xs font-bold text-gray-300 block mb-1.5">
+                  IFSC Code
+                </label>
+                <input
+                  type="text"
+                  maxLength={11}
+                  placeholder="e.g. HDFC0001234"
+                  value={payoutData.ifscCode}
+                  onChange={(e) => {
+                    clearInvalidField('ifscCode');
+                    const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    setPayoutData(prev => ({ ...prev, ifscCode: val }));
+                  }}
+                  className={`w-full bg-[#1A1A1A] border ${
+                    invalidFields.has('ifscCode')
+                      ? 'border-red-500/80 ring-1 ring-red-500/30'
+                      : 'border-gray-700 focus:border-[#2B5CE0]'
+                  } rounded-xl px-3.5 py-2.5 text-sm font-mono uppercase text-white placeholder-gray-500 focus:outline-none transition-colors`}
+                />
+                <span className="text-[10px] text-gray-500 mt-1 block">11-character code found on your cheque or passbook</span>
+              </div>
+
+              {/* 4. PAN Card Number */}
+              <div>
+                <label className="text-xs font-bold text-gray-300 block mb-1.5">
+                  PAN Card Number
+                </label>
+                <input
+                  type="text"
+                  maxLength={10}
+                  placeholder="e.g. ABCDE1234F"
+                  value={payoutData.panNumber}
+                  onChange={(e) => {
+                    clearInvalidField('panNumber');
+                    const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    setPayoutData(prev => ({ ...prev, panNumber: val }));
+                  }}
+                  className={`w-full bg-[#1A1A1A] border ${
+                    invalidFields.has('panNumber')
+                      ? 'border-red-500/80 ring-1 ring-red-500/30'
+                      : 'border-gray-700 focus:border-[#2B5CE0]'
+                  } rounded-xl px-3.5 py-2.5 text-sm font-mono uppercase text-white placeholder-gray-500 focus:outline-none transition-colors`}
+                />
+                <span className="text-[10px] text-gray-500 mt-1 block">10-character permanent account number for tax compliance</span>
+              </div>
+            </div>
+
+            <div className="bg-[#111111]/70 border border-gray-800/80 rounded-2xl p-4 space-y-1">
+              <p className="text-xs font-semibold text-gray-200">Direct Bank Settlement</p>
+              <p className="text-[11px] leading-relaxed text-gray-400">
+                Earnings from car &amp; bike bookings are settled directly into this bank account with 0% platform fee.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 7: MINIMALISTIC BLUE TICK ANIMATION & AUTO-REDIRECT */}
+        {currentStep === 7 && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1E1E]">
             <style>{`
               @keyframes popTick {
@@ -2693,14 +2904,14 @@ export default function DealerOnboarding() {
 
       </div>
 
-      {/* Floating Bottom Action Bar matching reference media_1791985712427.png */}
-      {currentStep < 6 && (
+      {/* Floating Bottom Action Bar */}
+      {currentStep < 7 && (
         <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-gray-800 px-5 py-3">
           <div className="max-w-md mx-auto flex flex-col gap-2.5">
             {/* Step progress segments - removed if in Add Car mode */}
             {!isAddingCarMode && (
               <div className="flex gap-1.5 w-full">
-                {(isEditMode ? [1, 2, 3, 4] : [1, 2, 3, 4, 5]).map((step) => (
+                {(isEditMode ? [1, 2, 3, 4] : [1, 2, 3, 4, 5, 6]).map((step) => (
                   <div
                     key={step}
                     className={`h-1 flex-1 rounded-full transition-colors ${
@@ -2718,6 +2929,12 @@ export default function DealerOnboarding() {
                   onClick={() => {
                     if (currentStep === 2 && mapAdjustMode) {
                       setMapAdjustMode(false);
+                    } else if (currentStep === 6) {
+                      if (searchParams.get('editPayout') === 'true') {
+                        navigate('/dealer/dashboard?tab=profile');
+                      } else {
+                        setCurrentStep(5);
+                      }
                     } else if (currentStep === 5) {
                       if (isFleetSelected) {
                         if (fleetCategory === 'both' && activeFleetTab === 'bike') {
@@ -2820,10 +3037,25 @@ export default function DealerOnboarding() {
                     : (activeFleetTab === 'bike' || fleetCategory === 'bikes')
                     ? (currentBikeIndex < totalBikesCount - 1
                         ? 'Save & Next Bike'
-                        : (fleetCategory === 'both' ? 'Complete Fleet Registration' : 'List Bike'))
+                        : (fleetCategory === 'both' ? 'Proceed to Payout Setup' : (isAddingCarMode ? 'List Bike' : 'Proceed to Payout Setup')))
                     : (currentCarIndex < totalCarsCount - 1
                         ? 'Save & Next Car'
-                        : (fleetCategory === 'both' ? 'Save & Proceed to Bikes' : 'List Car'))}
+                        : (fleetCategory === 'both' ? 'Save & Proceed to Bikes' : (isAddingCarMode ? 'List Car' : 'Proceed to Payout Setup')))}
+                </button>
+              )}
+
+              {currentStep === 6 && (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={handleStep6Submit}
+                  className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
+                >
+                  {isSubmitting
+                    ? 'Saving...'
+                    : searchParams.get('editPayout') === 'true'
+                    ? 'Save Changes'
+                    : 'Complete Onboarding'}
                 </button>
               )}
             </div>
