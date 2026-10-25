@@ -33,8 +33,7 @@ export default function Wishlists() {
           <div className="w-16 h-16 bg-[#2A2A2A] rounded-full flex items-center justify-center mb-4">
             <Heart size={28} className="text-gray-500" />
           </div>
-          <h2 className="text-xl font-bold mb-2">No saved items</h2>
-          <p className="text-gray-400 mb-6">Explore the map and tap the heart icon to save your favorite cars and bikes dealers</p>
+          <h2 className="text-xl font-bold mb-6">No saved items</h2>
           <button 
             onClick={() => navigate('/explore')}
             className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-2.5 px-6 rounded-full transition-colors"
