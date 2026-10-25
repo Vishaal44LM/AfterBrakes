@@ -99,6 +99,45 @@ const TERMS_SECTIONS: Section[] = [
   },
 ];
 
+const DEALER_PRIVACY_SECTIONS: Section[] = [
+  {
+    title: 'Information We Collect from Dealers & Hosts',
+    content: `We collect information necessary to onboard and verify your host profile, list and manage your fleet, and disburse vehicle rental earnings. This includes your business/dealership legal name, contact phone numbers, email address, physical hub/shop address, shop facade photos, and vehicle compliance documents (Registration Certificates [RC], commercial insurance, and PUC certificates). In addition, to process automated direct bank payouts for completed bookings, we collect financial details via our Payout Setup page (Account Holder Name, Bank Account Number, Bank Branch IFSC Code, and Permanent Account Number [PAN]).`,
+  },
+  {
+    title: 'Payout Setup, Bank Account & PAN Information',
+    content: `To ensure seamless, secure bank settlements and comply with Indian financial and tax regulations, we collect and store: (a) Bank Account Holder Name; (b) Bank Account Number; (c) Indian Financial System Code (IFSC); and (d) Permanent Account Number (PAN). This data is processed exclusively to remit your vehicle rental payouts via direct electronic bank transfers (NEFT, RTGS, or IMPS), verify account authenticity, deduct statutory Tax Deducted at Source (TDS) under Section 194-O of the Indian Income Tax Act, and issue annual Form 16A TDS certificates. We never access, request, or store net banking login passwords, UPI PINs, or debit card CVVs.`,
+  },
+  {
+    title: 'KYC, Identity & Commercial Verification Data',
+    content: `Under applicable Indian transport regulations, dealer partners must provide valid Government-issued identity proofs (PAN card and Aadhaar documentation of the registered proprietor or authorized corporate signatory) alongside commercial vehicle permits. This information is verified strictly to validate host legitimacy, prevent fraudulent vehicle listings, and safeguard platform transactions.`,
+  },
+  {
+    title: 'Shop Location & Hub Geospatial Coordinates',
+    content: `We collect and store your verified shop GPS coordinates to display your hub on the customer exploration map, calculate precise doorstep delivery and return pickup distances, compute automated delivery charges, and direct renters to your physical hub for in-person vehicle handovers.`,
+  },
+  {
+    title: 'How We Use Dealer Information',
+    content: `Dealer information is utilized to: (a) publish and manage your Car, Motorcycle, and Scooter listings; (b) route confirmed reservations and delivery itineraries to your Dealer Dashboard; (c) disburse scheduled rental payouts directly into your registered bank account; (d) calculate transparent platform commissions and statutory tax deductions; (e) send real-time SMS and email alerts for new bookings and return inspections; and (f) arbitrate damage claims, traffic challan reconciliations, or customer disputes.`,
+  },
+  {
+    title: 'Financial Data Security & Banking Privacy',
+    content: `Bank account numbers, IFSC codes, and PAN details are classified as confidential financial records. We employ TLS/HTTPS transport-layer encryption, restricted role-based administrative access, and secure database architecture to protect all payout data. Payout records are never shared with renters or unauthorized third parties, and we strictly never sell dealer information to marketing entities.`,
+  },
+  {
+    title: 'Data Retention & Statutory Financial Archival',
+    content: `Your profile, fleet listings, and Payout Setup configurations remain active as long as your dealership maintains an active host account. Financial payout histories, GST tax invoices, and TDS transaction records are archived for statutory periods mandated under Indian commercial, taxation, and accounting laws. Dealers may request account closure once all pending bookings and financial reconciliations are completed.`,
+  },
+  {
+    title: 'Cookies, Session & Local Storage',
+    content: `We use secure authentication tokens, essential cookies, and local browser storage to keep you logged in to your Dealer Dashboard, retain fleet filtering selections, and cache Payout Setup preferences for fast, responsive navigation.`,
+  },
+  {
+    title: 'Grievance Redressal & Payout Inquiries',
+    content: `For any inquiries regarding Payout Setup, updating registered bank accounts, TDS reconciliation certificates, or privacy rights, dealers can reach our Finance & Grievance Department at finance@afterbrakes.com or grievance@afterbrakes.com (Chennai, Tamil Nadu, India).`,
+  },
+];
+
 const DEALER_TERMS_EXTRA: Section[] = [
   {
     title: 'Fleet Standards for Cars, Bikes & Scooters',
@@ -115,6 +154,10 @@ const DEALER_TERMS_EXTRA: Section[] = [
   {
     title: 'Strict No-Cancellation Enforcement for Hosts',
     content: `Once a booking is confirmed, dealer hosts are strictly bound to honor the reservation. Cancelling a confirmed booking without an emergency, verified mechanical failure will result in financial penalty deductions, loss of platform visibility, or account suspension. All fleet availability must be kept up-to-date in real time.`,
+  },
+  {
+    title: 'Payout Setup, Banking Details & Accurate Disbursements',
+    content: `To receive rental earnings disbursements, dealer hosts are required to complete Payout Setup with accurate and verified banking credentials: Account Holder Name, Bank Account Number, and Bank Branch IFSC Code, alongside a valid Permanent Account Number (PAN) matching the legal proprietor or registered business entity. Net rental earnings (after deducting agreed platform commissions) are remitted electronically to the registered bank account on the platform's settlement cycle. Dealers are solely responsible for ensuring the accuracy of submitted banking credentials; After Brakes is not responsible for delayed, rejected, or misdirected payouts caused by incorrect account numbers or IFSC codes provided by the host. Any change to payout bank details is subject to security verification prior to subsequent disbursements. PAN submission is mandatory for statutory TDS deductions and compliance under Indian tax laws.`,
   },
   {
     title: 'Commission, Payout Settlements & Non-Circumvention',
@@ -156,6 +199,10 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
   const [activeTab, setActiveTab] = useState<'privacy' | 'terms'>('privacy');
   const [openSection, setOpenSection] = useState<number | null>(0);
 
+  const privacySections = side === 'dealer'
+    ? DEALER_PRIVACY_SECTIONS
+    : PRIVACY_SECTIONS;
+
   const termsSections = side === 'dealer'
     ? [...TERMS_SECTIONS, ...DEALER_TERMS_EXTRA]
     : TERMS_SECTIONS;
@@ -165,7 +212,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
     { id: 'terms' as const, label: 'Terms & Conditions' },
   ];
 
-  const sections = activeTab === 'privacy' ? PRIVACY_SECTIONS : termsSections;
+  const sections = activeTab === 'privacy' ? privacySections : termsSections;
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full pb-24">
@@ -219,7 +266,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
         <div className="flex items-center gap-2 bg-[#111111] border border-gray-800 rounded-xl px-4 py-2.5">
           <div className="w-1.5 h-1.5 rounded-full bg-[#2B5CE0] shrink-0" />
           <p className="text-[11px] text-gray-500">
-            Last updated: <span className="text-gray-300 font-medium">October 21, 2026</span>
+            Last updated: <span className="text-gray-300 font-medium">October 25, 2026</span>
           </p>
         </div>
 
@@ -229,7 +276,9 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
             <>
               <span className="text-[13px] font-bold text-white block mb-2">Your Privacy Matters</span>
               <p className="text-[12px] text-gray-400 leading-relaxed">
-                After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.
+                {side === 'dealer'
+                  ? "After Brakes is committed to protecting our host and dealer partners' information. This policy explains what data we collect (including fleet documentation and Payout Setup banking details), how earnings are disbursed, our KYC verification standards, and your rights."
+                  : 'After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.'}
               </p>
             </>
           ) : (
@@ -239,7 +288,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
               </span>
               <p className="text-[12px] text-gray-400 leading-relaxed">
                 {side === 'dealer'
-                  ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, and deposit handling policies.'
+                  ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, Payout Setup terms, and deposit handling policies.'
                   : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our strict no-cancellation policy.'}
               </p>
             </>
