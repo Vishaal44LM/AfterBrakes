@@ -5,7 +5,7 @@ import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 
-const TIME_OPTIONS = [
+const PICKUP_TIME_OPTIONS = [
   '8:00 AM',
   '8:30 AM',
   '9:00 AM',
@@ -28,6 +28,39 @@ const TIME_OPTIONS = [
   '5:30 PM',
   '6:00 PM',
 ];
+
+const RETURN_TIME_OPTIONS = [
+  '8:00 AM',
+  '8:30 AM',
+  '9:00 AM',
+  '9:30 AM',
+  '10:00 AM',
+  '10:30 AM',
+  '11:00 AM',
+  '11:30 AM',
+  '12:00 PM',
+  '12:30 PM',
+  '1:00 PM',
+  '1:30 PM',
+  '2:00 PM',
+  '2:30 PM',
+  '3:00 PM',
+  '3:30 PM',
+  '4:00 PM',
+  '4:30 PM',
+  '5:00 PM',
+  '5:30 PM',
+  '6:00 PM',
+  '6:30 PM',
+  '7:00 PM',
+  '7:30 PM',
+  '8:00 PM',
+  '8:30 PM',
+  '9:00 PM',
+  '9:30 PM',
+  '10:00 PM',
+];
+
 
 export default function SearchModal({ 
   isOpen, 
@@ -545,7 +578,7 @@ export default function SearchModal({
                       className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
                     >
                       <option value="" className="bg-[#1E1E1E] text-gray-400">Select time</option>
-                      {TIME_OPTIONS.map((t) => (
+                      {PICKUP_TIME_OPTIONS.map((t) => (
                         <option key={t} value={t} className="bg-[#1E1E1E] text-white">
                           {t}
                         </option>
@@ -576,7 +609,7 @@ export default function SearchModal({
                       className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
                     >
                       <option value="" className="bg-[#1E1E1E] text-gray-400">Select time</option>
-                      {TIME_OPTIONS.map((t) => (
+                      {RETURN_TIME_OPTIONS.map((t) => (
                         <option key={t} value={t} className="bg-[#1E1E1E] text-white">
                           {t}
                         </option>
