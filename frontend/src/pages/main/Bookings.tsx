@@ -218,9 +218,9 @@ export default function Bookings() {
   };
 
   return (
-    <div className="px-4 sm:px-5 pt-6 sm:pt-8 pb-28 sm:pb-24 h-full bg-[#1E1E1E] min-h-screen text-white overflow-y-auto max-w-xl mx-auto w-full">
-      <div className="w-full mb-6">
-        <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Bookings</h1>
+    <div className="px-4 pt-5 pb-28 min-h-screen bg-[#1E1E1E] text-white overflow-y-auto max-w-md mx-auto w-full font-sans">
+      <div className="w-full mb-4">
+        <h1 className="text-2xl font-bold text-white tracking-tight">Your Bookings</h1>
       </div>
       
       {bookings.length === 0 ? (
@@ -229,10 +229,10 @@ export default function Bookings() {
             <Calendar className="text-gray-400" size={32} />
           </div>
           <h2 className="text-xl font-bold mb-2 text-white">No bookings yet</h2>
-          <p className="text-gray-400">You don't have any upcoming trips.</p>
+          <p className="text-gray-400 text-sm">You don't have any upcoming trips.</p>
         </div>
       ) : (
-          <div className="space-y-4">
+        <div className="space-y-3.5">
           {bookings.map((b) => {
             const rawPlate = (b.car as any).rcNumber || (b.car as any).plateNumber || 'PY05M7626';
             const displayPlate = formatPlateNumber(rawPlate);
@@ -259,12 +259,12 @@ export default function Bookings() {
             );
 
             return (
-              <div key={b.id} className="bg-[#121212] rounded-2xl p-3.5 sm:p-4 shadow-sm border border-gray-800/90 flex flex-col gap-2.5">
+              <div key={b.id} className="bg-[#121212] rounded-2xl p-3 shadow-sm border border-gray-800/90 flex flex-col gap-2">
                 
                 {/* 1. Header: Thumbnail, Title, Dealer & Status Badge */}
                 <div className="flex justify-between items-center gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700/60">
+                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700/60">
                       <img 
                         src={b.car.photos?.[0] || "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"} 
                         alt={b.car.model} 
@@ -272,7 +272,7 @@ export default function Bookings() {
                       />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-bold text-base text-white leading-tight truncate">{b.car.manufacturer} {b.car.model}</h3>
+                      <h3 className="font-bold text-sm text-white leading-tight truncate">{b.car.manufacturer} {b.car.model}</h3>
                       <p className="text-gray-400 text-xs flex items-center gap-1 truncate mt-0.5">
                         <MapPin size={10} className="text-white shrink-0" /> <span className="truncate">{b.car.dealerName}</span>
                       </p>
@@ -295,8 +295,8 @@ export default function Bookings() {
                 </div>
 
                 {/* 2. Compact Vehicle Specs & Plate Number Bar */}
-                <div className="bg-[#181818] px-3 py-2 rounded-xl border border-gray-800/60 space-y-1.5 shadow-inner">
-                  <div className="grid grid-cols-4 gap-2 text-center sm:text-left">
+                <div className="bg-[#181818] px-2.5 py-1.5 rounded-xl border border-gray-800/60 space-y-1 shadow-inner">
+                  <div className="grid grid-cols-4 gap-1 text-center">
                     <div>
                       <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Fuel</span>
                       <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.fuelType}</span>
@@ -314,34 +314,32 @@ export default function Bookings() {
                       <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.year}</span>
                     </div>
                   </div>
-                  <div className="flex justify-between items-center pt-1.5 border-t border-gray-800/60">
+                  <div className="flex justify-between items-center pt-1 border-t border-gray-800/60">
                     <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
                     <div className="flex items-center gap-1.5 bg-[#242424] px-2 py-0.5 rounded border border-gray-700 shadow-sm">
-                      <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
+                      <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></div>
                       <span className="text-xs text-white font-mono tracking-widest font-bold">{displayPlate}</span>
                     </div>
                   </div>
                 </div>
                 
                 {/* 3. Trip Details & Optional Delivery */}
-                <div className="border-t border-gray-800/70 pt-2 flex flex-col gap-2">
-                  <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Trip Details</span>
-                      <span className="text-[10px] font-bold text-gray-400 bg-[#1A1A1A] px-2 py-0.5 rounded-full border border-gray-800 shrink-0">
-                        {b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}
-                      </span>
-                    </div>
-                    <span className="font-medium text-xs text-gray-200">
-                      {formatDateDDMMYYYY(b.startDate)} ({b.startTime || '9:00 AM'}) to {formatDateDDMMYYYY(b.endDate)} ({b.endTime || '6:00 PM'})
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Trip Details</span>
+                    <span className="text-[10px] font-bold text-gray-400 bg-[#1A1A1A] px-2 py-0.5 rounded-full border border-gray-800 shrink-0">
+                      {b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}
                     </span>
                   </div>
+                  <p className="font-medium text-xs text-gray-200 leading-snug">
+                    {formatDateDDMMYYYY(b.startDate)} ({b.startTime || '9:00 AM'}) to {formatDateDDMMYYYY(b.endDate)} ({b.endTime || '6:00 PM'})
+                  </p>
 
                   {(b as any).hasDelivery && (
                     <div className="flex flex-col gap-1 bg-[#181818] p-2 rounded-xl border border-gray-800/70">
                       <div className="inline-flex items-center gap-1.5 text-blue-400 text-[10px] font-semibold">
                         <Truck size={11} className="shrink-0" />
-                        <span>Doorstep Delivery & Pickup</span>
+                        <span>Doorstep Delivery &amp; Pickup</span>
                       </div>
 
                       <div className="space-y-1 text-xs">
@@ -379,85 +377,85 @@ export default function Bookings() {
                       </div>
                     </div>
                   )}
+                </div>
 
-                  {/* 4. Total Paid & Deposit */}
-                  <div className="flex justify-between items-center pt-1.5 border-t border-gray-800/60">
-                    <div className="flex flex-col">
-                      <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Total Paid</span>
-                      <span className="font-bold text-white text-base leading-none font-mono mt-0.5">₹{b.estimatedTotal.toLocaleString()}</span>
-                    </div>
-                    {((b as any).depositAmount || b.car?.depositAmount) ? (
-                      <div className="flex flex-col items-end">
-                        <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Deposit (Pay later)</span>
-                        <span className="text-xs text-gray-300 font-mono font-semibold mt-0.5">
-                          ₹{((b as any).depositAmount || b.car?.depositAmount).toLocaleString()}
-                        </span>
+                {/* 4. Payment, Rating & Actions - tightly integrated with zero wasted space */}
+                <div className="pt-2 border-t border-gray-800/70 flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider block">Total Paid</span>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-bold text-white text-base leading-none font-mono">₹{b.estimatedTotal.toLocaleString()}</span>
+                        {((b as any).depositAmount || b.car?.depositAmount) ? (
+                          <span className="text-[10px] text-gray-400 font-mono">
+                            (Deposit: ₹{((b as any).depositAmount || b.car?.depositAmount).toLocaleString()})
+                          </span>
+                        ) : null}
                       </div>
-                    ) : null}
+                    </div>
+
+                    {/* Compact Rating Badge or Rate Button placed directly on the right */}
+                    {isBookingTripEnded(b) && (
+                      b.rated ? (
+                        <div className="bg-[#181818] border border-gray-800 rounded-lg px-2.5 py-1 flex items-center gap-1.5 shadow-sm">
+                          <span className="text-[11px] text-gray-400 font-medium">You Rated</span>
+                          <div className="flex items-center gap-1 bg-black px-1.5 py-0.5 rounded-full">
+                            <Star size={10} className="fill-[#F5CD47] text-[#F5CD47]" />
+                            <span className="text-[11px] font-bold text-[#F5CD47]">{Number(b.rating || 5).toFixed(1)}</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRatingBooking(b)}
+                          className="bg-[#F5CD47]/10 hover:bg-[#F5CD47]/20 border border-[#F5CD47]/30 text-[#F5CD47] text-xs font-bold py-1.5 px-3 rounded-xl transition-all flex items-center gap-1.5 active:scale-[0.99] shadow-sm"
+                        >
+                          <Star size={11} className="fill-[#F5CD47] text-[#F5CD47]" />
+                          <span>Rate Experience</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+
+                  {/* Compact Action Buttons */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={sendingInvoiceId === b.id}
+                      onClick={() => handleSendInvoiceViaEmail(b)}
+                      className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] shadow-sm group truncate disabled:opacity-75"
+                      title="Send invoice via email"
+                    >
+                      {sendingInvoiceId === b.id ? (
+                        <>
+                          <Loader2 size={12} className="text-white animate-spin shrink-0" />
+                          <span className="truncate">Sending...</span>
+                        </>
+                      ) : sentInvoiceId === b.id ? (
+                        <>
+                          <Check size={12} className="text-white shrink-0" />
+                          <span className="truncate text-white font-bold">Sent to email</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mail size={12} className="text-white group-hover:scale-105 transition-transform shrink-0" />
+                          <span className="truncate">Send invoice</span>
+                        </>
+                      )}
+                    </button>
+
+                    <a 
+                      href={dealerDirectionsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
+                    >
+                      <MapPin size={12} className="text-white shrink-0" />
+                      <span className="truncate">Directions</span>
+                      <ExternalLink size={10} className="text-gray-500 shrink-0" />
+                    </a>
                   </div>
                 </div>
-
-                {/* 5. Action Buttons */}
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    disabled={sendingInvoiceId === b.id}
-                    onClick={() => handleSendInvoiceViaEmail(b)}
-                    className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] shadow-sm group truncate disabled:opacity-75"
-                    title="Send invoice via email"
-                  >
-                    {sendingInvoiceId === b.id ? (
-                      <>
-                        <Loader2 size={12} className="text-white animate-spin shrink-0" />
-                        <span className="truncate">Sending...</span>
-                      </>
-                    ) : sentInvoiceId === b.id ? (
-                      <>
-                        <Check size={12} className="text-white shrink-0" />
-                        <span className="truncate text-white font-bold">Sent to email</span>
-                      </>
-                    ) : (
-                      <>
-                        <Mail size={12} className="text-white group-hover:scale-105 transition-transform shrink-0" />
-                        <span className="truncate">Send invoice via email</span>
-                      </>
-                    )}
-                  </button>
-
-                  <a 
-                    href={dealerDirectionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
-                  >
-                    <MapPin size={12} className="text-white shrink-0" />
-                    <span className="truncate">Directions</span>
-                    <ExternalLink size={10} className="text-gray-500 shrink-0" />
-                  </a>
-                </div>
-
-                {/* 6. Rating Action or Display if trip ended */}
-                {isBookingTripEnded(b) && (
-                  b.rated ? (
-                    <div className="flex justify-center w-full">
-                      <div className="bg-[#181818] border border-gray-800 rounded-xl px-3 py-1.5 flex items-center gap-2 shadow-sm">
-                        <span className="text-xs text-gray-400 font-medium">You Rated</span>
-                        <div className="flex items-center gap-1 bg-black px-2 py-0.5 rounded-full">
-                          <Star size={11} className="fill-[#F5CD47] text-[#F5CD47]" />
-                          <span className="text-xs font-bold text-[#F5CD47]">{Number(b.rating || 5).toFixed(1)}</span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setSelectedRatingBooking(b)}
-                      className="w-full bg-[#F5CD47]/10 hover:bg-[#F5CD47]/20 border border-[#F5CD47]/30 text-[#F5CD47] text-xs font-bold py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-[0.99] shadow-sm"
-                    >
-                      <Star size={12} className="fill-[#F5CD47] text-[#F5CD47]" />
-                      <span>Rate {b.car?.dealerName || 'Dealer'} Experience</span>
-                    </button>
-                  )
-                )}
 
                 {/* Convenient simulation button for testing if trip hasn't ended yet */}
                 {!isBookingTripEnded(b) && (

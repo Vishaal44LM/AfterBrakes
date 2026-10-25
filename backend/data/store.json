@@ -23,7 +23,7 @@
       "identityStatus": "APPROVED",
       "locationStatus": "APPROVED",
       "createdAt": "2026-10-16T18:20:38.461Z",
-      "updatedAt": "2026-10-25T14:36:51.753Z"
+      "updatedAt": "2026-10-25T14:47:14.123Z"
     }
   ],
   "vehicles": [
@@ -54,7 +54,7 @@
       "listingStatus": "APPROVED",
       "availabilityStatus": "AVAILABLE",
       "createdAt": "2026-10-16T16:30:10.730Z",
-      "updatedAt": "2026-10-25T14:36:51.753Z",
+      "updatedAt": "2026-10-25T14:47:14.123Z",
       "deliveryOption": "self_pickup",
       "depositAmount": 0
     },
@@ -80,7 +80,7 @@
       "deliveryOption": "self_pickup",
       "isSanitized": true,
       "sanitizationPolicy": "Deep cleaned & Safety Checked",
-      "updatedAt": "2026-10-25T14:36:51.753Z",
+      "updatedAt": "2026-10-25T14:47:14.124Z",
       "depositAmount": 0
     },
     {
@@ -105,7 +105,7 @@
       "deliveryOption": "self_pickup",
       "isSanitized": true,
       "sanitizationPolicy": "Deep cleaned & Safety Checked",
-      "updatedAt": "2026-10-25T14:36:51.753Z",
+      "updatedAt": "2026-10-25T14:47:14.124Z",
       "depositAmount": 0
     }
   ],
