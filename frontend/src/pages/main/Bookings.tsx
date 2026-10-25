@@ -259,32 +259,33 @@ export default function Bookings() {
             );
 
             return (
-              <div key={b.id} className="bg-[#111111] rounded-2xl p-4 shadow-sm border border-gray-800 flex flex-col gap-3">
+              <div key={b.id} className="bg-[#121212] rounded-2xl p-3.5 sm:p-4 shadow-sm border border-gray-800/90 flex flex-col gap-2.5">
                 
-                <div className="flex justify-between items-start">
-                  <div className="flex items-center gap-3">
-                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-gray-800 shrink-0">
+                {/* 1. Header: Thumbnail, Title, Dealer & Status Badge */}
+                <div className="flex justify-between items-center gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700/60">
                       <img 
                         src={b.car.photos?.[0] || "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"} 
                         alt={b.car.model} 
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <div>
-                      <h3 className="font-bold text-lg text-white leading-tight mb-0.5">{b.car.manufacturer} {b.car.model}</h3>
-                      <p className="text-gray-400 text-xs flex items-center gap-1">
-                        <MapPin size={10} className="text-white" /> {b.car.dealerName}
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-base text-white leading-tight truncate">{b.car.manufacturer} {b.car.model}</h3>
+                      <p className="text-gray-400 text-xs flex items-center gap-1 truncate mt-0.5">
+                        <MapPin size={10} className="text-white shrink-0" /> <span className="truncate">{b.car.dealerName}</span>
                       </p>
                     </div>
                   </div>
                   {(() => {
                     const status = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
                     return (
-                      <div className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-sans shrink-0 ${
+                      <div className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider font-sans shrink-0 ${
                         status === 'ACTIVE'
                           ? 'bg-[#2B5CE0] text-white shadow-sm'
                           : status === 'COMPLETED'
-                          ? 'bg-[#222222] text-gray-300 border border-gray-700'
+                          ? 'bg-[#1E1E1E] text-gray-300 border border-gray-700'
                           : 'bg-blue-950/80 text-white border border-blue-800/80'
                       }`}>
                         {status}
@@ -293,52 +294,59 @@ export default function Bookings() {
                   })()}
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 bg-[#1A1A1A] p-3 rounded-xl border border-gray-800 mt-1 mb-1 shadow-inner">
-                  <div className="flex flex-col">
-                    <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Fuel</span>
-                    <span className="text-[11px] text-gray-300 font-semibold">{b.car.fuelType}</span>
+                {/* 2. Compact Vehicle Specs & Plate Number Bar */}
+                <div className="bg-[#181818] px-3 py-2 rounded-xl border border-gray-800/60 space-y-1.5 shadow-inner">
+                  <div className="grid grid-cols-4 gap-2 text-center sm:text-left">
+                    <div>
+                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Fuel</span>
+                      <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.fuelType}</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Trans</span>
+                      <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.transmission}</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Seats</span>
+                      <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.seats}</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Year</span>
+                      <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.year}</span>
+                    </div>
                   </div>
-                  <div className="flex flex-col">
-                    <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Trans</span>
-                    <span className="text-[11px] text-gray-300 font-semibold">{b.car.transmission}</span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Seats</span>
-                    <span className="text-[11px] text-gray-300 font-semibold">{b.car.seats}</span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Year</span>
-                    <span className="text-[11px] text-gray-300 font-semibold">{b.car.year}</span>
-                  </div>
-                  <div className="flex flex-col col-span-4 border-t border-gray-800/60 pt-2.5 mt-0.5">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
-                      <div className="flex items-center gap-1.5 bg-[#2A2A2A] px-2 py-0.5 rounded border border-gray-700 shadow-sm">
-                        <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
-                        <span className="text-xs text-white font-mono tracking-widest font-bold">{displayPlate}</span>
-                      </div>
+                  <div className="flex justify-between items-center pt-1.5 border-t border-gray-800/60">
+                    <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
+                    <div className="flex items-center gap-1.5 bg-[#242424] px-2 py-0.5 rounded border border-gray-700 shadow-sm">
+                      <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
+                      <span className="text-xs text-white font-mono tracking-widest font-bold">{displayPlate}</span>
                     </div>
                   </div>
                 </div>
                 
-                <div className="border-t border-gray-800 pt-3 flex flex-col gap-2.5">
-                  <div>
-                    <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5 block">Trip Details</span>
-                    <span className="font-medium text-xs text-gray-300 block">
-                      {formatDateDDMMYYYY(b.startDate)} ({b.startTime || '9:00 AM'}) to {formatDateDDMMYYYY(b.endDate)} ({b.endTime || '6:00 PM'}) <span className="whitespace-nowrap">&bull; {b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}</span>
+                {/* 3. Trip Details & Optional Delivery */}
+                <div className="border-t border-gray-800/70 pt-2 flex flex-col gap-2">
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Trip Details</span>
+                      <span className="text-[10px] font-bold text-gray-400 bg-[#1A1A1A] px-2 py-0.5 rounded-full border border-gray-800 shrink-0">
+                        {b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}
+                      </span>
+                    </div>
+                    <span className="font-medium text-xs text-gray-200">
+                      {formatDateDDMMYYYY(b.startDate)} ({b.startTime || '9:00 AM'}) to {formatDateDDMMYYYY(b.endDate)} ({b.endTime || '6:00 PM'})
                     </span>
                   </div>
 
                   {(b as any).hasDelivery && (
-                    <div className="flex flex-col gap-1.5 bg-[#181818] p-2.5 rounded-xl border border-gray-800">
-                      <div className="inline-flex items-center gap-1.5 text-blue-400 text-[11px] font-semibold">
-                        <Truck size={12} className="shrink-0" />
+                    <div className="flex flex-col gap-1 bg-[#181818] p-2 rounded-xl border border-gray-800/70">
+                      <div className="inline-flex items-center gap-1.5 text-blue-400 text-[10px] font-semibold">
+                        <Truck size={11} className="shrink-0" />
                         <span>Doorstep Delivery & Pickup</span>
                       </div>
 
-                      <div className="space-y-1.5 pt-1 text-xs">
+                      <div className="space-y-1 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-gray-400 text-[11px] shrink-0">
+                          <span className="text-gray-400 text-[10px] shrink-0">
                             {isSameLoc ? 'Delivery & Pickup:' : 'Dropoff:'}
                           </span>
                           <a
@@ -349,13 +357,13 @@ export default function Bookings() {
                             title="Open exact dropoff on Google Maps"
                           >
                             <span className="truncate">{formatCrispAddress(dropoffAddr) || 'View Dropoff Map'}</span>
-                            <ExternalLink size={10} className="text-gray-400 shrink-0" />
+                            <ExternalLink size={9} className="text-gray-400 shrink-0" />
                           </a>
                         </div>
 
                         {!isSameLoc && returnAddr && returnAddr !== dropoffAddr && (
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-800/60">
-                            <span className="text-gray-400 text-[11px] shrink-0">Return Pickup:</span>
+                            <span className="text-gray-400 text-[10px] shrink-0">Return Pickup:</span>
                             <a
                               href={returnGmapsUrl}
                               target="_blank"
@@ -364,7 +372,7 @@ export default function Bookings() {
                               title="Open exact return pickup on Google Maps"
                             >
                               <span className="truncate">{formatCrispAddress(returnAddr) || 'View Return Map'}</span>
-                              <ExternalLink size={10} className="text-gray-400 shrink-0" />
+                              <ExternalLink size={9} className="text-gray-400 shrink-0" />
                             </a>
                           </div>
                         )}
@@ -372,15 +380,16 @@ export default function Bookings() {
                     </div>
                   )}
 
-                  <div className="flex justify-between items-center pt-2 border-t border-gray-800/60">
+                  {/* 4. Total Paid & Deposit */}
+                  <div className="flex justify-between items-center pt-1.5 border-t border-gray-800/60">
                     <div className="flex flex-col">
-                      <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Total Paid</span>
-                      <span className="font-bold text-white text-lg leading-none font-mono">₹{b.estimatedTotal.toLocaleString()}</span>
+                      <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Total Paid</span>
+                      <span className="font-bold text-white text-base leading-none font-mono mt-0.5">₹{b.estimatedTotal.toLocaleString()}</span>
                     </div>
                     {((b as any).depositAmount || b.car?.depositAmount) ? (
                       <div className="flex flex-col items-end">
-                        <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Deposit (Pay later)</span>
-                        <span className="text-xs text-gray-300 font-mono font-semibold">
+                        <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Deposit (Pay later)</span>
+                        <span className="text-xs text-gray-300 font-mono font-semibold mt-0.5">
                           ₹{((b as any).depositAmount || b.car?.depositAmount).toLocaleString()}
                         </span>
                       </div>
@@ -388,27 +397,28 @@ export default function Bookings() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 mt-1">
+                {/* 5. Action Buttons */}
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
                   <button
                     type="button"
                     disabled={sendingInvoiceId === b.id}
                     onClick={() => handleSendInvoiceViaEmail(b)}
-                    className="w-full bg-[#1A1A1A] hover:bg-[#222222] text-gray-200 hover:text-white text-xs font-semibold py-2.5 px-2 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] shadow-sm group truncate disabled:opacity-75"
+                    className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] shadow-sm group truncate disabled:opacity-75"
                     title="Send invoice via email"
                   >
                     {sendingInvoiceId === b.id ? (
                       <>
-                        <Loader2 size={13} className="text-white animate-spin shrink-0" />
+                        <Loader2 size={12} className="text-white animate-spin shrink-0" />
                         <span className="truncate">Sending...</span>
                       </>
                     ) : sentInvoiceId === b.id ? (
                       <>
-                        <Check size={13} className="text-white shrink-0" />
+                        <Check size={12} className="text-white shrink-0" />
                         <span className="truncate text-white font-bold">Sent to email</span>
                       </>
                     ) : (
                       <>
-                        <Mail size={13} className="text-white group-hover:scale-105 transition-transform shrink-0" />
+                        <Mail size={12} className="text-white group-hover:scale-105 transition-transform shrink-0" />
                         <span className="truncate">Send invoice via email</span>
                       </>
                     )}
@@ -418,22 +428,22 @@ export default function Bookings() {
                     href={dealerDirectionsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full bg-[#1A1A1A] hover:bg-[#222222] text-gray-200 hover:text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
+                    className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
                   >
-                    <MapPin size={13} className="text-white shrink-0" />
+                    <MapPin size={12} className="text-white shrink-0" />
                     <span className="truncate">Directions</span>
-                    <ExternalLink size={11} className="text-gray-500 shrink-0" />
+                    <ExternalLink size={10} className="text-gray-500 shrink-0" />
                   </a>
                 </div>
 
-                {/* Rating Action or Display if trip ended */}
+                {/* 6. Rating Action or Display if trip ended */}
                 {isBookingTripEnded(b) && (
                   b.rated ? (
-                    <div className="flex justify-center mt-1 w-full">
-                      <div className="bg-[#1A1A1A] border border-gray-800 rounded-xl px-4 py-2 flex items-center gap-2.5 shadow-sm">
+                    <div className="flex justify-center w-full">
+                      <div className="bg-[#181818] border border-gray-800 rounded-xl px-3 py-1.5 flex items-center gap-2 shadow-sm">
                         <span className="text-xs text-gray-400 font-medium">You Rated</span>
-                        <div className="flex items-center gap-1.5 bg-black px-2.5 py-1 rounded-full">
-                          <Star size={12} className="fill-[#F5CD47] text-[#F5CD47]" />
+                        <div className="flex items-center gap-1 bg-black px-2 py-0.5 rounded-full">
+                          <Star size={11} className="fill-[#F5CD47] text-[#F5CD47]" />
                           <span className="text-xs font-bold text-[#F5CD47]">{Number(b.rating || 5).toFixed(1)}</span>
                         </div>
                       </div>
@@ -441,9 +451,9 @@ export default function Bookings() {
                   ) : (
                     <button
                       onClick={() => setSelectedRatingBooking(b)}
-                      className="w-full bg-[#F5CD47]/10 hover:bg-[#F5CD47]/20 border border-[#F5CD47]/30 text-[#F5CD47] text-xs font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 mt-1 active:scale-[0.99] shadow-sm"
+                      className="w-full bg-[#F5CD47]/10 hover:bg-[#F5CD47]/20 border border-[#F5CD47]/30 text-[#F5CD47] text-xs font-bold py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-[0.99] shadow-sm"
                     >
-                      <Star size={13} className="fill-[#F5CD47] text-[#F5CD47]" />
+                      <Star size={12} className="fill-[#F5CD47] text-[#F5CD47]" />
                       <span>Rate {b.car?.dealerName || 'Dealer'} Experience</span>
                     </button>
                   )
@@ -459,7 +469,7 @@ export default function Bookings() {
                       localStorage.setItem('ab_bookings', JSON.stringify(deduped));
                       setSelectedRatingBooking({ ...b, status: 'completed' });
                     }}
-                    className="text-[10px] text-gray-500 hover:text-gray-300 py-1 text-center w-full transition-colors"
+                    className="text-[10px] text-gray-500 hover:text-gray-300 py-0.5 text-center w-full transition-colors"
                   >
                     Simulate trip end &amp; rate
                   </button>
