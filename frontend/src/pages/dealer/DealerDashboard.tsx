@@ -1360,10 +1360,6 @@ export default function DealerDashboard() {
                   <span className="w-2.5 h-2.5 rounded-full bg-[#1A1A1A] border border-gray-700" />
                   <span>Available (Tap to set leave)</span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-gray-600 line-through font-bold">12</span>
-                  <span className="text-gray-500">Past Date</span>
-                </div>
               </div>
             </div>
 

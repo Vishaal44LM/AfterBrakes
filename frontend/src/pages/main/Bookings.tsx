@@ -59,7 +59,14 @@ function formatCrispAddress(raw?: string): string {
 }
 
 export default function Bookings() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>(() => {
+    try {
+      const rawSaved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
+      return deduplicateBookings(rawSaved);
+    } catch {
+      return [];
+    }
+  });
   const [selectedRatingBooking, setSelectedRatingBooking] = useState<Booking | null>(null);
   
   // 1-Click Send Invoice via Email states (No modals inside app)
@@ -76,9 +83,6 @@ export default function Bookings() {
       localStorage.setItem('ab_bookings', JSON.stringify(saved));
     }
     setBookings(saved);
-    if (saved.length > 0) {
-      setActiveOffscreenBooking(saved[0]);
-    }
 
     const refreshWithDealerVehicles = async () => {
       let liveVehicles: any[] = [];
@@ -214,6 +218,7 @@ export default function Bookings() {
       console.error('Send invoice error:', err);
     } finally {
       setSendingInvoiceId(null);
+      setActiveOffscreenBooking(null);
     }
   };
 
@@ -490,26 +495,26 @@ export default function Bookings() {
       )}
 
       {/* Off-screen Printable Invoice for automatic PDF generation */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          left: '0px',
-          top: '0px',
-          width: '794px',
-          pointerEvents: 'none',
-          opacity: 0,
-          zIndex: -9999,
-          overflow: 'hidden'
-        }}
-      >
-        {activeOffscreenBooking && (
+      {activeOffscreenBooking && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            left: '-9999px',
+            top: '-9999px',
+            width: '794px',
+            pointerEvents: 'none',
+            opacity: 0,
+            zIndex: -9999,
+            overflow: 'hidden'
+          }}
+        >
           <PrintableInvoiceCard
             ref={offscreenInvoiceRef}
             booking={activeOffscreenBooking}
           />
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Trip Rating Modal */}
       {selectedRatingBooking && (

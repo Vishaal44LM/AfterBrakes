@@ -107,7 +107,7 @@ export default function MainLayout() {
       </nav>
 
       {/* Minimalist Compact Rating Popup after Drive Ends */}
-      {ratingBooking && (
+      {location.pathname !== '/bookings' && ratingBooking && (
         <TripRatingModal
           isOpen={Boolean(ratingBooking)}
           booking={ratingBooking}
