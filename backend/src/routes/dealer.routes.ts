@@ -20,6 +20,7 @@ export interface InMemoryDealer {
   timingFrom?: string;
   timingTo?: string;
   shopTimings?: string;
+  closedDates?: string[];
   flatHouse?: string;
   street?: string;
   landmark?: string;
@@ -486,6 +487,7 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
     timingFrom: resolvedTimingFrom,
     timingTo: resolvedTimingTo,
     shopTimings: resolvedShopTimings,
+    closedDates: existingDealer?.closedDates || [],
     flatHouse,
     street,
     landmark,
@@ -555,6 +557,32 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
     success: true,
     message: 'Business address saved successfully',
     dealer: dealerRecord
+  });
+});
+
+/**
+ * POST /api/dealer/closed-dates
+ * Sets or updates dealer shop closure / leave dates
+ */
+router.post(['/closed-dates', '/calendar/closed-dates'], authenticateDealerUser, async (req: Request, res: Response) => {
+  const { closedDates } = req.body;
+  if (!Array.isArray(closedDates)) {
+    return res.status(400).json({ success: false, message: 'closedDates array required' });
+  }
+
+  const dealerId = getDealerId(req);
+  const dealer = memoryDealers.get(dealerId);
+  if (dealer) {
+    dealer.closedDates = closedDates;
+    dealer.updatedAt = new Date().toISOString();
+    memoryDealers.set(dealerId, dealer);
+    saveStoreToDisk();
+  }
+
+  return res.json({
+    success: true,
+    message: 'Closed dates updated successfully',
+    closedDates
   });
 });
 
@@ -1386,6 +1414,19 @@ router.get('/search', async (req: Request, res: Response) => {
   const results: any[] = [];
 
   for (const dealer of memoryDealers.values()) {
+    // If dealer has marked shop closure on any date within requested search dates, do not show!
+    if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
+      const sStart = String(startDate).slice(0, 10);
+      const sEnd = String(endDate).slice(0, 10);
+      const isShopClosed = dealer.closedDates.some(cd => {
+        const d = String(cd).slice(0, 10);
+        return d >= sStart && d <= sEnd;
+      });
+      if (isShopClosed) {
+        continue;
+      }
+    }
+
     // Only approved dealers or dealers with vehicles
     let allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
     if (allCars.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
@@ -1438,6 +1479,10 @@ router.get('/search', async (req: Request, res: Response) => {
         dealerId: dealer.id,
         dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
         dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+        dealerTimingFrom: dealer.timingFrom || '9:00 AM',
+        dealerTimingTo: dealer.timingTo || '9:00 PM',
+        dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+        dealerClosedDates: dealer.closedDates || [],
         isBooked,
         depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
         hourlyRates: v.hourlyRates || undefined,
@@ -1504,7 +1549,11 @@ router.get('/search', async (req: Request, res: Response) => {
       image: dealer.shopPhoto || filteredCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
       startingPrice: Math.min(...filteredCars.map(c => c.pricePerDay)),
       cars: filteredCars,
-      distanceKm
+      distanceKm,
+      timingFrom: dealer.timingFrom || '9:00 AM',
+      timingTo: dealer.timingTo || '9:00 PM',
+      shopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+      closedDates: dealer.closedDates || []
     });
   }
 
@@ -1598,6 +1647,10 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
       userId: (req as any).userId || existing?.userId || 'current-user',
       businessName: profile.businessName || existing?.businessName || 'After Brakes Partner',
       country: profile.country || existing?.country || 'India',
+      timingFrom: profile.timingFrom || existing?.timingFrom,
+      timingTo: profile.timingTo || existing?.timingTo,
+      shopTimings: profile.shopTimings || existing?.shopTimings,
+      closedDates: Array.isArray(profile.closedDates) ? profile.closedDates : (existing?.closedDates || []),
       street: profile.street || existing?.street || 'Main Road',
       city: profile.city || existing?.city || 'Chennai',
       state: profile.state || existing?.state || 'Tamil Nadu',
@@ -1652,6 +1705,19 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
   const approvedDealers: any[] = [];
 
   for (const dealer of memoryDealers.values()) {
+    // If dealer has marked shop closure on any date within requested search dates, do not show!
+    if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
+      const sStart = String(startDate).slice(0, 10);
+      const sEnd = String(endDate).slice(0, 10);
+      const isShopClosed = dealer.closedDates.some(cd => {
+        const d = String(cd).slice(0, 10);
+        return d >= sStart && d <= sEnd;
+      });
+      if (isShopClosed) {
+        continue;
+      }
+    }
+
     if (dealer.applicationStatus === 'APPROVED' || memoryDealers.size <= 1) {
       let allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
       if (allCars.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
@@ -1695,6 +1761,10 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
             dealerId: dealer.id,
             dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
             dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+            dealerTimingFrom: dealer.timingFrom || '9:00 AM',
+            dealerTimingTo: dealer.timingTo || '9:00 PM',
+            dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+            dealerClosedDates: dealer.closedDates || [],
             dealerPhone: dealer.phone || '+91 7305260551',
             dealerEmail: dealer.email || 'veeeeshaaaal@gmail.com',
             isBooked,
@@ -1728,7 +1798,11 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
           ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
           image: dealer.shopPhoto || availableCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
           startingPrice: Math.min(...availableCars.map(c => c.pricePerDay)),
-          cars: availableCars
+          cars: availableCars,
+          timingFrom: dealer.timingFrom || '9:00 AM',
+          timingTo: dealer.timingTo || '9:00 PM',
+          shopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+          closedDates: dealer.closedDates || []
         });
       }
     }

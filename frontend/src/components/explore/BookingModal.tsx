@@ -10,6 +10,44 @@ import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pri
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import PhoneInput from '../common/PhoneInput';
 
+function parseTimeToMinutes(t?: string): number {
+  if (!t) return 0;
+  const match = t.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return 0;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const period = match[3].toUpperCase();
+  if (period === 'PM' && hours !== 12) hours += 12;
+  if (period === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+}
+
+function formatMinutesToTime(totalMinutes: number): string {
+  const hours24 = Math.floor(totalMinutes / 60) % 24;
+  const minutes = totalMinutes % 60;
+  const period = hours24 >= 12 ? 'PM' : 'AM';
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const mm = minutes.toString().padStart(2, '0');
+  return `${hours12}:${mm} ${period}`;
+}
+
+function getDealerTimeSlots(fromStr: string = '9:00 AM', toStr: string = '9:00 PM'): string[] {
+  const startMin = parseTimeToMinutes(fromStr);
+  const endMin = parseTimeToMinutes(toStr);
+  if (endMin <= startMin) {
+    return [
+      '8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM',
+      '1:00 PM', '2:00 PM', '3:00 PM', '4:00 PM', '5:00 PM',
+      '6:00 PM', '7:00 PM', '8:00 PM', '9:00 PM', '10:00 PM'
+    ];
+  }
+  const slots: string[] = [];
+  for (let m = startMin; m <= endMin; m += 30) {
+    slots.push(formatMinutesToTime(m));
+  }
+  return slots;
+}
+
 export default function BookingModal({
   car,
   startDate,
@@ -191,6 +229,42 @@ export default function BookingModal({
     }
   };
 
+  // Dealer shop timings resolution
+  const dealerTimingFrom = car.dealerTimingFrom || (() => {
+    try {
+      const dp = localStorage.getItem('ab_dealer_profile');
+      if (dp) {
+        const parsed = JSON.parse(dp);
+        if (parsed.timingFrom) return parsed.timingFrom;
+      }
+    } catch {}
+    return '9:00 AM';
+  })();
+
+  const dealerTimingTo = car.dealerTimingTo || (() => {
+    try {
+      const dp = localStorage.getItem('ab_dealer_profile');
+      if (dp) {
+        const parsed = JSON.parse(dp);
+        if (parsed.timingTo) return parsed.timingTo;
+      }
+    } catch {}
+    return '9:00 PM';
+  })();
+
+  const dealerShopTimings = car.dealerShopTimings || `${dealerTimingFrom} – ${dealerTimingTo}`;
+  const availableSlots = getDealerTimeSlots(dealerTimingFrom, dealerTimingTo);
+
+  const [pickupTime, setPickupTime] = useState<string>(() => {
+    if (startTime && availableSlots.includes(startTime)) return startTime;
+    return availableSlots[0] || '9:00 AM';
+  });
+
+  const [returnTime, setReturnTime] = useState<string>(() => {
+    if (endTime && availableSlots.includes(endTime)) return endTime;
+    return availableSlots[availableSlots.length - 1] || '9:00 PM';
+  });
+
   // Duration and transparent price calculation — handles hourly vs daily limits
   const isBike = car.vehicleType === 'bike';
   const isSelfPickupOnly = car.deliveryOption === 'self_pickup';
@@ -198,8 +272,8 @@ export default function BookingModal({
   const pricingResult = calculatePricingDuration(
     startDate,
     endDate || startDate,
-    startTime,
-    endTime,
+    pickupTime,
+    returnTime,
     car.vehicleType || 'car'
   );
 
@@ -297,8 +371,8 @@ export default function BookingModal({
         car,
         startDate,
         endDate: endDate || startDate,
-        startTime,
-        endTime,
+        startTime: pickupTime,
+        endTime: returnTime,
         durationDays,
         isHourly: isHourlyActive,
         hoursCount: isHourlyActive ? hoursCount : undefined,
@@ -418,6 +492,91 @@ export default function BookingModal({
             </div>
           )}
 
+          {/* Shop Timings & Rental Time Selection */}
+          <div className="bg-[#242424] p-4 rounded-2xl border border-gray-700/80 shadow-md space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-xs font-bold text-gray-200 uppercase tracking-wider block">
+                  Select Rental Timings
+                </span>
+                <span className="text-[11px] text-gray-400 block mt-0.5">
+                  Dealer shop hours: <strong className="text-blue-400 font-semibold">{dealerShopTimings}</strong>
+                </span>
+              </div>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                Shop Operating Hours
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              {/* Pickup Time */}
+              <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2B5CE0] transition-all">
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
+                  Pickup Time
+                </span>
+                <div className="relative flex items-center">
+                  <select
+                    value={pickupTime}
+                    onChange={(e) => {
+                      const newPickup = e.target.value;
+                      setPickupTime(newPickup);
+                      if ((!endDate || endDate === startDate) && parseTimeToMinutes(returnTime) <= parseTimeToMinutes(newPickup)) {
+                        const laterSlots = availableSlots.filter(s => parseTimeToMinutes(s) > parseTimeToMinutes(newPickup));
+                        if (laterSlots.length > 0) {
+                          setReturnTime(laterSlots[laterSlots.length - 1]);
+                        }
+                      }
+                    }}
+                    className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
+                  >
+                    {availableSlots.map((t) => (
+                      <option key={t} value={t} className="bg-[#1E1E1E] text-white">
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="absolute right-0 pointer-events-none text-gray-400 text-xs">
+                    ▾
+                  </div>
+                </div>
+              </div>
+
+              {/* Return Time */}
+              <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2B5CE0] transition-all">
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
+                  Return Time
+                </span>
+                <div className="relative flex items-center">
+                  <select
+                    value={returnTime}
+                    onChange={(e) => setReturnTime(e.target.value)}
+                    className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
+                  >
+                    {availableSlots.map((t) => (
+                      <option key={t} value={t} className="bg-[#1E1E1E] text-white">
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="absolute right-0 pointer-events-none text-gray-400 text-xs">
+                    ▾
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-gray-400 pt-1 border-t border-gray-800">
+              <span>
+                {pricingResult.isHourly
+                  ? `${pricingResult.hours} hr${pricingResult.hours > 1 ? 's' : ''} rental (Hourly rate applies)`
+                  : `${pricingResult.durationDays} day${pricingResult.durationDays > 1 ? 's' : ''} rental`}
+              </span>
+              <span className="text-gray-300 font-medium">
+                {formatDateDDMMYYYY(startDate)} {pickupTime} → {formatDateDDMMYYYY(endDate || startDate)} {returnTime}
+              </span>
+            </div>
+          </div>
+
           {/* Booking Summary */}
           <div className="bg-[#2A2A2A] p-3.5 sm:p-4 rounded-xl border border-gray-700 space-y-2">
             <div>
@@ -428,7 +587,7 @@ export default function BookingModal({
             <div className="pt-1 space-y-1.5 text-xs sm:text-sm">
               <div className="flex justify-between items-center text-gray-300">
                 <span className="text-gray-400">Schedule:</span>
-                <span className="text-white font-medium">{formatDateDDMMYYYY(startDate)} ({startTime}) — {formatDateDDMMYYYY(endDate || startDate)} ({endTime})</span>
+                <span className="text-white font-medium">{formatDateDDMMYYYY(startDate)} ({pickupTime}) — {formatDateDDMMYYYY(endDate || startDate)} ({returnTime})</span>
               </div>
               <div className="flex justify-between items-center text-gray-300">
                 <span className="text-gray-400">Duration:</span>

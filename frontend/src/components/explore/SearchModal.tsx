@@ -5,63 +5,6 @@ import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 
-const PICKUP_TIME_OPTIONS = [
-  '8:00 AM',
-  '8:30 AM',
-  '9:00 AM',
-  '9:30 AM',
-  '10:00 AM',
-  '10:30 AM',
-  '11:00 AM',
-  '11:30 AM',
-  '12:00 PM',
-  '12:30 PM',
-  '1:00 PM',
-  '1:30 PM',
-  '2:00 PM',
-  '2:30 PM',
-  '3:00 PM',
-  '3:30 PM',
-  '4:00 PM',
-  '4:30 PM',
-  '5:00 PM',
-  '5:30 PM',
-  '6:00 PM',
-];
-
-const RETURN_TIME_OPTIONS = [
-  '8:00 AM',
-  '8:30 AM',
-  '9:00 AM',
-  '9:30 AM',
-  '10:00 AM',
-  '10:30 AM',
-  '11:00 AM',
-  '11:30 AM',
-  '12:00 PM',
-  '12:30 PM',
-  '1:00 PM',
-  '1:30 PM',
-  '2:00 PM',
-  '2:30 PM',
-  '3:00 PM',
-  '3:30 PM',
-  '4:00 PM',
-  '4:30 PM',
-  '5:00 PM',
-  '5:30 PM',
-  '6:00 PM',
-  '6:30 PM',
-  '7:00 PM',
-  '7:30 PM',
-  '8:00 PM',
-  '8:30 PM',
-  '9:00 PM',
-  '9:30 PM',
-  '10:00 PM',
-];
-
-
 export default function SearchModal({ 
   isOpen, 
   onClose,
@@ -85,12 +28,6 @@ export default function SearchModal({
   const [location, setLocation] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [startTime, setStartTime] = useState(() => {
-    return localStorage.getItem('ab_search_start_time') || '';
-  });
-  const [endTime, setEndTime] = useState(() => {
-    return localStorage.getItem('ab_search_end_time') || '';
-  });
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState<{ name: string; lat: number; lng: number }[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -212,22 +149,16 @@ export default function SearchModal({
       } catch {}
     }
 
-    const durationInfo = calculatePricingDuration(startDate, finalEndDate, startTime, endTime, vehicleType);
-    sessionStorage.setItem('explore_is_hourly', durationInfo.isHourly ? 'true' : 'false');
-    sessionStorage.setItem('explore_hourly_hours', durationInfo.isHourly ? String(durationInfo.hours) : '');
-    localStorage.setItem('ab_search_is_hourly', durationInfo.isHourly ? 'true' : 'false');
-    localStorage.setItem('ab_search_hours', durationInfo.isHourly ? String(durationInfo.hours) : '');
-
     localStorage.setItem('ab_search_vehicle_type', vehicleType);
-    onSearch(location, startDate, finalEndDate, startTime, endTime, coords, vehicleType);
+    onSearch(location, startDate, finalEndDate, undefined, undefined, coords, vehicleType);
     onClose();
   };
 
   const pricingDuration = calculatePricingDuration(
     startDate,
     endDate || startDate,
-    startTime,
-    endTime,
+    undefined,
+    undefined,
     vehicleType
   );
 
@@ -245,8 +176,6 @@ export default function SearchModal({
             setLocation(''); 
             setStartDate(''); 
             setEndDate(''); 
-            setStartTime('');
-            setEndTime('');
             localStorage.removeItem('ab_search_start_time');
             localStorage.removeItem('ab_search_end_time');
           }} className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
@@ -403,29 +332,16 @@ export default function SearchModal({
                         Selected Schedule
                       </span>
                       <span className="text-sm sm:text-base font-bold text-white truncate block">
-                        {formatDateDisplay(startDate)}{startTime ? ` (${startTime})` : ''}
+                        {formatDateDisplay(startDate)}
                         {endDate && endDate !== startDate 
-                          ? ` — ${formatDateDisplay(endDate)}${endTime ? ` (${endTime})` : ''}` 
-                          : (endTime ? ` to ${endTime}` : '')}
+                          ? ` — ${formatDateDisplay(endDate)}` 
+                          : ''}
                       </span>
                     </div>
                     <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
-                      {pricingDuration.isHourly
-                        ? `${pricingDuration.hours} hr${pricingDuration.hours > 1 ? 's' : ''} (Hourly)`
-                        : pricingDuration.exceededLimit
-                        ? `${pricingDuration.hours}h • Daily fee`
-                        : `${pricingDuration.durationDays} ${pricingDuration.durationDays === 1 ? 'day' : 'days'}`}
+                      {pricingDuration.durationDays} {pricingDuration.durationDays === 1 ? 'day' : 'days'}
                     </span>
                   </div>
-                  {pricingDuration.isSingleDay && startTime && endTime && (
-                    <div className="mt-2 pt-2 border-t border-gray-800 text-[11px] text-gray-300 flex items-center justify-between">
-                      <span className="text-white">
-                        {pricingDuration.isHourly
-                          ? `Single-day ${vehicleType === 'bikes' ? 'bike' : 'car'} rental (≤ ${pricingDuration.maxHourlyHours} hrs): Hourly rate applies.`
-                          : `Timings span ${pricingDuration.hours} hrs (exceeds ${pricingDuration.maxHourlyHours} hrs limit): Full /day fee applies.`}
-                      </span>
-                    </div>
-                  )}
                 </div>
               ) : (
                 <div className="flex items-center justify-between text-xs text-gray-400">
@@ -549,83 +465,10 @@ export default function SearchModal({
                 );
               })()}
             </div>
-
-            {/* Time Selection Fields (From & To: 8:00 AM to 6:00 PM) */}
-            <div className="mt-5 pt-4 border-t border-gray-700/80">
-              <div className="mb-2.5">
-                <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
-                  Select Time
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {/* From Time */}
-                <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-2xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2b5ce0] focus-within:ring-1 focus-within:ring-[#2b5ce0] transition-all">
-                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-                    From (Pickup)
-                  </span>
-                  <div className="relative flex items-center">
-                    <select
-                      value={startTime}
-                      onChange={(e) => {
-                        setStartTime(e.target.value);
-                        if (e.target.value) {
-                          localStorage.setItem('ab_search_start_time', e.target.value);
-                        } else {
-                          localStorage.removeItem('ab_search_start_time');
-                        }
-                      }}
-                      className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
-                    >
-                      <option value="" className="bg-[#1E1E1E] text-gray-400">Select time</option>
-                      {PICKUP_TIME_OPTIONS.map((t) => (
-                        <option key={t} value={t} className="bg-[#1E1E1E] text-white">
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="absolute right-0 pointer-events-none text-gray-400 text-xs">
-                      ▾
-                    </div>
-                  </div>
-                </div>
-
-                {/* To Time */}
-                <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-2xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2b5ce0] focus-within:ring-1 focus-within:ring-[#2b5ce0] transition-all">
-                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-                    To (Return)
-                  </span>
-                  <div className="relative flex items-center">
-                    <select
-                      value={endTime}
-                      onChange={(e) => {
-                        setEndTime(e.target.value);
-                        if (e.target.value) {
-                          localStorage.setItem('ab_search_end_time', e.target.value);
-                        } else {
-                          localStorage.removeItem('ab_search_end_time');
-                        }
-                      }}
-                      className="w-full bg-transparent text-sm font-bold text-white focus:outline-none cursor-pointer appearance-none pr-5 py-0.5"
-                    >
-                      <option value="" className="bg-[#1E1E1E] text-gray-400">Select time</option>
-                      {RETURN_TIME_OPTIONS.map((t) => (
-                        <option key={t} value={t} className="bg-[#1E1E1E] text-white">
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="absolute right-0 pointer-events-none text-gray-400 text-xs">
-                      ▾
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
         
-        {location.trim() && startDate && (endDate || startDate) && startTime && endTime ? (
+        {location.trim() && startDate && (endDate || startDate) ? (
           <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex justify-end">
             <button 
               onClick={handleSearch}

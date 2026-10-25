@@ -13,6 +13,7 @@ export interface DealerProfile {
   timingFrom?: string;
   timingTo?: string;
   shopTimings?: string;
+  closedDates?: string[];
   flatHouse?: string;
   street?: string;
   landmark?: string;
@@ -861,4 +862,26 @@ export const getDealerPayoutSetup = async (): Promise<DealerPayoutDetails | null
   } catch {}
   return null;
 };
+
+export const updateDealerClosedDates = async (closedDates: string[]): Promise<string[]> => {
+  localStorage.setItem('ab_dealer_closed_dates', JSON.stringify(closedDates));
+  const cached = localStorage.getItem('ab_dealer_profile');
+  if (cached) {
+    try {
+      const p = JSON.parse(cached);
+      p.closedDates = closedDates;
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
+    } catch {}
+  }
+  try {
+    const res = await axios.post(`${API_URL}/dealer/closed-dates`, { closedDates }, { headers: getAuthHeaders() });
+    if (res.data?.success && Array.isArray(res.data.closedDates)) {
+      return res.data.closedDates;
+    }
+  } catch (e) {
+    console.warn('Failed to update closed dates on server, saved locally:', e);
+  }
+  return closedDates;
+};
+
 

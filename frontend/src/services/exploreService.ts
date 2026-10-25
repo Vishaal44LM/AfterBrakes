@@ -17,6 +17,10 @@ export interface Dealer {
   startingPrice: number;
   cars: Car[];
   distanceKm?: number;
+  timingFrom?: string;
+  timingTo?: string;
+  shopTimings?: string;
+  closedDates?: string[];
 }
 
 export const searchDealers = async (
@@ -143,6 +147,15 @@ export const searchDealers = async (
           };
         })
         .filter(dealer => dealer.cars.length > 0);
+
+      // Filter out dealers who are closed / on leave on any of the selected search dates
+      results = results.filter(dealer => {
+        if (Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
+          const isClosed = dealer.closedDates.some((cd: string) => cd >= sStart && cd <= sEnd);
+          if (isClosed) return false;
+        }
+        return true;
+      });
     } else {
       // Even if dates are not chosen, exclude cars under maintenance
       results = results
@@ -196,6 +209,14 @@ function getLocalDealersFallback(
         if (b2) clientBookings.push(...JSON.parse(b2));
       } catch {}
 
+      // If dealer has closedDates intersecting with search range, don't show dealer
+      if (startDate && endDate && Array.isArray(profile.closedDates) && profile.closedDates.length > 0) {
+        const sStart = startDate.slice(0, 10);
+        const sEnd = endDate.slice(0, 10);
+        const isClosed = profile.closedDates.some((cd: string) => cd >= sStart && cd <= sEnd);
+        if (isClosed) return [];
+      }
+
       const approvedCars = vehicles
         .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
         .filter(v => {
@@ -241,6 +262,10 @@ function getLocalDealersFallback(
           dealerId: profile.id,
           dealerCoordinates: { lat: profile.latitude || 12.8534106, lng: profile.longitude || 80.0680474 },
           dealerAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+          dealerTimingFrom: profile.timingFrom || '9:00 AM',
+          dealerTimingTo: profile.timingTo || '9:00 PM',
+          dealerShopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
+          dealerClosedDates: profile.closedDates || [],
           photos: v.photos && v.photos.length > 0 ? v.photos : [
             'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
           ]
@@ -263,7 +288,11 @@ function getLocalDealersFallback(
           image: profile.shopPhoto || approvedCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
           startingPrice: Math.min(...approvedCars.map(c => c.pricePerDay)),
           cars: approvedCars,
-          distanceKm
+          distanceKm,
+          timingFrom: profile.timingFrom || '9:00 AM',
+          timingTo: profile.timingTo || '9:00 PM',
+          shopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
+          closedDates: profile.closedDates || []
         });
       }
     }

@@ -34,6 +34,7 @@ import {
   computeAccurateBookingStatus,
   getDealerBranches,
   switchActiveBranch,
+  updateDealerClosedDates,
   type DealerProfile, 
   type VehicleListing, 
   type DealerBooking 
@@ -378,6 +379,18 @@ export default function DealerDashboard() {
   const [activeBranchId, setActiveBranchId] = useState<string>(() => {
     return localStorage.getItem('ab_active_branch_id') || '';
   });
+  const [closedDates, setClosedDates] = useState<string[]>(() => {
+    try {
+      const cached = localStorage.getItem('ab_dealer_profile');
+      if (cached) {
+        const p = JSON.parse(cached);
+        if (Array.isArray(p.closedDates)) return p.closedDates;
+      }
+    } catch {}
+    return [];
+  });
+  const [selectedClosureDate, setSelectedClosureDate] = useState<string | null>(null);
+  const [isUpdatingClosure, setIsUpdatingClosure] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(() => {
     return !localStorage.getItem('ab_dealer_vehicles');
   });
@@ -460,6 +473,9 @@ export default function DealerDashboard() {
       const pRes = await getDealerProfile();
       if (pRes.dealer) {
         setProfile(pRes.dealer);
+        if (Array.isArray(pRes.dealer.closedDates)) {
+          setClosedDates(pRes.dealer.closedDates);
+        }
       } else {
         const cached = localStorage.getItem('ab_dealer_profile');
         const cachedPhoto = localStorage.getItem('ab_dealer_shop_photo');
@@ -866,6 +882,27 @@ export default function DealerDashboard() {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+  const handleToggleShopClosure = async (dateStr: string) => {
+    setIsUpdatingClosure(true);
+    try {
+      const isCurrentlyClosed = closedDates.includes(dateStr);
+      const newClosedDates = isCurrentlyClosed
+        ? closedDates.filter(d => d !== dateStr)
+        : [...closedDates, dateStr].sort();
+
+      const synced = await updateDealerClosedDates(newClosedDates);
+      setClosedDates(synced);
+      if (profile) {
+        setProfile({ ...profile, closedDates: synced });
+      }
+      setSelectedClosureDate(null);
+    } catch (err) {
+      console.error('Error toggling shop closure:', err);
+    } finally {
+      setIsUpdatingClosure(false);
+    }
+  };
+
   // 1-Click Send Invoice via Email states (No in-app modal)
   const [sendingInvoiceId, setSendingInvoiceId] = useState<string | null>(null);
   const [sentInvoiceId, setSentInvoiceId] = useState<string | null>(null);
@@ -1257,6 +1294,7 @@ export default function DealerDashboard() {
                   });
 
                   const isBooked = !!matchingBooking;
+                  const isClosed = closedDates.includes(dayStr);
                   const isToday = dayNum === new Date().getDate() && month === new Date().getMonth() && year === new Date().getFullYear();
 
                   return (
@@ -1265,19 +1303,27 @@ export default function DealerDashboard() {
                       onClick={() => {
                         if (matchingBooking) {
                           setSelectedBookingSummary(matchingBooking);
+                        } else {
+                          // Unbooked free date -> open shop closure modal
+                          setSelectedClosureDate(dayStr);
                         }
                       }}
-                      className={`h-9 rounded-xl flex flex-col items-center justify-center text-xs font-semibold transition-all relative ${
+                      className={`h-9 rounded-xl flex flex-col items-center justify-center text-xs font-semibold transition-all relative cursor-pointer select-none ${
                         isBooked
-                          ? 'bg-[#2B5CE0]/25 border border-[#2B5CE0] text-blue-200 cursor-pointer shadow-sm hover:scale-105 active:scale-95'
+                          ? 'bg-[#2B5CE0]/25 border border-[#2B5CE0] text-blue-200 shadow-sm hover:scale-105 active:scale-95'
+                          : isClosed
+                          ? 'bg-amber-500/20 border border-amber-500/60 text-amber-300 shadow-sm hover:scale-105 active:scale-95'
                           : isToday
-                          ? 'bg-white text-black font-bold'
-                          : 'bg-[#1A1A1A] text-gray-300'
+                          ? 'bg-white text-black font-bold hover:scale-105 active:scale-95'
+                          : 'bg-[#1A1A1A] text-gray-300 hover:bg-[#252525] hover:border hover:border-gray-700 active:scale-95'
                       }`}
                     >
                       <span>{dayNum}</span>
                       {isBooked && (
                         <span className="w-1.5 h-1.5 rounded-full bg-[#2B5CE0] mt-0.5" />
+                      )}
+                      {!isBooked && isClosed && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-0.5" />
                       )}
                     </div>
                   );
@@ -1285,17 +1331,107 @@ export default function DealerDashboard() {
               </div>
 
               {/* Legend */}
-              <div className="flex items-center gap-4 pt-3 border-t border-gray-800 text-[11px] text-gray-400">
+              <div className="flex flex-wrap items-center gap-4 pt-3 border-t border-gray-800 text-[11px] text-gray-400">
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#2B5CE0]" />
                   <span>Booked / Reserved</span>
                 </div>
                 <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                  <span>Shop Closed / Leave</span>
+                </div>
+                <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#1A1A1A] border border-gray-700" />
-                  <span>Available</span>
+                  <span>Available (Tap to set leave)</span>
                 </div>
               </div>
             </div>
+
+            {/* Shop Closure Modal - No Lucide icons */}
+            {selectedClosureDate && (() => {
+              const isCurrentlyClosed = closedDates.includes(selectedClosureDate);
+              const dateObj = new Date(selectedClosureDate + 'T00:00:00');
+              const formattedDate = dateObj.toLocaleDateString('en-US', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+              });
+
+              return (
+                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
+                  <div className="bg-[#181818] border border-gray-700 rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95">
+                    {/* Header */}
+                    <div className="px-5 py-4 border-b border-gray-800 flex items-center justify-between bg-[#202020]">
+                      <span className="text-base font-bold text-white tracking-wide">
+                        Shop Closure
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedClosureDate(null)}
+                        className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition-colors cursor-pointer text-sm font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {/* Content */}
+                    <div className="p-5 space-y-4 font-sans">
+                      <div className="bg-[#121212] p-4 rounded-2xl border border-gray-800 space-y-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block">
+                          Selected Date
+                        </span>
+                        <div className="text-base font-bold text-white">
+                          {formattedDate}
+                        </div>
+                        <div className="flex items-center gap-2 pt-1">
+                          <span className={`w-2.5 h-2.5 rounded-full ${isCurrentlyClosed ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+                          <span className={`text-xs font-semibold ${isCurrentlyClosed ? 'text-amber-300' : 'text-emerald-300'}`}>
+                            {isCurrentlyClosed ? 'Shop is Marked Closed' : 'Shop is Open & Available'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-gray-400 leading-relaxed">
+                        {isCurrentlyClosed
+                          ? 'Your shop is marked as closed on this date. Customer searches overlapping this date will not show your shop or vehicles. Tap below to reopen.'
+                          : 'Marking your shop closed sets this date as a shop leave. Customers searching for rides on this date will not see your shop or vehicles.'}
+                      </p>
+
+                      {/* Action buttons */}
+                      <div className="space-y-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isUpdatingClosure}
+                          onClick={() => handleToggleShopClosure(selectedClosureDate)}
+                          className={`w-full py-3.5 px-4 rounded-xl text-sm font-bold transition-all active:scale-98 flex items-center justify-center gap-2 cursor-pointer ${
+                            isCurrentlyClosed
+                              ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg'
+                              : 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg font-bold'
+                          }`}
+                        >
+                          {isUpdatingClosure ? (
+                            <span className="inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                          ) : isCurrentlyClosed ? (
+                            'Reopen Shop for this Date'
+                          ) : (
+                            'Mark Shop Closed (Shop Leave)'
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClosureDate(null)}
+                          className="w-full py-2.5 text-xs text-gray-400 hover:text-white transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 

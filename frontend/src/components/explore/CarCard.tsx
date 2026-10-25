@@ -18,6 +18,10 @@ export interface Car {
   dealerId?: string;
   dealerCoordinates?: { lat: number; lng: number };
   dealerAddress?: string;
+  dealerTimingFrom?: string;
+  dealerTimingTo?: string;
+  dealerShopTimings?: string;
+  dealerClosedDates?: string[];
   rcNumber?: string;
   plateNumber?: string;
   variant?: string;
