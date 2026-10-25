@@ -10,6 +10,9 @@ export interface DealerProfile {
   phone?: string;
   email?: string;
   country: string;
+  timingFrom?: string;
+  timingTo?: string;
+  shopTimings?: string;
   flatHouse?: string;
   street?: string;
   landmark?: string;
@@ -239,6 +242,9 @@ export const switchActiveBranch = (branch: DealerProfile) => {
 export const saveBusinessAddress = async (data: {
   businessName: string;
   country?: string;
+  timingFrom?: string;
+  timingTo?: string;
+  shopTimings?: string;
   flatHouse?: string;
   street: string;
   landmark?: string;

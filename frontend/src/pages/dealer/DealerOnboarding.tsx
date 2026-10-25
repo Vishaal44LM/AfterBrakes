@@ -28,10 +28,53 @@ import {
   INDIAN_BIKE_MANUFACTURERS
 } from '../../constants/carData';
 
+const SHOP_TIMING_OPTIONS = [
+  '6:00 AM',
+  '6:30 AM',
+  '7:00 AM',
+  '7:30 AM',
+  '8:00 AM',
+  '8:30 AM',
+  '9:00 AM',
+  '9:30 AM',
+  '10:00 AM',
+  '10:30 AM',
+  '11:00 AM',
+  '11:30 AM',
+  '12:00 PM',
+  '12:30 PM',
+  '1:00 PM',
+  '1:30 PM',
+  '2:00 PM',
+  '2:30 PM',
+  '3:00 PM',
+  '3:30 PM',
+  '4:00 PM',
+  '4:30 PM',
+  '5:00 PM',
+  '5:30 PM',
+  '6:00 PM',
+  '6:30 PM',
+  '7:00 PM',
+  '7:30 PM',
+  '8:00 PM',
+  '8:30 PM',
+  '9:00 PM',
+  '9:30 PM',
+  '10:00 PM',
+  '10:30 PM',
+  '11:00 PM',
+  '11:30 PM',
+  '12:00 AM'
+];
+
 interface AddressData {
   businessName: string;
   country: string;
-  flatHouse: string;
+  timingFrom?: string;
+  timingTo?: string;
+  shopTimings?: string;
+  flatHouse?: string;
   street: string;
   landmark: string;
   locality: string;
@@ -175,6 +218,9 @@ export default function DealerOnboarding() {
   const [addressData, setAddressData] = useState<AddressData>({
     businessName: '',
     country: 'India',
+    timingFrom: '9:00 AM',
+    timingTo: '9:00 PM',
+    shopTimings: '9:00 AM - 9:00 PM',
     flatHouse: '',
     street: '',
     landmark: '',
@@ -292,6 +338,9 @@ export default function DealerOnboarding() {
             ...prev,
             businessName: resolvedName,
             country: parsed.country || prev.country,
+            timingFrom: parsed.timingFrom || prev.timingFrom,
+            timingTo: parsed.timingTo || prev.timingTo,
+            shopTimings: parsed.shopTimings || prev.shopTimings,
             flatHouse: parsed.flatHouse || prev.flatHouse,
             street: parsed.street || prev.street,
             landmark: parsed.landmark || prev.landmark,
@@ -356,6 +405,9 @@ export default function DealerOnboarding() {
               ...prev,
               businessName: dealer.businessName || prev.businessName,
               country: dealer.country || prev.country,
+              timingFrom: (dealer as any).timingFrom || prev.timingFrom,
+              timingTo: (dealer as any).timingTo || prev.timingTo,
+              shopTimings: (dealer as any).shopTimings || prev.shopTimings,
               flatHouse: dealer.flatHouse || prev.flatHouse,
               street: dealer.street || prev.street,
               landmark: dealer.landmark || prev.landmark,
@@ -1215,13 +1267,13 @@ export default function DealerOnboarding() {
           </div>
         )}
 
-        {/* STEP 2: CONFIRM YOUR ADDRESS (Fields & Map Pin) */}
+        {/* STEP 2: CONFIRM SHOP DETAILS (Fields & Map Pin) */}
         {currentStep === 2 && (
           <div className="flex flex-col gap-4 animate-in fade-in">
             {!mapAdjustMode ? (
               <>
                 <div className="space-y-1">
-                  <h1 className="text-2xl font-bold text-white tracking-tight">Confirm your address</h1>
+                  <h1 className="text-2xl font-bold text-white tracking-tight">Confirm Shop Details</h1>
                   <p className="text-xs text-gray-400">Ensure your shop details match your registered business premises.</p>
                 </div>
 
@@ -1259,15 +1311,60 @@ export default function DealerOnboarding() {
 
                 {/* Stacked Form Fields matching media_1791985705298.png */}
                 <div className="bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden divide-y divide-gray-800">
+                  {/* Shop Timings */}
                   <div className="p-3">
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Flat, house, etc. (if applicable)</label>
-                    <input
-                      type="text"
-                      value={addressData.flatHouse}
-                      onChange={(e) => setAddressData({ ...addressData, flatHouse: e.target.value })}
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5">Shop Timings</label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="bg-[#181818] p-2 px-3 rounded-xl border border-gray-800 focus-within:border-[#2b5ce0] transition-colors">
+                        <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">From</span>
+                        <div className="relative flex items-center">
+                          <select
+                            value={addressData.timingFrom || '9:00 AM'}
+                            onChange={(e) => {
+                              const fromVal = e.target.value;
+                              setAddressData(prev => ({
+                                ...prev,
+                                timingFrom: fromVal,
+                                shopTimings: `${fromVal} - ${prev.timingTo || '9:00 PM'}`
+                              }));
+                            }}
+                            className="w-full appearance-none bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer pr-4"
+                          >
+                            {SHOP_TIMING_OPTIONS.map((t) => (
+                              <option key={t} value={t} className="bg-[#1E1E1E] text-white">
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                          <svg className="w-3.5 h-3.5 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        </div>
+                      </div>
 
-                      className="w-full bg-transparent text-sm text-white focus:outline-none"
-                    />
+                      <div className="bg-[#181818] p-2 px-3 rounded-xl border border-gray-800 focus-within:border-[#2b5ce0] transition-colors">
+                        <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">To</span>
+                        <div className="relative flex items-center">
+                          <select
+                            value={addressData.timingTo || '9:00 PM'}
+                            onChange={(e) => {
+                              const toVal = e.target.value;
+                              setAddressData(prev => ({
+                                ...prev,
+                                timingTo: toVal,
+                                shopTimings: `${prev.timingFrom || '9:00 AM'} - ${toVal}`
+                              }));
+                            }}
+                            className="w-full appearance-none bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer pr-4"
+                          >
+                            {SHOP_TIMING_OPTIONS.map((t) => (
+                              <option key={t} value={t} className="bg-[#1E1E1E] text-white">
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                          <svg className="w-3.5 h-3.5 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   <div className={`p-3 transition-colors ${invalidFields.has('street') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>

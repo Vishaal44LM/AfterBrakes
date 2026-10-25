@@ -17,6 +17,9 @@ export interface InMemoryDealer {
   phone?: string;
   email?: string;
   country: string;
+  timingFrom?: string;
+  timingTo?: string;
+  shopTimings?: string;
   flatHouse?: string;
   street?: string;
   landmark?: string;
@@ -445,7 +448,10 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
     pincode,
     latitude,
     longitude,
-    fullAddress
+    fullAddress,
+    timingFrom,
+    timingTo,
+    shopTimings
   } = req.body;
 
   if (!businessName || !street || !city || !state || !pincode) {
@@ -467,12 +473,19 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
 
   const existingDealer = memoryDealers.get(dealerId);
 
+  const resolvedTimingFrom = timingFrom || existingDealer?.timingFrom;
+  const resolvedTimingTo = timingTo || existingDealer?.timingTo;
+  const resolvedShopTimings = shopTimings || (resolvedTimingFrom && resolvedTimingTo ? `${resolvedTimingFrom} - ${resolvedTimingTo}` : existingDealer?.shopTimings);
+
   const dealerRecord: InMemoryDealer = {
     id: dealerId,
     userId: userId || existingDealer?.userId || 'current-user',
     ...existingDealer,
     businessName,
     country,
+    timingFrom: resolvedTimingFrom,
+    timingTo: resolvedTimingTo,
+    shopTimings: resolvedShopTimings,
     flatHouse,
     street,
     landmark,
