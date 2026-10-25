@@ -1990,7 +1990,7 @@ export default function DealerDashboard() {
           <div className="bg-[#1E1E1E] border border-gray-700 rounded-3xl p-5 max-w-sm w-full space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-gray-800 pb-3">
               <h2 className="text-base font-bold text-white">Booking Summary</h2>
-              <button onClick={() => setSelectedBookingSummary(null)} className="text-gray-400 text-xs px-2 py-1 bg-gray-800 rounded-full hover:text-white">✕</button>
+              <button onClick={() => setSelectedBookingSummary(null)} className="text-gray-400 text-xs px-2 py-1 bg-gray-800 rounded-full hover:text-white cursor-pointer" aria-label="Close">✕</button>
             </div>
 
             <div className="bg-[#111111] p-3.5 rounded-2xl border border-gray-800 space-y-2 text-xs">
@@ -2056,14 +2056,14 @@ export default function DealerDashboard() {
               ) : null}
             </div>
 
-            <div className="flex flex-col gap-2 pt-1">
+            <div className="pt-1">
               <button
                 type="button"
                 disabled={sendingInvoiceId === selectedBookingSummary.id}
                 onClick={() => {
                   handleSendDealerInvoiceViaEmail(selectedBookingSummary);
                 }}
-                className="w-full py-2.5 bg-[#252525] hover:bg-[#303030] text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 border border-gray-700 shadow-md active:scale-95 disabled:opacity-75"
+                className="w-full py-2.5 bg-[#252525] hover:bg-[#303030] text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 border border-gray-700 shadow-md active:scale-95 disabled:opacity-75 cursor-pointer"
               >
                 {sendingInvoiceId === selectedBookingSummary.id ? (
                   <>
@@ -2081,13 +2081,6 @@ export default function DealerDashboard() {
                     <span>Send invoice via email</span>
                   </>
                 )}
-              </button>
-
-              <button
-                onClick={() => setSelectedBookingSummary(null)}
-                className="w-full py-2 bg-[#2A2A2A] hover:bg-[#333333] text-gray-300 hover:text-white text-xs font-semibold rounded-xl transition-colors"
-              >
-                Close
               </button>
             </div>
           </div>
