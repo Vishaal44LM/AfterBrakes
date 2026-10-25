@@ -1284,18 +1284,34 @@ export default function DealerDashboard() {
                 {Array.from({ length: daysInMonth }).map((_, i) => {
                   const dayNum = i + 1;
                   const dayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                  
+                  const today = new Date();
+                  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+                  const isPast = dayStr < todayStr;
+                  const isToday = dayStr === todayStr;
 
-                  const matchingBooking = bookings.find(b => {
+                  const matchingBooking = !isPast ? bookings.find(b => {
                     if (b.status === 'CANCELLED') return false;
                     const s = (b.startDate || '').slice(0, 10);
                     const e = (b.endDate || '').slice(0, 10);
                     if (!s || !e) return false;
                     return dayStr >= s && dayStr <= e;
-                  });
+                  }) : null;
 
                   const isBooked = !!matchingBooking;
-                  const isClosed = closedDates.includes(dayStr);
-                  const isToday = dayNum === new Date().getDate() && month === new Date().getMonth() && year === new Date().getFullYear();
+                  const isClosed = !isPast && closedDates.includes(dayStr);
+
+                  if (isPast) {
+                    return (
+                      <div
+                        key={dayNum}
+                        className="h-9 rounded-xl flex items-center justify-center text-xs font-semibold select-none bg-[#131313] text-gray-600 opacity-40 cursor-not-allowed"
+                        title="Past date"
+                      >
+                        <span className="line-through decoration-gray-600 decoration-1">{dayNum}</span>
+                      </div>
+                    );
+                  }
 
                   return (
                     <div
@@ -1314,7 +1330,7 @@ export default function DealerDashboard() {
                           : isClosed
                           ? 'bg-amber-500/20 border border-amber-500/60 text-amber-300 shadow-sm hover:scale-105 active:scale-95'
                           : isToday
-                          ? 'bg-white text-black font-bold hover:scale-105 active:scale-95'
+                          ? 'bg-white text-black font-bold ring-2 ring-white/40 shadow-md hover:scale-105 active:scale-95'
                           : 'bg-[#1A1A1A] text-gray-300 hover:bg-[#252525] hover:border hover:border-gray-700 active:scale-95'
                       }`}
                     >
@@ -1338,11 +1354,15 @@ export default function DealerDashboard() {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                  <span>Shop Closed / Leave</span>
+                  <span>Shop Leave</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#1A1A1A] border border-gray-700" />
                   <span>Available (Tap to set leave)</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-gray-600 line-through font-bold">12</span>
+                  <span className="text-gray-500">Past Date</span>
                 </div>
               </div>
             </div>
@@ -1399,7 +1419,7 @@ export default function DealerDashboard() {
                       </p>
 
                       {/* Action buttons */}
-                      <div className="space-y-2 pt-1">
+                      <div className="pt-1">
                         <button
                           type="button"
                           disabled={isUpdatingClosure}
@@ -1415,16 +1435,8 @@ export default function DealerDashboard() {
                           ) : isCurrentlyClosed ? (
                             'Reopen Shop for this Date'
                           ) : (
-                            'Mark Shop Closed (Shop Leave)'
+                            'Mark Shop Leave'
                           )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setSelectedClosureDate(null)}
-                          className="w-full py-2.5 text-xs text-gray-400 hover:text-white transition-colors"
-                        >
-                          Cancel
                         </button>
                       </div>
                     </div>
