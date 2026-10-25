@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { AFTERBRAKES_TILLANA_LOGO_BASE64 } from '../assets/tillanaLogoBase64';
 
 export const sendOTP = async (email: string, otp: string) => {
   console.log(`[Email Service] Sending OTP ${otp} to ${email}`);
@@ -62,21 +63,18 @@ export const sendInvoiceEmail = async (params: {
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>Invoice ${params.invoiceNum}</title>
-      <link rel="preconnect" href="https://fonts.googleapis.com">
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-      <link href="https://fonts.googleapis.com/css2?family=Tillana:wght@400;600;700&display=swap" rel="stylesheet" type="text/css">
-      <style type="text/css">
-        @import url('https://fonts.googleapis.com/css2?family=Tillana:wght@400;600;700&display=swap');
-        .brand-title {
-          font-family: 'Tillana', cursive, sans-serif !important;
-          font-weight: 600 !important;
-        }
-      </style>
     </head>
     <body style="margin: 0; padding: 0; background-color: #121212;">
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px;">
         <div style="border-bottom: 1px solid #282828; padding-bottom: 16px; margin-bottom: 24px;">
-          <h1 class="brand-title" style="font-family: 'Tillana', cursive, sans-serif; color: #ffffff; margin: 0; font-size: 26px; font-weight: 600; letter-spacing: 0.5px; line-height: 1.2;">After Brakes</h1>
+          <!-- Official Tillana Wordmark Image (rendered reliably across all mail clients including Gmail) -->
+          <img 
+            src="cid:afterbrakes-tillana-header" 
+            alt="After Brakes" 
+            width="220"
+            height="35"
+            style="height: 35px; width: auto; max-width: 220px; display: block; border: 0;"
+          />
         </div>
 
         <p style="font-size: 15px; line-height: 1.6; color: #e0e0e0; margin-bottom: 20px;">
@@ -151,13 +149,24 @@ export const sendInvoiceEmail = async (params: {
       html: htmlContent,
     };
 
+    const attachments: any[] = [
+      {
+        filename: 'afterbrakes-header.png',
+        content: Buffer.from(AFTERBRAKES_TILLANA_LOGO_BASE64, 'base64'),
+        cid: 'afterbrakes-tillana-header',
+        contentDisposition: 'inline'
+      }
+    ];
+
     if (params.pdfBase64) {
-      mailOptions.attachments = [{
+      attachments.push({
         filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
         content: params.pdfBase64,
         encoding: 'base64'
-      }];
+      });
     }
+
+    mailOptions.attachments = attachments;
 
     const info = await transporter.sendMail(mailOptions);
     console.log(`[Email Service] Invoice email sent to ${params.toEmail}`, info.messageId);
