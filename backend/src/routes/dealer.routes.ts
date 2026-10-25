@@ -1511,8 +1511,25 @@ router.get('/search', async (req: Request, res: Response) => {
     if (model && typeof model === 'string' && model.trim()) {
       filteredCars = filteredCars.filter(c => c.model.toLowerCase() === model.toLowerCase());
     }
-    if (transmission && typeof transmission === 'string' && transmission !== 'Any') {
-      filteredCars = filteredCars.filter(c => c.transmission.toLowerCase() === transmission.toLowerCase());
+    if (transmission && typeof transmission === 'string' && transmission !== 'Any' && transmission.trim() !== '') {
+      const transLower = transmission.toLowerCase().trim();
+      const scootyKeywords = ['activa', 'jupiter', 'vespa', 'access', 'ntorq', 'dio', 'burgman', 'fascino', 'chetak', 'ola', 'ather', 'scooty', 'scooter'];
+      if (transLower === 'scooty') {
+        filteredCars = filteredCars.filter(c => {
+          const t = (c.transmission || '').toLowerCase();
+          const m = (c.model || '').toLowerCase();
+          return t === 'automatic' || t === 'scooty' || scootyKeywords.some(k => m.includes(k));
+        });
+      } else if (transLower === 'bike') {
+        filteredCars = filteredCars.filter(c => {
+          const t = (c.transmission || '').toLowerCase();
+          const m = (c.model || '').toLowerCase();
+          const isScoot = t === 'automatic' || t === 'scooty' || scootyKeywords.some(k => m.includes(k));
+          return !isScoot;
+        });
+      } else {
+        filteredCars = filteredCars.filter(c => (c.transmission || '').toLowerCase() === transLower);
+      }
     }
     if (seats) {
       if (seats === '4/5') filteredCars = filteredCars.filter(c => c.seats <= 5);

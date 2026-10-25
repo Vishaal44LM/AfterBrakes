@@ -503,9 +503,6 @@ export default function BookingModal({
                   Dealer shop hours: <strong className="text-blue-400 font-semibold">{dealerShopTimings}</strong>
                 </span>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                Shop Operating Hours
-              </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">

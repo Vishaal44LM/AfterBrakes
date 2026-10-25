@@ -142,11 +142,6 @@ export default function FilterModal({
           </button>
           <div className="text-center">
             <h2 className="text-sm font-bold text-white tracking-wide">Filters</h2>
-            {isBike && (
-              <span className="text-[10px] text-blue-400 font-semibold uppercase tracking-wider block">
-                Bikes &amp; Scooters
-              </span>
-            )}
           </div>
           <button 
             type="button"
@@ -168,15 +163,15 @@ export default function FilterModal({
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { label: 'Any', value: '' },
-                  { label: 'Manual', value: 'Manual' },
-                  { label: 'Automatic', value: 'Automatic' }
+                  { label: 'Bike', value: 'Bike' },
+                  { label: 'Scooty', value: 'Scooty' }
                 ].map(item => (
                   <button
                     key={item.label}
                     type="button"
-                    onClick={() => setTransmission(transmission === item.value ? '' : item.value)}
+                    onClick={() => setTransmission(item.value)}
                     className={`py-2 px-2 rounded-xl border text-xs font-medium transition-all text-center cursor-pointer ${
-                      transmission === item.value
+                      (transmission === item.value || (item.value === '' && !transmission))
                         ? 'border-[#2B5CE0] bg-[#2B5CE0] text-white shadow-sm font-semibold'
                         : 'border-gray-800/90 text-gray-300 hover:text-white hover:border-gray-700 bg-[#1A1A1A]'
                     }`}

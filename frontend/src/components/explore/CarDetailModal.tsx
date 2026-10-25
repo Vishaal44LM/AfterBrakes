@@ -129,10 +129,12 @@ export default function CarDetailModal({
                 <span className="text-white font-medium">{car.year}</span>
               </div>
             )}
-            <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
-              <span className="text-gray-400">Transmission</span>
-              <span className="text-white font-medium">{car.transmission}</span>
-            </div>
+            {car.vehicleType !== 'bike' && (
+              <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
+                <span className="text-gray-400">Transmission</span>
+                <span className="text-white font-medium">{car.transmission}</span>
+              </div>
+            )}
             <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
               <span className="text-gray-400">Fuel Type</span>
               <span className="text-white font-medium">{car.fuelType}</span>
