@@ -205,7 +205,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
 
   const termsSections = side === 'dealer'
     ? [...TERMS_SECTIONS, ...DEALER_TERMS_EXTRA]
-    : TERMS_SECTIONS;
+    : TERMS_SECTIONS.filter(s => s.title !== 'Fuel Policy & Electric Vehicle (EV) Charging');
 
   const tabs = [
     { id: 'privacy' as const, label: 'Privacy Policy' },
