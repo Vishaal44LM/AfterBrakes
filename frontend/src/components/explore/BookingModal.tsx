@@ -281,9 +281,12 @@ export default function BookingModal({
   const isHourlyActive = pricingResult.isHourly;
   const hoursCount = pricingResult.hours;
 
+  const hasDiscount = !isHourlyActive && car.discountedPrice && car.discountedPrice > 0 && car.discountedPrice < car.pricePerDay;
+  const effectiveDailyPrice = hasDiscount ? car.discountedPrice! : car.pricePerDay;
+
   const rentalPrice = isHourlyActive
     ? getVehicleHourlyPrice(car, hoursCount)
-    : durationDays * car.pricePerDay;
+    : durationDays * effectiveDailyPrice;
 
   // Doorstep delivery and return pickup available for both cars and bikes (unless dealer marked as self-pickup only)
   const isDeliveryActive = !isSelfPickupOnly && isDeliverySelected && eligibility.eligible;
@@ -595,7 +598,11 @@ export default function BookingModal({
               <div className="flex justify-between items-center text-gray-300">
                 <span className="text-gray-400">
                   {isBike ? 'Bike rental' : 'Car rental'}{' '}
-                  {isHourlyActive ? `(${hoursCount} hrs)` : `(${durationDays}d × ₹${car.pricePerDay})`}:
+                  {isHourlyActive 
+                    ? `(${hoursCount} hrs)` 
+                    : hasDiscount 
+                    ? `(${durationDays}d × ₹${effectiveDailyPrice})` 
+                    : `(${durationDays}d × ₹${car.pricePerDay})`}:
                 </span>
                 <span className="text-white font-medium">₹{rentalPrice.toLocaleString()}</span>
               </div>

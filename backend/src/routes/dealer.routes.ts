@@ -1539,7 +1539,12 @@ router.get('/search', async (req: Request, res: Response) => {
       else if (seats === '6/7') filteredCars = filteredCars.filter(c => c.seats >= 6);
     }
     if (maxPrice && !isNaN(Number(maxPrice))) {
-      filteredCars = filteredCars.filter(c => c.pricePerDay <= Number(maxPrice));
+      filteredCars = filteredCars.filter(c => {
+        const effectivePrice = (c as any).discountedPrice && (c as any).discountedPrice > 0 && (c as any).discountedPrice < c.pricePerDay
+          ? (c as any).discountedPrice
+          : c.pricePerDay;
+        return effectivePrice <= Number(maxPrice);
+      });
     }
 
     if (filteredCars.length === 0) continue;
@@ -1626,9 +1631,12 @@ router.get(['/filter-options', '/public/filter-options'], async (req: Request, r
     if (v.fuelType) {
       fuelTypesSet.add(v.fuelType.trim());
     }
-    if (typeof v.pricePerDay === 'number' && v.pricePerDay > 0) {
-      if (v.pricePerDay < minPrice) minPrice = v.pricePerDay;
-      if (v.pricePerDay > maxPrice) maxPrice = v.pricePerDay;
+    const effectivePrice = (v.discountedPrice && v.discountedPrice > 0 && v.discountedPrice < v.pricePerDay)
+      ? v.discountedPrice
+      : v.pricePerDay;
+    if (typeof effectivePrice === 'number' && effectivePrice > 0) {
+      if (effectivePrice < minPrice) minPrice = effectivePrice;
+      if (effectivePrice > maxPrice) maxPrice = effectivePrice;
     }
     count++;
   }
