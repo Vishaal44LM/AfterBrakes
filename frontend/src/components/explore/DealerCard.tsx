@@ -54,6 +54,11 @@ export default function DealerCard({
             </div>
           );
         })()}
+        {hasAnyDiscount && !hourlyActive && (
+          <div className="absolute bottom-2.5 left-2.5 bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-md uppercase tracking-wider">
+            Discounts Available
+          </div>
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -81,15 +86,10 @@ export default function DealerCard({
               </span>
             )}
           </p>
-          <div className="flex items-center gap-2 mt-1 flex-wrap">
+          <div className="mt-1">
             <p className="text-gray-400 text-[11px] font-sans">
               Starting at <span className={`font-bold text-xs ${hasAnyDiscount && !hourlyActive ? 'text-[#60A5FA]' : 'text-white'}`}>₹{effectiveStartingRate.toLocaleString()}</span> {hourlyActive ? '/ hr' : '/ day'}
             </p>
-            {hasAnyDiscount && !hourlyActive && (
-              <span className="text-[9px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full uppercase tracking-wide shadow-sm">
-                Discounts Available
-              </span>
-            )}
           </div>
         </div>
         <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black border border-gray-800 text-white shrink-0">
