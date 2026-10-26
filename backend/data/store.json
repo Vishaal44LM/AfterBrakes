@@ -23,7 +23,7 @@
       "identityStatus": "APPROVED",
       "locationStatus": "APPROVED",
       "createdAt": "2026-10-16T18:20:38.461Z",
-      "updatedAt": "2026-10-26T15:02:27.540Z"
+      "updatedAt": "2026-10-26T15:29:48.795Z"
     }
   ],
   "vehicles": [
@@ -54,9 +54,20 @@
       "listingStatus": "APPROVED",
       "availabilityStatus": "AVAILABLE",
       "createdAt": "2026-10-16T16:30:10.730Z",
-      "updatedAt": "2026-10-26T15:22:38.689Z",
+      "updatedAt": "2026-10-26T15:29:48.796Z",
       "deliveryOption": "self_pickup",
-      "depositAmount": 0
+      "depositAmount": 0,
+      "discountedPrice": 6500,
+      "hourlyRates": {
+        "1": 1260,
+        "2": 2100,
+        "3": 2940,
+        "4": 3780,
+        "5": 4620,
+        "6": 5460,
+        "7": 6160,
+        "8": 6720
+      }
     },
     {
       "id": "veh-bike-101",
@@ -80,8 +91,18 @@
       "deliveryOption": "self_pickup",
       "isSanitized": true,
       "sanitizationPolicy": "Deep cleaned & Safety Checked",
-      "updatedAt": "2026-10-26T15:02:27.540Z",
-      "depositAmount": 0
+      "updatedAt": "2026-10-26T15:29:48.796Z",
+      "depositAmount": 0,
+      "discountedPrice": 750,
+      "hourlyRates": {
+        "1": 176,
+        "2": 304,
+        "3": 416,
+        "4": 544,
+        "5": 656,
+        "6": 760
+      },
+      "mileagePolicy": "unlimited"
     },
     {
       "id": "veh-bike-102",
@@ -105,7 +126,7 @@
       "deliveryOption": "self_pickup",
       "isSanitized": true,
       "sanitizationPolicy": "Deep cleaned & Safety Checked",
-      "updatedAt": "2026-10-26T15:02:27.540Z",
+      "updatedAt": "2026-10-26T15:29:48.796Z",
       "depositAmount": 0
     }
   ],

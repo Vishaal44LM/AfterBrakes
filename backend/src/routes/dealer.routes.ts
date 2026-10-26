@@ -73,6 +73,7 @@ export interface InMemoryVehicle {
   includedKmPerDay?: number;
   extraKmCharge?: number;
   pricePerDay: number;
+  discountedPrice?: number;
   depositAmount?: number;
   hourlyRates?: Record<number, number>;
   photos: string[];
@@ -782,6 +783,7 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
     includedKmPerDay: includedKmPerDay ? Number(includedKmPerDay) : undefined,
     extraKmCharge: extraKmCharge ? Number(extraKmCharge) : undefined,
     pricePerDay: Number(pricePerDay),
+    discountedPrice: req.body.discountedPrice !== undefined && Number(req.body.discountedPrice) > 0 ? Number(req.body.discountedPrice) : undefined,
     depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
     hourlyRates: req.body.hourlyRates || undefined,
     photos: photos || [],
@@ -1469,6 +1471,7 @@ router.get('/search', async (req: Request, res: Response) => {
         transmission: v.transmission,
         seats: v.seats,
         pricePerDay: v.pricePerDay,
+        discountedPrice: (v as any).discountedPrice !== undefined && Number((v as any).discountedPrice) > 0 ? Number((v as any).discountedPrice) : undefined,
         rcNumber: v.rcNumber || '',
         plateNumber: v.rcNumber || '',
         availabilityStatus: v.availabilityStatus || 'AVAILABLE',
@@ -1564,7 +1567,7 @@ router.get('/search', async (req: Request, res: Response) => {
       rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
       ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
       image: dealer.shopPhoto || filteredCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
-      startingPrice: Math.min(...filteredCars.map(c => c.pricePerDay)),
+      startingPrice: Math.min(...filteredCars.map(c => (c as any).discountedPrice && (c as any).discountedPrice > 0 && (c as any).discountedPrice < c.pricePerDay ? (c as any).discountedPrice : c.pricePerDay)),
       cars: filteredCars,
       distanceKm,
       timingFrom: dealer.timingFrom || '9:00 AM',
@@ -1695,6 +1698,7 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
           listingStatus: v.listingStatus || 'APPROVED',
           availabilityStatus: v.availabilityStatus || 'AVAILABLE',
           pricePerDay: Number(v.pricePerDay) || 2500,
+          discountedPrice: v.discountedPrice !== undefined && Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined,
           depositAmount: v.depositAmount !== undefined ? Number(v.depositAmount) : 0,
           hourlyRates: v.hourlyRates || undefined,
           updatedAt: new Date().toISOString()
@@ -1768,6 +1772,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
             year: v.year,
             seats: v.seats,
             pricePerDay: v.pricePerDay,
+            discountedPrice: (v as any).discountedPrice !== undefined && Number((v as any).discountedPrice) > 0 ? Number((v as any).discountedPrice) : undefined,
             rcNumber: v.rcNumber || '',
             plateNumber: v.rcNumber || '',
             availabilityStatus: v.availabilityStatus || 'AVAILABLE',
@@ -1814,7 +1819,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
           rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
           ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
           image: dealer.shopPhoto || availableCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
-          startingPrice: Math.min(...availableCars.map(c => c.pricePerDay)),
+          startingPrice: Math.min(...availableCars.map(c => (c as any).discountedPrice && (c as any).discountedPrice > 0 && (c as any).discountedPrice < c.pricePerDay ? (c as any).discountedPrice : c.pricePerDay)),
           cars: availableCars,
           timingFrom: dealer.timingFrom || '9:00 AM',
           timingTo: dealer.timingTo || '9:00 PM',

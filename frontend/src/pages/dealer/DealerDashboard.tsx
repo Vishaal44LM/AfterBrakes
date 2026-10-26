@@ -2039,7 +2039,7 @@ export default function DealerDashboard() {
                 <input
                   type="number"
                   min="0"
-                  placeholder="Leave 0 for no discount"
+                  placeholder=""
                   value={editDiscountedPrice || ''}
                   onChange={(e) => setEditDiscountedPrice(Math.max(0, parseInt(e.target.value) || 0))}
                   className="w-full bg-[#111111] border border-[#2B5CE0]/40 rounded-xl px-3 py-2 text-sm text-[#2B5CE0] font-mono font-bold placeholder:text-gray-600 placeholder:font-normal"

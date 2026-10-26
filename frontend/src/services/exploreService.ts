@@ -287,7 +287,7 @@ function getLocalDealersFallback(
           rating: typeof profile.rating === 'number' ? profile.rating : 0,
           ratingCount: typeof profile.ratingCount === 'number' ? profile.ratingCount : 0,
           image: profile.shopPhoto || approvedCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
-          startingPrice: Math.min(...approvedCars.map(c => c.pricePerDay)),
+          startingPrice: Math.min(...approvedCars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay)),
           cars: approvedCars,
           distanceKm,
           timingFrom: profile.timingFrom || '9:00 AM',
