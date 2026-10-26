@@ -67,6 +67,7 @@ export interface VehicleListing {
   includedKmPerDay?: number;
   extraKmCharge?: number;
   pricePerDay: number;
+  discountedPrice?: number;
   depositAmount?: number;
   hourlyRates?: Record<number, number>;
   photos: string[];
@@ -416,6 +417,7 @@ export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDra
     includedKmPerDay: data.includedKmPerDay,
     extraKmCharge: data.extraKmCharge,
     pricePerDay: data.pricePerDay || 0,
+    discountedPrice: data.discountedPrice !== undefined && Number(data.discountedPrice) > 0 ? Number(data.discountedPrice) : undefined,
     depositAmount: data.depositAmount !== undefined ? Number(data.depositAmount) : 0,
     hourlyRates: data.hourlyRates,
     photos: data.photos && data.photos.length > 0 ? data.photos : [],

@@ -21,6 +21,14 @@ export default function DealerCard({
     : dealer.startingPrice;
   const startingRate = hourlyActive && isFinite(computedHourlyRate) ? computedHourlyRate : dealer.startingPrice;
 
+  // Check if any vehicle in this dealer has a discount
+  const hasAnyDiscount = dealer.cars.some(c => c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay);
+
+  // Use discounted price as the effective starting price when daily mode
+  const effectiveStartingRate = !hourlyActive && dealer.cars.length > 0
+    ? Math.min(...dealer.cars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay))
+    : startingRate;
+
   return (
     <div 
       onClick={onClick} 
@@ -73,9 +81,16 @@ export default function DealerCard({
               </span>
             )}
           </p>
-          <p className="text-gray-400 text-[11px] mt-1 font-sans">
-            Starting at <span className="text-white font-bold text-xs">₹{startingRate.toLocaleString()}</span> {hourlyActive ? '/ hr' : '/ day'}
-          </p>
+          <div className="flex items-center gap-2 mt-1 flex-wrap">
+            <p className="text-gray-400 text-[11px] font-sans">
+              Starting at <span className="text-white font-bold text-xs">₹{effectiveStartingRate.toLocaleString()}</span> {hourlyActive ? '/ hr' : '/ day'}
+            </p>
+            {hasAnyDiscount && !hourlyActive && (
+              <span className="text-[9px] font-bold text-[#2B5CE0] bg-[#2B5CE0]/10 border border-[#2B5CE0]/25 px-1.5 py-0.5 rounded-full uppercase tracking-wide">
+                Discounts Available
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black border border-gray-800 text-white shrink-0">
           <Star size={11} className="fill-amber-400 text-amber-400" />

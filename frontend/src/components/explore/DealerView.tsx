@@ -148,14 +148,29 @@ export default function DealerView({
                       const hoursCount = parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1;
                       const isBike = car.vehicleType === 'bike';
                       const rate1hr = car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8));
-                      const displayPrice = hourlyActive ? rate1hr : car.pricePerDay;
+                      const hasDiscount = !hourlyActive && car.discountedPrice && car.discountedPrice > 0 && car.discountedPrice < car.pricePerDay;
+                      const discountedDisplay = hasDiscount ? car.discountedPrice! : (hourlyActive ? rate1hr : car.pricePerDay);
                       const displayUnit = hourlyActive ? '/hr' : '/day';
+                      const discountPct = hasDiscount ? Math.round(100 - (car.discountedPrice! / car.pricePerDay) * 100) : 0;
 
                       return (
                         <div>
-                          <p className="font-bold text-base text-white font-sans">
-                            ₹{displayPrice.toLocaleString()} <span className="text-xs font-normal text-gray-400">{displayUnit}</span>
-                          </p>
+                          <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <p className={`font-bold text-base font-sans ${hasDiscount ? 'text-[#2B5CE0]' : 'text-white'}`}>
+                              ₹{discountedDisplay.toLocaleString()}
+                            </p>
+                            {hasDiscount && (
+                              <span className="text-[11px] text-gray-500 line-through font-sans">
+                                ₹{car.pricePerDay.toLocaleString()}
+                              </span>
+                            )}
+                            <span className="text-xs font-normal text-gray-400">{displayUnit}</span>
+                          </div>
+                          {hasDiscount && (
+                            <span className="text-[9px] font-bold text-[#2B5CE0] bg-[#2B5CE0]/10 border border-[#2B5CE0]/25 px-1.5 py-0.5 rounded-full uppercase tracking-wide mt-1 inline-block">
+                              {discountPct}% OFF
+                            </span>
+                          )}
                           {hourlyActive && hoursCount > 1 && (
                             <span className="text-[10px] text-gray-400 block font-sans">
                               ₹{(car.hourlyRates?.[hoursCount] || rate1hr * hoursCount).toLocaleString()} for {hoursCount}h

@@ -143,7 +143,7 @@ export const searchDealers = async (
           return {
             ...dealer,
             cars: availableCars,
-            startingPrice: availableCars.length > 0 ? Math.min(...availableCars.map(c => c.pricePerDay)) : dealer.startingPrice
+            startingPrice: availableCars.length > 0 ? Math.min(...availableCars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay)) : dealer.startingPrice
           };
         })
         .filter(dealer => dealer.cars.length > 0);
@@ -164,7 +164,7 @@ export const searchDealers = async (
           return {
             ...dealer,
             cars: availableCars,
-            startingPrice: availableCars.length > 0 ? Math.min(...availableCars.map(c => c.pricePerDay)) : dealer.startingPrice
+            startingPrice: availableCars.length > 0 ? Math.min(...availableCars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay)) : dealer.startingPrice
           };
         })
         .filter(dealer => dealer.cars.length > 0);
@@ -252,6 +252,7 @@ function getLocalDealersFallback(
           year: v.year,
           seats: v.seats,
           pricePerDay: v.pricePerDay,
+          discountedPrice: v.discountedPrice,
           rcNumber: v.rcNumber || '',
           plateNumber: v.rcNumber || v.plateNumber || '',
           availabilityStatus: v.availabilityStatus || 'AVAILABLE',

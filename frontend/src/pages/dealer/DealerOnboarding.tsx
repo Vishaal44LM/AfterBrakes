@@ -116,6 +116,7 @@ interface VehicleFormData {
   includedKmPerDay?: number;
   extraKmCharge?: number;
   pricePerDay: number | '';
+  discountedPrice?: number | '';
   depositAmount?: number | '';
   hourlyRates?: Record<number, number>;
   photos: string[];
@@ -139,6 +140,7 @@ const DEFAULT_CAR: VehicleFormData = {
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
   pricePerDay: '',
+  discountedPrice: '',
   depositAmount: '',
   photos: []
 };
@@ -160,6 +162,7 @@ const DEFAULT_BIKE: VehicleFormData = {
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
   pricePerDay: '',
+  discountedPrice: '',
   depositAmount: '',
   photos: []
 };
@@ -974,6 +977,7 @@ export default function DealerOnboarding() {
           year: Number(currentBike.year),
           seats: 2,
           pricePerDay: bikePrice,
+          discountedPrice: currentBike.discountedPrice && Number(currentBike.discountedPrice) > 0 && Number(currentBike.discountedPrice) < bikePrice ? Number(currentBike.discountedPrice) : undefined,
           depositAmount: Number(currentBike.depositAmount) || 0,
           hourlyRates: currentBike.hourlyRates || (getDefaultHourlyRates(bikePrice, true) as Record<number, number>),
           includedKmPerDay: currentBike.mileagePolicy === 'limited' ? (currentBike.includedKmPerDay !== undefined ? Number(currentBike.includedKmPerDay) : 300) : undefined,
@@ -1043,6 +1047,7 @@ export default function DealerOnboarding() {
           year: Number(currentCar.year),
           seats: Number(currentCar.seats),
           pricePerDay: carPrice,
+          discountedPrice: currentCar.discountedPrice && Number(currentCar.discountedPrice) > 0 && Number(currentCar.discountedPrice) < carPrice ? Number(currentCar.discountedPrice) : undefined,
           depositAmount: Number(currentCar.depositAmount) || 0,
           hourlyRates: currentCar.hourlyRates || (getDefaultHourlyRates(carPrice, false) as Record<number, number>),
           includedKmPerDay: currentCar.mileagePolicy === 'limited' ? (currentCar.includedKmPerDay !== undefined ? Number(currentCar.includedKmPerDay) : 300) : undefined,
@@ -2263,6 +2268,33 @@ export default function DealerOnboarding() {
                         </p>
                       </div>
 
+                      {/* Bike Discounted Price */}
+                      <div className="pt-2 border-t border-gray-800">
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs font-bold text-white block">Discounted Price (₹) <span className="text-gray-500 font-normal text-[10px]">— optional</span></label>
+                          {currentBike.discountedPrice && Number(currentBike.discountedPrice) > 0 && Number(currentBike.discountedPrice) < Number(currentBike.pricePerDay) && (
+                            <span className="text-[10px] font-bold text-[#2B5CE0]">
+                              {Math.round(100 - (Number(currentBike.discountedPrice) / Number(currentBike.pricePerDay)) * 100)}% OFF
+                            </span>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-2.5 text-[#2B5CE0] font-bold text-sm">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="Leave empty for no discount"
+                            value={currentBike.discountedPrice ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                              updateCurrentBike({ discountedPrice: val });
+                            }}
+                            className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/40 rounded-xl pl-8 pr-3 py-2 text-base text-[#2B5CE0] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
+                          />
+                        </div>
+                        <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
+                      </div>
+
                       {/* Bike Hourly Pricing (1hr to 6hr) */}
                       <div className="pt-2 border-t border-gray-800 space-y-2">
                         <div>
@@ -2749,6 +2781,33 @@ export default function DealerOnboarding() {
                         <p className="text-[10px] text-gray-500 mt-1">
                           Customer delivery & pickup fee (₹350) is separate and never added to your vehicle price.
                         </p>
+                      </div>
+
+                      {/* Car Discounted Price */}
+                      <div className="pt-2 border-t border-gray-800">
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs font-bold text-white block">Discounted Price (₹) <span className="text-gray-500 font-normal text-[10px]">— optional</span></label>
+                          {currentCar.discountedPrice && Number(currentCar.discountedPrice) > 0 && Number(currentCar.discountedPrice) < Number(currentCar.pricePerDay) && (
+                            <span className="text-[10px] font-bold text-[#2B5CE0]">
+                              {Math.round(100 - (Number(currentCar.discountedPrice) / Number(currentCar.pricePerDay)) * 100)}% OFF
+                            </span>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-2.5 text-[#2B5CE0] font-bold text-sm">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="Leave empty for no discount"
+                            value={currentCar.discountedPrice ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                              updateCurrentCar({ discountedPrice: val });
+                            }}
+                            className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/40 rounded-xl pl-8 pr-3 py-2 text-base text-[#2B5CE0] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
+                          />
+                        </div>
+                        <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
                       </div>
 
                       {/* Car Hourly Pricing (1hr to 8hr) */}

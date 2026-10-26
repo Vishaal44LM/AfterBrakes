@@ -258,14 +258,27 @@ export default function CarDetailModal({
           const isBike = car.vehicleType === 'bike';
           const rate1hr = car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8));
           const totalPackage = hourlyActive ? (car.hourlyRates?.[hoursCount] || rate1hr * hoursCount) : car.pricePerDay;
+          const hasDiscount = !hourlyActive && car.discountedPrice && car.discountedPrice > 0 && car.discountedPrice < car.pricePerDay;
+          const displayPrice = hasDiscount ? car.discountedPrice! : (hourlyActive ? rate1hr : car.pricePerDay);
+          const discountPct = hasDiscount ? Math.round(100 - (car.discountedPrice! / car.pricePerDay) * 100) : 0;
 
           return (
             <div className="p-4 sm:p-5 bg-[#1E1E1E]/95 backdrop-blur-md border-t border-gray-800 flex items-center justify-between shrink-0 font-sans">
               <div>
-                <p className="text-2xl font-bold text-white flex items-baseline gap-1">
-                  ₹{(hourlyActive ? rate1hr : car.pricePerDay).toLocaleString()}
-                  <span className="text-xs font-normal text-gray-400">{hourlyActive ? '/hr' : '/day'}</span>
-                </p>
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  <p className={`text-2xl font-bold flex items-baseline gap-1 ${hasDiscount ? 'text-[#2B5CE0]' : 'text-white'}`}>
+                    ₹{displayPrice.toLocaleString()}
+                    <span className="text-xs font-normal text-gray-400">{hourlyActive ? '/hr' : '/day'}</span>
+                  </p>
+                  {hasDiscount && (
+                    <span className="text-sm text-gray-500 line-through font-medium">₹{car.pricePerDay.toLocaleString()}</span>
+                  )}
+                  {hasDiscount && (
+                    <span className="text-[10px] font-bold text-[#2B5CE0] bg-[#2B5CE0]/10 border border-[#2B5CE0]/25 px-1.5 py-0.5 rounded-full">
+                      {discountPct}% OFF
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-gray-400">
                   {hourlyActive
                     ? `₹${totalPackage.toLocaleString()} for ${hoursCount} hrs • ${car.deliveryOption !== 'self_pickup' && isDeliverySelected && eligibility.eligible ? '+ ₹350 Delivery & Pickup' : 'self-pickup'}`

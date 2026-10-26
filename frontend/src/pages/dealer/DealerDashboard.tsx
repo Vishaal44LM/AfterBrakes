@@ -200,8 +200,20 @@ function DealerVehicleCard({
 
           <div className="flex items-center justify-between mt-1.5">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-bold text-white">₹{vehicle.pricePerDay.toLocaleString()}</span>
-              <span className="text-[10px] text-gray-400">/ day</span>
+              {vehicle.discountedPrice && vehicle.discountedPrice > 0 && vehicle.discountedPrice < vehicle.pricePerDay ? (
+                <>
+                  <span className="text-xs font-bold text-[#2B5CE0]">₹{vehicle.discountedPrice.toLocaleString()}</span>
+                  <span className="text-[10px] text-gray-500 line-through">₹{vehicle.pricePerDay.toLocaleString()}</span>
+                  <span className="text-[9px] font-bold text-[#2B5CE0] bg-[#2B5CE0]/10 border border-[#2B5CE0]/20 px-1.5 py-0.5 rounded-full">
+                    {Math.round(100 - (vehicle.discountedPrice / vehicle.pricePerDay) * 100)}% OFF
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-xs font-bold text-white">₹{vehicle.pricePerDay.toLocaleString()}</span>
+                  <span className="text-[10px] text-gray-400">/ day</span>
+                </>
+              )}
               <span className="text-[10px] text-gray-400 border-l border-gray-700 pl-1.5">
                 Deposit: <span className="text-white font-mono font-bold">₹{(vehicle.depositAmount || 0).toLocaleString()}</span>
               </span>
@@ -425,6 +437,7 @@ export default function DealerDashboard() {
   const [editSeats, setEditSeats] = useState<number>(5);
   const [editRcNumber, setEditRcNumber] = useState<string>('');
   const [editPrice, setEditPrice] = useState<number>(0);
+  const [editDiscountedPrice, setEditDiscountedPrice] = useState<number>(0);
   const [editDepositAmount, setEditDepositAmount] = useState<number>(0);
   const [editAvailability, setEditAvailability] = useState<'AVAILABLE' | 'BOOKED' | 'MAINTENANCE'>('AVAILABLE');
   const [editListingStatus, setEditListingStatus] = useState<string>('APPROVED');
@@ -554,6 +567,7 @@ export default function DealerDashboard() {
     setEditSeats(v.seats || 5);
     setEditRcNumber(v.rcNumber || '');
     setEditPrice(v.pricePerDay || 0);
+    setEditDiscountedPrice(v.discountedPrice || 0);
     setEditDepositAmount(v.depositAmount || 0);
     setEditAvailability(v.availabilityStatus || 'AVAILABLE');
     setEditListingStatus(v.listingStatus || 'APPROVED');
@@ -586,6 +600,7 @@ export default function DealerDashboard() {
         seats: Number(editSeats),
         rcNumber: editRcNumber.trim().toUpperCase(),
         pricePerDay: Number(editPrice),
+        discountedPrice: editDiscountedPrice > 0 && editDiscountedPrice < Number(editPrice) ? editDiscountedPrice : undefined,
         depositAmount: Number(editDepositAmount) || 0,
         hourlyRates: editHourlyRates,
         availabilityStatus: editAvailability,
@@ -2009,6 +2024,27 @@ export default function DealerDashboard() {
                   onChange={(e) => setEditPrice(Math.max(1, parseInt(e.target.value) || 0))}
                   className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-sm text-white font-mono font-bold"
                 />
+              </div>
+
+              {/* Discounted Price */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Discounted Price (₹) <span className="text-gray-600 normal-case font-normal">— optional</span></label>
+                  {editDiscountedPrice > 0 && editDiscountedPrice < editPrice && (
+                    <span className="text-[10px] font-bold text-[#2B5CE0]">
+                      {Math.round(100 - (editDiscountedPrice / editPrice) * 100)}% OFF
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Leave 0 for no discount"
+                  value={editDiscountedPrice || ''}
+                  onChange={(e) => setEditDiscountedPrice(Math.max(0, parseInt(e.target.value) || 0))}
+                  className="w-full bg-[#111111] border border-[#2B5CE0]/40 rounded-xl px-3 py-2 text-sm text-[#2B5CE0] font-mono font-bold placeholder:text-gray-600 placeholder:font-normal"
+                />
+                <span className="text-[10px] text-gray-500 block mt-1">Set a price lower than daily rate to offer a discount. Leave 0 to remove discount.</span>
               </div>
 
               {/* Security Deposit Amount (Pay Later at Delivery) */}

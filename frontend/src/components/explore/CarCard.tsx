@@ -11,6 +11,7 @@ export interface Car {
   year: number;
   seats: number;
   pricePerDay: number;
+  discountedPrice?: number;
   depositAmount?: number;
   hourlyRates?: Record<number, number>;
   photos: string[];
@@ -55,6 +56,11 @@ export default function CarCard({
   const totalPackagePrice = hourlyActive 
     ? (car.hourlyRates?.[hoursCount] || effectiveHourlyRate * hoursCount)
     : car.pricePerDay;
+
+  // Discount logic — only apply to daily price (not hourly)
+  const hasDiscount = !hourlyActive && car.discountedPrice && car.discountedPrice > 0 && car.discountedPrice < car.pricePerDay;
+  const displayedPrice = hasDiscount ? car.discountedPrice! : (hourlyActive ? effectiveHourlyRate : car.pricePerDay);
+  const discountPct = hasDiscount ? Math.round(100 - (car.discountedPrice! / car.pricePerDay) * 100) : 0;
 
   const photos = car.photos && car.photos.length > 0
     ? car.photos
@@ -104,6 +110,13 @@ export default function CarCard({
           alt={`${car.manufacturer} ${car.model}`}
           className="w-full h-full object-cover"
         />
+
+        {/* Discount badge overlay */}
+        {hasDiscount && (
+          <div className="absolute top-2 left-2 z-10 bg-[#2B5CE0] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
+            {discountPct}% OFF
+          </div>
+        )}
 
         {/* Carousel Prev/Next Arrows */}
         {photos.length > 1 && (
@@ -156,10 +169,15 @@ export default function CarCard({
 
       <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100">
         <div>
-          <div className="flex items-baseline gap-1">
-            <span className="text-[20px] font-bold text-gray-900">
-              ₹{(hourlyActive ? effectiveHourlyRate : car.pricePerDay).toLocaleString()}
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            <span className={`text-[20px] font-bold ${hasDiscount ? 'text-[#2B5CE0]' : 'text-gray-900'}`}>
+              ₹{displayedPrice.toLocaleString()}
             </span>
+            {hasDiscount && (
+              <span className="text-[13px] text-gray-400 line-through font-medium">
+                ₹{car.pricePerDay.toLocaleString()}
+              </span>
+            )}
             <span className="text-xs font-medium text-gray-500">
               {hourlyActive ? ' / hr' : ' / day'}
             </span>
