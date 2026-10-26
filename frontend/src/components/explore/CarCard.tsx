@@ -170,7 +170,7 @@ export default function CarCard({
       <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100">
         <div>
           <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span className={`text-[20px] font-bold ${hasDiscount ? 'text-[#2B5CE0]' : 'text-gray-900'}`}>
+            <span className={`text-[20px] font-bold ${hasDiscount ? 'text-[#60A5FA]' : 'text-gray-900'}`}>
               ₹{displayedPrice.toLocaleString()}
             </span>
             {hasDiscount && (

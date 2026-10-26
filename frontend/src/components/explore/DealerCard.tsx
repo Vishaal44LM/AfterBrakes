@@ -83,10 +83,10 @@ export default function DealerCard({
           </p>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
             <p className="text-gray-400 text-[11px] font-sans">
-              Starting at <span className="text-white font-bold text-xs">₹{effectiveStartingRate.toLocaleString()}</span> {hourlyActive ? '/ hr' : '/ day'}
+              Starting at <span className={`font-bold text-xs ${hasAnyDiscount && !hourlyActive ? 'text-[#60A5FA]' : 'text-white'}`}>₹{effectiveStartingRate.toLocaleString()}</span> {hourlyActive ? '/ hr' : '/ day'}
             </p>
             {hasAnyDiscount && !hourlyActive && (
-              <span className="text-[9px] font-bold text-[#2B5CE0] bg-[#2B5CE0]/10 border border-[#2B5CE0]/25 px-1.5 py-0.5 rounded-full uppercase tracking-wide">
+              <span className="text-[9px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full uppercase tracking-wide shadow-sm">
                 Discounts Available
               </span>
             )}

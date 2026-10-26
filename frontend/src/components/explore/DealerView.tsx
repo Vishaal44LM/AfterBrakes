@@ -156,7 +156,7 @@ export default function DealerView({
                       return (
                         <div>
                           <div className="flex items-baseline gap-1.5 flex-wrap">
-                            <p className={`font-bold text-base font-sans ${hasDiscount ? 'text-[#2B5CE0]' : 'text-white'}`}>
+                            <p className={`font-bold text-base font-sans ${hasDiscount ? 'text-[#60A5FA]' : 'text-white'}`}>
                               ₹{discountedDisplay.toLocaleString()}
                             </p>
                             {hasDiscount && (
@@ -167,7 +167,7 @@ export default function DealerView({
                             <span className="text-xs font-normal text-gray-400">{displayUnit}</span>
                           </div>
                           {hasDiscount && (
-                            <span className="text-[9px] font-bold text-[#2B5CE0] bg-[#2B5CE0]/10 border border-[#2B5CE0]/25 px-1.5 py-0.5 rounded-full uppercase tracking-wide mt-1 inline-block">
+                            <span className="text-[9px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full uppercase tracking-wide mt-1 inline-block shadow-sm">
                               {discountPct}% OFF
                             </span>
                           )}

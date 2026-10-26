@@ -202,9 +202,9 @@ function DealerVehicleCard({
             <div className="flex items-center gap-1.5 flex-wrap">
               {vehicle.discountedPrice && vehicle.discountedPrice > 0 && vehicle.discountedPrice < vehicle.pricePerDay ? (
                 <>
-                  <span className="text-xs font-bold text-[#2B5CE0]">₹{vehicle.discountedPrice.toLocaleString()}</span>
+                  <span className="text-xs font-bold text-[#60A5FA]">₹{vehicle.discountedPrice.toLocaleString()}</span>
                   <span className="text-[10px] text-gray-500 line-through">₹{vehicle.pricePerDay.toLocaleString()}</span>
-                  <span className="text-[9px] font-bold text-[#2B5CE0] bg-[#2B5CE0]/10 border border-[#2B5CE0]/20 px-1.5 py-0.5 rounded-full">
+                  <span className="text-[9px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full shadow-sm">
                     {Math.round(100 - (vehicle.discountedPrice / vehicle.pricePerDay) * 100)}% OFF
                   </span>
                 </>
@@ -2031,7 +2031,7 @@ export default function DealerDashboard() {
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Discounted Price (₹) <span className="text-gray-600 normal-case font-normal">— optional</span></label>
                   {editDiscountedPrice > 0 && editDiscountedPrice < editPrice && (
-                    <span className="text-[10px] font-bold text-[#2B5CE0]">
+                    <span className="text-[10px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full shadow-sm">
                       {Math.round(100 - (editDiscountedPrice / editPrice) * 100)}% OFF
                     </span>
                   )}
@@ -2042,7 +2042,7 @@ export default function DealerDashboard() {
                   placeholder=""
                   value={editDiscountedPrice || ''}
                   onChange={(e) => setEditDiscountedPrice(Math.max(0, parseInt(e.target.value) || 0))}
-                  className="w-full bg-[#111111] border border-[#2B5CE0]/40 rounded-xl px-3 py-2 text-sm text-[#2B5CE0] font-mono font-bold placeholder:text-gray-600 placeholder:font-normal"
+                  className="w-full bg-[#111111] border border-[#2B5CE0]/50 focus:border-[#60A5FA] rounded-xl px-3 py-2 text-sm text-[#60A5FA] font-mono font-bold placeholder:text-gray-600 placeholder:font-normal focus:outline-none"
                 />
                 <span className="text-[10px] text-gray-500 block mt-1">Set a price lower than daily rate to offer a discount. Leave 0 to remove discount.</span>
               </div>

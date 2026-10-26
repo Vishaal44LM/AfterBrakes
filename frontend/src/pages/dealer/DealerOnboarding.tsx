@@ -2273,13 +2273,13 @@ export default function DealerOnboarding() {
                         <div className="flex items-center justify-between mb-1">
                           <label className="text-xs font-bold text-white block">Discounted Price (₹) <span className="text-gray-500 font-normal text-[10px]">— optional</span></label>
                           {currentBike.discountedPrice && Number(currentBike.discountedPrice) > 0 && Number(currentBike.discountedPrice) < Number(currentBike.pricePerDay) && (
-                            <span className="text-[10px] font-bold text-[#2B5CE0]">
+                            <span className="text-[10px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full shadow-sm">
                               {Math.round(100 - (Number(currentBike.discountedPrice) / Number(currentBike.pricePerDay)) * 100)}% OFF
                             </span>
                           )}
                         </div>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-2.5 text-[#2B5CE0] font-bold text-sm">₹</span>
+                          <span className="absolute left-3.5 top-2.5 text-[#60A5FA] font-bold text-sm">₹</span>
                           <input
                             type="number"
                             min="0"
@@ -2289,7 +2289,7 @@ export default function DealerOnboarding() {
                               const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
                               updateCurrentBike({ discountedPrice: val });
                             }}
-                            className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/40 rounded-xl pl-8 pr-3 py-2 text-base text-[#2B5CE0] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
+                            className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/50 focus:border-[#60A5FA] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
                           />
                         </div>
                         <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
@@ -2788,13 +2788,13 @@ export default function DealerOnboarding() {
                         <div className="flex items-center justify-between mb-1">
                           <label className="text-xs font-bold text-white block">Discounted Price (₹) <span className="text-gray-500 font-normal text-[10px]">— optional</span></label>
                           {currentCar.discountedPrice && Number(currentCar.discountedPrice) > 0 && Number(currentCar.discountedPrice) < Number(currentCar.pricePerDay) && (
-                            <span className="text-[10px] font-bold text-[#2B5CE0]">
+                            <span className="text-[10px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full shadow-sm">
                               {Math.round(100 - (Number(currentCar.discountedPrice) / Number(currentCar.pricePerDay)) * 100)}% OFF
                             </span>
                           )}
                         </div>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-2.5 text-[#2B5CE0] font-bold text-sm">₹</span>
+                          <span className="absolute left-3.5 top-2.5 text-[#60A5FA] font-bold text-sm">₹</span>
                           <input
                             type="number"
                             min="0"
@@ -2804,7 +2804,7 @@ export default function DealerOnboarding() {
                               const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
                               updateCurrentCar({ discountedPrice: val });
                             }}
-                            className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/40 rounded-xl pl-8 pr-3 py-2 text-base text-[#2B5CE0] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
+                            className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/50 focus:border-[#60A5FA] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
                           />
                         </div>
                         <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>

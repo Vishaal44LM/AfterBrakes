@@ -266,7 +266,7 @@ export default function CarDetailModal({
             <div className="p-4 sm:p-5 bg-[#1E1E1E]/95 backdrop-blur-md border-t border-gray-800 flex items-center justify-between shrink-0 font-sans">
               <div>
                 <div className="flex items-baseline gap-1.5 flex-wrap">
-                  <p className={`text-2xl font-bold flex items-baseline gap-1 ${hasDiscount ? 'text-[#2B5CE0]' : 'text-white'}`}>
+                  <p className={`text-2xl font-bold flex items-baseline gap-1 ${hasDiscount ? 'text-[#60A5FA]' : 'text-white'}`}>
                     ₹{displayPrice.toLocaleString()}
                     <span className="text-xs font-normal text-gray-400">{hourlyActive ? '/hr' : '/day'}</span>
                   </p>
@@ -274,7 +274,7 @@ export default function CarDetailModal({
                     <span className="text-sm text-gray-500 line-through font-medium">₹{car.pricePerDay.toLocaleString()}</span>
                   )}
                   {hasDiscount && (
-                    <span className="text-[10px] font-bold text-[#2B5CE0] bg-[#2B5CE0]/10 border border-[#2B5CE0]/25 px-1.5 py-0.5 rounded-full">
+                    <span className="text-[10px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full shadow-sm">
                       {discountPct}% OFF
                     </span>
                   )}
