@@ -6,6 +6,7 @@ import { prisma } from '../utils/prisma';
 import { processDocumentOCR, validateDLNumber, validateAadhaarNumber } from '../utils/ocrService';
 import { sendInvoiceEmail } from '../utils/email';
 import { addCashfreeBeneficiary } from '../services/cashfreePayout.service';
+import { createCashfreePGOrder } from '../services/cashfreePG.service';
 
 const router = Router();
 
@@ -1293,6 +1294,52 @@ router.post('/bookings', async (req: Request, res: Response) => {
     success: true,
     booking: newBooking
   });
+});
+
+/**
+ * POST /api/dealer/payments/create-order
+ * Create an official Cashfree Payment Gateway order and return payment_session_id
+ */
+router.post('/payments/create-order', async (req: Request, res: Response) => {
+  try {
+    const { amount, customerName, customerPhone, customerEmail, carId, dealerId, returnUrl, appId, secretKey } = req.body;
+    const orderId = `order_ab_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+
+    const pgResult = await createCashfreePGOrder({
+      appId,
+      secretKey,
+      orderId,
+      orderAmount: Number(amount) || 1,
+      orderCurrency: 'INR',
+      customerDetails: {
+        customerId: (customerPhone || customerEmail || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_'),
+        customerPhone: customerPhone || '9876543210',
+        customerEmail: customerEmail || 'customer@afterbrakes.com',
+        customerName: customerName || 'Valued Customer'
+      },
+      returnUrl: returnUrl || 'http://localhost:5173/bookings'
+    });
+
+    if (pgResult.success && pgResult.paymentSessionId) {
+      return res.json({
+        success: true,
+        orderId: pgResult.orderId,
+        paymentSessionId: pgResult.paymentSessionId
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      message: pgResult.message || 'Failed to create Cashfree checkout session',
+      raw: pgResult.raw
+    });
+  } catch (err: any) {
+    console.error('[Dealer Route] Error creating Cashfree order:', err);
+    return res.status(500).json({
+      success: false,
+      message: err.message || 'Internal error creating Cashfree payment session'
+    });
+  }
 });
 
 /**

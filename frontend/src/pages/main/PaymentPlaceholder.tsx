@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ShieldCheck, Lock, CheckCircle2, Loader2, QrCode, Smartphone, CreditCard, Building2 } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Lock, CheckCircle2, Loader2, QrCode, Smartphone, CreditCard, Building2, AlertCircle, ExternalLink } from 'lucide-react';
 import { getClosestLocalityName } from '../../services/deliveryService';
 import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
@@ -27,6 +27,10 @@ export default function PaymentPlaceholder() {
   const [processingStep, setProcessingStep] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [paymentTxnId, setPaymentTxnId] = useState('');
+  const [pgAppId, setPgAppId] = useState('');
+  const [pgSecretKey, setPgSecretKey] = useState('');
+  const [pgError, setPgError] = useState<string | null>(null);
+  const [showKeyConfig, setShowKeyConfig] = useState(false);
 
   // Dealer payout settlement state fetched from backend
   const [dealerPayout, setDealerPayout] = useState<{
@@ -141,7 +145,68 @@ export default function PaymentPlaceholder() {
       ? pickupLocation.address
       : (pickupLocation ? getClosestLocalityName(pickupLocation.lat, pickupLocation.lng) : cleanDropoffAddress));
 
+  const launchOfficialCashfreeRedirect = async () => {
+    setIsProcessing(true);
+    setPgError(null);
+    setProcessingStep('Creating official Cashfree Order Session...');
+
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    const customerAuthEmail = getAuthenticatedCustomerEmail(state);
+
+    try {
+      const res = await fetch(`${apiUrl}/dealer/payments/create-order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: estimatedTotal,
+          customerName: state.renterName || 'Valued Customer',
+          customerPhone: state.renterPhone || '9876543210',
+          customerEmail: customerAuthEmail || 'customer@afterbrakes.com',
+          carId: car?.id,
+          dealerId: car?.dealerId || 'dealer-main',
+          appId: pgAppId.trim() || undefined,
+          secretKey: pgSecretKey.trim() || undefined,
+          returnUrl: `${window.location.origin}/bookings?payment_status=success`
+        })
+      });
+
+      const data = await res.json();
+
+      if (data.success && data.paymentSessionId) {
+        setProcessingStep('Redirecting to official Cashfree Checkout...');
+        const CashfreeSDK = (window as any).Cashfree;
+        if (CashfreeSDK) {
+          const cashfree = CashfreeSDK({ mode: 'sandbox' });
+          cashfree.checkout({
+            paymentSessionId: data.paymentSessionId,
+            redirectTarget: '_self'
+          });
+          return;
+        } else {
+          window.location.href = `https://sandbox.cashfree.com/pg/orders/${data.orderId}`;
+          return;
+        }
+      } else {
+        const errMsg = data.message || 'Cashfree Authentication Error';
+        setPgError(errMsg);
+        setShowKeyConfig(true);
+        setIsProcessing(false);
+      }
+    } catch (err: any) {
+      setPgError(err.message || 'Unable to reach Cashfree API');
+      setShowKeyConfig(true);
+      setIsProcessing(false);
+    }
+  };
+
   const handleCashfreePayment = async () => {
+    // If user clicks the main payment button, try official Cashfree hosted checkout first
+    if (!pgError) {
+      await launchOfficialCashfreeRedirect();
+      if (!pgError) return;
+    }
+
+    // Fallback test simulation
     setIsProcessing(true);
     setProcessingStep('Connecting to Cashfree Payments Gateway...');
 
@@ -357,6 +422,98 @@ export default function PaymentPlaceholder() {
           <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full uppercase tracking-wider">
             Verified Beneficiary
           </span>
+        </div>
+
+        {/* Cashfree Official Hosted Checkout Banner */}
+        <div className="p-4 mx-4 sm:mx-6 mt-4 bg-gradient-to-r from-[#1B172E] to-[#161826] border border-[#7047EB]/40 rounded-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <ExternalLink size={14} className="text-[#8B5CF6]" />
+                  Redirect to Official Cashfree Checkout
+                </span>
+                <span className="text-[10px] bg-[#7047EB]/30 text-[#A78BFA] border border-[#7047EB]/50 px-2 py-0.5 rounded-full font-bold">
+                  Recommended
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-400">
+                Opens the real Cashfree hosted payment page (<span className="text-gray-300 font-mono">payments.cashfree.com</span>) to collect ₹{estimatedTotal.toLocaleString()} from customer.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowKeyConfig(!showKeyConfig)}
+                className="text-[10px] text-gray-400 hover:text-white underline mr-1"
+              >
+                {showKeyConfig ? 'Hide Key Setup' : 'API Keys'}
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={launchOfficialCashfreeRedirect}
+                className="bg-[#7047EB] hover:bg-[#5D35D2] disabled:opacity-50 text-white font-bold py-2.5 px-5 rounded-lg text-xs shadow-lg shadow-[#7047EB]/30 flex items-center justify-center gap-1.5 shrink-0"
+              >
+                {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
+                <span>Open Cashfree Page</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Key configuration toggle & explanation if authentication error occurs */}
+          {(pgError || showKeyConfig) && (
+            <div className="mt-3 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-200">
+              <div className="flex items-start gap-2">
+                <AlertCircle size={16} className="text-red-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <span className="font-bold block text-red-300">
+                    Cashfree Gateway Authentication Failed ({pgError})
+                  </span>
+                  <p className="text-[11px] text-gray-300 leading-relaxed">
+                    The keys provided (<span className="font-mono text-amber-300">CF11324436...</span>) are for <strong>Cashfree Payouts</strong> (transferring money out to dealer accounts), not for <strong>Cashfree Payment Gateway</strong> (collecting customer payments).
+                  </p>
+                  <p className="text-[11px] text-gray-400">
+                    To redirect to the real Cashfree checkout page, enter your <strong>Payment Gateway Test Keys</strong> from your Cashfree Dashboard (<span className="text-gray-300">Payment Gateway &rarr; Developers &rarr; API Keys</span>) below:
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pt-2 border-t border-red-500/20">
+                <div>
+                  <label className="text-[10px] text-gray-400 block mb-0.5 font-bold">Payment Gateway App ID</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. TEST10384729482..."
+                    value={pgAppId}
+                    onChange={(e) => setPgAppId(e.target.value)}
+                    className="w-full bg-[#12141C] border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:border-[#7047EB] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-gray-400 block mb-0.5 font-bold">Payment Gateway Secret Key</label>
+                  <input
+                    type="password"
+                    placeholder="cfsk_ma_test_..."
+                    value={pgSecretKey}
+                    onChange={(e) => setPgSecretKey(e.target.value)}
+                    className="w-full bg-[#12141C] border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:border-[#7047EB] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={launchOfficialCashfreeRedirect}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-1 px-3 rounded text-xs flex items-center gap-1"
+                >
+                  Save &amp; Redirect to Cashfree
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Payment Methods Grid */}
