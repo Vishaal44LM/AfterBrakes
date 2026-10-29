@@ -5,6 +5,7 @@ import path from 'path';
 import { prisma } from '../utils/prisma';
 import { processDocumentOCR, validateDLNumber, validateAadhaarNumber } from '../utils/ocrService';
 import { sendInvoiceEmail } from '../utils/email';
+import { createRazorpayLinkedAccount } from '../services/razorpayRoute.service';
 
 const router = Router();
 
@@ -42,11 +43,13 @@ export interface InMemoryDealer {
   bankAccountNumber?: string;
   bankIfsc?: string;
   panNumber?: string;
+  razorpayAccountId?: string;
   payoutDetails?: {
     accountHolderName: string;
     accountNumber: string;
     ifscCode: string;
     panNumber: string;
+    razorpayAccountId?: string;
   };
   createdAt: string;
   updatedAt: string;
@@ -938,11 +941,29 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
   dealer.bankAccountNumber = String(accountNumber).trim();
   dealer.bankIfsc = String(ifscCode).trim().toUpperCase();
   dealer.panNumber = String(panNumber).trim().toUpperCase();
+
+  // Call Razorpay Route API to create Linked Account
+  const razorpayResult = await createRazorpayLinkedAccount({
+    accountHolderName: dealer.bankAccountHolder,
+    accountNumber: dealer.bankAccountNumber,
+    ifscCode: dealer.bankIfsc,
+    panNumber: dealer.panNumber,
+    email: dealer.email,
+    phone: dealer.phone,
+    businessName: dealer.businessName,
+    referenceId: dealer.id
+  });
+
+  if (razorpayResult.success && razorpayResult.accountId) {
+    dealer.razorpayAccountId = razorpayResult.accountId;
+  }
+
   dealer.payoutDetails = {
     accountHolderName: dealer.bankAccountHolder,
     accountNumber: dealer.bankAccountNumber,
     ifscCode: dealer.bankIfsc,
-    panNumber: dealer.panNumber
+    panNumber: dealer.panNumber,
+    razorpayAccountId: dealer.razorpayAccountId
   };
   dealer.updatedAt = new Date().toISOString();
 
@@ -956,7 +977,8 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
         bankAccountHolder: dealer.bankAccountHolder,
         bankAccountNumber: dealer.bankAccountNumber,
         bankIfsc: dealer.bankIfsc,
-        panNumber: dealer.panNumber
+        panNumber: dealer.panNumber,
+        razorpayAccountId: dealer.razorpayAccountId
       }
     });
   } catch (err) {
@@ -965,8 +987,12 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
 
   return res.json({
     success: true,
-    message: 'Payout details saved successfully',
+    message: razorpayResult.success
+      ? 'Payout details and Razorpay Linked Account created successfully'
+      : 'Payout details saved successfully',
+    account_id: dealer.razorpayAccountId || razorpayResult.accountId,
     payoutDetails: dealer.payoutDetails,
+    razorpay: razorpayResult,
     dealer
   });
 });

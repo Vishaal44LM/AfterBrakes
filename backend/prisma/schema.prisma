@@ -97,6 +97,7 @@ model Dealer {
   bankAccountNumber String?
   bankIfsc          String?
   panNumber         String?
+  razorpayAccountId String?
   identityDoc      DealerIdentityDoc?
   vehicles         Vehicle[]
   bookings         Booking[]
