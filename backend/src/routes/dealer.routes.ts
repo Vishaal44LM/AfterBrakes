@@ -124,6 +124,10 @@ export interface InMemoryBooking {
   dealerEmail?: string;
   dealerName?: string;
   dealerAddress?: string;
+  paymentMethod?: string;
+  paymentStatus?: 'PAID' | 'PENDING' | 'FAILED';
+  paymentId?: string;
+  cashfreeBeneficiaryId?: string;
 }
 
 const memoryDealers = new Map<string, InMemoryDealer>();
@@ -1004,22 +1008,41 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
 
 /**
  * GET /api/dealer/onboarding/payout
- * Retrieve dealer payout bank details & PAN
+ * Retrieve dealer payout bank details & PAN (supports query by dealerId for checkout settlement display)
  */
-router.get('/onboarding/payout', authenticateDealerUser, async (req: Request, res: Response) => {
-  const dealerId = getDealerId(req);
-  const dealer = memoryDealers.get(dealerId);
+router.get('/onboarding/payout', async (req: Request, res: Response) => {
+  const queryDealerId = req.query.dealerId as string;
+  let dealerId = queryDealerId;
+
+  if (!dealerId) {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        dealerId = getDealerId(req);
+      } catch {}
+    }
+  }
+
+  const dealer = (dealerId ? memoryDealers.get(dealerId) : null) || Array.from(memoryDealers.values())[0];
 
   const payout = dealer?.payoutDetails || (dealer?.bankAccountNumber ? {
     accountHolderName: dealer.bankAccountHolder || '',
     accountNumber: dealer.bankAccountNumber || '',
     ifscCode: dealer.bankIfsc || '',
-    panNumber: dealer.panNumber || ''
+    panNumber: dealer.panNumber || '',
+    cashfreeBeneficiaryId: dealer.cashfreeBeneficiaryId || `dealer_${(dealer?.id || '').replace(/[^a-zA-Z0-9_-]/g, '_')}`
   } : null);
+
+  const rawAcc = payout?.accountNumber || '';
+  const maskedAcc = rawAcc.length > 4 ? `•••• ${rawAcc.slice(-4)}` : rawAcc;
 
   return res.json({
     success: true,
-    payoutDetails: payout
+    payoutDetails: payout ? {
+      ...payout,
+      maskedAccountNumber: maskedAcc
+    } : null,
+    dealerName: dealer?.businessName || 'After Brakes Partner'
   });
 });
 
@@ -1256,7 +1279,11 @@ router.post('/bookings', async (req: Request, res: Response) => {
     dlDocUrl: req.body.dlDocUrl || undefined,
     aadhaarDocUrl: req.body.aadhaarDocUrl || undefined,
     dlNumber: req.body.dlNumber || undefined,
-    aadhaarNumber: req.body.aadhaarNumber || undefined
+    aadhaarNumber: req.body.aadhaarNumber || undefined,
+    paymentMethod: req.body.paymentMethod || 'CASHFREE',
+    paymentStatus: req.body.paymentStatus || 'PAID',
+    paymentId: req.body.paymentId || `CF_TXN_${Date.now()}`,
+    cashfreeBeneficiaryId: req.body.cashfreeBeneficiaryId || undefined
   };
 
   memoryBookings.set(id, newBooking);
