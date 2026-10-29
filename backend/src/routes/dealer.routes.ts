@@ -5,6 +5,7 @@ import path from 'path';
 import { prisma } from '../utils/prisma';
 import { processDocumentOCR, validateDLNumber, validateAadhaarNumber } from '../utils/ocrService';
 import { sendInvoiceEmail } from '../utils/email';
+import { addCashfreeBeneficiary } from '../services/cashfreePayout.service';
 
 const router = Router();
 
@@ -42,11 +43,14 @@ export interface InMemoryDealer {
   bankAccountNumber?: string;
   bankIfsc?: string;
   panNumber?: string;
+  cashfreeBeneficiaryId?: string;
   payoutDetails?: {
     accountHolderName: string;
     accountNumber: string;
     ifscCode: string;
     panNumber: string;
+    cashfreeBeneficiaryId?: string;
+    account_id?: string;
   };
   createdAt: string;
   updatedAt: string;
@@ -938,11 +942,33 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
   dealer.bankAccountNumber = String(accountNumber).trim();
   dealer.bankIfsc = String(ifscCode).trim().toUpperCase();
   dealer.panNumber = String(panNumber).trim().toUpperCase();
+
+  // Register dealer with Cashfree Payouts as a verified beneficiary
+  const beneId = `dealer_${dealer.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  const cfResult = await addCashfreeBeneficiary({
+    beneId,
+    name: dealer.bankAccountHolder,
+    bankAccount: dealer.bankAccountNumber,
+    ifsc: dealer.bankIfsc,
+    email: dealer.email,
+    phone: dealer.phone,
+    address1: dealer.fullAddress || dealer.street,
+    city: dealer.city,
+    state: dealer.state,
+    pincode: dealer.pincode
+  });
+
+  if (cfResult.success && cfResult.beneId) {
+    dealer.cashfreeBeneficiaryId = cfResult.beneId;
+  }
+
   dealer.payoutDetails = {
     accountHolderName: dealer.bankAccountHolder,
     accountNumber: dealer.bankAccountNumber,
     ifscCode: dealer.bankIfsc,
-    panNumber: dealer.panNumber
+    panNumber: dealer.panNumber,
+    cashfreeBeneficiaryId: dealer.cashfreeBeneficiaryId || beneId,
+    account_id: dealer.cashfreeBeneficiaryId || beneId
   };
   dealer.updatedAt = new Date().toISOString();
 
@@ -965,8 +991,13 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
 
   return res.json({
     success: true,
-    message: 'Payout details saved successfully',
+    message: cfResult.success
+      ? 'Payout details saved and Cashfree Beneficiary registered successfully'
+      : 'Payout details saved successfully',
+    account_id: dealer.cashfreeBeneficiaryId || beneId,
+    beneficiary_id: dealer.cashfreeBeneficiaryId || beneId,
     payoutDetails: dealer.payoutDetails,
+    cashfree: cfResult,
     dealer
   });
 });

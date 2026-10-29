@@ -44,6 +44,9 @@ export interface DealerPayoutDetails {
   accountNumber: string;
   ifscCode: string;
   panNumber: string;
+  cashfreeBeneficiaryId?: string;
+  account_id?: string;
+  beneficiary_id?: string;
 }
 
 export interface VehicleListing {
@@ -843,6 +846,11 @@ export const saveDealerPayoutSetup = async (data: DealerPayoutDetails & { branch
 
   try {
     const res = await axios.post(`${API_URL}/dealer/onboarding/payout`, data, { headers: getAuthHeaders() });
+    if (res.data?.payoutDetails) {
+      localStorage.setItem('ab_dealer_payout', JSON.stringify(res.data.payoutDetails));
+    } else if (res.data?.account_id) {
+      localStorage.setItem('ab_dealer_payout', JSON.stringify({ ...data, account_id: res.data.account_id, beneficiary_id: res.data.account_id }));
+    }
     return res.data;
   } catch (e) {
     console.warn('Payout setup API error, saved locally', e);
