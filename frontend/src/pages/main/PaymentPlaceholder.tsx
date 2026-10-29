@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ShieldCheck, Lock, Loader2, ExternalLink, AlertCircle } from 'lucide-react';
-import { getClosestLocalityName } from '../../services/deliveryService';
+import { ArrowLeft, Calendar, Clock, MapPin } from 'lucide-react';
+import { reverseGeocodeLocation, getClosestLocalityName } from '../../services/deliveryService';
 import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 
 const isCoordinateString = (str?: string) => {
@@ -13,69 +14,14 @@ const isCoordinateString = (str?: string) => {
 export default function PaymentPlaceholder() {
   const location = useLocation();
   const navigate = useNavigate();
-  const state = location.state;
-
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [processingStep, setProcessingStep] = useState('Connecting to Cashfree Gateway...');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [sessionCreated, setSessionCreated] = useState(false);
-  const hasTriggeredRef = useRef(false);
-
-  // Dealer payout settlement state fetched from backend
-  const [dealerPayout, setDealerPayout] = useState<{
-    accountHolderName?: string;
-    maskedAccountNumber?: string;
-    ifscCode?: string;
-    cashfreeBeneficiaryId?: string;
-    dealerName?: string;
-  } | null>(null);
-
-  // Fetch dealer's registered payout details
-  useEffect(() => {
-    if (!state?.car) return;
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-    const dealerId = state.car.dealerId || 'dealer-main';
-
-    fetch(`${apiUrl}/dealer/onboarding/payout?dealerId=${encodeURIComponent(dealerId)}`)
-      .then(r => r.json())
-      .then(data => {
-        if (data.success && data.payoutDetails) {
-          setDealerPayout({
-            ...data.payoutDetails,
-            dealerName: data.dealerName || state.car.dealerName || 'After Brakes Partner'
-          });
-        } else {
-          try {
-            const cached = JSON.parse(localStorage.getItem('ab_dealer_payout') || '{}');
-            const acc = cached.accountNumber || '123456789012';
-            setDealerPayout({
-              accountHolderName: cached.accountHolderName || state.car.dealerName || 'Authorized Host',
-              maskedAccountNumber: `•••• ${acc.slice(-4)}`,
-              ifscCode: cached.ifscCode || 'HDFC0000001',
-              cashfreeBeneficiaryId: cached.cashfreeBeneficiaryId || 'test_dealer_001',
-              dealerName: state.car.dealerName || 'After Brakes Partner'
-            });
-          } catch {}
-        }
-      })
-      .catch(() => {
-        setDealerPayout({
-          accountHolderName: state.car.dealerName || 'Authorized Host',
-          maskedAccountNumber: '•••• 9012',
-          ifscCode: 'HDFC0000001',
-          cashfreeBeneficiaryId: 'test_dealer_001',
-          dealerName: state.car.dealerName || 'After Brakes Partner'
-        });
-      });
-  }, [state?.car]);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const { state } = location;
 
   if (!state) {
     return (
-      <div className="min-h-screen bg-[#0D0E12] text-white flex flex-col items-center justify-center p-6 text-center font-sans">
+      <div className="min-h-screen bg-[#0D0E12] text-white flex flex-col items-center justify-center p-6 text-center">
         <h1 className="text-2xl font-bold mb-4">No Booking Details Found</h1>
-        <button onClick={() => navigate('/explore')} className="bg-[#2B5CE0] py-2 px-6 rounded-lg font-medium">
-          Go back to Explore
-        </button>
+        <button onClick={() => navigate('/explore')} className="bg-[#2B5CE0] py-2 px-6 rounded-lg font-medium">Go back to Explore</button>
       </div>
     );
   }
@@ -106,30 +52,73 @@ export default function PaymentPlaceholder() {
   const deliveryFee = hasDelivery ? (passedDeliveryFee ?? 350) : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
 
-  const orderId = `CF_AB_${(state.car?.id || 'CAR').slice(0, 4).toUpperCase()}_${Date.now().toString().slice(-6)}`;
+  // Clean exact place name for return pickup (never show raw coordinates)
+  const [cleanReturnAddress, setCleanReturnAddress] = useState<string>(() => {
+    if (sameAsDelivery && deliveryLocation?.address && !isCoordinateString(deliveryLocation.address)) {
+      return deliveryLocation.address;
+    }
+    if (pickupLocation?.address && !isCoordinateString(pickupLocation.address)) {
+      return pickupLocation.address;
+    }
+    const pickLoc = sameAsDelivery ? deliveryLocation : (pickupLocation || deliveryLocation);
+    if (pickLoc && typeof pickLoc.lat === 'number' && typeof pickLoc.lng === 'number') {
+      return getClosestLocalityName(pickLoc.lat, pickLoc.lng);
+    }
+    return 'Return pickup location';
+  });
 
-  // Clean exact place name for dropoff & return
-  const cleanDropoffAddress = deliveryLocation?.address && !isCoordinateString(deliveryLocation.address)
-    ? deliveryLocation.address
-    : (deliveryLocation ? getClosestLocalityName(deliveryLocation.lat, deliveryLocation.lng) : 'Doorstep Dropoff');
+  // Clean exact place name for dropoff
+  const [cleanDropoffAddress, setCleanDropoffAddress] = useState<string>(() => {
+    if (deliveryLocation?.address && !isCoordinateString(deliveryLocation.address)) {
+      return deliveryLocation.address;
+    }
+    if (deliveryLocation && typeof deliveryLocation.lat === 'number' && typeof deliveryLocation.lng === 'number') {
+      return getClosestLocalityName(deliveryLocation.lat, deliveryLocation.lng);
+    }
+    return 'Delivery dropoff location';
+  });
 
-  const cleanReturnAddress = sameAsDelivery
-    ? cleanDropoffAddress
-    : (pickupLocation?.address && !isCoordinateString(pickupLocation.address)
-      ? pickupLocation.address
-      : (pickupLocation ? getClosestLocalityName(pickupLocation.lat, pickupLocation.lng) : cleanDropoffAddress));
+  // Asynchronously verify/resolve exact place name via geocoder
+  useEffect(() => {
+    const pickLoc = sameAsDelivery ? deliveryLocation : (pickupLocation || deliveryLocation);
+    if (pickLoc) {
+      if (!cleanReturnAddress || isCoordinateString(cleanReturnAddress) || cleanReturnAddress === 'Return pickup location') {
+        reverseGeocodeLocation(pickLoc.lat, pickLoc.lng).then(name => {
+          if (name && !isCoordinateString(name)) {
+            setCleanReturnAddress(name);
+          } else {
+            setCleanReturnAddress(getClosestLocalityName(pickLoc.lat, pickLoc.lng));
+          }
+        }).catch(() => {
+          setCleanReturnAddress(getClosestLocalityName(pickLoc.lat, pickLoc.lng));
+        });
+      }
+    }
 
-  const launchCashfreePayment = async () => {
-    setIsProcessing(true);
-    setErrorMessage(null);
-    setProcessingStep('Creating Cashfree Payment Session...');
+    if (deliveryLocation) {
+      if (!cleanDropoffAddress || isCoordinateString(cleanDropoffAddress) || cleanDropoffAddress === 'Delivery dropoff location') {
+        reverseGeocodeLocation(deliveryLocation.lat, deliveryLocation.lng).then(name => {
+          if (name && !isCoordinateString(name)) {
+            setCleanDropoffAddress(name);
+          } else {
+            setCleanDropoffAddress(getClosestLocalityName(deliveryLocation.lat, deliveryLocation.lng));
+          }
+        }).catch(() => {
+          setCleanDropoffAddress(getClosestLocalityName(deliveryLocation.lat, deliveryLocation.lng));
+        });
+      }
+    }
+  }, [pickupLocation, deliveryLocation, sameAsDelivery]);
 
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-    const customerAuthEmail = getAuthenticatedCustomerEmail(state);
-    const txnId = `CF_TXN_${Date.now()}`;
-
-    // 1. Prepare booking details in local storage and backend
+  const handlePay = async () => {
     const existing = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
+    const finalDeliveryAddress = cleanDropoffAddress || deliveryLocation?.address;
+    const finalPickupAddress = sameAsDelivery
+      ? finalDeliveryAddress
+      : (cleanReturnAddress || pickupLocation?.address || finalDeliveryAddress);
+
+    const customerAuthEmail = getAuthenticatedCustomerEmail(state);
+
     const identity = JSON.parse(localStorage.getItem('ab_dealer_identity') || '{}');
     const dlDocUrl = state.dlDocUrl || localStorage.getItem('ab_user_dl_doc') || identity.dlFrontUrl || '';
     const aadhaarDocUrl = state.aadhaarDocUrl || localStorage.getItem('ab_user_aadhaar_doc') || identity.aadhaarFrontUrl || '';
@@ -140,6 +129,14 @@ export default function PaymentPlaceholder() {
 
     const dlNumber = state.dlNumber || identity.dlNumber || defaultDlNum;
     const aadhaarNumber = state.aadhaarNumber || identity.aadhaarNumber || defaultAadhaarNum;
+
+    // Cache to user documents if not yet saved
+    if (dlDocUrl) {
+      try { localStorage.setItem('ab_user_dl_doc', dlDocUrl); } catch {}
+    }
+    if (aadhaarDocUrl) {
+      try { localStorage.setItem('ab_user_aadhaar_doc', aadhaarDocUrl); } catch {}
+    }
 
     const newBooking = {
       id: Date.now().toString(),
@@ -154,26 +151,22 @@ export default function PaymentPlaceholder() {
       aadhaarNumber,
       hasDelivery: Boolean(hasDelivery),
       deliveryFee,
-      deliveryLocation: deliveryLocation ? { ...deliveryLocation, address: cleanDropoffAddress } : null,
-      pickupLocation: pickupLocation ? { ...pickupLocation, address: cleanReturnAddress } : null,
+      deliveryLocation: deliveryLocation ? { ...deliveryLocation, address: finalDeliveryAddress } : null,
+      pickupLocation: pickupLocation ? { ...pickupLocation, address: finalPickupAddress } : null,
       sameAsDelivery,
       deliveryDistanceKm,
       pickupDistanceKm,
       estimatedTotal,
       status: 'confirmed',
-      paymentMethod: 'CASHFREE',
-      paymentStatus: 'PAID',
-      paymentGateway: 'CASHFREE',
-      paymentId: txnId,
-      cashfreeOrderId: orderId,
-      dealerPayoutAccount: dealerPayout?.maskedAccountNumber,
-      dealerIfsc: dealerPayout?.ifscCode,
       bookingDate: new Date().toISOString()
     };
-
+    
+    // Save to customer bookings localStorage immediately
     localStorage.setItem('ab_bookings', JSON.stringify([newBooking, ...existing]));
 
+    // Sync with dealer backend bookings
     try {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
       await fetch(`${apiUrl}/dealer/bookings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -192,18 +185,14 @@ export default function PaymentPlaceholder() {
           depositAmount,
           hasDelivery: Boolean(hasDelivery),
           deliveryFee,
-          deliveryAddress: cleanDropoffAddress,
-          pickupAddress: cleanReturnAddress,
+          deliveryAddress: finalDeliveryAddress,
+          pickupAddress: finalPickupAddress,
           deliveryLat: deliveryLocation?.lat,
           deliveryLng: deliveryLocation?.lng,
           pickupLat: sameAsDelivery ? deliveryLocation?.lat : (pickupLocation?.lat || deliveryLocation?.lat),
           pickupLng: sameAsDelivery ? deliveryLocation?.lng : (pickupLocation?.lng || deliveryLocation?.lng),
           sameAsDelivery: Boolean(sameAsDelivery),
           estimatedTotal,
-          paymentMethod: 'CASHFREE',
-          paymentStatus: 'PAID',
-          paymentId: txnId,
-          cashfreeBeneficiaryId: dealerPayout?.cashfreeBeneficiaryId,
           dlDocUrl,
           aadhaarDocUrl,
           dlNumber,
@@ -211,173 +200,154 @@ export default function PaymentPlaceholder() {
         })
       });
     } catch (e) {
-      console.warn('Booking sync notice:', e);
+      console.warn('Dealer booking sync notice:', e);
     }
 
-    // 2. Call backend to create Cashfree Order Session
-    try {
-      setProcessingStep('Connecting to Cashfree Payment Gateway...');
-
-      const res = await fetch(`${apiUrl}/dealer/payments/create-order`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: estimatedTotal,
-          customerName: state.renterName || 'Customer',
-          customerPhone: state.renterPhone || '9876543210',
-          customerEmail: customerAuthEmail || 'customer@afterbrakes.com',
-          carId: car?.id,
-          dealerId: car?.dealerId || 'dealer-main',
-          returnUrl: `${window.location.origin}/bookings?order_id={order_id}&status=success`
-        })
-      });
-
-      const data = await res.json();
-
-      if (data.success && data.paymentSessionId) {
-        setSessionCreated(true);
-        setProcessingStep('Redirecting to official Cashfree Checkout...');
-
-        const CashfreeSDK = (window as any).Cashfree;
-        if (CashfreeSDK) {
-          const cashfree = CashfreeSDK({ mode: 'sandbox' });
-          cashfree.checkout({
-            paymentSessionId: data.paymentSessionId,
-            redirectTarget: '_self'
-          });
-          return;
-        } else {
-          // Direct fallback redirect
-          window.location.href = `https://sandbox.cashfree.com/pg/orders/${data.orderId}`;
-          return;
-        }
-      } else {
-        setErrorMessage(data.message || 'Failed to initialize Cashfree payment');
-        setIsProcessing(false);
-      }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Network error reaching Cashfree server');
-      setIsProcessing(false);
-    }
+    setShowSuccess(true);
+    setTimeout(() => {
+      navigate('/bookings');
+    }, 2000);
   };
 
-  // Automatically initiate Cashfree Hosted Checkout redirect on component mount
-  useEffect(() => {
-    if (hasTriggeredRef.current) return;
-    hasTriggeredRef.current = true;
-    const timer = setTimeout(() => {
-      launchCashfreePayment();
-    }, 600);
-    return () => clearTimeout(timer);
-  }, []);
+  if (showSuccess) {
+    return (
+      <div className="min-h-screen bg-[#0D0E12] text-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in font-sans">
+        <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mb-6 shadow-xl">
+          <svg className="w-9 h-9 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <h1 className="text-3xl font-bold mb-2 text-white">Booking Confirmed!</h1>
+        <p className="text-gray-300 mb-8 max-w-sm">
+          Your in-app payment of ₹{estimatedTotal.toLocaleString()} was successful. {depositAmount > 0 ? `Please keep the refundable security deposit of ₹${depositAmount.toLocaleString()} ready to pay directly to the dealer at delivery. ` : ''}{hasDelivery ? 'Doorstep delivery and return pickup will be coordinated with the dealer.' : 'The dealer has received your self-pickup request.'}
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-[#0A0B0E] text-white font-sans flex flex-col items-center justify-center py-10 px-4 relative">
-      {/* Top Navigation */}
-      <div className="w-full max-w-lg flex items-center justify-between mb-6">
+    <div className="min-h-screen bg-[#0D0E12] text-white font-sans flex flex-col items-center justify-center p-3 sm:p-6 relative">
+      {/* Top Header */}
+      <div className="w-full max-w-md flex items-center justify-between mb-3 px-1">
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#14161E] hover:bg-[#1E212D] rounded-full text-gray-300 hover:text-white border border-gray-800 transition-colors"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#1C1E26] hover:bg-[#252834] rounded-full text-gray-300 hover:text-white border border-gray-700/70 transition-colors shadow-sm"
         >
-          <ArrowLeft size={13} /> Cancel
+          <ArrowLeft size={13} /> Back
         </button>
-
-        {/* Cashfree Branded Secure Badge */}
-        <div className="flex items-center gap-2 bg-[#14161E] border border-gray-800 px-3 py-1.5 rounded-full">
-          <div className="w-4 h-4 rounded bg-[#7047EB] flex items-center justify-center text-[9px] font-black text-white">
-            CF
-          </div>
-          <span className="text-xs font-bold tracking-tight text-gray-200">
-            cashfree <span className="text-[#8B5CF6] font-normal">payments</span>
-          </span>
-          <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1 border-l border-gray-700 pl-2">
-            <Lock size={10} /> 256-Bit SSL
-          </span>
-        </div>
+        <h1 className="text-sm font-bold text-gray-200 tracking-wide uppercase">Review & Pay</h1>
+        <div className="w-12"></div>
       </div>
 
-      {/* Main Redirect Container */}
-      <div className="w-full max-w-lg bg-[#12141C] rounded-2xl border border-gray-800 shadow-2xl overflow-hidden p-6 sm:p-8 text-center flex flex-col items-center">
-        {/* Animated Gateway Indicator */}
-        <div className="relative mb-6">
-          <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-[#7047EB]/20 to-[#8B5CF6]/30 border border-[#7047EB]/40 flex items-center justify-center shadow-xl shadow-[#7047EB]/20">
-            <div className="w-12 h-12 rounded-xl bg-[#7047EB] flex items-center justify-center text-white font-black text-xl tracking-tighter">
-              CF
-            </div>
+      {/* Main Elevated Compact Card */}
+      <div className="w-full max-w-md bg-[#1B1D26] rounded-2xl border border-gray-700/80 shadow-2xl shadow-black/85 overflow-hidden flex flex-col transition-all">
+        {/* Card Header */}
+        <div className="p-4 px-5 bg-gradient-to-r from-[#222533] to-[#1D202C] border-b border-gray-700/70 flex items-center justify-between">
+          <div>
+            <h2 className="font-extrabold text-lg text-white tracking-tight">{car.manufacturer} {car.model}</h2>
+            <p className="text-xs text-blue-400 font-semibold">{car.dealerName || 'After Brakes Partner'}</p>
           </div>
-          {isProcessing && (
-            <div className="absolute -bottom-1 -right-1 bg-emerald-500 rounded-full p-1 border-2 border-[#12141C]">
-              <Loader2 size={14} className="animate-spin text-white" />
-            </div>
-          )}
+          <div className="text-right">
+            <span className="text-[10px] text-gray-400 block font-medium">Rate</span>
+            <span className="text-xs font-bold text-white bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 rounded-md">
+              {isHourly
+                ? `₹${(car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8))).toLocaleString()}/hr`
+                : `₹${car.pricePerDay?.toLocaleString()}/day`}
+            </span>
+          </div>
         </div>
 
-        <h1 className="text-2xl font-black text-white mb-1 tracking-tight">
-          Redirecting to Cashfree
-        </h1>
-        <p className="text-xs text-gray-400 max-w-sm mb-6 leading-relaxed">
-          {processingStep}
-        </p>
-
-        {/* Order Breakdown Box */}
-        <div className="w-full bg-[#171924] border border-gray-800 rounded-xl p-4 mb-5 text-left font-sans space-y-2.5">
-          <div className="flex justify-between items-center pb-2 border-b border-gray-800/80">
-            <span className="text-xs text-gray-400">Vehicle</span>
-            <span className="text-xs font-bold text-white">
-              {car.manufacturer} {car.model}
+        {/* Compact Summary Rows */}
+        <div className="p-4 sm:p-5 space-y-3 text-xs sm:text-sm">
+          {/* Rental Period */}
+          <div className="flex justify-between items-center py-0.5">
+            <span className="text-gray-400 font-medium flex items-center gap-1.5">
+              <Calendar size={13} className="text-gray-400" /> Rental period
+            </span>
+            <span className="font-semibold text-gray-200 text-right text-xs">
+              {formatDateDDMMYYYY(startDate)} {startTime ? `(${startTime})` : ''} — {formatDateDDMMYYYY(endDate)} {endTime ? `(${endTime})` : ''}
             </span>
           </div>
 
-          <div className="flex justify-between items-center pb-2 border-b border-gray-800/80">
-            <span className="text-xs text-gray-400">Host Settlement</span>
-            <span className="text-xs font-medium text-emerald-400 flex items-center gap-1">
-              <ShieldCheck size={13} />
-              {dealerPayout?.accountHolderName || car.dealerName || 'Host'} ({dealerPayout?.maskedAccountNumber || '•••• 9012'})
+          {/* Duration */}
+          <div className="flex justify-between items-center py-0.5">
+            <span className="text-gray-400 font-medium flex items-center gap-1.5">
+              <Clock size={13} className="text-gray-400" /> Duration
+            </span>
+            <span className="font-semibold text-white">
+              {isHourly ? `${effectiveHours} hrs` : `${durationDays} ${durationDays === 1 ? 'day' : 'days'}`}
             </span>
           </div>
 
-          <div className="flex justify-between items-center pt-1">
-            <span className="text-sm font-bold text-gray-200">Total Payable</span>
-            <span className="text-xl font-black font-mono text-[#60A5FA]">
+          {/* Vehicle rental fee */}
+          <div className="flex justify-between items-center py-0.5">
+            <span className="text-gray-400 font-medium">
+              {isBike ? 'Bike rental' : 'Car rental'}{' '}
+              {isHourly ? `(${effectiveHours} hrs)` : `(${durationDays}d × ₹${car.pricePerDay.toLocaleString()})`}
+            </span>
+            <span className="font-semibold text-white">₹{rentalPrice.toLocaleString()}</span>
+          </div>
+
+          {/* Delivery & Pickup Group */}
+          <div className="bg-[#13151D] p-3 rounded-xl border border-gray-800 space-y-2 mt-1">
+            <div className="flex justify-between items-center">
+              <span className="text-gray-300 font-bold flex items-center gap-1.5 text-xs">
+                <MapPin size={13} className="text-blue-400" /> Delivery & Pickup
+              </span>
+              <span className={`font-bold text-xs ${hasDelivery ? 'text-blue-400' : 'text-gray-400'}`}>
+                {hasDelivery ? '₹350' : 'Self-Pickup (₹0)'}
+              </span>
+            </div>
+
+            {hasDelivery && (
+              <div className="space-y-1.5 text-[11px] pt-1.5 border-t border-gray-800/80">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-gray-400 shrink-0 font-medium">Dropoff:</span>
+                  <span className="text-gray-200 text-right font-medium truncate max-w-[240px]" title={cleanDropoffAddress}>
+                    {cleanDropoffAddress} {deliveryDistanceKm !== null && deliveryDistanceKm !== undefined ? `(${deliveryDistanceKm} km)` : ''}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-gray-400 shrink-0 font-medium">Return:</span>
+                  <span className="text-gray-200 text-right font-medium truncate max-w-[240px]" title={cleanReturnAddress}>
+                    {cleanReturnAddress} {pickupDistanceKm !== null && pickupDistanceKm !== undefined ? `(${pickupDistanceKm} km)` : ''}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Security Deposit (Pay Later at Delivery) */}
+          <div className="bg-[#141620] p-3 rounded-xl border border-gray-800 space-y-1">
+            <div className="flex justify-between items-center text-xs">
+              <span className="text-gray-300 font-bold">Security Deposit (Pay Later)</span>
+              <span className="font-mono font-bold text-white text-sm">₹{depositAmount.toLocaleString()}</span>
+            </div>
+            <p className="text-[11px] text-gray-400 leading-normal">
+              Not charged in-app now. To be paid directly to the dealer at vehicle delivery (refundable upon safe vehicle return).
+            </p>
+          </div>
+
+          {/* In-App Total (Pay Now) */}
+          <div className="bg-[#242735] p-3 rounded-xl border border-gray-700/90 flex justify-between items-center mt-2 shadow-inner">
+            <div>
+              <span className="font-bold text-gray-200 text-xs sm:text-sm block">Total To Pay Now</span>
+              <span className="text-[10px] text-gray-400">Online In-App Billing</span>
+            </div>
+            <span className="font-extrabold text-white text-xl sm:text-2xl tracking-tight font-mono">
               ₹{estimatedTotal.toLocaleString()}
             </span>
           </div>
+          <p className="text-[10px] text-gray-500 text-right">* Final amount subject to confirmation by dealer</p>
+
+          {/* Pay Button */}
+          <button
+            onClick={handlePay}
+            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3 px-6 rounded-xl transition-all text-base shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2"
+          >
+            Pay ₹{estimatedTotal.toLocaleString()}
+          </button>
         </div>
-
-        {/* Error Alert if any */}
-        {errorMessage && (
-          <div className="w-full p-3.5 mb-5 bg-red-500/10 border border-red-500/30 rounded-xl text-left flex items-start gap-2.5 text-xs text-red-200">
-            <AlertCircle size={16} className="text-red-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <span className="font-bold text-red-300 block">Connection Issue</span>
-              <p className="text-gray-300 text-[11px]">{errorMessage}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Manual Redirect / Retry Button */}
-        <button
-          type="button"
-          disabled={isProcessing && sessionCreated}
-          onClick={launchCashfreePayment}
-          className="w-full bg-[#7047EB] hover:bg-[#5D35D2] active:scale-[0.99] disabled:opacity-60 text-white font-bold py-3.5 px-6 rounded-xl transition-all text-sm shadow-xl shadow-[#7047EB]/30 flex items-center justify-center gap-2"
-        >
-          {isProcessing ? (
-            <>
-              <Loader2 size={16} className="animate-spin text-white" />
-              <span>Connecting to Cashfree...</span>
-            </>
-          ) : (
-            <>
-              <ExternalLink size={16} />
-              <span>{errorMessage ? 'Retry Cashfree Checkout' : 'Proceed to Cashfree Payment Page'}</span>
-            </>
-          )}
-        </button>
-
-        <p className="text-[11px] text-gray-500 mt-3">
-          You will be redirected to Cashfree's secure payment checkout to complete payment.
-        </p>
       </div>
     </div>
   );
