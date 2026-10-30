@@ -135,7 +135,7 @@ const DEFAULT_CAR: VehicleFormData = {
   rcNumber: '',
   rcDocUrl: '',
   isSanitized: true,
-  sanitizationPolicy: 'Deep cleaned & Safety Checked',
+  sanitizationPolicy: 'Cleaned & Safety Checked',
   mileagePolicy: 'unlimited',
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
@@ -157,7 +157,7 @@ const DEFAULT_BIKE: VehicleFormData = {
   rcNumber: '',
   rcDocUrl: '',
   isSanitized: true,
-  sanitizationPolicy: 'Deep cleaned & Safety Checked',
+  sanitizationPolicy: 'Cleaned & Safety Checked',
   mileagePolicy: 'unlimited',
   includedKmPerDay: undefined,
   extraKmCharge: undefined,
@@ -2161,7 +2161,7 @@ export default function DealerOnboarding() {
                             className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
                           />
                           <label htmlFor="isBikeSanitized" className="text-xs text-gray-300 cursor-pointer">
-                            Deep cleaned &amp; Safety Checked
+                            Cleaned &amp; Safety Checked
                           </label>
                         </div>
                       </div>
@@ -2676,7 +2676,7 @@ export default function DealerOnboarding() {
                             className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
                           />
                           <label htmlFor="isSanitized" className="text-xs text-gray-300 cursor-pointer">
-                            Deep cleaned &amp; Safety Checked
+                            Cleaned &amp; Safety Checked
                           </label>
                         </div>
                       </div>

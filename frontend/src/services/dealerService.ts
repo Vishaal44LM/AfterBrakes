@@ -415,7 +415,7 @@ export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDra
     rcNumber: data.rcNumber || '',
     odometer: data.odometer || 0,
     isSanitized: Boolean(data.isSanitized),
-    sanitizationPolicy: data.sanitizationPolicy || 'Deep cleaned & Safety Checked',
+    sanitizationPolicy: data.sanitizationPolicy || 'Cleaned & Safety Checked',
     mileagePolicy: data.mileagePolicy || 'unlimited',
     includedKmPerDay: data.includedKmPerDay,
     extraKmCharge: data.extraKmCharge,

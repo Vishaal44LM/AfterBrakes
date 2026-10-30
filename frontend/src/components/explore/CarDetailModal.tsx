@@ -243,7 +243,7 @@ export default function CarDetailModal({
           {/* Car features list */}
           <ul className="space-y-2.5 mb-4 font-sans">
             <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
-              <span className="text-[#2B5CE0] font-bold">✓</span> Deep cleaned &amp; Safety Checked
+              <span className="text-[#2B5CE0] font-bold">✓</span> {car.sanitizationPolicy ? car.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned') : 'Cleaned & Safety Checked'}
             </li>
             <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
               <span className="text-[#2B5CE0] font-bold">✓</span> Verified RC registration &amp; comprehensive coverage
