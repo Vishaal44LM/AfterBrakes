@@ -15,7 +15,8 @@ import {
   submitDealerApplication,
   getDealerProfile,
   saveDealerPayoutSetup,
-  getDealerPayoutSetup
+  getDealerPayoutSetup,
+  discardBranchDraft
 } from '../../services/dealerService';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
@@ -570,6 +571,11 @@ export default function DealerOnboarding() {
 
   // Exit action
   const handleExit = () => {
+    if (isBranchMode && branchIdRef.current) {
+      discardBranchDraft(branchIdRef.current);
+      navigate('/dealer/dashboard?tab=profile');
+      return;
+    }
     if (isAddingCarMode) {
       navigate('/dealer/dashboard?tab=listings');
       return;
@@ -874,7 +880,7 @@ export default function DealerOnboarding() {
     setErrorMessage('');
     setIsSubmitting(true);
     try {
-      await uploadShopPhoto(shopPhoto);
+      await uploadShopPhoto(shopPhoto, isBranchMode ? branchIdRef.current : undefined);
       setCurrentStep(5);
       setIsFleetSelected(false);
     } catch (e: any) {
@@ -908,7 +914,7 @@ export default function DealerOnboarding() {
         await saveBusinessAddress(addressData, isBranchMode ? branchIdRef.current : undefined);
       }
       if (shopPhoto) {
-        await uploadShopPhoto(shopPhoto);
+        await uploadShopPhoto(shopPhoto, isBranchMode ? branchIdRef.current : undefined);
       }
       navigate('/dealer/dashboard?tab=profile');
     } catch (e: any) {
@@ -1127,7 +1133,7 @@ export default function DealerOnboarding() {
         return;
       }
 
-      await submitDealerApplication();
+      await submitDealerApplication(isBranchMode ? branchIdRef.current : undefined);
       setCurrentStep(7);
     } catch (e: any) {
       setErrorMessage(e.message || 'Failed to save payout setup');

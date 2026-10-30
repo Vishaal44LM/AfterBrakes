@@ -57,16 +57,18 @@ export const searchDealers = async (
   try {
     const cachedProfile = localStorage.getItem('ab_dealer_profile');
     const cachedVehicles = localStorage.getItem('ab_dealer_vehicles');
-    if (cachedProfile || cachedVehicles) {
-      const profile = cachedProfile ? JSON.parse(cachedProfile) : undefined;
+    if (cachedProfile) {
+      const profile = JSON.parse(cachedProfile);
       const vehicles = cachedVehicles ? JSON.parse(cachedVehicles) : undefined;
-      const token = localStorage.getItem('token');
-      axios.post(`${API_URL}/dealer/sync`, { profile, vehicles }, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(profile?.id ? { 'x-dealer-id': profile.id } : {})
-        }
-      }).catch(() => {});
+      if (profile && profile.applicationStatus !== 'DRAFT') {
+        const token = localStorage.getItem('token');
+        axios.post(`${API_URL}/dealer/sync`, { profile, vehicles }, {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(profile?.id ? { 'x-dealer-id': profile.id } : {})
+          }
+        }).catch(() => {});
+      }
     }
   } catch {}
 
@@ -195,10 +197,31 @@ function getLocalDealersFallback(
   try {
     const vType = sessionStorage.getItem('explore_vehicle_type') || localStorage.getItem('ab_search_vehicle_type') || 'cars';
     const cachedProfile = localStorage.getItem('ab_dealer_profile');
+    const cachedBranches = localStorage.getItem('ab_dealer_branches');
     const cachedVehicles = localStorage.getItem('ab_dealer_vehicles');
-    if (cachedProfile && cachedVehicles) {
-      const profile = JSON.parse(cachedProfile);
-      const vehicles: any[] = JSON.parse(cachedVehicles);
+    
+    const candidateProfiles: any[] = [];
+    if (cachedBranches) {
+      try {
+        const bl = JSON.parse(cachedBranches);
+        if (Array.isArray(bl)) {
+          bl.forEach(b => {
+            if (b && b.applicationStatus !== 'DRAFT') candidateProfiles.push(b);
+          });
+        }
+      } catch {}
+    }
+    if (cachedProfile) {
+      try {
+        const cp = JSON.parse(cachedProfile);
+        if (cp && cp.applicationStatus !== 'DRAFT' && !candidateProfiles.some(p => p.id === cp.id)) {
+          candidateProfiles.unshift(cp);
+        }
+      } catch {}
+    }
+
+    if (candidateProfiles.length > 0 && cachedVehicles) {
+      const allVehicles: any[] = JSON.parse(cachedVehicles);
 
       // Check client active bookings
       const clientBookings: any[] = [];
@@ -209,92 +232,99 @@ function getLocalDealersFallback(
         if (b2) clientBookings.push(...JSON.parse(b2));
       } catch {}
 
-      // If dealer has closedDates intersecting with search range, don't show dealer
-      if (startDate && endDate && Array.isArray(profile.closedDates) && profile.closedDates.length > 0) {
-        const sStart = startDate.slice(0, 10);
-        const sEnd = endDate.slice(0, 10);
-        const isClosed = profile.closedDates.some((cd: string) => cd >= sStart && cd <= sEnd);
-        if (isClosed) return [];
-      }
-
-      const approvedCars = vehicles
-        .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
-        .filter(v => {
-          const itemType = v.vehicleType || 'car';
-          if (vType === 'bikes') return itemType === 'bike';
-          if (vType === 'cars') return itemType === 'car';
-          return true;
-        })
-        .filter(v => {
-          if (!startDate || !endDate) return true;
+      for (const profile of candidateProfiles) {
+        // If dealer has closedDates intersecting with search range, don't show dealer
+        if (startDate && endDate && Array.isArray(profile.closedDates) && profile.closedDates.length > 0) {
           const sStart = startDate.slice(0, 10);
           const sEnd = endDate.slice(0, 10);
-          const isConflicted = clientBookings.some(b => {
-            if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
-            const matchesCar = b.vehicleId === v.id || vehicles.length === 1;
-            if (!matchesCar) return false;
-            const bStart = (b.startDate || '').slice(0, 10);
-            const bEnd = (b.endDate || '').slice(0, 10);
-            if (!bStart || !bEnd) return false;
-            return (sStart <= bEnd && sEnd >= bStart);
+          const isClosed = profile.closedDates.some((cd: string) => cd >= sStart && cd <= sEnd);
+          if (isClosed) continue;
+        }
+
+        let branchVehicles = allVehicles.filter(v => v.dealerId === profile.id);
+        if (branchVehicles.length === 0 && candidateProfiles.length === 1) {
+          branchVehicles = allVehicles;
+        }
+
+        const approvedCars = branchVehicles
+          .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
+          .filter(v => {
+            const itemType = v.vehicleType || 'car';
+            if (vType === 'bikes') return itemType === 'bike';
+            if (vType === 'cars') return itemType === 'car';
+            return true;
+          })
+          .filter(v => {
+            if (!startDate || !endDate) return true;
+            const sStart = startDate.slice(0, 10);
+            const sEnd = endDate.slice(0, 10);
+            const isConflicted = clientBookings.some(b => {
+              if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
+              const matchesCar = b.vehicleId === v.id || branchVehicles.length === 1;
+              if (!matchesCar) return false;
+              const bStart = (b.startDate || '').slice(0, 10);
+              const bEnd = (b.endDate || '').slice(0, 10);
+              if (!bStart || !bEnd) return false;
+              return (sStart <= bEnd && sEnd >= bStart);
+            });
+            return !isConflicted;
+          })
+          .map(v => ({
+            id: v.id,
+            vehicleType: v.vehicleType || 'car',
+            cc: v.cc,
+            manufacturer: v.manufacturer,
+            model: v.model,
+            variant: v.variant || '',
+            fuelType: v.fuelType,
+            transmission: v.transmission,
+            year: v.year,
+            seats: v.seats,
+            pricePerDay: v.pricePerDay,
+            discountedPrice: v.discountedPrice,
+            rcNumber: v.rcNumber || '',
+            plateNumber: v.rcNumber || v.plateNumber || '',
+            availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+            deliveryOption: v.deliveryOption || 'delivery_and_pickup',
+            isSanitized: v.isSanitized ?? true,
+            sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
+            dealerName: profile.businessName || 'After Brakes Partner',
+            dealerId: profile.id,
+            dealerCoordinates: { lat: profile.latitude || 12.8534106, lng: profile.longitude || 80.0680474 },
+            dealerAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+            dealerTimingFrom: profile.timingFrom || '9:00 AM',
+            dealerTimingTo: profile.timingTo || '9:00 PM',
+            dealerShopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
+            dealerClosedDates: profile.closedDates || [],
+            photos: v.photos && v.photos.length > 0 ? v.photos : [
+              'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
+            ]
+          }));
+
+        if (approvedCars.length > 0) {
+          const dealerLat = profile.latitude || 12.8534106;
+          const dealerLng = profile.longitude || 80.0680474;
+          const distanceKm = coords ? calculateHaversineDistanceKm(coords.lat, coords.lng, dealerLat, dealerLng) : undefined;
+
+          localResults.push({
+            id: profile.id || 'dealer-local',
+            name: profile.businessName || 'After Brakes Partner',
+            location: profile.locality ? `${profile.locality}, ${profile.city}` : (profile.city || profile.fullAddress || 'Chennai'),
+            address: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
+            fullAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
+            coordinates: { lat: dealerLat, lng: dealerLng },
+            rating: typeof profile.rating === 'number' ? profile.rating : 0,
+            ratingCount: typeof profile.ratingCount === 'number' ? profile.ratingCount : 0,
+            image: profile.shopPhoto || approvedCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
+            startingPrice: Math.min(...approvedCars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay)),
+            cars: approvedCars,
+            distanceKm,
+            timingFrom: profile.timingFrom || '9:00 AM',
+            timingTo: profile.timingTo || '9:00 PM',
+            shopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
+            closedDates: profile.closedDates || []
           });
-          return !isConflicted;
-        })
-        .map(v => ({
-          id: v.id,
-          vehicleType: v.vehicleType || 'car',
-          cc: v.cc,
-          manufacturer: v.manufacturer,
-          model: v.model,
-          variant: v.variant || '',
-          fuelType: v.fuelType,
-          transmission: v.transmission,
-          year: v.year,
-          seats: v.seats,
-          pricePerDay: v.pricePerDay,
-          discountedPrice: v.discountedPrice,
-          rcNumber: v.rcNumber || '',
-          plateNumber: v.rcNumber || v.plateNumber || '',
-          availabilityStatus: v.availabilityStatus || 'AVAILABLE',
-          deliveryOption: v.deliveryOption || 'delivery_and_pickup',
-          isSanitized: v.isSanitized ?? true,
-          sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
-          dealerName: profile.businessName || 'After Brakes Partner',
-          dealerId: profile.id,
-          dealerCoordinates: { lat: profile.latitude || 12.8534106, lng: profile.longitude || 80.0680474 },
-          dealerAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
-          dealerTimingFrom: profile.timingFrom || '9:00 AM',
-          dealerTimingTo: profile.timingTo || '9:00 PM',
-          dealerShopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
-          dealerClosedDates: profile.closedDates || [],
-          photos: v.photos && v.photos.length > 0 ? v.photos : [
-            'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
-          ]
-        }));
-
-      if (approvedCars.length > 0) {
-        const dealerLat = profile.latitude || 12.8534106;
-        const dealerLng = profile.longitude || 80.0680474;
-        const distanceKm = coords ? calculateHaversineDistanceKm(coords.lat, coords.lng, dealerLat, dealerLng) : undefined;
-
-        localResults.push({
-          id: profile.id || 'dealer-local',
-          name: profile.businessName || 'After Brakes Partner',
-          location: profile.locality ? `${profile.locality}, ${profile.city}` : (profile.city || profile.fullAddress || 'Chennai'),
-          address: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
-          fullAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
-          coordinates: { lat: dealerLat, lng: dealerLng },
-          rating: typeof profile.rating === 'number' ? profile.rating : 0,
-          ratingCount: typeof profile.ratingCount === 'number' ? profile.ratingCount : 0,
-          image: profile.shopPhoto || approvedCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
-          startingPrice: Math.min(...approvedCars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay)),
-          cars: approvedCars,
-          distanceKm,
-          timingFrom: profile.timingFrom || '9:00 AM',
-          timingTo: profile.timingTo || '9:00 PM',
-          shopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
-          closedDates: profile.closedDates || []
-        });
+        }
       }
     }
   } catch {}

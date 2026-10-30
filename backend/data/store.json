@@ -23,7 +23,7 @@
       "identityStatus": "APPROVED",
       "locationStatus": "APPROVED",
       "createdAt": "2026-10-16T18:20:38.461Z",
-      "updatedAt": "2026-10-30T15:08:37.085Z"
+      "updatedAt": "2026-10-30T16:48:47.394Z"
     }
   ],
   "vehicles": [
@@ -41,7 +41,7 @@
       "rcDocUrl": "",
       "odometer": 0,
       "isSanitized": true,
-      "sanitizationPolicy": "Deep cleaned & Safety Checked",
+      "sanitizationPolicy": "Cleaned & Safety Checked",
       "mileagePolicy": "limited",
       "includedKmPerDay": 350,
       "extraKmCharge": 105,
@@ -54,7 +54,7 @@
       "listingStatus": "APPROVED",
       "availabilityStatus": "AVAILABLE",
       "createdAt": "2026-10-16T16:30:10.730Z",
-      "updatedAt": "2026-10-30T15:08:37.085Z",
+      "updatedAt": "2026-10-30T16:48:47.394Z",
       "deliveryOption": "self_pickup",
       "depositAmount": 0,
       "discountedPrice": 6500,
@@ -91,7 +91,7 @@
       "deliveryOption": "self_pickup",
       "isSanitized": true,
       "sanitizationPolicy": "Cleaned & Safety Checked",
-      "updatedAt": "2026-10-30T15:08:37.085Z",
+      "updatedAt": "2026-10-30T16:48:47.457Z",
       "depositAmount": 0,
       "discountedPrice": 750,
       "hourlyRates": {
@@ -126,7 +126,7 @@
       "deliveryOption": "self_pickup",
       "isSanitized": true,
       "sanitizationPolicy": "Cleaned & Safety Checked",
-      "updatedAt": "2026-10-30T15:08:37.085Z",
+      "updatedAt": "2026-10-30T16:48:47.457Z",
       "depositAmount": 0
     }
   ],

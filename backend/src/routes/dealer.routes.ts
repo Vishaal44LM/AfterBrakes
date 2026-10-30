@@ -219,9 +219,17 @@ export const calculateHaversineKm = (lat1: number, lon1: number, lat2: number, l
 
 export const getDealerId = (req: Request): string => {
   const branchId = req.headers['x-branch-id'] || req.headers['x-dealer-id'] || req.body?.branchId || req.body?.dealerId || (req.query?.branchId as string);
-  if (branchId && typeof branchId === 'string' && branchId.trim()) return branchId.trim();
-  if ((req as any).userId) return `dealer-${(req as any).userId}`;
-  return 'dealer-main';
+  if (branchId && typeof branchId === 'string' && branchId.trim()) {
+    const trimmed = branchId.trim();
+    if (trimmed) return trimmed;
+  }
+  if ((req as any).userId && memoryDealers.has(`dealer-${(req as any).userId}`)) {
+    return `dealer-${(req as any).userId}`;
+  }
+  if (memoryDealers.has('dealer-fallback_user_id')) return 'dealer-fallback_user_id';
+  const firstApproved = Array.from(memoryDealers.values()).find(d => d.applicationStatus !== 'DRAFT');
+  if (firstApproved) return firstApproved.id;
+  return memoryDealers.values().next().value?.id || 'dealer-fallback_user_id';
 };
 
 // Auth Middleware
@@ -353,25 +361,28 @@ router.get('/branches', authenticateDealerUser, async (req: Request, res: Respon
 
   const branchesMap = new Map<string, InMemoryDealer>();
 
-  // 1. Find all dealers belonging to this userId
+  // 1. Find all dealers belonging to this userId (excluding uncompleted DRAFT branches)
   for (const d of memoryDealers.values()) {
-    if (userId && d.userId === userId) {
+    if (d.applicationStatus === 'DRAFT') continue;
+    if (userId && (d.userId === userId || d.userId === 'fallback_user_id' || d.userId === 'current-user')) {
       branchesMap.set(d.id, d);
     }
   }
 
-  // 2. Also ensure current active dealer or main dealer is included
+  // 2. Also ensure current active dealer or main dealer is included if approved
   if (currentId && memoryDealers.has(currentId)) {
     const d = memoryDealers.get(currentId)!;
-    if (!userId || d.userId === userId || d.userId === 'current-user') {
+    if (d.applicationStatus !== 'DRAFT') {
       branchesMap.set(d.id, d);
     }
   }
 
-  // 3. Fallback: if user is logged in as single dealer
+  // 3. Fallback: if user is logged in as single dealer, include any approved dealer
   if (branchesMap.size === 0 && memoryDealers.size > 0) {
     for (const d of memoryDealers.values()) {
-      branchesMap.set(d.id, d);
+      if (d.applicationStatus !== 'DRAFT') {
+        branchesMap.set(d.id, d);
+      }
     }
   }
 
@@ -400,6 +411,61 @@ router.get('/branches', authenticateDealerUser, async (req: Request, res: Respon
   return res.json({
     success: true,
     branches
+  });
+});
+
+/**
+ * POST /api/dealer/branches/discard-draft
+ * Discards an in-progress draft branch
+ */
+router.post('/branches/discard-draft', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { branchId } = req.body;
+  if (branchId && typeof branchId === 'string') {
+    const d = memoryDealers.get(branchId);
+    if (d && (d.applicationStatus === 'DRAFT' || !d.shopPhoto)) {
+      memoryDealers.delete(branchId);
+      for (const [vId, v] of memoryVehicles.entries()) {
+        if (v.dealerId === branchId) {
+          memoryVehicles.delete(vId);
+        }
+      }
+      saveStoreToDisk();
+    }
+  }
+  return res.json({ success: true, message: 'Draft branch discarded' });
+});
+
+/**
+ * DELETE /api/dealer/branches/:id
+ * Permanently deletes a dealer branch and its associated vehicles
+ */
+router.delete('/branches/:id', authenticateDealerUser, async (req: Request, res: Response) => {
+  const branchId = String(req.params.id);
+  if (!branchId) {
+    return res.status(400).json({ success: false, message: 'Branch ID required' });
+  }
+
+  memoryDealers.delete(branchId);
+
+  // Delete all vehicles belonging to this branch
+  for (const [vId, v] of memoryVehicles.entries()) {
+    if (v.dealerId === branchId) {
+      memoryVehicles.delete(vId);
+    }
+  }
+
+  // Delete bookings for this branch
+  for (const [bId, b] of memoryBookings.entries()) {
+    if (b.dealerId === branchId) {
+      memoryBookings.delete(bId);
+    }
+  }
+
+  saveStoreToDisk();
+
+  return res.json({
+    success: true,
+    message: 'Branch and associated vehicles deleted successfully'
   });
 });
 
@@ -498,6 +564,9 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
   const resolvedTimingTo = timingTo || existingDealer?.timingTo;
   const resolvedShopTimings = shopTimings || (resolvedTimingFrom && resolvedTimingTo ? `${resolvedTimingFrom} - ${resolvedTimingTo}` : existingDealer?.shopTimings);
 
+  const isBranch = Boolean(req.body?.branchId || req.headers['x-branch-id']);
+  const initialStatus = isBranch ? 'DRAFT' : 'APPROVED';
+
   const dealerRecord: InMemoryDealer = {
     id: dealerId,
     userId: userId || existingDealer?.userId || 'current-user',
@@ -518,7 +587,7 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
     fullAddress: computedFullAddress,
     latitude: Number(latitude),
     longitude: Number(longitude),
-    applicationStatus: 'APPROVED',
+    applicationStatus: existingDealer?.applicationStatus === 'APPROVED' ? 'APPROVED' : initialStatus,
     identityStatus: existingDealer?.identityStatus || 'APPROVED',
     locationStatus: 'APPROVED',
     shopPhoto: existingDealer?.shopPhoto,
@@ -1531,6 +1600,7 @@ router.get('/search', async (req: Request, res: Response) => {
   const results: any[] = [];
 
   for (const dealer of memoryDealers.values()) {
+    if (dealer.applicationStatus === 'DRAFT') continue;
     // If dealer has marked shop closure on any date within requested search dates, do not show!
     if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
       const sStart = String(startDate).slice(0, 10);
@@ -1780,7 +1850,7 @@ router.get(['/filter-options', '/public/filter-options'], async (req: Request, r
  * Two-way sync of dealer profile & fleet between client and server
  */
 router.post('/sync', authenticateDealerUser, async (req: Request, res: Response) => {
-  const { profile, vehicles } = req.body;
+  const { profile, vehicles, branches } = req.body;
   const dealerId = getDealerId(req);
 
   if (profile) {
@@ -1810,6 +1880,23 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
       createdAt: existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     });
+  }
+
+  if (Array.isArray(branches)) {
+    for (const b of branches) {
+      if (b && b.id && b.applicationStatus !== 'DRAFT') {
+        const existingB = memoryDealers.get(b.id);
+        memoryDealers.set(b.id, {
+          ...existingB,
+          ...b,
+          userId: (req as any).userId || b.userId || 'current-user',
+          applicationStatus: 'APPROVED',
+          identityStatus: 'APPROVED',
+          locationStatus: 'APPROVED',
+          updatedAt: new Date().toISOString()
+        });
+      }
+    }
   }
 
   if (Array.isArray(vehicles)) {
@@ -1849,6 +1936,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
   const approvedDealers: any[] = [];
 
   for (const dealer of memoryDealers.values()) {
+    if (dealer.applicationStatus === 'DRAFT') continue;
     // If dealer has marked shop closure on any date within requested search dates, do not show!
     if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
       const sStart = String(startDate).slice(0, 10);

@@ -34,6 +34,8 @@ import {
   computeAccurateBookingStatus,
   getDealerBranches,
   switchActiveBranch,
+  syncDealerBranch,
+  deleteDealerBranch,
   updateDealerClosedDates,
   type DealerProfile, 
   type VehicleListing, 
@@ -414,6 +416,7 @@ export default function DealerDashboard() {
   const [detailsPhotoIdx, setDetailsPhotoIdx] = useState<number>(0);
   const [editingVehicle, setEditingVehicle] = useState<VehicleListing | null>(null);
   const [deletingVehicle, setDeletingVehicle] = useState<VehicleListing | null>(null);
+  const [deletingBranch, setDeletingBranch] = useState<DealerProfile | null>(null);
   const [selectedBookingSummary, setSelectedBookingSummary] = useState<DealerBooking | null>(null);
   const [viewingProofsBooking, setViewingProofsBooking] = useState<DealerBooking | null>(null);
   const [viewingDocDetail, setViewingDocDetail] = useState<{
@@ -477,10 +480,14 @@ export default function DealerDashboard() {
         setBranches(branchList);
       }
       const currentActive = localStorage.getItem('ab_active_branch_id');
-      if (currentActive) {
+      if (currentActive && branchList.some(b => b.id === currentActive)) {
         setActiveBranchId(currentActive);
       } else if (branchList && branchList.length > 0) {
         setActiveBranchId(branchList[0].id);
+        localStorage.setItem('ab_active_branch_id', branchList[0].id);
+      } else {
+        setActiveBranchId('');
+        localStorage.removeItem('ab_active_branch_id');
       }
 
       const pRes = await getDealerProfile();
@@ -539,7 +546,25 @@ export default function DealerDashboard() {
     switchActiveBranch(branch);
     setActiveBranchId(branch.id);
     setProfile(branch);
+    syncDealerBranch(branch);
     loadDashboardData();
+  };
+
+  const handleDeleteBranch = async (branch: DealerProfile) => {
+    const success = await deleteDealerBranch(branch.id);
+    if (success) {
+      const remaining = branches.filter(b => b.id !== branch.id);
+      setBranches(remaining);
+      if (activeBranchId === branch.id) {
+        if (remaining.length > 0) {
+          switchActiveBranch(remaining[0]);
+          setActiveBranchId(remaining[0].id);
+          setProfile(remaining[0]);
+        }
+      }
+      setDeletingBranch(null);
+      await loadDashboardData();
+    }
   };
 
   const handleDeleteVehicle = async (veh: VehicleListing) => {
@@ -1499,8 +1524,8 @@ export default function DealerDashboard() {
                   </div>
                 </div>
 
-                {/* Manage Branch - Only shown if 2 or more branches exist */}
-                {branches.length >= 2 && (
+                {/* Manage Branch - Shown if 1 or more branches exist */}
+                {branches.length >= 1 && (
                   <div className="w-full space-y-2.5 pt-3 font-['Manrope']">
                     <div className="px-1">
                       <h2 className="text-sm font-semibold text-white tracking-wide font-['Manrope']">
@@ -1533,11 +1558,27 @@ export default function DealerDashboard() {
                                   {locationText}
                                 </div>
                               </div>
-                              {isActive && (
-                                <span className="shrink-0 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/10 text-white font-['Manrope'] border border-white/20">
-                                  Active
-                                </span>
-                              )}
+                              <div className="flex items-center gap-2 shrink-0">
+                                {isActive && (
+                                  <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/10 text-white font-['Manrope'] border border-white/20">
+                                    Active
+                                  </span>
+                                )}
+                                {branches.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setDeletingBranch(b);
+                                    }}
+                                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                    title={`Delete ${shopName}`}
+                                    aria-label={`Delete ${shopName}`}
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           </div>
                         );
@@ -2400,7 +2441,7 @@ export default function DealerDashboard() {
         </div>
       )}
 
-      {/* MODAL: DELETE CONFIRMATION */}
+      {/* MODAL: DELETE VEHICLE CONFIRMATION */}
       {deletingVehicle && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-4 animate-in fade-in">
           <div className="bg-[#1E1E1E] border border-gray-700 rounded-3xl p-6 max-w-xs w-full text-center space-y-4 shadow-2xl">
@@ -2421,6 +2462,36 @@ export default function DealerDashboard() {
               <button
                 type="button"
                 onClick={() => handleDeleteVehicle(deletingVehicle)}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition-colors"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: DELETE BRANCH CONFIRMATION */}
+      {deletingBranch && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-4 animate-in fade-in">
+          <div className="bg-[#1E1E1E] border border-gray-700 rounded-3xl p-6 max-w-xs w-full text-center space-y-4 shadow-2xl font-['Manrope']">
+            <div>
+              <h3 className="text-base font-bold text-white">Delete Branch?</h3>
+              <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+                Are you sure you want to delete <span className="text-white font-semibold">{deletingBranch.businessName || 'this branch'}</span>? This will permanently remove all listings and data for this branch.
+              </p>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeletingBranch(null)}
+                className="flex-1 py-2.5 rounded-xl bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-gray-300 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteBranch(deletingBranch)}
                 className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition-colors"
               >
                 Delete
