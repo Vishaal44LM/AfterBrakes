@@ -55,7 +55,7 @@ export default function DealerCard({
           );
         })()}
         {hasAnyDiscount && !hourlyActive && (
-          <div className="absolute bottom-2.5 left-2.5 bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-md text-[10px] font-bold shadow-md uppercase tracking-wider">
+          <div className="absolute bottom-2.5 left-2.5 bg-[#2B5CE0] text-white px-3 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase border border-white/25 shadow-lg shadow-black/60 backdrop-blur-sm">
             Discounts Available
           </div>
         )}

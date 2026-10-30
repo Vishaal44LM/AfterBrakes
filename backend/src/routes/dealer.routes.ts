@@ -187,7 +187,12 @@ export const saveStoreToDisk = () => {
     }
     const data = {
       dealers: Array.from(memoryDealers.values()),
-      vehicles: Array.from(memoryVehicles.values()),
+      vehicles: Array.from(memoryVehicles.values()).map(v => ({
+        ...v,
+        sanitizationPolicy: v.sanitizationPolicy && v.sanitizationPolicy.includes('Deep cleaned')
+          ? v.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned')
+          : v.sanitizationPolicy
+      })),
       bookings: Array.from(memoryBookings.values()),
       users: existingUsers
     };
