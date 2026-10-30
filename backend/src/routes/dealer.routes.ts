@@ -155,7 +155,12 @@ export const loadStoreFromDisk = () => {
       }
       if (Array.isArray(data.vehicles)) {
         memoryVehicles.clear();
-        for (const v of data.vehicles) memoryVehicles.set(v.id, v);
+        for (const v of data.vehicles) {
+          if (v.sanitizationPolicy && v.sanitizationPolicy.includes('Deep cleaned')) {
+            v.sanitizationPolicy = v.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned');
+          }
+          memoryVehicles.set(v.id, v);
+        }
       }
       if (Array.isArray(data.bookings)) {
         memoryBookings.clear();
