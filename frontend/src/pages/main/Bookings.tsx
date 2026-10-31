@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Car } from '../../components/explore/CarCard';
-import { MapPin, Calendar, Truck, ExternalLink, Star, Mail, Check, Loader2 } from 'lucide-react';
+import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2 } from 'lucide-react';
 import axios from 'axios';
 import { getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
 import TripRatingModal, { isBookingTripEnded, deduplicateBookings } from '../../components/customer/TripRatingModal';
@@ -342,8 +342,7 @@ export default function Bookings() {
 
                   {(b as any).hasDelivery && (
                     <div className="flex flex-col gap-1 bg-[#181818] p-2 rounded-xl border border-gray-800/70">
-                      <div className="inline-flex items-center gap-1.5 text-blue-400 text-[10px] font-semibold">
-                        <Truck size={11} className="shrink-0" />
+                      <div className="inline-flex items-center text-blue-400 text-[10px] font-semibold">
                         <span>Doorstep Delivery &amp; Pickup</span>
                       </div>
 
