@@ -7,10 +7,10 @@ const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || 'mock_client_se
 function getBackendUrl(): string {
   const envUrl = process.env.BACKEND_URL;
   if (envUrl && !envUrl.includes('localhost')) {
-    return envUrl;
+    return envUrl.replace(/\/$/, '');
   }
   if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
-    return 'https://afterbrakes.onrender.com';
+    return 'https://after-brakes.onrender.com';
   }
   return envUrl || 'http://localhost:5001';
 }
