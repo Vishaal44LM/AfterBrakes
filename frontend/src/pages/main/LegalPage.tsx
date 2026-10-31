@@ -98,7 +98,7 @@ const TERMS_SECTIONS: Section[] = [
   },
   {
     title: 'Customer Support, Helpline & Legal Inquiries',
-    content: `For booking coordination, emergency roadside assistance, or general inquiries, contact After Brakes customer support at afterbrakes@gmail.com or call our official helpline at +91 7305260551 (Monday to Sunday, 9:00 AM – 9:00 PM IST). Registered Office: No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India.`,
+    content: `For booking coordination, emergency roadside assistance, or general inquiries, contact After Brakes customer support at afterbrakes@gmail.com or call our official helpline at +91 7305260551 (Monday to Sunday, 9:00 AM – 9:00 PM IST). Registered Office: 512, A block SIS SAFAA, Guduvanchery, 603202, Tamil Nadu, India.`,
   },
   {
     title: 'Governing Law & Dispute Resolution',
@@ -218,7 +218,7 @@ const CONTACT_SECTIONS: Section[] = [
 • Legal Entity / Registered Proprietor: THENNARASU VISHAAL
 • Brand & Trade Name: After Brakes
 • Nature of Service: Self-Drive Car, Motorcycle & Scooter Rental Marketplace with Doorstep Delivery
-• Registered Business Address: No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India`,
+• Registered Business Address: 512, A block SIS SAFAA, Guduvanchery, 603202, Tamil Nadu, India`,
   },
   {
     title: 'Customer Support & Helpline',
@@ -226,7 +226,7 @@ const CONTACT_SECTIONS: Section[] = [
 • Official Email: afterbrakes@gmail.com
 • Official Helpline / Phone: +91 7305260551 (Call & WhatsApp)
 • Working Hours: Monday to Sunday: 9:00 AM – 9:00 PM IST
-• Registered Office: No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India`,
+• Registered Office: 512, A block SIS SAFAA, Guduvanchery, 603202, Tamil Nadu, India`,
   },
   {
     title: 'Pricing & Rental Fleet Tariff Schedule',

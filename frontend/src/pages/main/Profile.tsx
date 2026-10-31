@@ -192,7 +192,7 @@ export default function Profile() {
           <p><span className="font-semibold text-white">Trade Name:</span> After Brakes</p>
           <p><span className="font-semibold text-white">Helpline / Phone:</span> +91 7305260551 (Mon–Sun 9:00 AM – 9:00 PM IST)</p>
           <p><span className="font-semibold text-white">Official Email:</span> afterbrakes@gmail.com</p>
-          <p><span className="font-semibold text-white">Registered Address:</span> No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India</p>
+          <p><span className="font-semibold text-white">Registered Address:</span> 512, A block SIS SAFAA, Guduvanchery, 603202</p>
           <p><span className="font-semibold text-white">Rental Policy:</span> Strict No-Cancellation for rental bookings; 100% Refundable Security Deposit upon return inspection</p>
         </div>
       </div>
