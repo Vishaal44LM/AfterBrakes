@@ -4,14 +4,23 @@ import { prisma } from './prisma';
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || 'mock_client_id';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || 'mock_client_secret';
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+function getBackendUrl(): string {
+  const envUrl = process.env.BACKEND_URL;
+  if (envUrl && !envUrl.includes('localhost')) {
+    return envUrl;
+  }
+  if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
+    return 'https://afterbrakes.onrender.com';
+  }
+  return envUrl || 'http://localhost:5001';
+}
 
 passport.use(
   new GoogleStrategy(
     {
       clientID: GOOGLE_CLIENT_ID,
       clientSecret: GOOGLE_CLIENT_SECRET,
-      callbackURL: `${BACKEND_URL}/api/auth/google/callback`,
+      callbackURL: `${getBackendUrl()}/api/auth/google/callback`,
     },
     async (accessToken, refreshToken, profile, done) => {
       try {

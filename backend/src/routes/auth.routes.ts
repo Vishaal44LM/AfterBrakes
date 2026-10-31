@@ -4,7 +4,16 @@ import { requestOTP, verifyOTP, generateAndSendOTP, getVerifiedEmailForUser, del
 import passport from '../utils/passport';
 
 const router = Router();
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+function getFrontendUrl(): string {
+  const envUrl = process.env.FRONTEND_URL;
+  if (envUrl && !envUrl.includes('localhost')) {
+    return envUrl;
+  }
+  if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
+    return 'https://afterbrakes.in';
+  }
+  return envUrl || 'http://localhost:5173';
+}
 
 router.post('/send-otp', requestOTP);
 router.post('/verify-otp', verifyOTP);
@@ -17,18 +26,25 @@ router.get(
 
 router.get(
   '/google/callback',
-  passport.authenticate('google', { session: false, failureRedirect: `${FRONTEND_URL}/auth?error=GoogleLoginFailed` }),
+  (req, res, next) => {
+    const frontendUrl = getFrontendUrl();
+    passport.authenticate('google', { 
+      session: false, 
+      failureRedirect: `${frontendUrl}/auth?error=GoogleLoginFailed` 
+    })(req, res, next);
+  },
   async (req, res) => {
+    const frontendUrl = getFrontendUrl();
     const user = req.user as any;
     if (!user) {
-      return res.redirect(`${FRONTEND_URL}/auth?error=UserNotFound`);
+      return res.redirect(`${frontendUrl}/auth?error=UserNotFound`);
     }
     
     try {
       generateAndSendOTP(user.email, user.id, true).catch(console.error);
-      res.redirect(`${FRONTEND_URL}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
+      res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
     } catch (err) {
-      res.redirect(`${FRONTEND_URL}/auth?error=FailedToSendGoogleOTP`);
+      res.redirect(`${frontendUrl}/auth?error=FailedToSendGoogleOTP`);
     }
   }
 );
