@@ -316,6 +316,11 @@ function isInventoryBookingPath(req) {
  * Initialized Express Rate-Limiting Middleware Function
  */
 function rateLimiter(req, res, next) {
+  // If Redis is not connected / ready, cleanly allow request without spamming logs
+  if (!redis || redis.status !== 'ready') {
+    return next();
+  }
+
   // Fail-Open Wrapper: If any component throws, call next() immediately
   try {
     const client = resolveClientIdentity(req);
