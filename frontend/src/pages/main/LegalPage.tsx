@@ -63,11 +63,15 @@ const TERMS_SECTIONS: Section[] = [
   },
   {
     title: 'Bookings, Pricing & Strict No-Cancellation Policy',
-    content: `All reservations are subject to host availability and confirmation. Displayed rental charges cover the vehicle package and any selected doorstep delivery and pickup fees. After Brakes enforces a strict no-cancellation and no-refund policy: all confirmed bookings are final, non-cancellable, and non-refundable under any circumstance. Renters must thoroughly review vehicle category, rental dates, time slots, and locations prior to payment.`,
+    content: `All reservations are subject to host availability and confirmation. Displayed rental charges cover the vehicle package and any selected doorstep delivery and pickup fees. After Brakes enforces a strict no-cancellation and no-refund policy: all confirmed bookings are final, non-cancellable, and non-refundable under any circumstance once payment is processed. Because the host partner immediately locks their fleet and reserves the vehicle exclusively for your dates and time slot, voluntary cancellations, customer dropouts, or early returns are strictly not eligible for any refund. Renters must thoroughly review vehicle category, rental dates, time slots, and locations prior to payment.`,
   },
   {
     title: 'Refundable Security Deposit & Payment Terms (Pay Later)',
-    content: `A refundable security deposit is required for each rental and is payable directly to the dealer host at the time of vehicle delivery or pickup ("Pay Later"). Deposit amounts vary by vehicle category (standard for bikes/scooters; higher for cars and luxury models). The deposit is refunded in full upon safe return of the vehicle, subject to verification of vehicle condition, fuel/charge level, absence of new damages, and settlement of any traffic challans or late return charges.`,
+    content: `A refundable security deposit is required for each rental and is payable directly to the dealer host at the time of vehicle delivery or pickup ("Pay Later"). Deposit amounts vary by vehicle category (standard for bikes/scooters; higher for cars and luxury models). The deposit is 100% refunded in full upon safe return of the vehicle, subject to a mutual post-trip inspection verifying absence of new damages, matching fuel/battery charge levels with handover records, and settlement of any traffic e-challans or late return charges.`,
+  },
+  {
+    title: 'Host Non-Fulfillment & Replacement / Refund Guarantee',
+    content: `In the rare event that a host dealer is unable to fulfill a confirmed reservation due to an unforeseen pre-trip mechanical breakdown or verified fleet unavailability, After Brakes will either arrange an equivalent or upgraded vehicle at zero additional cost or initiate a 100% full refund of the rental fee to the customer. Any approved administrative refund is credited back to the customer's original payment mode (Net Banking, UPI, Credit Card, or Debit Card) via Cashfree Payment Gateway within 5 to 7 business days, in accordance with standard Indian banking settlement cycles.`,
   },
   {
     title: 'Doorstep Delivery, Pickup & Pre-Trip Joint Inspection',
@@ -92,6 +96,10 @@ const TERMS_SECTIONS: Section[] = [
   {
     title: 'Limitation of Liability & Insurance Disclaimer',
     content: `After Brakes operates solely as a technology platform connecting renters with independent dealer hosts and does not own the listed fleet. Vehicles are covered under the host's third-party / commercial insurance policies. To the maximum extent permitted by law, After Brakes is not liable for personal injuries, accidents, third-party liabilities, or loss of personal belongings. Renter liability is governed by applicable vehicle insurance terms and conditions.`,
+  },
+  {
+    title: 'Customer Support, Helpline & Legal Inquiries',
+    content: `For booking coordination, emergency roadside assistance, or general inquiries, contact After Brakes customer support at afterbrakes@gmail.com or call our official helpline at +91 7305260551 (Monday to Sunday, 9:00 AM – 9:00 PM IST). Registered Office: Chennai, Tamil Nadu, India - 600001.`,
   },
   {
     title: 'Governing Law & Dispute Resolution',
@@ -165,48 +173,6 @@ const DEALER_TERMS_EXTRA: Section[] = [
   },
 ];
 
-const REFUND_SECTIONS: Section[] = [
-  {
-    title: 'Strict No-Cancellation Policy',
-    content: `After Brakes enforces a strict no-cancellation and no-refund policy for all confirmed reservations. Once a booking is confirmed and paid, it is final, non-cancellable, and strictly non-refundable under any circumstance. Because the host partner immediately locks their fleet and reserves the vehicle exclusively for your dates and time slot, customer-initiated cancellations and voluntary dropouts are not eligible for any refund.`
-  },
-  {
-    title: 'Refundable Security Deposit Policy',
-    content: `The security deposit is paid directly to the host dealer at the time of vehicle delivery or handover (Pay Later). The security deposit is 100% refundable. Upon vehicle return, a joint inspection is completed to confirm the absence of new damages, verify matching fuel/charge levels with handover records, and ensure no pending traffic challans or unauthorized late return hours. The deposit is refunded in full immediately upon safe vehicle return.`
-  },
-  {
-    title: 'Host Non-Fulfillment & Replacement Guarantee',
-    content: `In the rare event that a host dealer is unable to fulfill a confirmed reservation due to an unforeseen pre-trip mechanical breakdown or emergency unavailability, After Brakes will either arrange an equivalent or upgraded vehicle at zero additional cost or issue a 100% full refund of the rental fee to the customer.`
-  },
-  {
-    title: 'Refund Processing Timeline & Settlement',
-    content: `In cases where an authorized administrative refund or host non-fulfillment refund is approved, the transaction is initiated within 24 hours and credited back to the customer's original payment mode (Net Banking, UPI, Credit Card, or Debit Card) via Cashfree Payment Gateway within 5 to 7 business days, in accordance with standard Indian banking settlement cycles.`
-  },
-  {
-    title: 'Customer Support & Helpdesk',
-    content: `For any booking inquiries, vehicle handover coordination, or payment questions, our support team can be contacted via email at afterbrakes@gmail.com or by calling our helpline at +91 7305260551.`
-  }
-];
-
-const CONTACT_SECTIONS: Section[] = [
-  {
-    title: 'Business & Operating Details',
-    content: `After Brakes is a multi-category vehicle rental marketplace platform based in India.\n• Brand / Trade Name: After Brakes\n• Entity: After Brakes Mobility Services\n• Registered Office: Chennai, Tamil Nadu, India - 600001\n• Platform Scope: Self-drive Car, Motorcycle & Scooter Rentals with Doorstep Delivery.`
-  },
-  {
-    title: 'Customer Support & Helpline',
-    content: `Our customer support team is available 7 days a week to assist with reservations, roadside assistance, and payment queries.\n• Support Email: afterbrakes@gmail.com\n• Helpline Phone: +91 7305260551\n• Operating Hours: Monday to Sunday: 9:00 AM – 9:00 PM IST\n• In-App Support: Accessible directly via Profile -> Contact Us.`
-  },
-  {
-    title: 'Grievance Officer (IT Act & DPDP Compliance)',
-    content: `In accordance with the Information Technology Act, 2000 and consumer protection regulations, the details of the Grievance Officer are:\n• Grievance Officer: Legal & Compliance Head\n• Email: grievance@afterbrakes.com\n• Response Time: Acknowledgement within 24 hours, resolution within 48 business hours.`
-  },
-  {
-    title: 'Dealer & Host Inquiries',
-    content: `For host onboarding, fleet partnerships, branch management, or payout settlements:\n• Host Partnership Email: afterbrakes@gmail.com\n• Helpline Phone: +91 7305260551\n• Finance & Payouts: finance@afterbrakes.com\n• Payout Settlement Cycle: Automated bank transfers via NEFT / IMPS.`
-  }
-];
-
 function AccordionItem({ title, content, isOpen, onToggle }: {
   title: string;
   content: string | React.ReactNode;
@@ -238,7 +204,7 @@ function AccordionItem({ title, content, isOpen, onToggle }: {
 
 export default function LegalPage({ side = 'customer' }: LegalPageProps) {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'privacy' | 'terms' | 'refund' | 'contact'>('privacy');
+  const [activeTab, setActiveTab] = useState<'privacy' | 'terms'>('privacy');
   const [openSection, setOpenSection] = useState<number | null>(0);
 
   const privacySections = side === 'dealer'
@@ -250,16 +216,11 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
     : TERMS_SECTIONS.filter(s => s.title !== 'Fuel Policy & Electric Vehicle (EV) Charging');
 
   const tabs = [
-    { id: 'privacy' as const, label: 'Privacy' },
-    { id: 'terms' as const, label: 'Terms' },
-    { id: 'refund' as const, label: 'Refunds' },
-    { id: 'contact' as const, label: 'Contact Us' },
+    { id: 'privacy' as const, label: 'Privacy Policy' },
+    { id: 'terms' as const, label: 'Terms & Conditions' },
   ];
 
-  let sections = privacySections;
-  if (activeTab === 'terms') sections = termsSections;
-  else if (activeTab === 'refund') sections = REFUND_SECTIONS;
-  else if (activeTab === 'contact') sections = CONTACT_SECTIONS;
+  const sections = activeTab === 'privacy' ? privacySections : termsSections;
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full pb-24">
@@ -319,7 +280,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
 
         {/* Intro card — plain dark, no blue gradient */}
         <div className="bg-[#111111] border border-gray-800 rounded-2xl px-5 py-4">
-          {activeTab === 'privacy' && (
+          {activeTab === 'privacy' ? (
             <>
               <span className="text-[13px] font-bold text-white block mb-2">Your Privacy Matters</span>
               <p className="text-[12px] text-gray-400 leading-relaxed">
@@ -328,8 +289,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                   : 'After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.'}
               </p>
             </>
-          )}
-          {activeTab === 'terms' && (
+          ) : (
             <>
               <span className="text-[13px] font-bold text-white block mb-2">
                 {side === 'dealer' ? 'Host & Dealer Partner Agreement' : 'Rental Terms of Service'}
@@ -338,22 +298,6 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                 {side === 'dealer'
                   ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, Payout Setup terms, and deposit handling policies.'
                   : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our strict no-cancellation policy.'}
-              </p>
-            </>
-          )}
-          {activeTab === 'refund' && (
-            <>
-              <span className="text-[13px] font-bold text-white block mb-2">Strict No-Cancellation & Refund Policy</span>
-              <p className="text-[12px] text-gray-400 leading-relaxed">
-                After Brakes enforces a strict no-cancellation policy for all confirmed reservations. Review our final booking terms, security deposit refund process, and host non-fulfillment guarantee.
-              </p>
-            </>
-          )}
-          {activeTab === 'contact' && (
-            <>
-              <span className="text-[13px] font-bold text-white block mb-2">We Are Here to Help</span>
-              <p className="text-[12px] text-gray-400 leading-relaxed">
-                Reach out to our customer care team, operations desk, or Grievance Officer anytime. We provide multi-channel support via phone, email, and in-app assistance across India.
               </p>
             </>
           )}
