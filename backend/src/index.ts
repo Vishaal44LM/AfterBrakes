@@ -14,6 +14,14 @@ app.use(express.json({ limit: '20mb' }));
 app.use(passport.initialize());
 app.use(rateLimiter);
 
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.get('/', (req, res) => {
+  res.status(200).json({ name: 'After Brakes API', status: 'online', version: '1.0.0' });
+});
+
 app.use('/api/auth', authRoutes);
 app.use('/api/delivery', deliveryRoutes);
 app.use('/api/dealer', dealerRoutes);

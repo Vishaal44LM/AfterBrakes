@@ -468,16 +468,18 @@ export default function SearchModal({
           </div>
         </div>
         
-        {location.trim() && startDate && (endDate || startDate) ? (
-          <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex justify-end">
-            <button 
-              onClick={handleSearch}
-              className="bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-8 rounded-xl flex items-center gap-2 transition-all cursor-pointer font-sans"
-            >
-              Search {vehicleType === 'bikes' ? 'Bikes' : 'Cars'}
-            </button>
-          </div>
-        ) : null}
+        <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex items-center justify-between gap-3">
+          <span className="text-xs text-gray-400 truncate max-w-[180px]">
+            {location.trim() ? location : 'All locations'}
+            {startDate ? ` • ${formatDateDisplay(startDate)}` : ''}
+          </span>
+          <button 
+            onClick={handleSearch}
+            className="bg-[#2B5CE0] hover:bg-blue-600 active:scale-95 text-white font-semibold py-3 px-6 rounded-xl flex items-center gap-2 transition-all cursor-pointer text-sm shadow-md shadow-blue-900/30 shrink-0"
+          >
+            Search {vehicleType === 'bikes' ? 'Bikes' : 'Cars'}
+          </button>
+        </div>
       </div>
     </div>
   );
