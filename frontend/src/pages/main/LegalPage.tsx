@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
 
 type Side = 'customer' | 'dealer';
 
@@ -44,7 +43,7 @@ const PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'Data Security & Grievance Redressal',
-    content: `We enforce industry-standard security safeguards including TLS/HTTPS data-in-transit encryption, JWT authentication, and restricted database access controls. For privacy inquiries or grievances under the Information Technology Act, 2000 and Digital Personal Data Protection rules, contact our Grievance Officer at grievance@afterbrakes.com (Chennai, Tamil Nadu, India).`,
+    content: `We enforce industry-standard security safeguards including TLS/HTTPS data-in-transit encryption, JWT authentication, and restricted database access controls. For privacy inquiries or grievances under the Information Technology Act, 2000 and Digital Personal Data Protection rules, contact our Grievance Officer at afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
   },
 ];
 
@@ -66,8 +65,8 @@ const TERMS_SECTIONS: Section[] = [
     content: `All reservations are subject to host availability and confirmation. Displayed rental charges cover the vehicle package and any selected doorstep delivery and pickup fees. After Brakes enforces a strict no-cancellation and no-refund policy: all confirmed bookings are final, non-cancellable, and non-refundable under any circumstance once payment is processed. Because the host partner immediately locks their fleet and reserves the vehicle exclusively for your dates and time slot, voluntary cancellations, customer dropouts, or early returns are strictly not eligible for any refund. Renters must thoroughly review vehicle category, rental dates, time slots, and locations prior to payment.`,
   },
   {
-    title: 'Refundable Security Deposit & Payment Terms (Pay Later)',
-    content: `A refundable security deposit is required for each rental and is payable directly to the dealer host at the time of vehicle delivery or pickup ("Pay Later"). Deposit amounts vary by vehicle category (standard for bikes/scooters; higher for cars and luxury models). The deposit is 100% refunded in full upon safe return of the vehicle, subject to a mutual post-trip inspection verifying absence of new damages, matching fuel/battery charge levels with handover records, and settlement of any traffic e-challans or late return charges.`,
+    title: 'Refundable Security Deposit & Payment Terms',
+    content: `A refundable security deposit is required for each rental and is payable either during checkout or directly to the dealer host at the time of vehicle delivery or pickup ("Pay Later"). Deposit amounts vary by vehicle category (standard for bikes/scooters; higher for cars and luxury models). The deposit is 100% refunded in full upon safe return of the vehicle, subject to a mutual post-trip inspection verifying absence of new damages, matching fuel/battery charge levels with handover records, and settlement of any traffic e-challans or late return charges.`,
   },
   {
     title: 'Host Non-Fulfillment & Replacement / Refund Guarantee',
@@ -99,7 +98,7 @@ const TERMS_SECTIONS: Section[] = [
   },
   {
     title: 'Customer Support, Helpline & Legal Inquiries',
-    content: `For booking coordination, emergency roadside assistance, or general inquiries, contact After Brakes customer support at afterbrakes@gmail.com or call our official helpline at +91 7305260551 (Monday to Sunday, 9:00 AM – 9:00 PM IST). Registered Office: Chennai, Tamil Nadu, India - 600001.`,
+    content: `For booking coordination, emergency roadside assistance, or general inquiries, contact After Brakes customer support at afterbrakes@gmail.com or call our official helpline at +91 7305260551 (Monday to Sunday, 9:00 AM – 9:00 PM IST). Registered Office: No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India.`,
   },
   {
     title: 'Governing Law & Dispute Resolution',
@@ -142,7 +141,7 @@ const DEALER_PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'Grievance Redressal & Payout Inquiries',
-    content: `For any inquiries regarding Payout Setup, updating registered bank accounts, TDS reconciliation certificates, or privacy rights, dealers can reach our Finance & Grievance Department at finance@afterbrakes.com or grievance@afterbrakes.com (Chennai, Tamil Nadu, India).`,
+    content: `For any inquiries regarding Payout Setup, updating registered bank accounts, TDS reconciliation certificates, or privacy rights, dealers can reach our Finance & Grievance Department at afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
   },
 ];
 
@@ -173,31 +172,43 @@ const DEALER_TERMS_EXTRA: Section[] = [
   },
 ];
 
-const REFUND_SECTIONS: Section[] = [
+const CANCELLATION_SECTIONS: Section[] = [
   {
-    title: 'Cancellation & Refund Timelines',
-    content: `After Brakes ensures fair and transparent cancellation terms for all self-drive car and bike rentals:
-• Cancellation more than 24 hours before trip start: 100% full refund of the rental amount paid.
-• Cancellation within 6 to 24 hours of trip start: 50% refund of the rental amount paid.
-• Cancellation within less than 6 hours of trip start: Non-refundable due to vehicle reservation holding.
-• All approved refunds are initiated within 24 hours and credited to the original payment method via Cashfree Payment Gateway within 5 to 7 business days.`
+    title: 'Strict No-Cancellation & Non-Refundable Rental Policy',
+    content: `After Brakes enforces a strict No-Cancellation and No-Refund policy on all vehicle rental reservations:
+• Once a vehicle booking is confirmed and payment is successfully processed, the booking is final.
+• Cancellations, customer dropouts, change of travel dates, or early vehicle returns are strictly non-refundable under any circumstance.
+• Rental charges paid are non-refundable as the vehicle is immediately blocked, locked, and reserved exclusively for you, preventing other customers from renting it.`,
   },
   {
-    title: 'Refundable Security Deposit Policy',
-    content: `The refundable security deposit is held in trust during the rental period. Upon vehicle return, a mutual vehicle inspection is completed to confirm zero damages, matching fuel/charge levels, and no pending traffic challans. The security deposit is refunded 100% in full immediately within 24 to 48 hours following trip completion.`
+    title: 'Why After Brakes Enforces a No-Cancellation Policy',
+    content: `When a reservation is made for a Car, Motorcycle, or Scooter on After Brakes, the assigned host dealer removes the vehicle from general marketplace availability and prepares it for your schedule. Late cancellations or change of mind directly result in vacant fleet time and business disruption for host partners. Customers are required to verify their itinerary, vehicle category, pickup location, and time slot prior to completing payment.`,
   },
   {
-    title: 'Host Non-Fulfillment & Replacement Guarantee',
-    content: `In the rare event that a verified host dealer is unable to fulfill a confirmed vehicle reservation due to unexpected mechanical breakdown or emergency, After Brakes guarantees an immediate equivalent or higher category vehicle replacement at zero additional charge, or an instant 100% full refund of the entire booking amount.`
+    title: '100% Refundable Security Deposit Terms',
+    content: `While rental charges are non-refundable, your security deposit is 100% refundable:
+• The security deposit is collected either during checkout or at vehicle handover ("Pay Later") and held in fiduciary trust.
+• Upon vehicle return, a joint inspection is performed to verify absence of new damages, matching fuel/battery levels, and settlement of any traffic e-challans.
+• The security deposit is refunded 100% in full within 24 to 48 hours following vehicle return inspection.`,
   },
   {
-    title: 'Refund Mode & Settlement Cycle',
-    content: `All refunds are processed electronically through Cashfree Payments back to the original source of payment (Bank Account, UPI, Credit Card, or Debit Card). In accordance with Reserve Bank of India (RBI) guidelines, bank processing times typically range between 5 and 7 working days depending on the issuing bank.`
+    title: 'Host Non-Fulfillment & Replacement / Refund Guarantee',
+    content: `In the rare event that a verified host dealer is unable to deliver or fulfill your confirmed vehicle booking due to an unforeseen mechanical failure or verified emergency prior to trip start:
+• After Brakes guarantees an immediate equivalent or upgraded category vehicle replacement at no extra charge, OR
+• A 100% full refund of the rental fee paid.
+• All administrative refunds are initiated immediately and credited back to the customer's original payment method via Cashfree Payment Gateway within 5 to 7 business days.`,
   },
   {
-    title: 'Support & Refund Queries',
-    content: `For any queries related to booking cancellations, deposit releases, or refund transaction tracking, contact our accounts desk directly at afterbrakes@gmail.com or call our merchant helpline at +91 7305260551.`
-  }
+    title: 'Payment Gateway Processing & Settlement Terms',
+    content: `Any platform-approved refund (such as host non-fulfillment or excess deposit reversals) is processed electronically via Cashfree Payments directly to the original payment source (UPI, Net Banking, Debit Card, or Credit Card). As per Reserve Bank of India (RBI) guidelines, bank processing times range between 5 and 7 business days.`,
+  },
+  {
+    title: 'Helpline & Assistance',
+    content: `For any questions regarding your booking, security deposit release status, or handover support:
+• Official Email: afterbrakes@gmail.com
+• Official Helpline / Phone: +91 7305260551 (Mon–Sun 9:00 AM – 9:00 PM IST)
+• Merchant / Proprietor: THENNARASU VISHAAL (Chennai, Tamil Nadu, India)`,
+  },
 ];
 
 const CONTACT_SECTIONS: Section[] = [
@@ -207,7 +218,7 @@ const CONTACT_SECTIONS: Section[] = [
 • Legal Entity / Registered Proprietor: THENNARASU VISHAAL
 • Brand & Trade Name: After Brakes
 • Nature of Service: Self-Drive Car, Motorcycle & Scooter Rental Marketplace with Doorstep Delivery
-• Registered Business Address: No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India`
+• Registered Business Address: No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India`,
   },
   {
     title: 'Customer Support & Helpline',
@@ -215,7 +226,16 @@ const CONTACT_SECTIONS: Section[] = [
 • Official Email: afterbrakes@gmail.com
 • Official Helpline / Phone: +91 7305260551 (Call & WhatsApp)
 • Working Hours: Monday to Sunday: 9:00 AM – 9:00 PM IST
-• In-App Support: Accessible via Profile -> Legal / Helpdesk`
+• Registered Office: No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India`,
+  },
+  {
+    title: 'Pricing & Rental Fleet Tariff Schedule',
+    content: `In compliance with payment gateway disclosure requirements, our standard rental rates and security deposit tariffs are:
+• Two-Wheelers (Bikes & Scooters): ₹499 to ₹899 / day (Security Deposit: ₹1,000, 100% Refundable)
+• Economy & Hatchback Cars: ₹1,499 to ₹2,199 / day (Security Deposit: ₹2,000, 100% Refundable)
+• Sedans & Compact SUVs: ₹2,499 to ₹3,499 / day (Security Deposit: ₹3,000, 100% Refundable)
+• Luxury & Premium SUVs: ₹4,499 to ₹7,999 / day (Security Deposit: ₹5,000, 100% Refundable)
+• Doorstep Delivery & Pickup: Distance-based calculation from host hub, shown transparently before checkout.`,
   },
   {
     title: 'Grievance Officer (IT Act & Consumer Protection)',
@@ -223,15 +243,15 @@ const CONTACT_SECTIONS: Section[] = [
 • Grievance Officer: THENNARASU VISHAAL
 • Direct Grievance Email: afterbrakes@gmail.com
 • Phone: +91 7305260551
-• Resolution Timeframe: Formal acknowledgement within 24 hours, resolution within 48 business hours.`
+• Resolution Timeframe: Formal acknowledgement within 24 hours, resolution within 48 business hours.`,
   },
   {
     title: 'Host & Dealer Partnerships',
     content: `For fleet listing, dealership onboarding, or payment gateway payout inquiries:
 • Host Onboarding Email: afterbrakes@gmail.com
 • Partner Support: +91 7305260551
-• Payout Settlement: Automated direct bank transfer disbursements via Cashfree Payouts.`
-  }
+• Payout Settlement: Automated direct bank transfer disbursements via Cashfree Payouts.`,
+  },
 ];
 
 function AccordionItem({ title, content, isOpen, onToggle }: {
@@ -247,16 +267,13 @@ function AccordionItem({ title, content, isOpen, onToggle }: {
         className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left bg-[#111111] hover:bg-[#161616] transition-colors"
       >
         <span className="text-sm font-semibold text-white">{title}</span>
-        <span
-          className="shrink-0 text-gray-500 transition-transform duration-200"
-          style={{ transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
-        >
-          <ChevronDown size={16} />
+        <span className="shrink-0 text-white text-xs font-mono">
+          {isOpen ? '▲' : '▼'}
         </span>
       </button>
       {isOpen && (
         <div className="px-5 pb-5 pt-1 bg-[#0D0D0D]">
-          <p className="text-[13px] text-gray-400 leading-relaxed whitespace-pre-line">{content}</p>
+          <p className="text-[13px] text-white leading-relaxed whitespace-pre-line">{content}</p>
         </div>
       )}
     </div>
@@ -269,8 +286,8 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
     if (tabParam === 'terms') return 'terms';
-    if (tabParam === 'refund' || tabParam === 'refunds') return 'refund';
-    if (tabParam === 'contact' || tabParam === 'contact-us') return 'contact';
+    if (tabParam === 'refund' || tabParam === 'refunds' || tabParam === 'cancellation') return 'refund';
+    if (tabParam === 'contact' || tabParam === 'contact-us' || tabParam === 'pricing') return 'contact';
     return 'privacy';
   });
   const [openSection, setOpenSection] = useState<number | null>(0);
@@ -286,13 +303,13 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
   const tabs = [
     { id: 'privacy' as const, label: 'Privacy' },
     { id: 'terms' as const, label: 'Terms' },
-    { id: 'refund' as const, label: 'Refunds' },
+    { id: 'refund' as const, label: 'Cancellation' },
     { id: 'contact' as const, label: 'Contact Us' },
   ];
 
   let sections = privacySections;
   if (activeTab === 'terms') sections = termsSections;
-  else if (activeTab === 'refund') sections = REFUND_SECTIONS;
+  else if (activeTab === 'refund') sections = CANCELLATION_SECTIONS;
   else if (activeTab === 'contact') sections = CONTACT_SECTIONS;
 
   return (
@@ -308,16 +325,16 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                 navigate(-1);
               }
             }}
-            className="w-9 h-9 rounded-full bg-[#2A2A2A] hover:bg-[#333333] border border-gray-700 flex items-center justify-center transition-colors shrink-0"
+            className="w-9 h-9 rounded-full bg-[#2A2A2A] hover:bg-[#333333] border border-gray-700 flex items-center justify-center transition-colors shrink-0 text-white font-bold text-base"
           >
-            <ArrowLeft size={16} className="text-white" />
+            ←
           </button>
           <div>
             <h1 className="text-xl font-bold text-white tracking-tight leading-none">Legal & Policies</h1>
           </div>
         </div>
 
-        {/* Tab switcher — 4 tabs for full payment gateway compliance */}
+        {/* Tab switcher — 4 tabs for full payment gateway compliance, white fonts */}
         <div className="grid grid-cols-4 gap-1.5 bg-[#111111] p-1.5 rounded-2xl border border-gray-800">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -331,10 +348,10 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                   newUrl.searchParams.set('tab', tab.id);
                   window.history.replaceState({}, '', newUrl.toString());
                 }}
-                className={`py-2 rounded-xl text-xs font-semibold text-center transition-all duration-200 ${
+                className={`py-2 rounded-xl text-xs font-semibold text-center transition-all duration-200 text-white ${
                   isActive
-                    ? 'bg-[#2B5CE0] text-white shadow'
-                    : 'text-gray-400 hover:text-gray-200'
+                    ? 'bg-[#2A2A2A] border border-white font-bold'
+                    : 'hover:bg-[#1A1A1A] font-normal'
                 }`}
               >
                 {tab.label}
@@ -348,18 +365,18 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
       <div className="flex-1 px-5 pt-5 space-y-3">
         {/* Last updated */}
         <div className="flex items-center gap-2 bg-[#111111] border border-gray-800 rounded-xl px-4 py-2.5">
-          <div className="w-1.5 h-1.5 rounded-full bg-[#2B5CE0] shrink-0" />
-          <p className="text-[11px] text-gray-500">
-            Last updated: <span className="text-gray-300 font-medium">October 31, 2026</span>
+          <div className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+          <p className="text-[11px] text-white">
+            Last updated: <span className="text-white font-medium">October 31, 2026</span>
           </p>
         </div>
 
-        {/* Intro card — plain dark, no blue gradient */}
+        {/* Intro card — clean dark card with white font */}
         <div className="bg-[#111111] border border-gray-800 rounded-2xl px-5 py-4">
           {activeTab === 'privacy' && (
             <>
-              <span className="text-[13px] font-bold text-white block mb-2">Your Privacy Matters</span>
-              <p className="text-[12px] text-gray-400 leading-relaxed">
+              <span className="text-[13px] font-bold text-white block mb-2">Privacy & Data Protection</span>
+              <p className="text-[12px] text-white leading-relaxed">
                 {side === 'dealer'
                   ? "After Brakes is committed to protecting our host and dealer partners' information. This policy explains what data we collect (including fleet documentation and Payout Setup banking details), how earnings are disbursed, our KYC verification standards, and your rights."
                   : 'After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.'}
@@ -371,7 +388,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
               <span className="text-[13px] font-bold text-white block mb-2">
                 {side === 'dealer' ? 'Host & Dealer Partner Agreement' : 'Rental Terms of Service'}
               </span>
-              <p className="text-[12px] text-gray-400 leading-relaxed">
+              <p className="text-[12px] text-white leading-relaxed">
                 {side === 'dealer'
                   ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, Payout Setup terms, and deposit handling policies.'
                   : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our strict no-cancellation policy.'}
@@ -380,16 +397,16 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
           )}
           {activeTab === 'refund' && (
             <>
-              <span className="text-[13px] font-bold text-white block mb-2">Cancellation, Refunds & Security Deposit Policy</span>
-              <p className="text-[12px] text-gray-400 leading-relaxed">
-                Review our transparent cancellation terms, security deposit refund process, and host replacement guarantee. Approved refunds are credited directly to your original payment method via Cashfree within 5–7 business days.
+              <span className="text-[13px] font-bold text-white block mb-2">Strict No-Cancellation & Deposit Refund Policy</span>
+              <p className="text-[12px] text-white leading-relaxed">
+                Confirmed bookings are strictly non-cancellable and non-refundable once payment is completed. Security deposits are 100% refundable upon vehicle return inspection. Review full terms, exceptions, and payment processing details.
               </p>
             </>
           )}
           {activeTab === 'contact' && (
             <>
-              <span className="text-[13px] font-bold text-white block mb-2">Merchant Contact & Customer Support</span>
-              <p className="text-[12px] text-gray-400 leading-relaxed">
+              <span className="text-[13px] font-bold text-white block mb-2">Merchant Contact, Grievance & Pricing</span>
+              <p className="text-[12px] text-white leading-relaxed">
                 Reach our customer care team, operations desk, or Grievance Officer. Operated by THENNARASU VISHAAL under trade name After Brakes in Chennai, Tamil Nadu, India.
               </p>
             </>

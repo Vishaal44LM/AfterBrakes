@@ -17,22 +17,38 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importDefault(require("../utils/passport"));
 const router = (0, express_1.Router)();
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+function getFrontendUrl() {
+    const envUrl = process.env.FRONTEND_URL;
+    if (envUrl && !envUrl.includes('localhost')) {
+        return envUrl;
+    }
+    if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
+        return 'https://afterbrakes.in';
+    }
+    return envUrl || 'http://localhost:5173';
+}
 router.post('/send-otp', auth_controller_1.requestOTP);
 router.post('/verify-otp', auth_controller_1.verifyOTP);
 // Google OAuth routes
 router.get('/google', passport_1.default.authenticate('google', { scope: ['profile', 'email'], session: false, prompt: 'select_account' }));
-router.get('/google/callback', passport_1.default.authenticate('google', { session: false, failureRedirect: `${FRONTEND_URL}/auth?error=GoogleLoginFailed` }), (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+router.get('/google/callback', (req, res, next) => {
+    const frontendUrl = getFrontendUrl();
+    passport_1.default.authenticate('google', {
+        session: false,
+        failureRedirect: `${frontendUrl}/auth?error=GoogleLoginFailed`
+    })(req, res, next);
+}, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const frontendUrl = getFrontendUrl();
     const user = req.user;
     if (!user) {
-        return res.redirect(`${FRONTEND_URL}/auth?error=UserNotFound`);
+        return res.redirect(`${frontendUrl}/auth?error=UserNotFound`);
     }
     try {
         (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true).catch(console.error);
-        res.redirect(`${FRONTEND_URL}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
+        res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
     }
     catch (err) {
-        res.redirect(`${FRONTEND_URL}/auth?error=FailedToSendGoogleOTP`);
+        res.redirect(`${frontendUrl}/auth?error=FailedToSendGoogleOTP`);
     }
 }));
 // Authenticated user profile endpoint

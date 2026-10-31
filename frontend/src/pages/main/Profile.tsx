@@ -109,7 +109,7 @@ export default function Profile() {
           {/* Name card — no avatar, clean typographic focus */}
           <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg mb-5">
             <h2 className="text-2xl font-bold text-white tracking-tight">{userName || 'Your Profile'}</h2>
-            <span className="text-xs text-gray-500 mt-1.5">Verified Member</span>
+            <span className="text-xs text-white mt-1.5">Verified Member</span>
           </div>
 
       {/* Unified action list — single card, column rows with dividers */}
@@ -131,34 +131,37 @@ export default function Profile() {
                 />
                 ?
               </span>
-              <span className="text-xs text-gray-500">→</span>
+              <span className="text-xs text-white">→</span>
             </button>
             <div className="h-px bg-gray-800 mx-5" />
           </>
         )}
 
-        {/* Legal */}
+        {/* Legal & Policies */}
         <button
           onClick={() => navigate('/legal')}
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
         >
           <div>
-            <span className="text-sm font-semibold text-white block">Legal</span>
-            <span className="text-[11px] text-gray-500">Privacy Policy &amp; Terms</span>
+            <span className="text-sm font-semibold text-white block">Legal &amp; Policies</span>
+            <span className="text-[11px] text-white">Terms, Privacy, Cancellation &amp; Pricing</span>
           </div>
-          <span className="text-xs text-gray-500">→</span>
+          <span className="text-xs text-white">→</span>
         </button>
 
         <div className="h-px bg-gray-800 mx-5" />
 
         {/* Contact Us */}
-        <a
-          href="mailto:afterbrakes@gmail.com"
-          className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors"
+        <button
+          onClick={() => navigate('/legal?tab=contact')}
+          className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
         >
-          <span className="text-sm font-semibold text-white">Contact Us</span>
-          <span className="text-xs text-gray-500">→</span>
-        </a>
+          <div>
+            <span className="text-sm font-semibold text-white block">Contact Us</span>
+            <span className="text-[11px] text-white">+91 7305260551 • afterbrakes@gmail.com</span>
+          </div>
+          <span className="text-xs text-white">→</span>
+        </button>
 
         <div className="h-px bg-gray-800 mx-5" />
 
@@ -167,7 +170,7 @@ export default function Profile() {
           onClick={handleLogout}
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
         >
-          <span className="text-sm font-semibold text-red-400">Log out</span>
+          <span className="text-sm font-semibold text-white">Log out</span>
         </button>
 
         <div className="h-px bg-gray-800 mx-5" />
@@ -175,27 +178,40 @@ export default function Profile() {
         {/* Delete account */}
         <button
           onClick={() => setShowDeleteModal(true)}
-          className="w-full flex items-center justify-between px-5 py-4 hover:bg-red-500/10 active:bg-red-500/15 transition-colors text-left"
+          className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-800/40 active:bg-gray-800/60 transition-colors text-left"
         >
-          <span className="text-sm font-semibold text-red-500">Delete account</span>
+          <span className="text-sm font-semibold text-white">Delete account</span>
         </button>
       </div>
 
-        {/* Floating Switch to Dealer Button */}
-        {isDealer && (
-          <SwitchPillButton
-            label="Switch to dealer"
-            onClick={() => navigate('/dealer/dashboard?tab=profile')}
-          />
-        )}
+      {/* Mandatory Merchant Entity & Compliance Information */}
+      <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-5 mb-5 space-y-2.5 text-left">
+        <span className="text-xs font-bold text-white uppercase tracking-wider block">Merchant Entity Details</span>
+        <div className="space-y-1.5 text-xs text-white">
+          <p><span className="font-semibold text-white">Legal Entity:</span> THENNARASU VISHAAL</p>
+          <p><span className="font-semibold text-white">Trade Name:</span> After Brakes</p>
+          <p><span className="font-semibold text-white">Helpline / Phone:</span> +91 7305260551 (Mon–Sun 9:00 AM – 9:00 PM IST)</p>
+          <p><span className="font-semibold text-white">Official Email:</span> afterbrakes@gmail.com</p>
+          <p><span className="font-semibold text-white">Registered Address:</span> No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India</p>
+          <p><span className="font-semibold text-white">Rental Policy:</span> Strict No-Cancellation for rental bookings; 100% Refundable Security Deposit upon return inspection</p>
+        </div>
+      </div>
 
-      {/* Delete Account Confirmation Modal — no Lucide icons */}
+      {/* Floating Switch to Dealer Button */}
+      {isDealer && (
+        <SwitchPillButton
+          label="Switch to dealer"
+          onClick={() => navigate('/dealer/dashboard?tab=profile')}
+        />
+      )}
+
+      {/* Delete Account Confirmation Modal — no Lucide icons, white fonts */}
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
             <div>
               <h3 className="text-base font-bold text-white">Delete account?</h3>
-              <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+              <p className="text-xs text-white mt-1.5 leading-relaxed">
                 Are you sure you want to permanently delete your account? All your personal information, bookings, and saved items will be erased. This action cannot be undone.
               </p>
             </div>
@@ -204,7 +220,7 @@ export default function Profile() {
                 type="button"
                 disabled={isDeleting}
                 onClick={() => setShowDeleteModal(false)}
-                className="w-full py-2.5 rounded-xl border border-gray-700 bg-transparent hover:bg-gray-800 text-xs font-semibold text-gray-300 transition-colors"
+                className="w-full py-2.5 rounded-xl border border-gray-700 bg-transparent hover:bg-gray-800 text-xs font-semibold text-white transition-colors"
               >
                 Cancel
               </button>
@@ -212,7 +228,7 @@ export default function Profile() {
                 type="button"
                 disabled={isDeleting}
                 onClick={handleDeleteAccount}
-                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-md shadow-red-900/30"
+                className="w-full py-2.5 rounded-xl bg-gray-700 hover:bg-gray-600 active:scale-95 text-xs font-bold text-white transition-all shadow-md"
               >
                 {isDeleting ? 'Deleting...' : 'Delete'}
               </button>
