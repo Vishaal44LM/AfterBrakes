@@ -173,6 +173,67 @@ const DEALER_TERMS_EXTRA: Section[] = [
   },
 ];
 
+const REFUND_SECTIONS: Section[] = [
+  {
+    title: 'Cancellation & Refund Timelines',
+    content: `After Brakes ensures fair and transparent cancellation terms for all self-drive car and bike rentals:
+• Cancellation more than 24 hours before trip start: 100% full refund of the rental amount paid.
+• Cancellation within 6 to 24 hours of trip start: 50% refund of the rental amount paid.
+• Cancellation within less than 6 hours of trip start: Non-refundable due to vehicle reservation holding.
+• All approved refunds are initiated within 24 hours and credited to the original payment method via Cashfree Payment Gateway within 5 to 7 business days.`
+  },
+  {
+    title: 'Refundable Security Deposit Policy',
+    content: `The refundable security deposit is held in trust during the rental period. Upon vehicle return, a mutual vehicle inspection is completed to confirm zero damages, matching fuel/charge levels, and no pending traffic challans. The security deposit is refunded 100% in full immediately within 24 to 48 hours following trip completion.`
+  },
+  {
+    title: 'Host Non-Fulfillment & Replacement Guarantee',
+    content: `In the rare event that a verified host dealer is unable to fulfill a confirmed vehicle reservation due to unexpected mechanical breakdown or emergency, After Brakes guarantees an immediate equivalent or higher category vehicle replacement at zero additional charge, or an instant 100% full refund of the entire booking amount.`
+  },
+  {
+    title: 'Refund Mode & Settlement Cycle',
+    content: `All refunds are processed electronically through Cashfree Payments back to the original source of payment (Bank Account, UPI, Credit Card, or Debit Card). In accordance with Reserve Bank of India (RBI) guidelines, bank processing times typically range between 5 and 7 working days depending on the issuing bank.`
+  },
+  {
+    title: 'Support & Refund Queries',
+    content: `For any queries related to booking cancellations, deposit releases, or refund transaction tracking, contact our accounts desk directly at afterbrakes@gmail.com or call our merchant helpline at +91 7305260551.`
+  }
+];
+
+const CONTACT_SECTIONS: Section[] = [
+  {
+    title: 'Merchant & Legal Business Entity',
+    content: `In compliance with RBI and Indian Payment Gateway regulations, the registered business and merchant details are:
+• Legal Entity / Registered Proprietor: THENNARASU VISHAAL
+• Brand & Trade Name: After Brakes
+• Nature of Service: Self-Drive Car, Motorcycle & Scooter Rental Marketplace with Doorstep Delivery
+• Registered Business Address: No. 44, Lakshmipuram, Kolathur, Chennai, Tamil Nadu - 600099, India`
+  },
+  {
+    title: 'Customer Support & Helpline',
+    content: `Our customer support and reservations desk is available 7 days a week:
+• Official Email: afterbrakes@gmail.com
+• Official Helpline / Phone: +91 7305260551 (Call & WhatsApp)
+• Working Hours: Monday to Sunday: 9:00 AM – 9:00 PM IST
+• In-App Support: Accessible via Profile -> Legal / Helpdesk`
+  },
+  {
+    title: 'Grievance Officer (IT Act & Consumer Protection)',
+    content: `In accordance with the Information Technology Act, 2000 and consumer protection guidelines:
+• Grievance Officer: THENNARASU VISHAAL
+• Direct Grievance Email: afterbrakes@gmail.com
+• Phone: +91 7305260551
+• Resolution Timeframe: Formal acknowledgement within 24 hours, resolution within 48 business hours.`
+  },
+  {
+    title: 'Host & Dealer Partnerships',
+    content: `For fleet listing, dealership onboarding, or payment gateway payout inquiries:
+• Host Onboarding Email: afterbrakes@gmail.com
+• Partner Support: +91 7305260551
+• Payout Settlement: Automated direct bank transfer disbursements via Cashfree Payouts.`
+  }
+];
+
 function AccordionItem({ title, content, isOpen, onToggle }: {
   title: string;
   content: string | React.ReactNode;
@@ -204,7 +265,14 @@ function AccordionItem({ title, content, isOpen, onToggle }: {
 
 export default function LegalPage({ side = 'customer' }: LegalPageProps) {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'privacy' | 'terms'>('privacy');
+  const [activeTab, setActiveTab] = useState<'privacy' | 'terms' | 'refund' | 'contact'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    if (tabParam === 'terms') return 'terms';
+    if (tabParam === 'refund' || tabParam === 'refunds') return 'refund';
+    if (tabParam === 'contact' || tabParam === 'contact-us') return 'contact';
+    return 'privacy';
+  });
   const [openSection, setOpenSection] = useState<number | null>(0);
 
   const privacySections = side === 'dealer'
@@ -216,11 +284,16 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
     : TERMS_SECTIONS.filter(s => s.title !== 'Fuel Policy & Electric Vehicle (EV) Charging');
 
   const tabs = [
-    { id: 'privacy' as const, label: 'Privacy Policy' },
-    { id: 'terms' as const, label: 'Terms & Conditions' },
+    { id: 'privacy' as const, label: 'Privacy' },
+    { id: 'terms' as const, label: 'Terms' },
+    { id: 'refund' as const, label: 'Refunds' },
+    { id: 'contact' as const, label: 'Contact Us' },
   ];
 
-  const sections = activeTab === 'privacy' ? privacySections : termsSections;
+  let sections = privacySections;
+  if (activeTab === 'terms') sections = termsSections;
+  else if (activeTab === 'refund') sections = REFUND_SECTIONS;
+  else if (activeTab === 'contact') sections = CONTACT_SECTIONS;
 
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full pb-24">
@@ -240,12 +313,12 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
             <ArrowLeft size={16} className="text-white" />
           </button>
           <div>
-            <h1 className="text-xl font-bold text-white tracking-tight leading-none">Legal</h1>
+            <h1 className="text-xl font-bold text-white tracking-tight leading-none">Legal & Policies</h1>
           </div>
         </div>
 
-        {/* Tab switcher — no icons, no glow */}
-        <div className="flex gap-2 bg-[#111111] p-1 rounded-2xl border border-gray-800">
+        {/* Tab switcher — 4 tabs for full payment gateway compliance */}
+        <div className="grid grid-cols-4 gap-1.5 bg-[#111111] p-1.5 rounded-2xl border border-gray-800">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -254,11 +327,14 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                 onClick={() => {
                   setActiveTab(tab.id);
                   setOpenSection(0);
+                  const newUrl = new URL(window.location.href);
+                  newUrl.searchParams.set('tab', tab.id);
+                  window.history.replaceState({}, '', newUrl.toString());
                 }}
-                className={`flex-1 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 ${
+                className={`py-2 rounded-xl text-xs font-semibold text-center transition-all duration-200 ${
                   isActive
-                    ? 'bg-[#2B5CE0] text-white'
-                    : 'text-gray-400 hover:text-gray-300'
+                    ? 'bg-[#2B5CE0] text-white shadow'
+                    : 'text-gray-400 hover:text-gray-200'
                 }`}
               >
                 {tab.label}
@@ -280,7 +356,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
 
         {/* Intro card — plain dark, no blue gradient */}
         <div className="bg-[#111111] border border-gray-800 rounded-2xl px-5 py-4">
-          {activeTab === 'privacy' ? (
+          {activeTab === 'privacy' && (
             <>
               <span className="text-[13px] font-bold text-white block mb-2">Your Privacy Matters</span>
               <p className="text-[12px] text-gray-400 leading-relaxed">
@@ -289,7 +365,8 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                   : 'After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.'}
               </p>
             </>
-          ) : (
+          )}
+          {activeTab === 'terms' && (
             <>
               <span className="text-[13px] font-bold text-white block mb-2">
                 {side === 'dealer' ? 'Host & Dealer Partner Agreement' : 'Rental Terms of Service'}
@@ -298,6 +375,22 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                 {side === 'dealer'
                   ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, Payout Setup terms, and deposit handling policies.'
                   : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our strict no-cancellation policy.'}
+              </p>
+            </>
+          )}
+          {activeTab === 'refund' && (
+            <>
+              <span className="text-[13px] font-bold text-white block mb-2">Cancellation, Refunds & Security Deposit Policy</span>
+              <p className="text-[12px] text-gray-400 leading-relaxed">
+                Review our transparent cancellation terms, security deposit refund process, and host replacement guarantee. Approved refunds are credited directly to your original payment method via Cashfree within 5–7 business days.
+              </p>
+            </>
+          )}
+          {activeTab === 'contact' && (
+            <>
+              <span className="text-[13px] font-bold text-white block mb-2">Merchant Contact & Customer Support</span>
+              <p className="text-[12px] text-gray-400 leading-relaxed">
+                Reach our customer care team, operations desk, or Grievance Officer. Operated by THENNARASU VISHAAL under trade name After Brakes in Chennai, Tamil Nadu, India.
               </p>
             </>
           )}

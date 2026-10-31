@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { SlidersHorizontal, Search, Calendar, ShieldCheck, Clock, MapPin, Phone, Mail, ChevronRight } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
 import DealerCard from '../../components/explore/DealerCard';
@@ -12,7 +13,76 @@ import { searchDealers } from '../../services/exploreService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 
+interface FeaturedVehicleItem {
+  id: string;
+  name: string;
+  type: 'cars' | 'bikes';
+  image: string;
+  pricePerDay: number;
+  specs: string;
+  deposit: number;
+}
+
+const FEATURED_CATALOG: FeaturedVehicleItem[] = [
+  {
+    id: 'f1',
+    name: 'Maruti Suzuki Swift VXi',
+    type: 'cars',
+    image: 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600',
+    pricePerDay: 1499,
+    specs: 'Manual • 5 Seater • Petrol',
+    deposit: 2000,
+  },
+  {
+    id: 'f2',
+    name: 'Hyundai i20 Sportz',
+    type: 'cars',
+    image: 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=600',
+    pricePerDay: 1799,
+    specs: 'Automatic • 5 Seater • Petrol',
+    deposit: 2000,
+  },
+  {
+    id: 'f3',
+    name: 'Mahindra Thar 4x4 Hardtop',
+    type: 'cars',
+    image: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&q=80&w=600',
+    pricePerDay: 2999,
+    specs: 'Manual • 4 Seater • Diesel 4WD',
+    deposit: 3000,
+  },
+  {
+    id: 'f4',
+    name: 'Honda Activa 6G',
+    type: 'bikes',
+    image: '/assets/scooty-select.png',
+    pricePerDay: 499,
+    specs: 'Automatic • 110cc • 2 Helmets Included',
+    deposit: 1000,
+  },
+  {
+    id: 'f5',
+    name: 'Royal Enfield Hunter 350',
+    type: 'bikes',
+    image: '/assets/bike-select.png',
+    pricePerDay: 899,
+    specs: 'Manual • 350cc Cruiser • Dual ABS',
+    deposit: 1500,
+  },
+  {
+    id: 'f6',
+    name: 'Yamaha MT-15 V2',
+    type: 'bikes',
+    image: '/assets/bike-select.png',
+    pricePerDay: 999,
+    specs: 'Manual • 155cc Sport • Liquid Cooled',
+    deposit: 1500,
+  },
+];
+
 export default function Explore() {
+  const navigate = useNavigate();
+  const [catalogCategory, setCatalogCategory] = useState<'cars' | 'bikes'>('cars');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   
@@ -227,19 +297,183 @@ export default function Explore() {
       {/* Main Content Area */}
       <div className="max-w-md mx-auto w-full px-5 py-4 pb-8">
         {!hasSearched ? (
-          <div className="flex flex-col items-center justify-center min-h-[65vh] text-center px-4">
-            <h1 className="text-3xl sm:text-4xl font-bold mb-6 text-white">
-              Find your ride<span className="text-[1.35em] font-black inline-block leading-none text-white ml-0.5">.</span>
-            </h1>
-            <button 
-              onClick={() => setIsSearchOpen(true)}
-              className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
-            >
-              <Search size={22} className="text-white shrink-0" />
-              <span className="text-gray-200 font-semibold text-base tracking-wide">
-                Search
+          <div className="space-y-8 pt-4 pb-12">
+            {/* Hero Search Section */}
+            <div className="flex flex-col items-center justify-center text-center px-4 pt-4">
+              <span className="text-xs uppercase tracking-widest text-[#4E80EE] font-bold mb-2">
+                Self-Drive Car &amp; Bike Rentals
               </span>
-            </button>
+              <h1 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight mb-2">
+                Find your ride<span className="text-[#2B5CE0]">.</span>
+              </h1>
+              <p className="text-xs text-gray-400 max-w-xs mb-6">
+                Verified self-drive cars and two-wheelers across Chennai with transparent daily pricing and doorstep delivery.
+              </p>
+              <button 
+                onClick={() => setIsSearchOpen(true)}
+                className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-xl hover:bg-[#333333] active:scale-95 h-14 min-w-[220px] cursor-pointer group transition-all"
+              >
+                <Search size={22} className="text-white shrink-0" />
+                <span className="text-gray-200 font-semibold text-base tracking-wide">
+                  Search by Location &amp; Date
+                </span>
+              </button>
+            </div>
+
+            {/* Featured Fleet & Pricing Catalog (Cashfree Compliant) */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-bold text-white tracking-tight">Featured Fleet &amp; Pricing</h2>
+                  <p className="text-[11px] text-gray-400">Transparent daily rates • Zero hidden charges</p>
+                </div>
+                {/* Category toggle */}
+                <div className="flex bg-[#111111] p-1 rounded-xl border border-gray-800">
+                  <button
+                    onClick={() => setCatalogCategory('cars')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                      catalogCategory === 'cars' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Cars
+                  </button>
+                  <button
+                    onClick={() => setCatalogCategory('bikes')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                      catalogCategory === 'bikes' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Bikes
+                  </button>
+                </div>
+              </div>
+
+              {/* Vehicle Cards Grid */}
+              <div className="grid grid-cols-1 gap-3.5">
+                {FEATURED_CATALOG.filter(v => v.type === catalogCategory).map((item) => (
+                  <div 
+                    key={item.id}
+                    className="bg-[#141414] border border-gray-800 rounded-2xl p-4 flex flex-col gap-3 hover:border-gray-700 transition-colors"
+                  >
+                    <div className="flex gap-3.5 items-center">
+                      <div className="w-24 h-20 bg-[#1A1A1A] rounded-xl overflow-hidden shrink-0 flex items-center justify-center p-1 border border-gray-800">
+                        <img 
+                          src={item.image} 
+                          alt={item.name} 
+                          className="w-full h-full object-contain"
+                          loading="lazy"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-[10px] font-bold text-[#4E80EE] uppercase tracking-wider block mb-0.5">
+                          {item.type === 'cars' ? 'Self-Drive Car' : 'Self-Drive Two-Wheeler'}
+                        </span>
+                        <h3 className="text-sm font-bold text-white truncate">{item.name}</h3>
+                        <p className="text-[11px] text-gray-400 mt-0.5">{item.specs}</p>
+                        <p className="text-[10px] text-gray-500 mt-1">
+                          Security Deposit: <span className="text-gray-300 font-medium">₹{item.deposit.toLocaleString()} (100% Refundable)</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-gray-800/80">
+                      <div>
+                        <span className="text-base font-extrabold text-white">₹{item.pricePerDay.toLocaleString()}</span>
+                        <span className="text-xs text-gray-400 font-normal"> / day</span>
+                      </div>
+                      <button
+                        onClick={() => {
+                          setVehicleType(item.type);
+                          setIsSearchOpen(true);
+                        }}
+                        className="bg-[#2B5CE0] hover:bg-[#254fc7] text-white text-xs font-semibold px-4 py-2 rounded-xl active:scale-95 transition-all"
+                      >
+                        Book Now
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Why After Brakes Trust Strip */}
+            <div className="grid grid-cols-3 gap-2 pt-2">
+              <div className="bg-[#111111] border border-gray-800/80 rounded-xl p-3 text-center">
+                <ShieldCheck size={18} className="text-[#4E80EE] mx-auto mb-1.5" />
+                <span className="text-[10px] font-bold text-white block leading-tight">100% Refundable</span>
+                <span className="text-[9px] text-gray-400">Security Deposit</span>
+              </div>
+              <div className="bg-[#111111] border border-gray-800/80 rounded-xl p-3 text-center">
+                <Clock size={18} className="text-[#4E80EE] mx-auto mb-1.5" />
+                <span className="text-[10px] font-bold text-white block leading-tight">Doorstep Delivery</span>
+                <span className="text-[9px] text-gray-400">On-time Handover</span>
+              </div>
+              <div className="bg-[#111111] border border-gray-800/80 rounded-xl p-3 text-center">
+                <MapPin size={18} className="text-[#4E80EE] mx-auto mb-1.5" />
+                <span className="text-[10px] font-bold text-white block leading-tight">Verified Hosts</span>
+                <span className="text-[9px] text-gray-400">Across Chennai</span>
+              </div>
+            </div>
+
+            {/* Merchant Compliance & Legal Footer */}
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-5 space-y-4 text-left">
+              <div>
+                <span className="text-xs font-bold text-white block tracking-tight">After Brakes</span>
+                <span className="text-[11px] text-gray-400 block mt-0.5">
+                  Operated by <strong className="text-gray-200">THENNARASU VISHAAL</strong> (Trade Name: After Brakes)
+                </span>
+                <span className="text-[10px] text-gray-500 block mt-0.5">
+                  Specific Line of Business: Self-Drive Car &amp; Two-Wheeler Rental Marketplace
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-1.5 text-[11px] text-gray-400 pt-2 border-t border-gray-800">
+                <div className="flex items-center gap-2">
+                  <Phone size={13} className="text-[#4E80EE] shrink-0" />
+                  <span>Helpline: <strong className="text-gray-200">+91 7305260551</strong> (Mon–Sun 9AM–9PM)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Mail size={13} className="text-[#4E80EE] shrink-0" />
+                  <span>Official Support: <strong className="text-gray-200">afterbrakes@gmail.com</strong></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <MapPin size={13} className="text-[#4E80EE] shrink-0" />
+                  <span>Registered Office: Chennai, Tamil Nadu - 600099, India</span>
+                </div>
+              </div>
+
+              {/* Policy Links */}
+              <div className="pt-2 border-t border-gray-800 grid grid-cols-2 gap-2 text-xs">
+                <button
+                  onClick={() => navigate('/legal?tab=terms')}
+                  className="text-left text-gray-400 hover:text-white py-1 flex items-center justify-between"
+                >
+                  <span>Terms &amp; Conditions</span>
+                  <ChevronRight size={13} className="text-gray-600" />
+                </button>
+                <button
+                  onClick={() => navigate('/legal?tab=privacy')}
+                  className="text-left text-gray-400 hover:text-white py-1 flex items-center justify-between"
+                >
+                  <span>Privacy Policy</span>
+                  <ChevronRight size={13} className="text-gray-600" />
+                </button>
+                <button
+                  onClick={() => navigate('/legal?tab=refund')}
+                  className="text-left text-gray-400 hover:text-white py-1 flex items-center justify-between"
+                >
+                  <span>Refund &amp; Cancellation</span>
+                  <ChevronRight size={13} className="text-gray-600" />
+                </button>
+                <button
+                  onClick={() => navigate('/legal?tab=contact')}
+                  className="text-left text-gray-400 hover:text-white py-1 flex items-center justify-between"
+                >
+                  <span>Contact Us</span>
+                  <ChevronRight size={13} className="text-gray-600" />
+                </button>
+              </div>
+            </div>
           </div>
         ) : (
           <>
