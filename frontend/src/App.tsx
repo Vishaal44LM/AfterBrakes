@@ -30,6 +30,10 @@ function App() {
       return;
     }
 
+    // Silently ping backend health endpoint in the background to warm up Render instance
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    fetch(`${apiUrl}/health`).catch(() => {});
+
     // Simulate preloader time
     const timer = setTimeout(() => {
       setLoading(false);
