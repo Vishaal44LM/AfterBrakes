@@ -274,7 +274,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
         <div className="flex items-center gap-2 bg-[#111111] border border-gray-800 rounded-xl px-4 py-2.5">
           <div className="w-1.5 h-1.5 rounded-full bg-[#2B5CE0] shrink-0" />
           <p className="text-[11px] text-gray-500">
-            Last updated: <span className="text-gray-300 font-medium">October 25, 2026</span>
+            Last updated: <span className="text-gray-300 font-medium">October 31, 2026</span>
           </p>
         </div>
 
