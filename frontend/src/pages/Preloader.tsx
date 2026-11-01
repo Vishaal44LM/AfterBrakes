@@ -28,7 +28,7 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
           decoding="sync"
           loading="eager"
           fetchPriority="high"
-          className="w-56 h-56 sm:w-72 sm:h-72 md:w-80 md:h-80 max-w-[82vw] max-h-[82vw] object-contain drop-shadow-[0_16px_36px_rgba(0,0,0,0.32)] transition-all duration-700"
+          className="w-36 h-36 sm:w-44 sm:h-44 md:w-48 md:h-48 max-w-[50vw] max-h-[50vw] object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.28)] transition-all duration-700"
           style={{
             transform: isExiting ? 'scale(1.06)' : entered ? 'scale(1)' : 'scale(0.82)',
             opacity: isExiting ? 0 : entered ? 1 : 0,
