@@ -22,6 +22,7 @@ import ScrollToTop from './components/common/ScrollToTop';
 
 function App() {
   const [loading, setLoading] = useState(true);
+  const [isExiting, setIsExiting] = useState(false);
 
   useEffect(() => {
     // If we are returning from Google OAuth, skip the preloader
@@ -34,20 +35,25 @@ function App() {
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
     fetch(`${apiUrl}/health`).catch(() => {});
 
-    // Simulate preloader time
-    const timer = setTimeout(() => {
-      setLoading(false);
-    }, 2000);
-    
-    return () => clearTimeout(timer);
-  }, []);
+    // Begin smooth exit fade at 1400ms
+    const exitTimer = setTimeout(() => {
+      setIsExiting(true);
+    }, 1400);
 
-  if (loading) {
-    return <Preloader />;
-  }
+    // Completely unmount after 400ms fade completes
+    const doneTimer = setTimeout(() => {
+      setLoading(false);
+    }, 1800);
+    
+    return () => {
+      clearTimeout(exitTimer);
+      clearTimeout(doneTimer);
+    };
+  }, []);
 
   return (
     <ErrorBoundary>
+      {loading && <Preloader isExiting={isExiting} />}
       <WishlistProvider>
         <DeliveryProvider>
           <DeliveryMapModal />
