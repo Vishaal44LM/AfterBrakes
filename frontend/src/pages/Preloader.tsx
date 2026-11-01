@@ -5,33 +5,37 @@ interface PreloaderProps {
 }
 
 export default function Preloader({ isExiting = false }: PreloaderProps) {
-  const [scale, setScale] = useState(0.96);
+  const [entered, setEntered] = useState(false);
 
   useEffect(() => {
-    // Subtle, snappy entrance zoom right on mount
-    const raf = requestAnimationFrame(() => {
-      setScale(1);
-    });
-    return () => cancelAnimationFrame(raf);
+    // Smoothly trigger the entrance zoom & fade in
+    const timer = setTimeout(() => {
+      setEntered(true);
+    }, 40);
+    return () => clearTimeout(timer);
   }, []);
 
   return (
     <div
-      className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#2B5CE0] transition-opacity duration-400 ease-in-out ${
+      className={`fixed inset-0 w-screen h-[100dvh] z-[9999] flex items-center justify-center bg-[#2B5CE0] transition-opacity duration-500 ease-in-out ${
         isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <img
-        src="/logo.png"
-        alt="After Brakes"
-        decoding="sync"
-        loading="eager"
-        fetchPriority="high"
-        className="w-72 h-72 sm:w-96 sm:h-96 md:w-[32rem] md:h-[32rem] object-contain transition-transform duration-500 ease-out"
-        style={{
-          transform: `scale(${scale})`,
-        }}
-      />
+      <div className="flex items-center justify-center p-4">
+        <img
+          src="/logo-preloader.png"
+          alt="After Brakes"
+          decoding="sync"
+          loading="eager"
+          fetchPriority="high"
+          className="w-56 h-56 sm:w-72 sm:h-72 md:w-80 md:h-80 max-w-[82vw] max-h-[82vw] object-contain drop-shadow-[0_16px_36px_rgba(0,0,0,0.32)] transition-all duration-700"
+          style={{
+            transform: isExiting ? 'scale(1.06)' : entered ? 'scale(1)' : 'scale(0.82)',
+            opacity: isExiting ? 0 : entered ? 1 : 0,
+            transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+        />
+      </div>
     </div>
   );
 }

@@ -35,15 +35,16 @@ function App() {
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
     fetch(`${apiUrl}/health`).catch(() => {});
 
-    // Begin smooth exit fade at 1400ms
+    // Hold preloader for smooth entrance (700ms) and comfortable rest,
+    // then trigger smooth exit fade at 1650ms
     const exitTimer = setTimeout(() => {
       setIsExiting(true);
-    }, 1400);
+    }, 1650);
 
-    // Completely unmount after 400ms fade completes
+    // Completely unmount after the 500ms exit fade completes
     const doneTimer = setTimeout(() => {
       setLoading(false);
-    }, 1800);
+    }, 2150);
     
     return () => {
       clearTimeout(exitTimer);
