@@ -1,32 +1,75 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { Transporter } from 'nodemailer';
 import { AFTERBRAKES_TILLANA_LOGO_BASE64 } from '../assets/tillanaLogoBase64';
 
-export const sendOTP = async (email: string, otp: string) => {
-  console.log(`[Email Service] Sending OTP ${otp} to ${email}`);
-  
-  if (process.env.SMTP_HOST && process.env.SMTP_HOST !== 'smtp.example.com') {
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || 587,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      }
-    });
-    
-    const info = await transporter.sendMail({
-      from: '"After Brakes" <afterbrakes@gmail.com>',
-      to: email,
-      subject: 'Your Login Code',
-      text: `Your After Brakes login code is ${otp}. It expires in 10 minutes.`
-    });
+export function getMailTransporter(): Transporter | null {
+  const user = (process.env.SMTP_USER || 'afterbrakes@gmail.com').trim();
+  const rawPass = process.env.SMTP_PASS || '';
+  const pass = rawPass.replace(/^["']|["']$/g, '').trim();
+  const host = process.env.SMTP_HOST;
 
-    const previewUrl = nodemailer.getTestMessageUrl(info);
-    console.log(`[Email Service] Sent! Preview URL: ${previewUrl}`);
-    return previewUrl;
+  if (!pass) {
+    return null;
+  }
+
+  // For Gmail, nodemailer's native service configuration is the most reliable
+  if (!host || host.includes('gmail') || user.includes('@gmail.com')) {
+    return nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass }
+    });
+  }
+
+  return nodemailer.createTransport({
+    host,
+    port: Number(process.env.SMTP_PORT) || 587,
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: { user, pass }
+  });
+}
+
+export const sendOTP = async (email: string, otp: string) => {
+  console.log(`[Email Service] Attempting to send OTP ${otp} to ${email}`);
+  const transporter = getMailTransporter();
+
+  if (transporter) {
+    try {
+      const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
+      const info = await transporter.sendMail({
+        from: `"After Brakes" <${fromEmail}>`,
+        to: email,
+        subject: `${otp} is your After Brakes verification code`,
+        text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes. If you did not request this code, please ignore this email.`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px; border: 1px solid #282828;">
+            <div style="margin-bottom: 24px; text-align: left;">
+              <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; color: #2B5CE0;">After Brakes</h1>
+            </div>
+            <h2 style="font-size: 18px; font-weight: 700; color: #ffffff; margin-top: 0; margin-bottom: 8px;">Verification Code</h2>
+            <p style="font-size: 14px; color: #a0a0a0; margin-top: 0; margin-bottom: 24px; line-height: 1.5;">
+              Use the 6-digit code below to confirm your account and sign in to After Brakes.
+            </p>
+            <div style="background-color: #1c1c1c; border: 1px solid #333333; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
+              <span style="font-family: monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #ffffff;">${otp}</span>
+            </div>
+            <p style="font-size: 12px; color: #777777; margin-bottom: 20px; line-height: 1.5;">
+              This code will expire in <strong>10 minutes</strong>. For your security, never share this code with anyone.
+            </p>
+            <div style="border-top: 1px solid #282828; padding-top: 16px; font-size: 11px; color: #555555; text-align: center;">
+              After Brakes • Self-Drive Rentals &amp; Marketplace
+            </div>
+          </div>
+        `
+      });
+
+      console.log(`[Email Service] OTP successfully delivered to ${email}. MessageId: ${info.messageId}`);
+      return info.messageId;
+    } catch (err: any) {
+      console.error(`[Email Service] Failed to send OTP to ${email}:`, err.message || err);
+      throw err;
+    }
   } else {
-    // Fast path for development
-    console.log(`[Email Service] Missing real SMTP credentials. Skipping slow Ethereal test account.`);
+    // Fast path for development if no SMTP_PASS is configured
+    console.log(`[Email Service] Missing SMTP credentials in environment (SMTP_PASS not set).`);
     console.log(`=========================================`);
     console.log(`     DEVELOPMENT OTP CODE: ${otp}     `);
     console.log(`=========================================`);
@@ -58,9 +101,7 @@ export const sendInvoiceEmail = async (params: {
 
   const htmlContent = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px;">
-      
-      <!-- Compact Official Tillana Wordmark Header -->
-      <div style="border-bottom: 1px solid #282828; padding-bottom: 14px; margin-bottom: 22px;">
+      <div style="margin-bottom: 24px;">
         <img 
           src="cid:afterbrakes-tillana-header" 
           alt="After Brakes" 
@@ -113,28 +154,17 @@ export const sendInvoiceEmail = async (params: {
         </table>
       </div>
 
-      <p style="font-size: 13px; color: #888888; line-height: 1.5; margin-bottom: 24px;">
-        Your complete official invoice document has been generated and attached to this email as a PDF.
-      </p>
-
       <div style="border-top: 1px solid #282828; padding-top: 16px; font-size: 11px; color: #777777; text-align: center;">
         After Brakes Car &amp; Bike Rentals Marketplace App
       </div>
     </div>
   `;
 
-  if (process.env.SMTP_HOST && process.env.SMTP_HOST !== 'smtp.example.com') {
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || 587,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      }
-    });
-
+  const transporter = getMailTransporter();
+  if (transporter) {
+    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
     const mailOptions: any = {
-      from: '"After Brakes" <afterbrakes@gmail.com>',
+      from: `"After Brakes" <${fromEmail}>`,
       to: params.toEmail,
       subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
       html: htmlContent,
@@ -173,4 +203,3 @@ export const sendInvoiceEmail = async (params: {
     return { success: true, mock: true };
   }
 };
-

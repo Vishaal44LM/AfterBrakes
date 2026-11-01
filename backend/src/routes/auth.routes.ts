@@ -41,11 +41,11 @@ router.get(
     }
     
     try {
-      generateAndSendOTP(user.email, user.id, true).catch(console.error);
-      res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
-    } catch (err) {
-      res.redirect(`${frontendUrl}/auth?error=FailedToSendGoogleOTP`);
+      await generateAndSendOTP(user.email, user.id, true);
+    } catch (err: any) {
+      console.error('[Google OAuth] Error sending OTP email:', err?.message || err);
     }
+    res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
   }
 );
 
