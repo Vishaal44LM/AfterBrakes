@@ -44,12 +44,12 @@ router.get('/google/callback', (req, res, next) => {
         return res.redirect(`${frontendUrl}/auth?error=UserNotFound`);
     }
     try {
-        (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true).catch(console.error);
-        res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
+        yield (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true);
     }
     catch (err) {
-        res.redirect(`${frontendUrl}/auth?error=FailedToSendGoogleOTP`);
+        console.error('[Google OAuth] Error sending OTP email:', (err === null || err === void 0 ? void 0 : err.message) || err);
     }
+    res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
 }));
 // Authenticated user profile endpoint
 router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {

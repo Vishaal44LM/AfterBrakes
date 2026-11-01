@@ -32,7 +32,18 @@ app.use('/api/dealer', dealerRoutes);
 app.use('/api/dealers', dealerRoutes);
 app.use('/api/bookings', dealerRoutes);
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+const PORT = Number(process.env.PORT) || 5001;
+const HOST = '0.0.0.0';
+
+process.on('uncaughtException', (err) => {
+  console.error('[Process] Uncaught Exception:', err);
 });
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[Process] Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
+app.listen(PORT, HOST, () => {
+  console.log(`[Server] After Brakes API successfully bound to http://${HOST}:${PORT}`);
+});
+

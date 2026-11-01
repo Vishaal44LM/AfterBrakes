@@ -32,41 +32,39 @@ const Redis = require('ioredis');
 // 1. REDIS CLIENT INITIALIZATION
 // ============================================================================
 
-const REDIS_CONNECTION_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
+const REDIS_CONNECTION_URL = process.env.REDIS_URL;
 
-/**
- * Configure Redis client with resilient production settings:
- * - enableOfflineQueue: false ensures requests never hang if Redis is temporarily offline.
- * - maxRetriesPerRequest: 1 enforces sub-millisecond fail-open transitions.
- * - connectTimeout: 2000 ms avoids blocking application boot.
- */
-const redis = new Redis(REDIS_CONNECTION_URL, {
-  enableOfflineQueue: false,
-  maxRetriesPerRequest: 1,
-  connectTimeout: 2000,
-  lazyConnect: false,
-  retryStrategy(times) {
-    // Exponential backoff capped at 3 seconds
-    return Math.min(times * 200, 3000);
-  },
-});
+let redis = null;
 
-let lastLogTime = 0;
-// Suppress unhandled error crashes; fail-open handles runtime outages gracefully
-redis.on('error', (err) => {
-  const now = Date.now();
-  // Throttle error logs to once every 30 seconds to prevent console flooding
-  if (now - lastLogTime > 30000) {
-    lastLogTime = now;
-    if (process.env.NODE_ENV !== 'production') {
-      console.warn('[RateLimiter:Redis] Offline or connection warning (Failing-Open safely):', err.message);
+if (REDIS_CONNECTION_URL) {
+  redis = new Redis(REDIS_CONNECTION_URL, {
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 2000,
+    lazyConnect: false,
+    retryStrategy(times) {
+      // Exponential backoff capped at 3 seconds
+      return Math.min(times * 200, 3000);
+    },
+  });
+
+  let lastLogTime = 0;
+  // Suppress unhandled error crashes; fail-open handles runtime outages gracefully
+  redis.on('error', (err) => {
+    const now = Date.now();
+    // Throttle error logs to once every 30 seconds to prevent console flooding
+    if (now - lastLogTime > 30000) {
+      lastLogTime = now;
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn('[RateLimiter:Redis] Offline or connection warning (Failing-Open safely):', err.message);
+      }
     }
-  }
-});
+  });
 
-redis.on('connect', () => {
-  console.log('[RateLimiter:Redis] Connected successfully to Redis.');
-});
+  redis.on('connect', () => {
+    console.log('[RateLimiter:Redis] Connected successfully to Redis.');
+  });
+}
 
 // ============================================================================
 // 2. ATOMIC REDIS LUA TOKEN BUCKET SCRIPT
@@ -147,11 +145,13 @@ local remaining = math.floor(math.max(0, tokens))
 return { allowed, remaining, retry_after, capacity }
 `;
 
-// Register custom atomic command on ioredis client (utilizes EVALSHA internally)
-redis.defineCommand('rateLimitBucket', {
-  numberOfKeys: 1,
-  lua: TOKEN_BUCKET_LUA,
-});
+// Register custom atomic command on ioredis client if Redis is active
+if (redis) {
+  redis.defineCommand('rateLimitBucket', {
+    numberOfKeys: 1,
+    lua: TOKEN_BUCKET_LUA,
+  });
+}
 
 // ============================================================================
 // 3. TIERED LIMITS & ROUTE OVERRIDES CONFIGURATION
