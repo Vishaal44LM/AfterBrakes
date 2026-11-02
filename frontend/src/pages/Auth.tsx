@@ -195,22 +195,21 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col items-center bg-[#1E1E1E] px-4 pt-[20vh] pb-10 font-sans">
-
-      <div className="w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-300">
-        <div className="px-6 py-8 sm:px-8">
+    <div className="min-h-[100dvh] flex flex-col justify-center items-center bg-[#1E1E1E] px-5 py-6 font-sans">
+      <div className="w-full max-w-sm animate-in fade-in zoom-in-95 duration-300">
+        <div className="px-2">
           
           {step === 'EMAIL' && (
             <>
-              <div className="flex justify-center items-center mb-8">
+              <div className="flex justify-center items-center mb-5">
                 <img 
                   src="/logo.png" 
                   alt="After Brakes" 
-                  className="h-48 sm:h-56 w-auto object-contain mx-auto" 
+                  className="h-44 w-auto object-contain" 
                 />
               </div>
 
-              <h2 className="text-2xl font-semibold text-center text-white mb-8">
+              <h2 className="text-2xl font-semibold text-center text-white mb-5">
                 Log in or sign up
               </h2>
             </>
@@ -291,13 +290,15 @@ export default function Auth() {
                 )}
               </button>
               
-              <div className="mt-8 flex items-center justify-center space-x-4">
+              <div className="mt-4 flex items-center justify-center space-x-4">
+
                 <div className="h-px bg-gray-700 w-full" />
                 <span className="text-sm text-gray-400 font-medium bg-[#1E1E1E] px-2">or</span>
                 <div className="h-px bg-gray-700 w-full" />
               </div>
 
-              <div className="mt-8 flex flex-col items-center justify-center gap-2">
+              <div className="mt-4 flex flex-col items-center justify-center gap-2">
+
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
