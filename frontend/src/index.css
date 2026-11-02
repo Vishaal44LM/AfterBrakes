@@ -39,8 +39,12 @@
 }
 
 @layer base {
+  html {
+    background-color: #1E1E1E;
+  }
   body {
     @apply font-sans antialiased text-gray-900 bg-[#1E1E1E];
+    background-color: #1E1E1E;
   }
 }
 
