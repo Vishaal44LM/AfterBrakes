@@ -201,13 +201,14 @@ export default function Auth() {
           
           {step === 'EMAIL' && (
             <>
-              <div className="flex justify-center items-center mt-16 mb-8">
+              <div className="flex justify-center items-center mt-16 mb-10">
                 <img 
                   src="/logo.png" 
                   alt="After Brakes" 
-                  className="h-28 w-auto object-contain mx-auto" 
+                  className="h-40 w-auto object-contain mx-auto" 
                 />
               </div>
+
 
               <h2 className="text-2xl font-semibold text-center text-white mb-8">
                 Log in or sign up
