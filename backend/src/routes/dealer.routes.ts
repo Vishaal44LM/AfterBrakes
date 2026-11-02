@@ -1396,7 +1396,8 @@ router.post('/payments/create-order', async (req: Request, res: Response) => {
         customerEmail: customerEmail || 'customer@afterbrakes.com',
         customerName: customerName || 'Valued Customer'
       },
-      returnUrl: returnUrl || 'http://localhost:5173/bookings'
+      returnUrl: returnUrl || `${process.env.FRONTEND_URL || 'https://afterbrakes.in'}/bookings`
+
     });
 
     if (pgResult.success && pgResult.paymentSessionId) {
