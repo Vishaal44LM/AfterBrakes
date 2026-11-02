@@ -13,7 +13,7 @@ function getBackendUrl(): string {
   }
   // Fallback for Render deployments
   if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
-    return 'https://after-brakes.onrender.com';
+    return 'https://api.afterbrakes.in';
   }
   return 'http://localhost:5001';
 }

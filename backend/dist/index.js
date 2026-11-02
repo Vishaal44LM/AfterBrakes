@@ -18,6 +18,7 @@ const allowedOrigins = [
     'http://localhost:3000',
     'http://localhost:5001',
     'https://after-brakes.onrender.com',
+    'https://api.afterbrakes.in',
     'https://afterbrakes.in',
     'https://www.afterbrakes.in',
 ];
