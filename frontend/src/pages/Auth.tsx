@@ -35,20 +35,17 @@ export default function Auth() {
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
     const urlError = params.get('error');
-    const googleOtp = params.get('google_otp');
-    const paramEmail = params.get('email');
+
+    // Clean URL immediately regardless of outcome
+    if (token || urlError) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
 
     if (token) {
+      // Store the token
       localStorage.setItem('token', token);
-      if (paramEmail) {
-        localStorage.setItem('auth_email', paramEmail);
-        localStorage.setItem('user', JSON.stringify({ email: paramEmail }));
-        try {
-          const profileRaw = localStorage.getItem('ab_user_profile');
-          const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};
-          localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, email: paramEmail }));
-        } catch {}
-      }
+
+      // Decode email from JWT payload if possible
       try {
         if (token.includes('.')) {
           const payload = JSON.parse(atob(token.split('.')[1]));
@@ -58,27 +55,29 @@ export default function Auth() {
             try {
               const profileRaw = localStorage.getItem('ab_user_profile');
               const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};
-              localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, email: payload.email }));
+              localStorage.setItem(
+                'ab_user_profile',
+                JSON.stringify({ ...existingProfile, email: payload.email })
+              );
             } catch {}
           }
         }
       } catch {}
-      window.history.replaceState({}, document.title, window.location.pathname);
-      window.location.href = '/explore';
-    }
 
-    if (googleOtp === 'true' && paramEmail) {
-      setEmail(paramEmail);
-      setStep('OTP');
-      setResendCooldown(60);
-      window.history.replaceState({}, document.title, window.location.pathname);
+      // Navigate to explore
+      window.location.replace('/explore');
+      return;
     }
 
     if (urlError) {
-      setError('Google Login Failed. Please try again.');
-      window.history.replaceState({}, document.title, window.location.pathname);
+      let errorMsg = 'Google Login Failed. Please try again.';
+      if (urlError === 'UserNotFound') errorMsg = 'Could not find your account. Please try again.';
+      if (urlError === 'TokenGenerationFailed') errorMsg = 'Authentication error. Please try again.';
+      setError(errorMsg);
+      setGoogleLoading(false);
     }
   }, []);
+
   
   const handleContinue = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,17 +152,19 @@ export default function Auth() {
     setGoogleLoading(true);
     setError('');
 
-    // Pre-flight check: ensure backend instance is warm before navigating browser
-    // This completely prevents Render's cold-start loading screen from appearing!
+    // Pre-flight health check to warm up Render's cold-start instance
+    // Use a short timeout so we don't block for too long
     try {
-      await axios.get(`${API_URL}/health`, { timeout: 35000 });
+      await axios.get(`${API_URL}/health`, { timeout: 8000 });
     } catch {
-      // Continue even if health check times out
+      // Ignore — continue even if health check fails/times out
     }
 
-    // Redirect to backend Google Auth route (now that server is awake, it redirects immediately)
+    // Redirect browser to backend Google OAuth route
+    // Note: googleLoading stays true — the page will navigate away
     window.location.href = `${API_URL}/auth/google`;
   };
+
 
   const handleOtpChange = (index: number, value: string) => {
     // Only allow numbers

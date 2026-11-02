@@ -26,10 +26,11 @@ function App() {
 
   useEffect(() => {
     // If we are returning from Google OAuth, skip the preloader
-    if (window.location.search.includes('token=') || window.location.search.includes('google_otp=') || window.location.search.includes('error=')) {
+    if (window.location.search.includes('token=') || window.location.search.includes('error=')) {
       setLoading(false);
       return;
     }
+
 
     // Silently ping backend health endpoint in the background to warm up Render instance
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';

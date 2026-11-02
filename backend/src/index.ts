@@ -9,7 +9,37 @@ import rateLimiter from './rateLimiter';
 
 const app = express();
 
-app.use(cors());
+// --- CORS Configuration ---
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'http://localhost:5001',
+  'https://after-brakes.onrender.com',
+  'https://afterbrakes.in',
+  'https://www.afterbrakes.in',
+];
+
+// Also allow any origin set via FRONTEND_URL env var
+if (process.env.FRONTEND_URL) {
+  const fe = process.env.FRONTEND_URL.trim().replace(/\/$/, '');
+  if (!allowedOrigins.includes(fe)) allowedOrigins.push(fe);
+}
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. mobile apps, curl, Render health checks)
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      console.warn(`[CORS] Blocked request from origin: ${origin}`);
+      return callback(new Error(`CORS: Origin ${origin} not allowed`));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  })
+);
+
 app.use(express.json({ limit: '20mb' }));
 app.use(passport.initialize());
 app.use(rateLimiter);
