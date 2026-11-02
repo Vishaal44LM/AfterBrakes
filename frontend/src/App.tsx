@@ -28,9 +28,12 @@ function App() {
     // If we are returning from Google OAuth, skip the preloader
     if (window.location.search.includes('token=') || window.location.search.includes('error=')) {
       setLoading(false);
+      const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+      if (metaThemeColor) {
+        metaThemeColor.setAttribute('content', '#1E1E1E');
+      }
       return;
     }
-
 
     // Silently ping backend health endpoint in the background to warm up Render instance
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
@@ -40,11 +43,19 @@ function App() {
     // then trigger smooth exit fade at 1650ms
     const exitTimer = setTimeout(() => {
       setIsExiting(true);
+      const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+      if (metaThemeColor) {
+        metaThemeColor.setAttribute('content', '#1E1E1E');
+      }
     }, 1650);
 
     // Completely unmount after the 500ms exit fade completes
     const doneTimer = setTimeout(() => {
       setLoading(false);
+      const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+      if (metaThemeColor) {
+        metaThemeColor.setAttribute('content', '#1E1E1E');
+      }
     }, 2150);
     
     return () => {

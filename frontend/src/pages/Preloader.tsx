@@ -8,13 +8,11 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
   const [entered, setEntered] = useState(false);
 
   useEffect(() => {
-    // Keep theme-color and body blue with no grey borders while preloader is active
+    // Keep theme-color blue while preloader is active
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
       metaThemeColor.setAttribute('content', '#2B5CE0');
     }
-    document.body.style.backgroundColor = '#2B5CE0';
-    document.documentElement.style.backgroundColor = '#2B5CE0';
 
     // Smoothly trigger the entrance zoom & fade in
     const timer = setTimeout(() => {
@@ -29,16 +27,24 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
       if (metaThemeColor) {
         metaThemeColor.setAttribute('content', '#1E1E1E');
       }
-      document.body.style.backgroundColor = '#1E1E1E';
-      document.documentElement.style.backgroundColor = '#1E1E1E';
     }
   }, [isExiting]);
 
   return (
     <div
-      className={`fixed inset-0 w-screen h-[100dvh] z-[9999] flex items-center justify-center bg-[#2B5CE0] transition-opacity duration-500 ease-in-out ${
+      className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#2B5CE0] transition-opacity duration-500 ease-in-out ${
         isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100%',
+        height: '100%',
+        backgroundColor: '#2B5CE0',
+      }}
     >
       <div className="flex items-center justify-center p-4">
         <img

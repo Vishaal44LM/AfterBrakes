@@ -203,7 +203,7 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col justify-center items-center bg-[#1E1E1E] px-5 py-6 font-sans">
+    <div className="min-h-screen min-h-[100dvh] w-full flex flex-col justify-center items-center bg-[#1E1E1E] px-5 py-6 font-sans">
       <div className="w-full max-w-sm animate-in fade-in zoom-in-95 duration-300">
         <div className="px-2">
           
