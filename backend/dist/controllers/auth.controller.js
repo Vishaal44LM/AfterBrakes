@@ -110,6 +110,8 @@ const memoryOTP = new Map();
 const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [email_2, userId_1, ...args_1], void 0, function* (email, userId, ignoreCooldown = false) {
     const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits
     const expiresAt = Date.now() + OTP_EXPIRY_MS;
+    // Always register in memory store immediately for zero-latency verification
+    memoryOTP.set(email, { code, expiresAt });
     try {
         if (!ignoreCooldown) {
             const recentOTP = yield prisma_1.prisma.oTP.findFirst({
@@ -136,17 +138,13 @@ const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [
     catch (error) {
         if (error.message === 'COOLDOWN')
             throw error;
-        console.warn('[Database] Prisma failed to connect or write. Using in-memory fallback for testing.', error.message);
-        if (!ignoreCooldown) {
-            const recent = memoryOTP.get(email);
-            if (recent && Date.now() - (recent.expiresAt - OTP_EXPIRY_MS) < OTP_COOLDOWN_MS) {
-                throw new Error('COOLDOWN');
-            }
-        }
-        memoryOTP.set(email, { code, expiresAt });
+        console.warn('[Database] Prisma write failed or timed out. In-memory OTP store is active.', error.message);
     }
-    const previewUrl = yield (0, email_1.sendOTP)(email, code);
-    return previewUrl;
+    // Dispatch email delivery asynchronously in the background so the HTTP response is instantaneous (<50ms)
+    (0, email_1.sendOTP)(email, code).catch((err) => {
+        console.error(`[Email Service] Failed to deliver OTP email to ${email}:`, (err === null || err === void 0 ? void 0 : err.message) || err);
+    });
+    return code;
 });
 exports.generateAndSendOTP = generateAndSendOTP;
 const requestOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -193,14 +191,17 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             });
             if (record && record.expiresAt >= new Date()) {
                 isValid = true;
-                yield prisma_1.prisma.oTP.deleteMany({ where: { email } });
-                const user = yield prisma_1.prisma.user.findUnique({ where: { email } });
+                yield prisma_1.prisma.oTP.deleteMany({ where: { email } }).catch(() => { });
+                const user = yield prisma_1.prisma.user.findUnique({ where: { email } }).catch(() => null);
                 if (user)
                     userId = user.id;
             }
         }
         catch (dbError) {
-            // In-memory fallback
+            console.warn('[Database] Prisma query failed in verifyOTP, checking memory fallback', dbError);
+        }
+        // Fallback to in-memory store if DB did not match
+        if (!isValid) {
             const record = memoryOTP.get(email);
             if (record && record.code === otp && record.expiresAt >= Date.now()) {
                 isValid = true;

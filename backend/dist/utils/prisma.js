@@ -8,7 +8,8 @@ const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:post
 const isLocal = !connectionString || connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
 const pool = new pg_1.Pool({
     connectionString,
-    ssl: isLocal ? false : { rejectUnauthorized: false }
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+    connectionTimeoutMillis: 3000,
 });
 const adapter = new adapter_pg_1.PrismaPg(pool);
 exports.prisma = new client_1.PrismaClient({ adapter });

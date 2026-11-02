@@ -8,7 +8,8 @@ const isLocal = !connectionString || connectionString.includes('localhost') || c
 
 const pool = new Pool({
   connectionString,
-  ssl: isLocal ? false : { rejectUnauthorized: false }
+  ssl: isLocal ? false : { rejectUnauthorized: false },
+  connectionTimeoutMillis: 3000,
 });
 const adapter = new PrismaPg(pool);
 
