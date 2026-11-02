@@ -1,0 +1,25 @@
+import { defineConfig } from 'prisma/config';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { Pool } from 'pg';
+
+export default defineConfig({
+  schema: './prisma/schema.prisma',
+  migrate: {
+    async adapter(env) {
+      const connectionString =
+        env.DATABASE_URL ||
+        'postgresql://postgres:postgres@localhost:5432/afterbrakes';
+
+      const isLocal =
+        connectionString.includes('localhost') ||
+        connectionString.includes('127.0.0.1');
+
+      const pool = new Pool({
+        connectionString,
+        ssl: isLocal ? false : { rejectUnauthorized: false },
+      });
+
+      return new PrismaPg(pool);
+    },
+  },
+});
