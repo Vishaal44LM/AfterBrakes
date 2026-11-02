@@ -200,19 +200,16 @@ export default function Auth() {
         <div className="px-2">
           
           {step === 'EMAIL' && (
-            <>
-              <div className="flex justify-center items-center mt-8 mb-1">
-                <img 
-                  src="/logo.png" 
-                  alt="After Brakes" 
-                  className="h-44 w-auto object-contain" 
-                />
-              </div>
-
-              <h2 className="text-2xl font-semibold text-center text-white mb-5">
+            <div className="flex flex-col items-center justify-center text-center mb-5">
+              <img 
+                src="/logo-cropped.png" 
+                alt="After Brakes" 
+                className="h-24 w-24 object-contain mx-auto mb-2" 
+              />
+              <h2 className="text-2xl font-semibold text-white">
                 Log in or sign up
               </h2>
-            </>
+            </div>
           )}
 
           {step === 'OTP' && (
