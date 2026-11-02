@@ -8,12 +8,31 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
   const [entered, setEntered] = useState(false);
 
   useEffect(() => {
+    // Keep theme-color and body blue with no grey borders while preloader is active
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', '#2B5CE0');
+    }
+    document.body.style.backgroundColor = '#2B5CE0';
+    document.documentElement.style.backgroundColor = '#2B5CE0';
+
     // Smoothly trigger the entrance zoom & fade in
     const timer = setTimeout(() => {
       setEntered(true);
     }, 40);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    if (isExiting) {
+      const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+      if (metaThemeColor) {
+        metaThemeColor.setAttribute('content', '#1E1E1E');
+      }
+      document.body.style.backgroundColor = '#1E1E1E';
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+    }
+  }, [isExiting]);
 
   return (
     <div

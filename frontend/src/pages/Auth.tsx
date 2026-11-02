@@ -32,6 +32,14 @@ export default function Auth() {
   }, [step, resendCooldown]);
 
   useEffect(() => {
+    // Ensure dark grey theme-color and body background on Auth page
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', '#1E1E1E');
+    }
+    document.body.style.backgroundColor = '#1E1E1E';
+    document.documentElement.style.backgroundColor = '#1E1E1E';
+
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
     const urlError = params.get('error');
