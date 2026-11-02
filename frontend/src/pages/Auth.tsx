@@ -195,20 +195,20 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center bg-[#1E1E1E] px-4 py-8 font-sans">
+    <div className="min-h-[100dvh] flex flex-col items-center bg-[#1E1E1E] px-4 pt-[20vh] pb-10 font-sans">
+
       <div className="w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-300">
         <div className="px-6 py-8 sm:px-8">
           
           {step === 'EMAIL' && (
             <>
-              <div className="flex justify-center items-center mt-16 mb-10">
+              <div className="flex justify-center items-center mb-8">
                 <img 
                   src="/logo.png" 
                   alt="After Brakes" 
-                  className="h-40 w-auto object-contain mx-auto" 
+                  className="h-48 sm:h-56 w-auto object-contain mx-auto" 
                 />
               </div>
-
 
               <h2 className="text-2xl font-semibold text-center text-white mb-8">
                 Log in or sign up
