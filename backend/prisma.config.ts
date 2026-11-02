@@ -4,6 +4,10 @@ import { Pool } from 'pg';
 
 export default defineConfig({
   schema: './prisma/schema.prisma',
+
+  // Required by prisma db push — tells the CLI what DB to connect to
+  datasourceUrl: process.env.DATABASE_URL,
+
   migrate: {
     async adapter(env) {
       const connectionString =
