@@ -43,10 +43,20 @@ export default function Auth() {
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
     const urlError = params.get('error');
+    const googleOtp = params.get('google_otp');
+    const paramEmail = params.get('email');
 
     // Clean URL immediately regardless of outcome
-    if (token || urlError) {
+    if (token || urlError || googleOtp) {
       window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    if (googleOtp === 'true' && paramEmail) {
+      setEmail(paramEmail);
+      setStep('OTP');
+      setResendCooldown(60);
+      setGoogleLoading(false);
+      return;
     }
 
     if (token) {
@@ -160,16 +170,27 @@ export default function Auth() {
     setGoogleLoading(true);
     setError('');
 
-    // Pre-flight health check to warm up Render's cold-start instance
-    // Use a short timeout so we don't block for too long
-    try {
-      await axios.get(`${API_URL}/health`, { timeout: 8000 });
-    } catch {
-      // Ignore — continue even if health check fails/times out
+    // Pre-flight health check to ensure backend is awake natively inside app.
+    // By polling /health in the background, the user stays inside After Brakes
+    // and never sees Render's cold-start loading screen.
+    const maxWaitMs = 50000;
+    const startTime = Date.now();
+    let isAwake = false;
+
+    while (!isAwake && Date.now() - startTime < maxWaitMs) {
+      try {
+        const res = await axios.get(`${API_URL}/health`, { timeout: 3500 });
+        if (res.status === 200) {
+          isAwake = true;
+          break;
+        }
+      } catch {
+        // Wait 1.5s before retrying
+        await new Promise((r) => setTimeout(r, 1500));
+      }
     }
 
-    // Redirect browser to backend Google OAuth route
-    // Note: googleLoading stays true — the page will navigate away
+    // Backend is 100% awake; immediate 302-redirect to Google without Render loading UI
     window.location.href = `${API_URL}/auth/google`;
   };
 
@@ -389,6 +410,16 @@ export default function Auth() {
 
         </div>
       </div>
+
+      {googleLoading && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/75 backdrop-blur-sm px-6 text-center animate-in fade-in duration-200">
+          <div className="bg-[#242424] border border-gray-700/80 rounded-2xl p-6 max-w-xs w-full flex flex-col items-center shadow-2xl">
+            <div className="w-10 h-10 border-3 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin mb-4" />
+            <h3 className="text-white text-base font-semibold mb-1">Connecting with Google</h3>
+            <p className="text-gray-400 text-xs">Securing session and opening sign-in...</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

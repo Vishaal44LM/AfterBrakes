@@ -225,16 +225,16 @@ export default function SearchModal({
                     : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
                 }`}
               >
-                <div className="w-full h-full flex items-center justify-center p-1 relative">
+                <div className="w-full h-full flex items-center justify-center gap-2 p-1">
                   <img
                     src="/assets/bike-select.png"
                     alt="Bike"
-                    className="h-14 sm:h-18 w-auto object-contain -mr-2 z-10 filter drop-shadow-md"
+                    className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                   <img
                     src="/assets/scooty-select.png"
                     alt="Scooty"
-                    className="h-13 sm:h-16 w-auto object-contain -ml-2 z-20 filter drop-shadow-md"
+                    className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                 </div>
               </button>

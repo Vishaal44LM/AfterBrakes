@@ -12,7 +12,35 @@ const dealer_routes_1 = __importDefault(require("./routes/dealer.routes"));
 const passport_1 = __importDefault(require("./utils/passport"));
 const rateLimiter_1 = __importDefault(require("./rateLimiter"));
 const app = (0, express_1.default)();
-app.use((0, cors_1.default)());
+// --- CORS Configuration ---
+const allowedOrigins = [
+    'http://localhost:5173',
+    'http://localhost:3000',
+    'http://localhost:5001',
+    'https://after-brakes.onrender.com',
+    'https://afterbrakes.in',
+    'https://www.afterbrakes.in',
+];
+// Also allow any origin set via FRONTEND_URL env var
+if (process.env.FRONTEND_URL) {
+    const fe = process.env.FRONTEND_URL.trim().replace(/\/$/, '');
+    if (!allowedOrigins.includes(fe))
+        allowedOrigins.push(fe);
+}
+app.use((0, cors_1.default)({
+    origin: (origin, callback) => {
+        // Allow requests with no origin (e.g. mobile apps, curl, Render health checks)
+        if (!origin)
+            return callback(null, true);
+        if (allowedOrigins.includes(origin))
+            return callback(null, true);
+        console.warn(`[CORS] Blocked request from origin: ${origin}`);
+        return callback(new Error(`CORS: Origin ${origin} not allowed`));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+}));
 app.use(express_1.default.json({ limit: '20mb' }));
 app.use(passport_1.default.initialize());
 app.use(rateLimiter_1.default);

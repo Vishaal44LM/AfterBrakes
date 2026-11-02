@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
-import { requestOTP, verifyOTP, getVerifiedEmailForUser, deleteUserFromStore, saveUserToStore } from '../controllers/auth.controller';
+import { requestOTP, verifyOTP, getVerifiedEmailForUser, deleteUserFromStore, saveUserToStore, generateAndSendOTP } from '../controllers/auth.controller';
 import passport from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 
@@ -12,9 +12,9 @@ function getFrontendUrl(): string {
   if (envUrl && envUrl.trim()) {
     return envUrl.trim().replace(/\/$/, '');
   }
-  // Fallback for Render deployments without FRONTEND_URL set
+  // Fallback for production deployments without FRONTEND_URL set
   if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
-    return 'https://after-brakes.onrender.com';
+    return 'https://afterbrakes.in';
   }
   return 'http://localhost:5173';
 }
@@ -51,20 +51,20 @@ router.get(
     }
 
     try {
-      // Save user to in-memory store for fallback lookups
+      // Save user to store for fallback lookups
       saveUserToStore(user.id, user.email, user.name);
 
-      // Issue JWT token directly — no OTP step needed after Google auth
-      const token = generateToken(user.id, user.email);
+      // Generate and send 6-digit OTP code to user's email
+      await generateAndSendOTP(user.email, user.id, true);
 
-      console.log(`[Google OAuth] User authenticated: ${user.email}, redirecting to frontend`);
+      console.log(`[Google OAuth] User authenticated: ${user.email}, OTP generated and sent, redirecting to OTP step`);
 
-      // Redirect to frontend with token in URL — frontend reads it and stores in localStorage
+      // Redirect to frontend auth page with email and google_otp=true
       return res.redirect(
-        `${frontendUrl}/auth?token=${encodeURIComponent(token)}&email=${encodeURIComponent(user.email)}`
+        `${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`
       );
     } catch (err: any) {
-      console.error('[Google OAuth] Error generating token:', err?.message || err);
+      console.error('[Google OAuth] Error sending OTP:', err?.message || err);
       return res.redirect(`${frontendUrl}/auth?error=TokenGenerationFailed`);
     }
   }

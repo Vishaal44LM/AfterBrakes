@@ -18,38 +18,51 @@ const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importDefault(require("../utils/passport"));
 const router = (0, express_1.Router)();
 function getFrontendUrl() {
+    // Always prefer explicit env var first
     const envUrl = process.env.FRONTEND_URL;
-    if (envUrl && !envUrl.includes('localhost')) {
-        return envUrl;
+    if (envUrl && envUrl.trim()) {
+        return envUrl.trim().replace(/\/$/, '');
     }
+    // Fallback for production deployments without FRONTEND_URL set
     if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
         return 'https://afterbrakes.in';
     }
-    return envUrl || 'http://localhost:5173';
+    return 'http://localhost:5173';
 }
 router.post('/send-otp', auth_controller_1.requestOTP);
 router.post('/verify-otp', auth_controller_1.verifyOTP);
 // Google OAuth routes
-router.get('/google', passport_1.default.authenticate('google', { scope: ['profile', 'email'], session: false, prompt: 'select_account' }));
+router.get('/google', passport_1.default.authenticate('google', {
+    scope: ['profile', 'email'],
+    session: false,
+    prompt: 'select_account',
+}));
 router.get('/google/callback', (req, res, next) => {
     const frontendUrl = getFrontendUrl();
     passport_1.default.authenticate('google', {
         session: false,
-        failureRedirect: `${frontendUrl}/auth?error=GoogleLoginFailed`
+        failureRedirect: `${frontendUrl}/auth?error=GoogleLoginFailed`,
     })(req, res, next);
 }, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const frontendUrl = getFrontendUrl();
     const user = req.user;
     if (!user) {
+        console.error('[Google OAuth] No user object after authentication');
         return res.redirect(`${frontendUrl}/auth?error=UserNotFound`);
     }
     try {
+        // Save user to store for fallback lookups
+        (0, auth_controller_1.saveUserToStore)(user.id, user.email, user.name);
+        // Generate and send 6-digit OTP code to user's email
         yield (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true);
+        console.log(`[Google OAuth] User authenticated: ${user.email}, OTP generated and sent, redirecting to OTP step`);
+        // Redirect to frontend auth page with email and google_otp=true
+        return res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
     }
     catch (err) {
-        console.error('[Google OAuth] Error sending OTP email:', (err === null || err === void 0 ? void 0 : err.message) || err);
+        console.error('[Google OAuth] Error sending OTP:', (err === null || err === void 0 ? void 0 : err.message) || err);
+        return res.redirect(`${frontendUrl}/auth?error=TokenGenerationFailed`);
     }
-    res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
 }));
 // Authenticated user profile endpoint
 router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
