@@ -410,16 +410,6 @@ export default function Auth() {
 
         </div>
       </div>
-
-      {googleLoading && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/75 backdrop-blur-sm px-6 text-center animate-in fade-in duration-200">
-          <div className="bg-[#242424] border border-gray-700/80 rounded-2xl p-6 max-w-xs w-full flex flex-col items-center shadow-2xl">
-            <div className="w-10 h-10 border-3 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin mb-4" />
-            <h3 className="text-white text-base font-semibold mb-1">Connecting with Google</h3>
-            <p className="text-gray-400 text-xs">Securing session and opening sign-in...</p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
