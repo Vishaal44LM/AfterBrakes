@@ -201,7 +201,7 @@ export default function Auth() {
           
           {step === 'EMAIL' && (
             <>
-              <div className="flex justify-center items-center mb-5">
+              <div className="flex justify-center items-center mt-8 mb-5">
                 <img 
                   src="/logo.png" 
                   alt="After Brakes" 
