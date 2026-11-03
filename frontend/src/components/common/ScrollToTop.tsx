@@ -17,6 +17,12 @@ export default function ScrollToTop() {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
 
+    // Ensure theme-color remains dark #1E1E1E across all pages
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor && metaThemeColor.getAttribute('content') !== '#1E1E1E') {
+      metaThemeColor.setAttribute('content', '#1E1E1E');
+    }
+
     // 2. Reset all scrollable containers in the DOM
     const scrollables = document.querySelectorAll<HTMLElement>(
       'main, [data-scrollable], .overflow-y-auto'
