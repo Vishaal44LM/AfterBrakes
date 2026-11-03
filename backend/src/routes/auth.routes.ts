@@ -7,7 +7,20 @@ import { prisma } from '../utils/prisma';
 
 const router = Router();
 
-function getFrontendUrl(): string {
+function getFrontendUrl(req?: any): string {
+  // If the request has an origin or referer (e.g. https://www.afterbrakes.in or https://afterbrakes.in), respect it
+  if (req) {
+    const origin = req.get('origin') || req.get('referer');
+    if (origin) {
+      try {
+        const u = new URL(origin);
+        if (u.hostname.includes('afterbrakes.in') || u.hostname.includes('localhost') || u.hostname.includes('onrender.com')) {
+          return `${u.protocol}//${u.host}`;
+        }
+      } catch {}
+    }
+  }
+
   // Always prefer explicit env var first
   const envUrl = process.env.FRONTEND_URL;
   if (envUrl && envUrl.trim()) {
@@ -36,14 +49,14 @@ router.get(
 router.get(
   '/google/callback',
   (req, res, next) => {
-    const frontendUrl = getFrontendUrl();
+    const frontendUrl = getFrontendUrl(req);
     passport.authenticate('google', {
       session: false,
       failureRedirect: `${frontendUrl}/auth?error=GoogleLoginFailed`,
     })(req, res, next);
   },
   async (req, res) => {
-    const frontendUrl = getFrontendUrl();
+    const frontendUrl = getFrontendUrl(req);
     const user = req.user as any;
 
     if (!user) {
