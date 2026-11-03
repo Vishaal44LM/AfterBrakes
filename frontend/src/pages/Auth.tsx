@@ -230,15 +230,10 @@ export default function Auth() {
     const finalOtp = newOtp.join('').slice(0, 6);
     setOtp(finalOtp);
     
-    // Auto-advance
+    // Auto-advance focus to next digit
     if (digit && index < 5) {
       const nextInput = document.getElementById(`otp-${index + 1}`);
       nextInput?.focus();
-    }
-
-    // Auto-verify immediately as soon as all 6 digits are entered
-    if (finalOtp.length === 6 && !newOtp.slice(0, 6).includes('')) {
-      submitVerification(finalOtp);
     }
   };
 
@@ -253,11 +248,6 @@ export default function Auth() {
 
     const nextIndex = Math.min(pastedData.length, 5);
     document.getElementById(`otp-${nextIndex}`)?.focus();
-
-    // Auto-verify instantly if full 6-digit code was pasted
-    if (pastedData.length === 6) {
-      submitVerification(pastedData);
-    }
   };
 
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
