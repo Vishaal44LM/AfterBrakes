@@ -223,8 +223,11 @@ export default function Bookings() {
   };
 
   return (
-    <div className="px-4 pt-5 pb-28 min-h-screen bg-[#1E1E1E] text-white overflow-y-auto max-w-md mx-auto w-full font-sans">
-      <div className="w-full mb-4">
+    <div 
+      className="px-4 pt-6 pb-20 min-h-screen bg-[#1E1E1E] text-white overflow-y-auto max-w-md mx-auto w-full font-sans"
+      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
+    >
+      <div className="w-full mb-5">
         <h1 className="text-2xl font-bold text-white tracking-tight">Your Bookings</h1>
       </div>
       

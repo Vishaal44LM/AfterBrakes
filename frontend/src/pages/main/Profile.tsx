@@ -100,9 +100,12 @@ export default function Profile() {
   };
 
   return (
-    <div className="px-5 pt-8 min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative pb-32 animate-in fade-in duration-150">
+    <div 
+      className="px-5 pt-6 min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative pb-20 animate-in fade-in duration-150 font-sans"
+      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
+    >
       {/* Page heading */}
-      <div className="w-full mb-6">
+      <div className="w-full mb-5">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Profile</h1>
       </div>
 

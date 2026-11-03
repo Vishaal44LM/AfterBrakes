@@ -313,9 +313,15 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
   else if (activeTab === 'contact') sections = CONTACT_SECTIONS;
 
   return (
-    <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full pb-24">
+    <div 
+      className="min-h-screen bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full pb-20 font-sans"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 2rem)' }}
+    >
       {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-sm pt-8 pb-4 px-5 border-b border-gray-800/60">
+      <div 
+        className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md pb-4 px-5 border-b border-gray-800/60"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
+      >
         <div className="flex items-center gap-3 mb-5">
           <button
             onClick={() => {

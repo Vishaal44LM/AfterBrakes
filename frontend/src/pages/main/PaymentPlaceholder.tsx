@@ -226,12 +226,18 @@ export default function PaymentPlaceholder() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0D0E12] text-white font-sans flex flex-col items-center justify-center p-3 sm:p-6 relative">
+    <div 
+      className="min-h-screen min-h-[100dvh] bg-[#0D0E12] text-white font-sans flex flex-col items-center justify-center p-3 sm:p-6 relative overflow-y-auto"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)'
+      }}
+    >
       {/* Top Header */}
       <div className="w-full max-w-md flex items-center justify-between mb-3 px-1">
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#1C1E26] hover:bg-[#252834] rounded-full text-gray-300 hover:text-white border border-gray-700/70 transition-colors shadow-sm"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#1C1E26] hover:bg-[#252834] rounded-full text-gray-300 hover:text-white border border-gray-700/70 transition-colors shadow-sm cursor-pointer"
         >
           <ArrowLeft size={13} /> Back
         </button>

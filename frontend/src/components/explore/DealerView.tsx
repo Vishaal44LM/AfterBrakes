@@ -52,10 +52,16 @@ export default function DealerView({
   const shopMapUrl = getDealerShopMapUrl(exactLat, exactLng, dealer.name, exactAddress);
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#1E1E1E] overflow-y-auto animate-in fade-in slide-in-from-bottom-8">
+    <div 
+      className="fixed inset-0 z-50 bg-[#1E1E1E] overflow-y-auto animate-in fade-in slide-in-from-bottom-8 min-h-[100dvh]"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 2rem)' }}
+    >
       {/* Sticky Header */}
-      <div className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-4 border-b border-gray-800 flex items-center gap-4">
-        <button onClick={onBack} className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors">
+      <div 
+        className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-3.5 border-b border-gray-800 flex items-center gap-4"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+      >
+        <button onClick={onBack} className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">
           <ArrowLeft size={24} className="text-white" />
         </button>
         <div className="flex-1 min-w-0">

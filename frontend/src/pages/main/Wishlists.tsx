@@ -23,8 +23,11 @@ export default function Wishlists() {
   const endDate = sessionStorage.getItem('explore_endDate') || fallbackDate;
 
   return (
-    <div className="px-5 pt-8 pb-24 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full">
-      <div className="w-full mb-6">
+    <div 
+      className="px-5 pt-6 pb-20 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full font-sans"
+      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
+    >
+      <div className="w-full mb-5">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Wishlist</h1>
       </div>
       

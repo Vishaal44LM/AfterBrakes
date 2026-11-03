@@ -129,7 +129,10 @@ export default function FilterModal({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 animate-in fade-in backdrop-blur-sm">
-      <div className="w-full sm:max-w-[440px] bg-[#141414] rounded-t-3xl sm:rounded-2xl flex flex-col max-h-[88vh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 border border-gray-800 shadow-2xl">
+      <div 
+        className="w-full sm:max-w-[440px] bg-[#141414] rounded-t-3xl sm:rounded-2xl flex flex-col max-h-[90dvh] sm:max-h-[88dvh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 border border-gray-800 shadow-2xl"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      >
         {/* Header */}
         <div className="px-5 py-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#161616]">
           <button 

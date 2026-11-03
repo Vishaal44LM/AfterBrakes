@@ -39,7 +39,10 @@ export default function CarDetailModal({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 animate-in fade-in">
-      <div className="w-full sm:max-w-md h-[90vh] sm:h-auto sm:max-h-[90vh] bg-[#1E1E1E] sm:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-full sm:zoom-in-95 rounded-t-3xl border border-gray-800 font-sans">
+      <div 
+        className="w-full sm:max-w-md h-[92dvh] sm:h-auto sm:max-h-[90dvh] bg-[#1E1E1E] sm:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-full sm:zoom-in-95 rounded-t-3xl border border-gray-800 font-sans"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      >
         
         {/* Image Header with Carousel */}
         <div className="relative h-64 sm:h-72 w-full shrink-0 bg-gray-900 group">

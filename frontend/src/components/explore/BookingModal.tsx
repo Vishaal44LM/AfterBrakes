@@ -400,9 +400,12 @@ export default function BookingModal({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/85 p-0 sm:p-4 animate-in fade-in">
-      <div className="w-full sm:max-w-lg bg-[#1E1E1E] rounded-t-3xl sm:rounded-2xl flex flex-col max-h-[92vh] sm:max-h-[88vh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 border border-gray-700 shadow-2xl">
+      <div 
+        className="w-full sm:max-w-lg bg-[#1E1E1E] rounded-t-3xl sm:rounded-2xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 border border-gray-700 shadow-2xl"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      >
         <div className="px-4 py-3 sm:px-5 flex items-center justify-between border-b border-gray-700 bg-[#2A2A2A]">
-          <button onClick={onClose} className="px-3 py-1 text-xs font-semibold bg-gray-800 rounded-full hover:bg-gray-700 text-white transition-colors">
+          <button onClick={onClose} className="px-3 py-1 text-xs font-semibold bg-gray-800 rounded-full hover:bg-gray-700 text-white transition-colors cursor-pointer">
             Close
           </button>
           <h2 className="text-base font-bold text-white">Booking Details</h2>

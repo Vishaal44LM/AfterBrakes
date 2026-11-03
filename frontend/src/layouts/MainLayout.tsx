@@ -65,14 +65,17 @@ export default function MainLayout() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#1E1E1E] text-white font-sans flex flex-col">
-      <main ref={mainRef} className="flex-1 pb-[100px] overflow-y-auto">
+    <div className="min-h-screen min-h-[100dvh] bg-[#1E1E1E] text-white font-sans flex flex-col">
+      <main ref={mainRef} className="flex-1 pb-24 md:pb-28 overflow-y-auto">
         <Outlet />
       </main>
 
       {/* Floating Bottom Navigation */}
-      <nav className="fixed bottom-6 left-0 right-0 z-50 px-4 pointer-events-none">
-        <div className="max-w-[340px] mx-auto bg-[#1C1C1C] rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
+      <nav 
+        className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
+      >
+        <div className="max-w-[340px] mx-auto bg-[#1C1C1C]/95 backdrop-blur-lg rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
           <ul className="flex justify-between items-center">
             {navItems.map((item) => {
               const Icon = item.icon;
