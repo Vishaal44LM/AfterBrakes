@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 // The base API URL. In production, this should be an environment variable.
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
@@ -30,6 +30,15 @@ export default function Auth() {
     }
     return () => clearInterval(timer);
   }, [step, resendCooldown]);
+
+  // Instantly focus the first OTP digit on step transition for frictionless input
+  useEffect(() => {
+    if (step === 'OTP') {
+      setTimeout(() => {
+        document.getElementById('otp-0')?.focus();
+      }, 50);
+    }
+  }, [step]);
 
   useEffect(() => {
     // Ensure dark grey theme-color and body background on Auth page
@@ -97,42 +106,19 @@ export default function Auth() {
   }, []);
 
   
-  const handleContinue = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !email.trim()) {
-      setHasEmailError(true);
-      setError('Please enter all of the required fields.');
-      return;
-    }
-    setHasEmailError(false);
-    setError('');
-    setLoading(true);
-    try {
-      await axios.post(`${API_URL}/auth/send-otp`, { email });
-      setStep('OTP');
-      setResendCooldown(60);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to send OTP. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!otp || otp.length < 6) {
+  const submitVerification = async (codeToVerify: string) => {
+    if (!codeToVerify || codeToVerify.length < 6) {
       setHasOtpError(true);
-      setError('Please enter all of the required fields.');
+      setError('Please enter all 6 digits of your code.');
       return;
     }
     setHasOtpError(false);
     setError('');
     setLoading(true);
     try {
-      const res = await axios.post(`${API_URL}/auth/verify-otp`, { email, otp });
-      // Assuming response contains a token
+      const res = await axios.post(`${API_URL}/auth/verify-otp`, { email: email.trim(), otp: codeToVerify });
       const token = res.data.token;
-      const verifiedEmail = res.data.user?.email || email;
+      const verifiedEmail = res.data.user?.email || email.trim();
       localStorage.setItem('token', token);
       localStorage.setItem('auth_email', verifiedEmail);
       localStorage.setItem('user', JSON.stringify({ id: res.data.user?.id, email: verifiedEmail }));
@@ -144,9 +130,44 @@ export default function Auth() {
       window.location.href = '/explore';
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');
+      setHasOtpError(true);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleContinue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setHasEmailError(true);
+      setError('Please enter all of the required fields.');
+      return;
+    }
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(cleanEmail)) {
+      setHasEmailError(true);
+      setError('Please enter a valid email address.');
+      return;
+    }
+
+    setHasEmailError(false);
+    setError('');
+    setOtp('');
+    // Instantaneous transition to OTP step for zero perception latency
+    setStep('OTP');
+    setResendCooldown(60);
+
+    try {
+      await axios.post(`${API_URL}/auth/send-otp`, { email: cleanEmail });
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to send OTP. Please try again.');
+    }
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    submitVerification(otp);
   };
 
   const handleResendOtp = async () => {
@@ -199,20 +220,43 @@ export default function Auth() {
     // Only allow numbers
     if (!/^\d*$/.test(value)) return;
     
-    // Take just the last character if they pasted something
+    // Take just the last character typed
     const digit = value.slice(-1);
     
     let newOtp = otp.split('');
     while (newOtp.length < 6) newOtp.push('');
     
     newOtp[index] = digit;
-    const finalOtp = newOtp.join('');
+    const finalOtp = newOtp.join('').slice(0, 6);
     setOtp(finalOtp);
     
     // Auto-advance
     if (digit && index < 5) {
       const nextInput = document.getElementById(`otp-${index + 1}`);
       nextInput?.focus();
+    }
+
+    // Auto-verify immediately as soon as all 6 digits are entered
+    if (finalOtp.length === 6 && !newOtp.slice(0, 6).includes('')) {
+      submitVerification(finalOtp);
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pastedData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pastedData) return;
+
+    setOtp(pastedData);
+    if (hasOtpError) setHasOtpError(false);
+    if (error) setError('');
+
+    const nextIndex = Math.min(pastedData.length, 5);
+    document.getElementById(`otp-${nextIndex}`)?.focus();
+
+    // Auto-verify instantly if full 6-digit code was pasted
+    if (pastedData.length === 6) {
+      submitVerification(pastedData);
     }
   };
 
@@ -243,26 +287,16 @@ export default function Auth() {
 
           {step === 'OTP' && (
             <div className="mb-6">
-              <div className="flex justify-between items-center mb-8">
+              <div className="flex items-center mb-8">
                 <button 
                   onClick={() => {
                     setStep('EMAIL');
                     setError('');
                   }} 
-                  className="text-white hover:text-gray-300 p-2 -ml-2 transition-colors"
+                  className="text-white hover:text-gray-300 p-2 -ml-2 transition-colors cursor-pointer"
+                  aria-label="Back"
                 >
                   <ArrowLeft size={24} />
-                </button>
-                <button 
-                  onClick={() => { 
-                    setStep('EMAIL'); 
-                    setEmail(''); 
-                    setOtp(''); 
-                    setError('');
-                  }} 
-                  className="text-white hover:text-gray-300 p-2 -mr-2 transition-colors"
-                >
-                  <X size={24} />
                 </button>
               </div>
               <h2 className="text-[32px] leading-tight font-bold text-center text-white mb-3">
@@ -369,6 +403,7 @@ export default function Auth() {
                         if (hasOtpError) setHasOtpError(false);
                         if (error) setError('');
                       }}
+                      onPaste={handleOtpPaste}
                       onKeyDown={(e) => handleOtpKeyDown(index, e)}
                       onFocus={(e) => e.target.select()}
                       className="w-8 h-10 sm:w-10 sm:h-12 text-center text-2xl bg-transparent text-white border-none focus:outline-none focus:ring-0 placeholder-gray-500 font-medium tracking-widest caret-transparent"

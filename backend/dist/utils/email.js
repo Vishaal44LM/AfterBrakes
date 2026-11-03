@@ -16,28 +16,39 @@ exports.sendInvoiceEmail = exports.sendOTP = void 0;
 exports.getMailTransporter = getMailTransporter;
 const nodemailer_1 = __importDefault(require("nodemailer"));
 const tillanaLogoBase64_1 = require("../assets/tillanaLogoBase64");
+let sharedTransporter = null;
 function getMailTransporter() {
+    if (sharedTransporter) {
+        return sharedTransporter;
+    }
     const user = (process.env.SMTP_USER || 'afterbrakes@gmail.com').trim();
     const rawPass = process.env.SMTP_PASS || '';
     const pass = rawPass.replace(/^["']|["']$/g, '').trim();
-    const host = process.env.SMTP_HOST;
     if (!pass) {
         return null;
     }
-    // For Gmail, nodemailer's native service configuration is the most reliable
-    if (!host || host.includes('gmail') || user.includes('@gmail.com')) {
-        return nodemailer_1.default.createTransport({
-            service: 'gmail',
-            auth: { user, pass }
-        });
-    }
-    return nodemailer_1.default.createTransport({
-        host,
-        port: Number(process.env.SMTP_PORT) || 587,
-        secure: Number(process.env.SMTP_PORT) === 465,
+    // Use persistent connection pool with port 587 STARTTLS for ultra-low latency delivery
+    sharedTransporter = nodemailer_1.default.createTransport({
+        host: 'smtp.gmail.com',
+        port: 587,
+        secure: false,
+        pool: true,
+        maxConnections: 5,
+        maxMessages: Infinity,
+        socketTimeout: 10000,
+        connectionTimeout: 5000,
         auth: { user, pass }
     });
+    // Pre-warm the connection pool in background on server boot
+    sharedTransporter.verify().then(() => {
+        console.log('[Email Service] Gmail SMTP pool connection verified and ready');
+    }).catch((err) => {
+        console.warn('[Email Service] Gmail SMTP verify warning:', (err === null || err === void 0 ? void 0 : err.message) || err);
+    });
+    return sharedTransporter;
 }
+// Initialize transporter on startup to keep socket warm
+getMailTransporter();
 const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
     console.log(`[Email Service] Attempting to send OTP ${otp} to ${email}`);
     const transporter = getMailTransporter();
@@ -48,6 +59,12 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
                 from: `"After Brakes" <${fromEmail}>`,
                 to: email,
                 subject: `${otp} is your After Brakes verification code`,
+                priority: 'high',
+                headers: {
+                    'X-Priority': '1',
+                    'X-MSMail-Priority': 'High',
+                    'Importance': 'high',
+                },
                 text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes. If you did not request this code, please ignore this email.`,
                 html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px; border: 1px solid #282828;">

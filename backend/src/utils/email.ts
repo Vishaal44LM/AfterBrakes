@@ -16,16 +16,16 @@ export function getMailTransporter(): Transporter | null {
     return null;
   }
 
-  // Use persistent connection pool with port 587 STARTTLS for 15x faster delivery (<1.5s vs 24s)
+  // Use persistent connection pool with port 587 STARTTLS for ultra-low latency delivery
   sharedTransporter = nodemailer.createTransport({
     host: 'smtp.gmail.com',
     port: 587,
     secure: false,
     pool: true,
     maxConnections: 5,
-    maxMessages: 200,
-    rateDelta: 1000,
-    rateLimit: 5,
+    maxMessages: Infinity,
+    socketTimeout: 10000,
+    connectionTimeout: 5000,
     auth: { user, pass }
   });
 
@@ -53,6 +53,12 @@ export const sendOTP = async (email: string, otp: string) => {
         from: `"After Brakes" <${fromEmail}>`,
         to: email,
         subject: `${otp} is your After Brakes verification code`,
+        priority: 'high',
+        headers: {
+          'X-Priority': '1',
+          'X-MSMail-Priority': 'High',
+          'Importance': 'high',
+        },
         text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes. If you did not request this code, please ignore this email.`,
         html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px; border: 1px solid #282828;">

@@ -16,8 +16,22 @@ const express_1 = require("express");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importDefault(require("../utils/passport"));
+const prisma_1 = require("../utils/prisma");
 const router = (0, express_1.Router)();
-function getFrontendUrl() {
+function getFrontendUrl(req) {
+    // If the request has an origin or referer (e.g. https://www.afterbrakes.in or https://afterbrakes.in), respect it
+    if (req) {
+        const origin = req.get('origin') || req.get('referer');
+        if (origin) {
+            try {
+                const u = new URL(origin);
+                if (u.hostname.includes('afterbrakes.in') || u.hostname.includes('localhost') || u.hostname.includes('onrender.com')) {
+                    return `${u.protocol}//${u.host}`;
+                }
+            }
+            catch (_a) { }
+        }
+    }
     // Always prefer explicit env var first
     const envUrl = process.env.FRONTEND_URL;
     if (envUrl && envUrl.trim()) {
@@ -38,13 +52,13 @@ router.get('/google', passport_1.default.authenticate('google', {
     prompt: 'select_account',
 }));
 router.get('/google/callback', (req, res, next) => {
-    const frontendUrl = getFrontendUrl();
+    const frontendUrl = getFrontendUrl(req);
     passport_1.default.authenticate('google', {
         session: false,
         failureRedirect: `${frontendUrl}/auth?error=GoogleLoginFailed`,
     })(req, res, next);
 }, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const frontendUrl = getFrontendUrl();
+    const frontendUrl = getFrontendUrl(req);
     const user = req.user;
     if (!user) {
         console.error('[Google OAuth] No user object after authentication');
@@ -56,8 +70,9 @@ router.get('/google/callback', (req, res, next) => {
         // Generate and send 6-digit OTP code to user's email
         yield (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true);
         console.log(`[Google OAuth] User authenticated: ${user.email}, OTP generated and sent, redirecting to OTP step`);
-        // Redirect to frontend auth page with email and google_otp=true
-        return res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`);
+        // Redirect to frontend auth page with email, name and google_otp=true
+        const nameParam = user.name ? `&name=${encodeURIComponent(user.name)}` : '';
+        return res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}${nameParam}`);
     }
     catch (err) {
         console.error('[Google OAuth] Error sending OTP:', (err === null || err === void 0 ? void 0 : err.message) || err);
@@ -74,9 +89,50 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
-        return res.json({ id: decoded.id, email });
+        let name;
+        try {
+            const dbUser = yield prisma_1.prisma.user.findUnique({ where: { email } }).catch(() => null);
+            if (dbUser === null || dbUser === void 0 ? void 0 : dbUser.name)
+                name = dbUser.name;
+        }
+        catch (_a) { }
+        if (!name) {
+            const memUser = (0, auth_controller_1.getUserProfileForUser)(decoded.id, email);
+            if ((memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User')
+                name = memUser.name;
+        }
+        return res.json({ id: decoded.id, email, name });
     }
-    catch (_a) {
+    catch (_b) {
+        return res.status(401).json({ message: 'Invalid token' });
+    }
+}));
+// Update authenticated user profile (name, phone)
+router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+    const token = authHeader.split(' ')[1];
+    try {
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+        const { name } = req.body;
+        const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
+        if (name && name.trim()) {
+            const cleanName = name.trim();
+            (0, auth_controller_1.saveUserToStore)(decoded.id, email, cleanName);
+            try {
+                yield prisma_1.prisma.user.update({
+                    where: { email },
+                    data: { name: cleanName }
+                }).catch(() => null);
+            }
+            catch (_a) { }
+            return res.json({ success: true, name: cleanName, email });
+        }
+        return res.status(400).json({ message: 'Name is required' });
+    }
+    catch (_b) {
         return res.status(401).json({ message: 'Invalid token' });
     }
 }));
