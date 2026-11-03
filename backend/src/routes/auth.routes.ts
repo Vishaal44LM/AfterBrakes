@@ -100,6 +100,35 @@ router.get('/me', async (req, res) => {
   }
 });
 
+// Update authenticated user profile (name, phone)
+router.put('/me', async (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+  const token = authHeader.split(' ')[1];
+  try {
+    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const { name } = req.body;
+    const email = decoded.email || getVerifiedEmailForUser(decoded.id);
+
+    if (name && name.trim()) {
+      const cleanName = name.trim();
+      saveUserToStore(decoded.id, email, cleanName);
+      try {
+        await prisma.user.update({
+          where: { email },
+          data: { name: cleanName }
+        }).catch(() => null);
+      } catch {}
+      return res.json({ success: true, name: cleanName, email });
+    }
+    return res.status(400).json({ message: 'Name is required' });
+  } catch {
+    return res.status(401).json({ message: 'Invalid token' });
+  }
+});
+
 // Delete user account endpoint
 router.delete('/me', async (req, res) => {
   const authHeader = req.headers.authorization;

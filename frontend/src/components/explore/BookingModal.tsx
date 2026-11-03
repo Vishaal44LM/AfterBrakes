@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
 import type { Car } from './CarCard';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
@@ -361,12 +362,34 @@ export default function BookingModal({
       }
     }
     
-    // Save profile to local storage for future auto-fill
+    // Save profile to local storage for future auto-fill and profile display
+    const trimmedName = name.trim();
+    const existingRaw = localStorage.getItem('ab_user_profile');
+    const existingObj = existingRaw ? JSON.parse(existingRaw) : {};
     localStorage.setItem('ab_user_profile', JSON.stringify({
-      name,
+      ...existingObj,
+      name: trimmedName,
       phone,
       docsUploaded: true
     }));
+
+    // Also update cached user object if present
+    try {
+      const uRaw = localStorage.getItem('user');
+      if (uRaw) {
+        const u = JSON.parse(uRaw);
+        localStorage.setItem('user', JSON.stringify({ ...u, name: trimmedName }));
+      }
+    } catch {}
+
+    // Persist to backend so it's tied to this customer account across logins
+    const authToken = localStorage.getItem('token');
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    if (authToken && trimmedName) {
+      axios.put(`${apiBase}/auth/me`, { name: trimmedName }, {
+        headers: { Authorization: `Bearer ${authToken}` }
+      }).catch((e: any) => console.warn('Sync name to backend notice:', e?.message || e));
+    }
     
     // Move to payment placeholder with full transparent breakdown
     navigate('/payment', {
