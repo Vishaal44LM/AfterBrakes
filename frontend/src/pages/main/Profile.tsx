@@ -14,7 +14,25 @@ export default function Profile() {
       const savedProfile = localStorage.getItem('ab_user_profile');
       if (savedProfile) {
         const profile = JSON.parse(savedProfile);
-        return profile.name || '';
+        if (profile.name) return profile.name;
+      }
+      const savedUser = localStorage.getItem('user');
+      if (savedUser) {
+        const u = JSON.parse(savedUser);
+        if (u.name) return u.name;
+      }
+      const dealerIdentity = localStorage.getItem('ab_dealer_identity');
+      if (dealerIdentity) {
+        const id = JSON.parse(dealerIdentity);
+        if (id.legalName) return id.legalName;
+      }
+      const rawBookings = localStorage.getItem('ab_bookings');
+      if (rawBookings) {
+        const list = JSON.parse(rawBookings);
+        if (Array.isArray(list) && list.length > 0) {
+          const firstWithName = list.find((b: any) => b.customerName || b.renterName);
+          if (firstWithName) return firstWithName.customerName || firstWithName.renterName;
+        }
       }
     } catch {}
     return '';
@@ -49,6 +67,26 @@ export default function Profile() {
       } catch (e) {
         console.error(e);
       }
+    }
+
+    // Always fetch latest authenticated user details from backend
+    const token = localStorage.getItem('token');
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    if (token) {
+      axios.get(`${apiBase}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` }
+      }).then((res) => {
+        if (res.data?.name) {
+          setUserName(res.data.name);
+          try {
+            const raw = localStorage.getItem('ab_user_profile');
+            const prev = raw ? JSON.parse(raw) : {};
+            localStorage.setItem('ab_user_profile', JSON.stringify({ ...prev, name: res.data.name, email: res.data.email || prev.email }));
+          } catch {}
+        }
+      }).catch((e) => {
+        console.warn('Profile fetch notice:', e?.message || e);
+      });
     }
 
     const cachedDealer = localStorage.getItem('ab_dealer_profile');

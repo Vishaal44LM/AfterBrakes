@@ -90,6 +90,19 @@ export const getVerifiedEmailForUser = (userId?: string): string | null => {
   return null;
 };
 
+export const getUserProfileForUser = (userId?: string, email?: string): { id: string; email: string; name?: string } | null => {
+  if (email && memoryUsers.has(email)) {
+    return memoryUsers.get(email)!;
+  }
+  if (userId && memoryUsers.has(userId)) {
+    return memoryUsers.get(userId)!;
+  }
+  if (memoryUsers.has('fallback_user_id')) {
+    return memoryUsers.get('fallback_user_id')!;
+  }
+  return null;
+};
+
 loadUsersFromStore();
 
 // IN-MEMORY FALLBACK for testing if Postgres is not running.
@@ -210,7 +223,19 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
 
     saveUserToStore(userId, email);
     const token = generateToken(userId, email);
-    res.status(200).json({ token, user: { id: userId, email } });
+    
+    // Fetch profile name if available
+    let name: string | undefined;
+    try {
+      const dbUser = await prisma.user.findUnique({ where: { email } }).catch(() => null);
+      if (dbUser?.name) name = dbUser.name;
+    } catch {}
+    if (!name) {
+      const memUser = getUserProfileForUser(userId, email);
+      if (memUser?.name && memUser.name !== 'User') name = memUser.name;
+    }
+
+    res.status(200).json({ token, user: { id: userId, email, name: name || undefined } });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Internal server error' });

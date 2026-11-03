@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
-import { requestOTP, verifyOTP, getVerifiedEmailForUser, deleteUserFromStore, saveUserToStore, generateAndSendOTP } from '../controllers/auth.controller';
+import { requestOTP, verifyOTP, getVerifiedEmailForUser, getUserProfileForUser, deleteUserFromStore, saveUserToStore, generateAndSendOTP } from '../controllers/auth.controller';
 import passport from '../utils/passport';
 import { generateToken } from '../utils/jwt';
+import { prisma } from '../utils/prisma';
 
 const router = Router();
 
@@ -59,9 +60,10 @@ router.get(
 
       console.log(`[Google OAuth] User authenticated: ${user.email}, OTP generated and sent, redirecting to OTP step`);
 
-      // Redirect to frontend auth page with email and google_otp=true
+      // Redirect to frontend auth page with email, name and google_otp=true
+      const nameParam = user.name ? `&name=${encodeURIComponent(user.name)}` : '';
       return res.redirect(
-        `${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}`
+        `${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}${nameParam}`
       );
     } catch (err: any) {
       console.error('[Google OAuth] Error sending OTP:', err?.message || err);
@@ -80,7 +82,19 @@ router.get('/me', async (req, res) => {
   try {
     const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
     const email = decoded.email || getVerifiedEmailForUser(decoded.id);
-    return res.json({ id: decoded.id, email });
+
+    let name: string | undefined;
+    try {
+      const dbUser = await prisma.user.findUnique({ where: { email } }).catch(() => null);
+      if (dbUser?.name) name = dbUser.name;
+    } catch {}
+
+    if (!name) {
+      const memUser = getUserProfileForUser(decoded.id, email);
+      if (memUser?.name && memUser.name !== 'User') name = memUser.name;
+    }
+
+    return res.json({ id: decoded.id, email, name });
   } catch {
     return res.status(401).json({ message: 'Invalid token' });
   }
