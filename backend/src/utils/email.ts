@@ -1,20 +1,13 @@
-import dns from 'dns';
 import nodemailer, { Transporter } from 'nodemailer';
 import { AFTERBRAKES_TILLANA_LOGO_BASE64 } from '../assets/tillanaLogoBase64';
 
-// Fast IPv4 cache for smtp.gmail.com to eliminate 20+ second OS DNS delay on macOS/Render
-let cachedSmtpIp = '192.178.211.108';
-const refreshSmtpIp = () => {
-  dns.resolve4('smtp.gmail.com', (err, addrs) => {
-    if (!err && addrs && addrs.length > 0) {
-      cachedSmtpIp = addrs[0];
-    }
-  });
-};
-refreshSmtpIp();
-setInterval(refreshSmtpIp, 5 * 60 * 1000); // refresh every 5 min
+let sharedTransporter: Transporter | null = null;
 
-export function getMailTransporter(useDirectHost = false): Transporter | null {
+export function getMailTransporter(): Transporter | null {
+  if (sharedTransporter) {
+    return sharedTransporter;
+  }
+
   const user = (process.env.SMTP_USER || 'afterbrakes@gmail.com').trim();
   const rawPass = process.env.SMTP_PASS || '';
   const pass = rawPass.replace(/^["']|["']$/g, '').trim();
@@ -23,26 +16,34 @@ export function getMailTransporter(useDirectHost = false): Transporter | null {
     return null;
   }
 
-  const host = useDirectHost ? 'smtp.gmail.com' : (cachedSmtpIp || 'smtp.gmail.com');
-
-  return nodemailer.createTransport({
-    host,
-    port: 587,
-    secure: false,
+  // Use persistent connection pool with native Gmail service
+  sharedTransporter = nodemailer.createTransport({
+    service: 'gmail',
     auth: { user, pass },
-    connectionTimeout: 20000,
-    greetingTimeout: 15000,
-    socketTimeout: 30000,
-    tls: {
-      servername: 'smtp.gmail.com',
-      rejectUnauthorized: false
-    }
+    pool: true,
+    maxConnections: 5,
+    maxMessages: Infinity,
+    connectionTimeout: 45000,
+    greetingTimeout: 30000,
+    socketTimeout: 60000
   });
+
+  // Pre-warm the connection pool in background on server boot
+  sharedTransporter.verify().then(() => {
+    console.log('[Email Service] Gmail SMTP pool connection verified and ready');
+  }).catch((err) => {
+    console.warn('[Email Service] Gmail SMTP verify warning:', err?.message || err);
+  });
+
+  return sharedTransporter;
 }
+
+// Pre-initialize transporter on startup
+getMailTransporter();
 
 export const sendOTP = async (email: string, otp: string) => {
   console.log(`[Email Service] Attempting to send OTP ${otp} to ${email}`);
-  let transporter = getMailTransporter(false);
+  const transporter = getMailTransporter();
 
   if (transporter) {
     const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
@@ -84,10 +85,18 @@ export const sendOTP = async (email: string, otp: string) => {
       console.log(`[Email Service] OTP successfully delivered to ${email}. MessageId: ${info.messageId}`);
       return info.messageId;
     } catch (primaryErr: any) {
-      console.warn(`[Email Service] Primary SMTP send failed (${primaryErr?.message}), retrying directly with smtp.gmail.com...`);
+      console.warn(`[Email Service] Primary pool send failed (${primaryErr?.message}), retrying with fresh connection...`);
       try {
-        const fallbackTransporter = getMailTransporter(true);
-        if (!fallbackTransporter) throw primaryErr;
+        const user = (process.env.SMTP_USER || 'afterbrakes@gmail.com').trim();
+        const rawPass = process.env.SMTP_PASS || '';
+        const pass = rawPass.replace(/^["']|["']$/g, '').trim();
+        const fallbackTransporter = nodemailer.createTransport({
+          service: 'gmail',
+          auth: { user, pass },
+          connectionTimeout: 45000,
+          greetingTimeout: 30000,
+          socketTimeout: 60000
+        });
         const info = await fallbackTransporter.sendMail(mailOptions);
         console.log(`[Email Service] Fallback OTP successfully delivered to ${email}. MessageId: ${info.messageId}`);
         return info.messageId;

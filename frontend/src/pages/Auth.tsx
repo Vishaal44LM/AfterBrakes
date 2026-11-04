@@ -437,12 +437,8 @@ export default function Auth() {
             </form>
           ) : (
             <form onSubmit={handleVerify} className="space-y-8 mt-4">
-              <div className="flex justify-center">
-                <div className={`flex justify-center items-center gap-1 sm:gap-3 w-full px-4 py-4 bg-transparent rounded-2xl focus-within:border-[#2B5CE0] transition-colors ${
-                  hasOtpError
-                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                    : 'border border-gray-500'
-                }`}>
+              <div className="flex justify-center py-2">
+                <div className="flex justify-center items-center gap-2 sm:gap-3 w-full max-w-sm">
                   {[0, 1, 2, 3, 4, 5].map((index) => (
                     <input
                       key={index}
@@ -459,7 +455,13 @@ export default function Auth() {
                       onPaste={handleOtpPaste}
                       onKeyDown={(e) => handleOtpKeyDown(index, e)}
                       onFocus={(e) => e.target.select()}
-                      className="w-8 h-10 sm:w-10 sm:h-12 text-center text-2xl bg-transparent text-white border-none focus:outline-none focus:ring-0 placeholder-gray-500 font-medium tracking-widest caret-transparent"
+                      className={`w-11 h-14 sm:w-12 sm:h-16 text-center text-2xl font-bold bg-[#141414] text-white rounded-xl border transition-all focus:outline-none caret-transparent ${
+                        otp[index]
+                          ? 'border-[#2B5CE0] bg-[#1a2035] shadow-sm shadow-[#2B5CE0]/20'
+                          : hasOtpError
+                          ? 'border-red-500/80 ring-1 ring-red-500/30'
+                          : 'border-gray-700 hover:border-gray-600 focus:border-[#2B5CE0] focus:ring-2 focus:ring-[#2B5CE0]/30'
+                      }`}
                       autoComplete="one-time-code"
                     />
                   ))}
