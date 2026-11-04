@@ -35,10 +35,9 @@ passport.use(
         const name = profile.displayName || profile.name?.givenName || undefined;
         const picture = profile.photos?.[0]?.value || undefined;
 
-        let user;
+        let user: any;
         try {
-          // Upsert: update name/picture if user already exists (e.g. signed up via email OTP before)
-          user = await prisma.user.upsert({
+          const upsertPromise = prisma.user.upsert({
             where: { email },
             update: {
               ...(name ? { name } : {}),
@@ -52,13 +51,17 @@ passport.use(
               provider: 'google',
             },
           });
+          const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('DB_TIMEOUT')), 2000)
+          );
+          user = await Promise.race([upsertPromise, timeoutPromise]);
         } catch (dbError: any) {
           console.warn(
-            '[Database] Prisma upsert failed in Google strategy. Using fallback user.',
+            '[Database] Prisma upsert timed out or failed in Google strategy. Using safe user profile.',
             dbError?.message
           );
-          // Fallback: return a synthetic user object so auth can still proceed
-          user = { id: 'fallback_google_user_id', email, name, picture, provider: 'google' };
+          // Fallback: return a synthetic user object with unique deterministic ID so auth proceeds with zero delay
+          user = { id: `google_${Buffer.from(email).toString('hex').slice(0, 16)}`, email, name, picture, provider: 'google' };
         }
 
         return done(null, user);

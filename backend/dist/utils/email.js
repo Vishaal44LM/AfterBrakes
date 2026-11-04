@@ -42,6 +42,9 @@ function getMailTransporter() {
         port: 587,
         secure: false,
         auth: { user, pass },
+        connectionTimeout: 8000,
+        greetingTimeout: 5000,
+        socketTimeout: 10000,
         tls: {
             servername: 'smtp.gmail.com',
             rejectUnauthorized: false

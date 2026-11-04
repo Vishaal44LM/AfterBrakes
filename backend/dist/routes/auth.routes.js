@@ -19,7 +19,18 @@ const passport_1 = __importDefault(require("../utils/passport"));
 const prisma_1 = require("../utils/prisma");
 const router = (0, express_1.Router)();
 function getFrontendUrl(req) {
-    // If the request has an origin or referer (e.g. https://www.afterbrakes.in or https://afterbrakes.in), respect it
+    var _a;
+    // 1. Check OAuth state parameter (exact origin user clicked login from)
+    if (((_a = req === null || req === void 0 ? void 0 : req.query) === null || _a === void 0 ? void 0 : _a.state) && typeof req.query.state === 'string') {
+        try {
+            const u = new URL(req.query.state);
+            if (u.hostname.includes('afterbrakes.in') || u.hostname.includes('localhost') || u.hostname.includes('onrender.com')) {
+                return `${u.protocol}//${u.host}`;
+            }
+        }
+        catch (_b) { }
+    }
+    // 2. Check origin or referer header
     if (req) {
         const origin = req.get('origin') || req.get('referer');
         if (origin) {
@@ -29,15 +40,15 @@ function getFrontendUrl(req) {
                     return `${u.protocol}//${u.host}`;
                 }
             }
-            catch (_a) { }
+            catch (_c) { }
         }
     }
-    // Always prefer explicit env var first
+    // 3. Always prefer explicit env var first
     const envUrl = process.env.FRONTEND_URL;
     if (envUrl && envUrl.trim()) {
         return envUrl.trim().replace(/\/$/, '');
     }
-    // Fallback for production deployments without FRONTEND_URL set
+    // 4. Fallback for production deployments without FRONTEND_URL set
     if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
         return 'https://afterbrakes.in';
     }
@@ -46,11 +57,25 @@ function getFrontendUrl(req) {
 router.post('/send-otp', auth_controller_1.requestOTP);
 router.post('/verify-otp', auth_controller_1.verifyOTP);
 // Google OAuth routes
-router.get('/google', passport_1.default.authenticate('google', {
-    scope: ['profile', 'email'],
-    session: false,
-    prompt: 'select_account',
-}));
+router.get('/google', (req, res, next) => {
+    var _a;
+    let clientOrigin = '';
+    const referer = req.get('referer');
+    if (referer) {
+        try {
+            const u = new URL(referer);
+            clientOrigin = `${u.protocol}//${u.host}`;
+        }
+        catch (_b) { }
+    }
+    const state = clientOrigin || ((_a = req.query) === null || _a === void 0 ? void 0 : _a.from) || '';
+    passport_1.default.authenticate('google', {
+        scope: ['profile', 'email'],
+        session: false,
+        prompt: 'select_account',
+        state: state || undefined,
+    })(req, res, next);
+});
 router.get('/google/callback', (req, res, next) => {
     const frontendUrl = getFrontendUrl(req);
     passport_1.default.authenticate('google', {
@@ -67,15 +92,15 @@ router.get('/google/callback', (req, res, next) => {
     try {
         // Save user to store for fallback lookups
         (0, auth_controller_1.saveUserToStore)(user.id, user.email, user.name);
-        // Generate and send 6-digit OTP code to user's email
-        yield (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true);
-        console.log(`[Google OAuth] User authenticated: ${user.email}, OTP generated and sent, redirecting to OTP step`);
+        // Instantly generate and register 6-digit OTP code, and dispatch email asynchronously in background
+        yield (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true, true);
+        console.log(`[Google OAuth] User authenticated: ${user.email}, OTP registered & email dispatched, redirecting immediately`);
         // Redirect to frontend auth page with email, name and google_otp=true
         const nameParam = user.name ? `&name=${encodeURIComponent(user.name)}` : '';
         return res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}${nameParam}`);
     }
     catch (err) {
-        console.error('[Google OAuth] Error sending OTP:', (err === null || err === void 0 ? void 0 : err.message) || err);
+        console.error('[Google OAuth] Error processing callback:', (err === null || err === void 0 ? void 0 : err.message) || err);
         return res.redirect(`${frontendUrl}/auth?error=TokenGenerationFailed`);
     }
 }));

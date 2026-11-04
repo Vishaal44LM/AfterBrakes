@@ -116,7 +116,7 @@ exports.getUserProfileForUser = getUserProfileForUser;
 (0, exports.loadUsersFromStore)();
 // IN-MEMORY FALLBACK for testing if Postgres is not running.
 const memoryOTP = new Map();
-const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [email_2, userId_1, ...args_1], void 0, function* (email, userId, ignoreCooldown = false) {
+const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [email_2, userId_1, ...args_1], void 0, function* (email, userId, ignoreCooldown = false, asyncDelivery = false) {
     const cleanEmail = email.trim().toLowerCase();
     const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits
     const expiresAt = Date.now() + OTP_EXPIRY_MS;
@@ -144,7 +144,14 @@ const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [
             console.warn('[Database] Background OTP write notice:', (e === null || e === void 0 ? void 0 : e.message) || e);
         }
     }))();
-    // Synchronously await email transmission to ensure 100% confirmed delivery
+    if (asyncDelivery) {
+        // Non-blocking email dispatch: fire email in background without delaying HTTP redirect!
+        (0, email_1.sendOTP)(cleanEmail, code).catch((err) => {
+            console.error(`[Email Service Background] Failed to deliver OTP email to ${cleanEmail}:`, (err === null || err === void 0 ? void 0 : err.message) || err);
+        });
+        return { code, previewUrl: null };
+    }
+    // Synchronously await email transmission for manual OTP requests
     try {
         const previewUrl = yield (0, email_1.sendOTP)(cleanEmail, code);
         return { code, previewUrl };

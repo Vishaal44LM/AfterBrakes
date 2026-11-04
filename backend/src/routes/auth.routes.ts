@@ -8,7 +8,17 @@ import { prisma } from '../utils/prisma';
 const router = Router();
 
 function getFrontendUrl(req?: any): string {
-  // If the request has an origin or referer (e.g. https://www.afterbrakes.in or https://afterbrakes.in), respect it
+  // 1. Check OAuth state parameter (exact origin user clicked login from)
+  if (req?.query?.state && typeof req.query.state === 'string') {
+    try {
+      const u = new URL(req.query.state);
+      if (u.hostname.includes('afterbrakes.in') || u.hostname.includes('localhost') || u.hostname.includes('onrender.com')) {
+        return `${u.protocol}//${u.host}`;
+      }
+    } catch {}
+  }
+
+  // 2. Check origin or referer header
   if (req) {
     const origin = req.get('origin') || req.get('referer');
     if (origin) {
@@ -21,12 +31,12 @@ function getFrontendUrl(req?: any): string {
     }
   }
 
-  // Always prefer explicit env var first
+  // 3. Always prefer explicit env var first
   const envUrl = process.env.FRONTEND_URL;
   if (envUrl && envUrl.trim()) {
     return envUrl.trim().replace(/\/$/, '');
   }
-  // Fallback for production deployments without FRONTEND_URL set
+  // 4. Fallback for production deployments without FRONTEND_URL set
   if (process.env.NODE_ENV === 'production' || process.env.RENDER) {
     return 'https://afterbrakes.in';
   }
@@ -39,11 +49,24 @@ router.post('/verify-otp', verifyOTP);
 // Google OAuth routes
 router.get(
   '/google',
-  passport.authenticate('google', {
-    scope: ['profile', 'email'],
-    session: false,
-    prompt: 'select_account',
-  } as any)
+  (req, res, next) => {
+    let clientOrigin = '';
+    const referer = req.get('referer');
+    if (referer) {
+      try {
+        const u = new URL(referer);
+        clientOrigin = `${u.protocol}//${u.host}`;
+      } catch {}
+    }
+    const state = clientOrigin || (req.query?.from as string) || '';
+
+    passport.authenticate('google', {
+      scope: ['profile', 'email'],
+      session: false,
+      prompt: 'select_account',
+      state: state || undefined,
+    } as any)(req, res, next);
+  }
 );
 
 router.get(
@@ -68,10 +91,10 @@ router.get(
       // Save user to store for fallback lookups
       saveUserToStore(user.id, user.email, user.name);
 
-      // Generate and send 6-digit OTP code to user's email
-      await generateAndSendOTP(user.email, user.id, true);
+      // Instantly generate and register 6-digit OTP code, and dispatch email asynchronously in background
+      await generateAndSendOTP(user.email, user.id, true, true);
 
-      console.log(`[Google OAuth] User authenticated: ${user.email}, OTP generated and sent, redirecting to OTP step`);
+      console.log(`[Google OAuth] User authenticated: ${user.email}, OTP registered & email dispatched, redirecting immediately`);
 
       // Redirect to frontend auth page with email, name and google_otp=true
       const nameParam = user.name ? `&name=${encodeURIComponent(user.name)}` : '';
@@ -79,7 +102,7 @@ router.get(
         `${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}${nameParam}`
       );
     } catch (err: any) {
-      console.error('[Google OAuth] Error sending OTP:', err?.message || err);
+      console.error('[Google OAuth] Error processing callback:', err?.message || err);
       return res.redirect(`${frontendUrl}/auth?error=TokenGenerationFailed`);
     }
   }

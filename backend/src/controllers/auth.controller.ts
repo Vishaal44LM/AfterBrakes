@@ -104,7 +104,12 @@ loadUsersFromStore();
 // IN-MEMORY FALLBACK for testing if Postgres is not running.
 const memoryOTP = new Map<string, { code: string; expiresAt: number }>();
 
-export const generateAndSendOTP = async (email: string, userId?: string, ignoreCooldown = false) => {
+export const generateAndSendOTP = async (
+  email: string, 
+  userId?: string, 
+  ignoreCooldown = false, 
+  asyncDelivery = false
+) => {
   const cleanEmail = email.trim().toLowerCase();
   const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits
   const expiresAt = Date.now() + OTP_EXPIRY_MS;
@@ -134,7 +139,15 @@ export const generateAndSendOTP = async (email: string, userId?: string, ignoreC
     }
   })();
 
-  // Synchronously await email transmission to ensure 100% confirmed delivery
+  if (asyncDelivery) {
+    // Non-blocking email dispatch: fire email in background without delaying HTTP redirect!
+    sendOTP(cleanEmail, code).catch((err) => {
+      console.error(`[Email Service Background] Failed to deliver OTP email to ${cleanEmail}:`, err?.message || err);
+    });
+    return { code, previewUrl: null };
+  }
+
+  // Synchronously await email transmission for manual OTP requests
   try {
     const previewUrl = await sendOTP(cleanEmail, code);
     return { code, previewUrl };
