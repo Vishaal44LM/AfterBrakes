@@ -118,6 +118,9 @@ export default function Profile() {
 
   const handleLogout = () => {
     localStorage.removeItem('token');
+    localStorage.removeItem('auth_email');
+    localStorage.removeItem('user');
+    sessionStorage.clear();
     window.location.href = '/auth';
   };
 

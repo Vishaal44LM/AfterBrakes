@@ -109,23 +109,24 @@ loadUsersFromStore();
 const memoryOTP = new Map<string, { code: string; expiresAt: number }>();
 
 export const generateAndSendOTP = async (email: string, userId?: string, ignoreCooldown = false) => {
+  const cleanEmail = email.trim().toLowerCase();
   const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits
   const expiresAt = Date.now() + OTP_EXPIRY_MS;
 
   // Immediate in-memory registration ensures OTP is instantly verifiable
-  memoryOTP.set(email, { code, expiresAt });
+  memoryOTP.set(cleanEmail, { code, expiresAt });
 
-  // Asynchronously persist to Postgres in background so response latency is <10ms
+  // Asynchronously persist to Postgres in background
   (async () => {
     try {
-      let user = await prisma.user.findUnique({ where: { email } }).catch(() => null);
+      let user = await prisma.user.findUnique({ where: { email: cleanEmail } }).catch(() => null);
       if (!user) {
-        user = await prisma.user.create({ data: { email, provider: 'email' } }).catch(() => null);
+        user = await prisma.user.create({ data: { email: cleanEmail, provider: 'email' } }).catch(() => null);
       }
       if (user) {
         await prisma.oTP.create({
           data: {
-            email,
+            email: cleanEmail,
             code,
             expiresAt: new Date(expiresAt),
             userId: user.id
@@ -137,29 +138,41 @@ export const generateAndSendOTP = async (email: string, userId?: string, ignoreC
     }
   })();
 
-  // Fire email delivery immediately through warm connection pool
-  sendOTP(email, code).catch((err: any) => {
-    console.error(`[Email Service] Failed to deliver OTP email to ${email}:`, err?.message || err);
-  });
-
-  return code;
+  // Synchronously await email transmission to ensure 100% confirmed delivery
+  try {
+    const previewUrl = await sendOTP(cleanEmail, code);
+    return { code, previewUrl };
+  } catch (err: any) {
+    console.error(`[Email Service] Failed to deliver OTP email to ${cleanEmail}:`, err?.message || err);
+    throw new Error('EMAIL_DELIVERY_FAILED');
+  }
 };
 
 export const requestOTP = async (req: Request, res: Response): Promise<void> => {
   try {
     const { email } = req.body;
-    if (!email) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail) {
       res.status(400).json({ message: 'Email is required' });
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({ message: 'Please enter a valid email address' });
+      return;
+    }
+
     try {
-      const previewUrl = await generateAndSendOTP(email);
+      const { previewUrl } = await generateAndSendOTP(cleanEmail);
       res.status(200).json({ 
         message: 'OTP sent successfully',
         previewUrl 
       });
     } catch (e: any) {
+      if (e.message === 'EMAIL_DELIVERY_FAILED') {
+        res.status(502).json({ message: 'Unable to deliver verification code to your email. Please check your address and try again.' });
+        return;
+      }
       if (e.message === 'COOLDOWN') {
         res.status(429).json({ message: 'Please wait before requesting a new OTP' });
         return;
@@ -168,14 +181,17 @@ export const requestOTP = async (req: Request, res: Response): Promise<void> => 
     }
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Internal server error' });
+    res.status(500).json({ message: 'Internal server error while sending OTP' });
   }
 };
 
 export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
   try {
     const { email, otp } = req.body;
-    if (!email || !otp) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanOtp = String(otp || '').trim();
+
+    if (!cleanEmail || !cleanOtp) {
       res.status(400).json({ message: 'Email and OTP are required' });
       return;
     }
@@ -184,23 +200,23 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
     let userId = 'fallback_user_id';
 
     // Check in-memory OTP first for instantaneous zero-latency verification (<1ms)
-    const memRecord = memoryOTP.get(email);
-    if (memRecord && memRecord.code === otp && memRecord.expiresAt >= Date.now()) {
+    const memRecord = memoryOTP.get(cleanEmail);
+    if (memRecord && memRecord.code === cleanOtp && memRecord.expiresAt >= Date.now()) {
       isValid = true;
-      memoryOTP.delete(email);
+      memoryOTP.delete(cleanEmail);
     }
 
     // Secondary check in database if memory didn't match (e.g., multi-instance or server restart)
     if (!isValid) {
       try {
         const record = await prisma.oTP.findFirst({
-          where: { email, code: otp },
+          where: { email: cleanEmail, code: cleanOtp },
           orderBy: { createdAt: 'desc' }
         });
 
         if (record && record.expiresAt >= new Date()) {
           isValid = true;
-          await prisma.oTP.deleteMany({ where: { email } }).catch(() => {});
+          await prisma.oTP.deleteMany({ where: { email: cleanEmail } }).catch(() => {});
         }
       } catch (dbError) {
         console.warn('[Database] Prisma query failed in verifyOTP, memory check was used', dbError);
@@ -214,12 +230,12 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
 
     // Resolve userId asynchronously if needed
     try {
-      const dbUser = await prisma.user.findUnique({ where: { email } }).catch(() => null);
+      const dbUser = await prisma.user.findUnique({ where: { email: cleanEmail } }).catch(() => null);
       if (dbUser) userId = dbUser.id;
     } catch {}
 
-    saveUserToStore(userId, email);
-    const token = generateToken(userId, email);
+    saveUserToStore(userId, cleanEmail);
+    const token = generateToken(userId, cleanEmail);
     
     // Fetch profile name if available
     let name: string | undefined;

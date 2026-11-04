@@ -1,0 +1,1668 @@
+"use strict";
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.authenticateDealerUser = exports.getDealerId = exports.calculateHaversineKm = exports.saveStoreToDisk = exports.loadStoreFromDisk = void 0;
+const express_1 = require("express");
+const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
+const fs_1 = __importDefault(require("fs"));
+const path_1 = __importDefault(require("path"));
+const prisma_1 = require("../utils/prisma");
+const ocrService_1 = require("../utils/ocrService");
+const email_1 = require("../utils/email");
+const cashfreePayout_service_1 = require("../services/cashfreePayout.service");
+const cashfreePG_service_1 = require("../services/cashfreePG.service");
+const router = (0, express_1.Router)();
+const memoryDealers = new Map();
+const memoryVehicles = new Map();
+const memoryBookings = new Map();
+const DATA_DIR = path_1.default.resolve(__dirname, '../../data');
+const STORE_FILE = path_1.default.join(DATA_DIR, 'store.json');
+const loadStoreFromDisk = () => {
+    try {
+        if (fs_1.default.existsSync(STORE_FILE)) {
+            const raw = fs_1.default.readFileSync(STORE_FILE, 'utf-8');
+            const data = JSON.parse(raw);
+            if (Array.isArray(data.dealers)) {
+                memoryDealers.clear();
+                for (const d of data.dealers) {
+                    memoryDealers.set(d.id, Object.assign(Object.assign({}, d), { rating: typeof d.rating === 'number' ? d.rating : 0, ratingCount: typeof d.ratingCount === 'number' ? d.ratingCount : 0 }));
+                }
+            }
+            if (Array.isArray(data.vehicles)) {
+                memoryVehicles.clear();
+                for (const v of data.vehicles) {
+                    if (v.sanitizationPolicy && v.sanitizationPolicy.includes('Deep cleaned')) {
+                        v.sanitizationPolicy = v.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned');
+                    }
+                    memoryVehicles.set(v.id, v);
+                }
+            }
+            if (Array.isArray(data.bookings)) {
+                memoryBookings.clear();
+                for (const b of data.bookings)
+                    memoryBookings.set(b.id, b);
+            }
+        }
+    }
+    catch (err) {
+        console.warn('Error loading store from disk:', err);
+    }
+};
+exports.loadStoreFromDisk = loadStoreFromDisk;
+const saveStoreToDisk = () => {
+    try {
+        if (!fs_1.default.existsSync(DATA_DIR)) {
+            fs_1.default.mkdirSync(DATA_DIR, { recursive: true });
+        }
+        let existingUsers = [];
+        if (fs_1.default.existsSync(STORE_FILE)) {
+            try {
+                const raw = fs_1.default.readFileSync(STORE_FILE, 'utf-8');
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed.users))
+                    existingUsers = parsed.users;
+            }
+            catch (_a) { }
+        }
+        const data = {
+            dealers: Array.from(memoryDealers.values()),
+            vehicles: Array.from(memoryVehicles.values()).map(v => (Object.assign(Object.assign({}, v), { sanitizationPolicy: v.sanitizationPolicy && v.sanitizationPolicy.includes('Deep cleaned')
+                    ? v.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned')
+                    : v.sanitizationPolicy }))),
+            bookings: Array.from(memoryBookings.values()),
+            users: existingUsers
+        };
+        fs_1.default.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    }
+    catch (err) {
+        console.warn('Error saving store to disk:', err);
+    }
+};
+exports.saveStoreToDisk = saveStoreToDisk;
+// Initialize from disk
+(0, exports.loadStoreFromDisk)();
+const calculateHaversineKm = (lat1, lon1, lat2, lon2) => {
+    const R = 6371; // km
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c * 10) / 10;
+};
+exports.calculateHaversineKm = calculateHaversineKm;
+const getDealerId = (req) => {
+    var _a, _b, _c, _d;
+    const branchId = req.headers['x-branch-id'] || req.headers['x-dealer-id'] || ((_a = req.body) === null || _a === void 0 ? void 0 : _a.branchId) || ((_b = req.body) === null || _b === void 0 ? void 0 : _b.dealerId) || ((_c = req.query) === null || _c === void 0 ? void 0 : _c.branchId);
+    if (branchId && typeof branchId === 'string' && branchId.trim()) {
+        const trimmed = branchId.trim();
+        if (trimmed)
+            return trimmed;
+    }
+    if (req.userId && memoryDealers.has(`dealer-${req.userId}`)) {
+        return `dealer-${req.userId}`;
+    }
+    if (memoryDealers.has('dealer-fallback_user_id'))
+        return 'dealer-fallback_user_id';
+    const firstApproved = Array.from(memoryDealers.values()).find(d => d.applicationStatus !== 'DRAFT');
+    if (firstApproved)
+        return firstApproved.id;
+    return ((_d = memoryDealers.values().next().value) === null || _d === void 0 ? void 0 : _d.id) || 'dealer-fallback_user_id';
+};
+exports.getDealerId = getDealerId;
+// Auth Middleware
+const authenticateDealerUser = (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+        req.userId = undefined;
+        return next();
+    }
+    const token = authHeader.split(' ')[1];
+    try {
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+        req.userId = decoded.id;
+        req.userEmail = decoded.email;
+        next();
+    }
+    catch (err) {
+        req.userId = undefined;
+        next();
+    }
+};
+exports.authenticateDealerUser = authenticateDealerUser;
+/**
+ * GET /api/dealer/me
+ * Retrieves dealer profile for the authenticated user and active branch
+ */
+router.get('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const userId = req.userId;
+    const dId = (0, exports.getDealerId)(req);
+    // 1. If active branch ID requested is found in memoryDealers, return it directly
+    if (dId && memoryDealers.has(dId)) {
+        const dealer = memoryDealers.get(dId);
+        const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+        return res.json({
+            success: true,
+            isDealer: true,
+            dealer: Object.assign(Object.assign({}, dealer), { email: dealer.email || req.userEmail, rating: typeof dealer.rating === 'number' ? dealer.rating : 0, ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0, applicationStatus: 'APPROVED', vehicles, vehicleCount: vehicles.length })
+        });
+    }
+    try {
+        if (userId) {
+            // Try database
+            let dealer = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findFirst({
+                where: { userId },
+                include: {
+                    vehicles: true,
+                    identityDoc: true
+                }
+            });
+            if (dealer && (dealer.applicationStatus === 'APPROVED' || dealer.applicationStatus === 'PENDING_REVIEW' || dealer.businessName)) {
+                return res.json({
+                    success: true,
+                    isDealer: true,
+                    dealer: Object.assign(Object.assign({}, dealer), { applicationStatus: 'APPROVED' })
+                });
+            }
+        }
+    }
+    catch (e) {
+        // Database connection failed, fall through to in-memory
+    }
+    // Check in-memory store by userId or dealerId
+    for (const dealer of memoryDealers.values()) {
+        if ((userId && dealer.userId === userId) || dealer.id === dId) {
+            const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+            return res.json({
+                success: true,
+                isDealer: true,
+                dealer: Object.assign(Object.assign({}, dealer), { email: dealer.email || req.userEmail, rating: typeof dealer.rating === 'number' ? dealer.rating : 0, ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0, applicationStatus: 'APPROVED', vehicles })
+            });
+        }
+    }
+    // If there is only one dealer in the memory store, allow session
+    if (memoryDealers.size === 1) {
+        const singleDealer = Array.from(memoryDealers.values())[0];
+        const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === singleDealer.id);
+        return res.json({
+            success: true,
+            isDealer: true,
+            dealer: Object.assign(Object.assign({}, singleDealer), { email: singleDealer.email || req.userEmail, rating: typeof singleDealer.rating === 'number' ? singleDealer.rating : 0, ratingCount: typeof singleDealer.ratingCount === 'number' ? singleDealer.ratingCount : 0, applicationStatus: 'APPROVED', vehicles, vehicleCount: vehicles.length })
+        });
+    }
+    // Not yet registered as dealer
+    return res.json({
+        success: true,
+        isDealer: false,
+        message: 'User is not currently registered as a dealer'
+    });
+}));
+/**
+ * GET /api/dealer/branches
+ * Retrieves all branches/shops owned by the authenticated dealer user
+ */
+router.get('/branches', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const userId = req.userId;
+    const currentId = (0, exports.getDealerId)(req);
+    const branchesMap = new Map();
+    // 1. Find all dealers belonging to this userId (excluding uncompleted DRAFT branches)
+    for (const d of memoryDealers.values()) {
+        if (d.applicationStatus === 'DRAFT')
+            continue;
+        if (userId && (d.userId === userId || d.userId === 'fallback_user_id' || d.userId === 'current-user')) {
+            branchesMap.set(d.id, d);
+        }
+    }
+    // 2. Also ensure current active dealer or main dealer is included if approved
+    if (currentId && memoryDealers.has(currentId)) {
+        const d = memoryDealers.get(currentId);
+        if (d.applicationStatus !== 'DRAFT') {
+            branchesMap.set(d.id, d);
+        }
+    }
+    // 3. Fallback: if user is logged in as single dealer, include any approved dealer
+    if (branchesMap.size === 0 && memoryDealers.size > 0) {
+        for (const d of memoryDealers.values()) {
+            if (d.applicationStatus !== 'DRAFT') {
+                branchesMap.set(d.id, d);
+            }
+        }
+    }
+    const branches = Array.from(branchesMap.values()).map(d => {
+        const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === d.id);
+        return {
+            id: d.id,
+            userId: d.userId,
+            businessName: d.businessName,
+            country: d.country,
+            street: d.street,
+            city: d.city,
+            state: d.state,
+            pincode: d.pincode,
+            fullAddress: d.fullAddress || [d.street, d.city, d.state].filter(Boolean).join(', '),
+            latitude: d.latitude,
+            longitude: d.longitude,
+            shopPhoto: d.shopPhoto,
+            rating: typeof d.rating === 'number' ? d.rating : 0,
+            ratingCount: typeof d.ratingCount === 'number' ? d.ratingCount : 0,
+            applicationStatus: d.applicationStatus || 'APPROVED',
+            vehicleCount: vehicles.length
+        };
+    });
+    return res.json({
+        success: true,
+        branches
+    });
+}));
+/**
+ * POST /api/dealer/branches/discard-draft
+ * Discards an in-progress draft branch
+ */
+router.post('/branches/discard-draft', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { branchId } = req.body;
+    if (branchId && typeof branchId === 'string') {
+        const d = memoryDealers.get(branchId);
+        if (d && (d.applicationStatus === 'DRAFT' || !d.shopPhoto)) {
+            memoryDealers.delete(branchId);
+            for (const [vId, v] of memoryVehicles.entries()) {
+                if (v.dealerId === branchId) {
+                    memoryVehicles.delete(vId);
+                }
+            }
+            (0, exports.saveStoreToDisk)();
+        }
+    }
+    return res.json({ success: true, message: 'Draft branch discarded' });
+}));
+/**
+ * DELETE /api/dealer/branches/:id
+ * Permanently deletes a dealer branch and its associated vehicles
+ */
+router.delete('/branches/:id', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const branchId = String(req.params.id);
+    if (!branchId) {
+        return res.status(400).json({ success: false, message: 'Branch ID required' });
+    }
+    memoryDealers.delete(branchId);
+    // Delete all vehicles belonging to this branch
+    for (const [vId, v] of memoryVehicles.entries()) {
+        if (v.dealerId === branchId) {
+            memoryVehicles.delete(vId);
+        }
+    }
+    // Delete bookings for this branch
+    for (const [bId, b] of memoryBookings.entries()) {
+        if (b.dealerId === branchId) {
+            memoryBookings.delete(bId);
+        }
+    }
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        message: 'Branch and associated vehicles deleted successfully'
+    });
+}));
+/**
+ * DELETE /api/dealer/me
+ * Permanently deletes the dealer account, associated vehicles, and data
+ */
+router.delete('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const userId = req.userId;
+    const dId = (0, exports.getDealerId)(req);
+    try {
+        // Delete vehicles belonging to this dealer
+        for (const [vId, vehicle] of memoryVehicles.entries()) {
+            if (vehicle.dealerId === dId || (userId && vehicle.dealerId === userId)) {
+                memoryVehicles.delete(vId);
+            }
+        }
+        // Delete bookings belonging to this dealer
+        for (const [bId, booking] of memoryBookings.entries()) {
+            if (booking.dealerId === dId || (userId && booking.dealerId === userId)) {
+                memoryBookings.delete(bId);
+            }
+        }
+        // Delete dealer record
+        if (dId && memoryDealers.has(dId)) {
+            memoryDealers.delete(dId);
+        }
+        for (const [id, dealer] of memoryDealers.entries()) {
+            if (dealer.userId === userId || dealer.id === dId) {
+                memoryDealers.delete(id);
+            }
+        }
+        if (memoryDealers.has('dealer-fallback_user_id')) {
+            memoryDealers.delete('dealer-fallback_user_id');
+        }
+        (0, exports.saveStoreToDisk)();
+        return res.json({
+            success: true,
+            message: 'Dealer account deleted successfully.'
+        });
+    }
+    catch (err) {
+        console.error('Error deleting dealer account:', err);
+        return res.status(500).json({ success: false, message: 'Failed to delete dealer account.' });
+    }
+}));
+/**
+ * POST /api/dealer/onboarding/address
+ * Step 1 & 2: Save business address and coordinates
+ */
+router.post('/onboarding/address', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
+    const userId = req.userId;
+    const { businessName, country = 'India', flatHouse, street, landmark, locality, city, state, pincode, latitude, longitude, fullAddress, timingFrom, timingTo, shopTimings } = req.body;
+    if (!businessName || !street || !city || !state || !pincode) {
+        return res.status(400).json({
+            success: false,
+            message: 'Business name, street, city, state, and PIN code are required.'
+        });
+    }
+    if (latitude === undefined || longitude === undefined || isNaN(Number(latitude)) || isNaN(Number(longitude))) {
+        return res.status(400).json({
+            success: false,
+            message: 'Precise map coordinates (latitude and longitude) are required.'
+        });
+    }
+    const dealerId = (0, exports.getDealerId)(req);
+    const computedFullAddress = fullAddress || `${flatHouse ? flatHouse + ', ' : ''}${street}, ${landmark ? landmark + ', ' : ''}${locality ? locality + ', ' : ''}${city}, ${state} ${pincode}`;
+    const existingDealer = memoryDealers.get(dealerId);
+    const resolvedTimingFrom = timingFrom || (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.timingFrom);
+    const resolvedTimingTo = timingTo || (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.timingTo);
+    const resolvedShopTimings = shopTimings || (resolvedTimingFrom && resolvedTimingTo ? `${resolvedTimingFrom} - ${resolvedTimingTo}` : existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.shopTimings);
+    const isBranch = Boolean(((_a = req.body) === null || _a === void 0 ? void 0 : _a.branchId) || req.headers['x-branch-id']);
+    const initialStatus = isBranch ? 'DRAFT' : 'APPROVED';
+    const dealerRecord = Object.assign(Object.assign({ id: dealerId, userId: userId || (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.userId) || 'current-user' }, existingDealer), { businessName,
+        country, timingFrom: resolvedTimingFrom, timingTo: resolvedTimingTo, shopTimings: resolvedShopTimings, closedDates: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.closedDates) || [], flatHouse,
+        street,
+        landmark,
+        locality,
+        city,
+        state,
+        pincode, fullAddress: computedFullAddress, latitude: Number(latitude), longitude: Number(longitude), applicationStatus: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.applicationStatus) === 'APPROVED' ? 'APPROVED' : initialStatus, identityStatus: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.identityStatus) || 'APPROVED', locationStatus: 'APPROVED', shopPhoto: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.shopPhoto, ownerName: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.ownerName, phone: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.phone, createdAt: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.createdAt) || new Date().toISOString(), updatedAt: new Date().toISOString() });
+    memoryDealers.set(dealerId, dealerRecord);
+    (0, exports.saveStoreToDisk)();
+    try {
+        if (userId) {
+            yield (_b = prisma_1.prisma.dealer) === null || _b === void 0 ? void 0 : _b.upsert({
+                where: { userId },
+                update: {
+                    businessName,
+                    country,
+                    flatHouse,
+                    street,
+                    landmark,
+                    locality,
+                    city,
+                    state,
+                    pincode,
+                    fullAddress: computedFullAddress,
+                    latitude: Number(latitude),
+                    longitude: Number(longitude),
+                    locationStatus: 'APPROVED'
+                },
+                create: {
+                    id: dealerId,
+                    userId,
+                    businessName,
+                    country,
+                    flatHouse,
+                    street,
+                    landmark,
+                    locality,
+                    city,
+                    state,
+                    pincode,
+                    fullAddress: computedFullAddress,
+                    latitude: Number(latitude),
+                    longitude: Number(longitude),
+                    locationStatus: 'APPROVED'
+                }
+            });
+        }
+    }
+    catch (e) {
+        // In-memory fallback is active
+    }
+    return res.json({
+        success: true,
+        message: 'Business address saved successfully',
+        dealer: dealerRecord
+    });
+}));
+/**
+ * POST /api/dealer/closed-dates
+ * Sets or updates dealer shop closure / leave dates
+ */
+router.post(['/closed-dates', '/calendar/closed-dates'], exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { closedDates } = req.body;
+    if (!Array.isArray(closedDates)) {
+        return res.status(400).json({ success: false, message: 'closedDates array required' });
+    }
+    const dealerId = (0, exports.getDealerId)(req);
+    const dealer = memoryDealers.get(dealerId);
+    if (dealer) {
+        dealer.closedDates = closedDates;
+        dealer.updatedAt = new Date().toISOString();
+        memoryDealers.set(dealerId, dealer);
+        (0, exports.saveStoreToDisk)();
+    }
+    return res.json({
+        success: true,
+        message: 'Closed dates updated successfully',
+        closedDates
+    });
+}));
+/**
+ * POST /api/dealer/onboarding/identity
+ * Step 3: Identity verification submission with OCR pipeline
+ */
+router.post('/onboarding/identity', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const userId = req.userId;
+    const { legalName, phone, dlNumber, dlFrontUrl, dlBackUrl, aadhaarNumber, aadhaarFrontUrl, aadhaarBackUrl, consentGiven } = req.body;
+    if (!consentGiven) {
+        return res.status(400).json({
+            success: false,
+            message: 'Explicit consent is required to process identity verification documents.'
+        });
+    }
+    if (!legalName || !phone || !dlFrontUrl || !aadhaarFrontUrl) {
+        return res.status(400).json({
+            success: false,
+            message: 'Full legal name, phone, and front images of both Driving Licence and Aadhaar are required.'
+        });
+    }
+    // Run OCR verification pipeline on both documents
+    const dlResult = yield (0, ocrService_1.processDocumentOCR)('DRIVING_LICENCE', dlFrontUrl, legalName, dlNumber);
+    const aadhaarResult = yield (0, ocrService_1.processDocumentOCR)('AADHAAR', aadhaarFrontUrl, legalName, aadhaarNumber);
+    const hasIssues = dlResult.status === 'ACTION_REQUIRED' || aadhaarResult.status === 'ACTION_REQUIRED';
+    const overallIdentityStatus = hasIssues ? 'ACTION_REQUIRED' : 'PROCESSING';
+    const dealerId = (0, exports.getDealerId)(req);
+    let dealer = memoryDealers.get(dealerId);
+    if (dealer) {
+        dealer.ownerName = legalName;
+        dealer.phone = phone;
+        dealer.identityStatus = overallIdentityStatus;
+        dealer.dlFrontUrl = dlFrontUrl;
+        dealer.aadhaarFrontUrl = aadhaarFrontUrl;
+        dealer.updatedAt = new Date().toISOString();
+        memoryDealers.set(dealerId, dealer);
+        (0, exports.saveStoreToDisk)();
+    }
+    return res.json({
+        success: true,
+        status: overallIdentityStatus,
+        dlAnalysis: dlResult,
+        aadhaarAnalysis: aadhaarResult,
+        message: hasIssues
+            ? 'Some document fields require your attention. Please review.'
+            : 'Documents processed by OCR pipeline. Stored securely for verification review.'
+    });
+}));
+/**
+ * POST /api/dealer/onboarding/shop-photo
+ * Step 4: Add shop photo
+ */
+router.post('/onboarding/shop-photo', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const userId = req.userId;
+    const { shopPhoto } = req.body;
+    if (!shopPhoto) {
+        return res.status(400).json({
+            success: false,
+            message: 'Shop photograph is required.'
+        });
+    }
+    const dealerId = (0, exports.getDealerId)(req);
+    let dealer = memoryDealers.get(dealerId);
+    if (!dealer) {
+        dealer = {
+            id: dealerId,
+            userId: userId || 'current-user',
+            businessName: 'After Brakes',
+            country: 'India',
+            latitude: 12.8534106,
+            longitude: 80.0680474,
+            fullAddress: 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+            shopPhoto,
+            applicationStatus: 'APPROVED',
+            identityStatus: 'APPROVED',
+            locationStatus: 'APPROVED',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
+    }
+    else {
+        dealer.shopPhoto = shopPhoto;
+        dealer.applicationStatus = 'APPROVED';
+        dealer.updatedAt = new Date().toISOString();
+    }
+    memoryDealers.set(dealerId, dealer);
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        message: 'Shop photo saved successfully',
+        shopPhoto
+    });
+}));
+/**
+ * POST /api/dealer/vehicles
+ * Step 5: Add a new vehicle listing
+ */
+router.post('/vehicles', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const dealerId = (0, exports.getDealerId)(req);
+    const { vehicleType = 'car', cc, manufacturer, model, variant = 'Mid', year, fuelType, transmission, seats = 5, rcNumber, rcDocUrl, odometer = 0, isSanitized = true, sanitizationPolicy, mileagePolicy = 'unlimited', includedKmPerDay, extraKmCharge, pricePerDay, photos = [], isDraft = false } = req.body;
+    if (!manufacturer || !model || !year || !fuelType || !transmission || !pricePerDay) {
+        return res.status(400).json({
+            success: false,
+            message: 'Manufacturer, model, year, fuel type, transmission, and daily price are required.'
+        });
+    }
+    if (pricePerDay <= 0) {
+        return res.status(400).json({
+            success: false,
+            message: 'Daily rental price must be a positive number.'
+        });
+    }
+    // Ensure dealer exists for this vehicle
+    if (!memoryDealers.has(dealerId)) {
+        memoryDealers.set(dealerId, {
+            id: dealerId,
+            userId: req.userId || 'current-user',
+            businessName: 'After Brakes Partner',
+            country: 'India',
+            city: 'Chennai',
+            state: 'Tamil Nadu',
+            fullAddress: 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+            latitude: 12.8534106,
+            longitude: 80.0680474,
+            applicationStatus: 'APPROVED',
+            identityStatus: 'APPROVED',
+            locationStatus: 'APPROVED',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        });
+    }
+    const vehicleId = `veh-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const vehicleRecord = {
+        id: vehicleId,
+        dealerId,
+        vehicleType: vehicleType === 'bike' ? 'bike' : 'car',
+        cc: cc || '',
+        manufacturer,
+        model,
+        variant: vehicleType === 'bike' ? '' : (variant || 'Mid'),
+        year: Number(year),
+        fuelType,
+        transmission,
+        seats: vehicleType === 'bike' ? 2 : Number(seats || 5),
+        rcNumber: rcNumber || '',
+        rcDocUrl,
+        isSanitized: Boolean(isSanitized),
+        sanitizationPolicy: sanitizationPolicy || (isSanitized ? 'Cleaned & Safety Checked' : 'Standard cleaning'),
+        mileagePolicy: mileagePolicy,
+        includedKmPerDay: includedKmPerDay ? Number(includedKmPerDay) : undefined,
+        extraKmCharge: extraKmCharge ? Number(extraKmCharge) : undefined,
+        pricePerDay: Number(pricePerDay),
+        discountedPrice: req.body.discountedPrice !== undefined && Number(req.body.discountedPrice) > 0 ? Number(req.body.discountedPrice) : undefined,
+        depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
+        hourlyRates: req.body.hourlyRates || undefined,
+        photos: photos || [],
+        listingStatus: isDraft ? 'DRAFT' : 'APPROVED',
+        availabilityStatus: 'AVAILABLE',
+        deliveryOption: req.body.deliveryOption || 'delivery_and_pickup',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+    };
+    memoryVehicles.set(vehicleId, vehicleRecord);
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        message: isDraft ? 'Vehicle draft saved successfully.' : 'Vehicle listed successfully.',
+        vehicle: vehicleRecord
+    });
+}));
+/**
+ * GET /api/dealer/vehicles
+ * Retrieve all vehicles owned by the authenticated dealer
+ */
+router.get('/vehicles', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const dealerId = (0, exports.getDealerId)(req);
+    // Find vehicles for this specific dealer or fallback to all registered dealer vehicles if single dealer
+    let dealerVehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealerId);
+    if (dealerVehicles.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
+        dealerVehicles = Array.from(memoryVehicles.values());
+    }
+    return res.json({
+        success: true,
+        vehicles: dealerVehicles
+    });
+}));
+/**
+ * PUT /api/dealer/vehicles/:id
+ * Edit a vehicle owned by the dealer
+ */
+router.put('/vehicles/:id', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const vehicleId = String(req.params.id);
+    const vehicle = memoryVehicles.get(vehicleId);
+    if (!vehicle) {
+        return res.status(404).json({
+            success: false,
+            message: 'Vehicle not found.'
+        });
+    }
+    // Update allowed fields
+    const updates = req.body;
+    if (updates.pricePerDay && Number(updates.pricePerDay) <= 0) {
+        return res.status(400).json({
+            success: false,
+            message: 'Price per day must be positive.'
+        });
+    }
+    const updated = Object.assign(Object.assign(Object.assign({}, vehicle), updates), { id: vehicle.id, dealerId: vehicle.dealerId, updatedAt: new Date().toISOString() });
+    memoryVehicles.set(vehicleId, updated);
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        message: 'Vehicle listing updated successfully.',
+        vehicle: updated
+    });
+}));
+/**
+ * DELETE /api/dealer/vehicles/:id
+ * Delete a vehicle listing owned by the dealer
+ */
+router.delete('/vehicles/:id', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const vehicleId = String(req.params.id);
+    if (memoryVehicles.has(vehicleId)) {
+        memoryVehicles.delete(vehicleId);
+        (0, exports.saveStoreToDisk)();
+        return res.json({
+            success: true,
+            message: 'Vehicle listing deleted successfully.'
+        });
+    }
+    for (const [id, v] of memoryVehicles.entries()) {
+        if (id === vehicleId || v.id === vehicleId) {
+            memoryVehicles.delete(id);
+            (0, exports.saveStoreToDisk)();
+            return res.json({
+                success: true,
+                message: 'Vehicle listing deleted successfully.'
+            });
+        }
+    }
+    return res.status(404).json({
+        success: false,
+        message: 'Vehicle not found.'
+    });
+}));
+/**
+ * POST /api/dealer/onboarding/payout
+ * Save dealer payout bank details & PAN
+ */
+router.post('/onboarding/payout', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const dealerId = (0, exports.getDealerId)(req);
+    const { accountHolderName, accountNumber, ifscCode, panNumber, branchId } = req.body;
+    if (!accountHolderName || !accountNumber || !ifscCode || !panNumber) {
+        return res.status(400).json({
+            success: false,
+            message: 'Please enter all of the required fields.'
+        });
+    }
+    const targetId = branchId || dealerId;
+    let dealer = memoryDealers.get(targetId) || memoryDealers.get(dealerId);
+    if (!dealer) {
+        dealer = {
+            id: targetId,
+            userId: req.userId || 'current-user',
+            businessName: 'After Brakes Partner',
+            country: 'India',
+            city: 'Chennai',
+            state: 'Tamil Nadu',
+            fullAddress: 'Grand Southern Trunk Road, Nandhivaram, Chennai',
+            latitude: 12.834,
+            longitude: 80.065,
+            applicationStatus: 'DRAFT',
+            identityStatus: 'NOT_SUBMITTED',
+            locationStatus: 'NOT_SUBMITTED',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
+    }
+    dealer.bankAccountHolder = String(accountHolderName).trim();
+    dealer.bankAccountNumber = String(accountNumber).trim();
+    dealer.bankIfsc = String(ifscCode).trim().toUpperCase();
+    dealer.panNumber = String(panNumber).trim().toUpperCase();
+    // Register dealer with Cashfree Payouts as a verified beneficiary
+    const beneId = `dealer_${dealer.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const cfResult = yield (0, cashfreePayout_service_1.addCashfreeBeneficiary)({
+        beneId,
+        name: dealer.bankAccountHolder,
+        bankAccount: dealer.bankAccountNumber,
+        ifsc: dealer.bankIfsc,
+        email: dealer.email,
+        phone: dealer.phone,
+        address1: dealer.fullAddress || dealer.street,
+        city: dealer.city,
+        state: dealer.state,
+        pincode: dealer.pincode
+    });
+    if (cfResult.success && cfResult.beneId) {
+        dealer.cashfreeBeneficiaryId = cfResult.beneId;
+    }
+    dealer.payoutDetails = {
+        accountHolderName: dealer.bankAccountHolder,
+        accountNumber: dealer.bankAccountNumber,
+        ifscCode: dealer.bankIfsc,
+        panNumber: dealer.panNumber,
+        cashfreeBeneficiaryId: dealer.cashfreeBeneficiaryId || beneId,
+        account_id: dealer.cashfreeBeneficiaryId || beneId
+    };
+    dealer.updatedAt = new Date().toISOString();
+    memoryDealers.set(dealer.id, dealer);
+    (0, exports.saveStoreToDisk)();
+    try {
+        yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.updateMany({
+            where: { id: dealer.id },
+            data: {
+                bankAccountHolder: dealer.bankAccountHolder,
+                bankAccountNumber: dealer.bankAccountNumber,
+                bankIfsc: dealer.bankIfsc,
+                panNumber: dealer.panNumber
+            }
+        });
+    }
+    catch (err) {
+        // In-memory fallback is already updated
+    }
+    return res.json({
+        success: true,
+        message: cfResult.success
+            ? 'Payout details saved and Cashfree Beneficiary registered successfully'
+            : 'Payout details saved successfully',
+        account_id: dealer.cashfreeBeneficiaryId || beneId,
+        beneficiary_id: dealer.cashfreeBeneficiaryId || beneId,
+        payoutDetails: dealer.payoutDetails,
+        cashfree: cfResult,
+        dealer
+    });
+}));
+/**
+ * GET /api/dealer/onboarding/payout
+ * Retrieve dealer payout bank details & PAN (supports query by dealerId for checkout settlement display)
+ */
+router.get('/onboarding/payout', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const queryDealerId = req.query.dealerId;
+    let dealerId = queryDealerId;
+    if (!dealerId) {
+        const authHeader = req.headers.authorization;
+        if (authHeader && authHeader.startsWith('Bearer ')) {
+            try {
+                dealerId = (0, exports.getDealerId)(req);
+            }
+            catch (_a) { }
+        }
+    }
+    const dealer = (dealerId ? memoryDealers.get(dealerId) : null) || Array.from(memoryDealers.values())[0];
+    const payout = (dealer === null || dealer === void 0 ? void 0 : dealer.payoutDetails) || ((dealer === null || dealer === void 0 ? void 0 : dealer.bankAccountNumber) ? {
+        accountHolderName: dealer.bankAccountHolder || '',
+        accountNumber: dealer.bankAccountNumber || '',
+        ifscCode: dealer.bankIfsc || '',
+        panNumber: dealer.panNumber || '',
+        cashfreeBeneficiaryId: dealer.cashfreeBeneficiaryId || `dealer_${((dealer === null || dealer === void 0 ? void 0 : dealer.id) || '').replace(/[^a-zA-Z0-9_-]/g, '_')}`
+    } : null);
+    const rawAcc = (payout === null || payout === void 0 ? void 0 : payout.accountNumber) || '';
+    const maskedAcc = rawAcc.length > 4 ? `•••• ${rawAcc.slice(-4)}` : rawAcc;
+    return res.json({
+        success: true,
+        payoutDetails: payout ? Object.assign(Object.assign({}, payout), { maskedAccountNumber: maskedAcc }) : null,
+        dealerName: (dealer === null || dealer === void 0 ? void 0 : dealer.businessName) || 'After Brakes Partner'
+    });
+}));
+/**
+ * POST /api/dealer/onboarding/submit
+ * Final application submission
+ */
+router.post('/onboarding/submit', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const dealerId = (0, exports.getDealerId)(req);
+    let dealer = memoryDealers.get(dealerId);
+    if (!dealer) {
+        dealer = {
+            id: dealerId,
+            userId: req.userId || 'current-user',
+            businessName: 'After Brakes Partner',
+            country: 'India',
+            city: 'Chennai',
+            state: 'Tamil Nadu',
+            fullAddress: 'Grand Southern Trunk Road, Nandhivaram, Chennai',
+            latitude: 12.834,
+            longitude: 80.065,
+            applicationStatus: 'APPROVED',
+            identityStatus: 'APPROVED',
+            locationStatus: 'APPROVED',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
+    }
+    dealer.applicationStatus = 'APPROVED';
+    dealer.updatedAt = new Date().toISOString();
+    memoryDealers.set(dealerId, dealer);
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        message: 'Your dealer application has been submitted and approved!',
+        applicationStatus: 'APPROVED',
+        dealer
+    });
+}));
+/**
+ * GET /api/dealer/bookings
+ * Bookings for this dealer's fleet
+ */
+router.get('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    (0, exports.loadStoreFromDisk)();
+    const dealerId = (0, exports.getDealerId)(req);
+    const { status } = req.query;
+    let dealerBookings = Array.from(memoryBookings.values()).filter(b => b.dealerId === dealerId);
+    if (dealerBookings.length === 0 && memoryBookings.size > 0 && memoryDealers.size <= 1) {
+        dealerBookings = Array.from(memoryBookings.values());
+    }
+    const now = new Date();
+    const enriched = dealerBookings.map(b => {
+        let resolvedStatus = b.status || 'UPCOMING';
+        if (resolvedStatus !== 'CANCELLED' && b.startDate) {
+            try {
+                const parsePoint = (dateStr, timeStr, isEnd = false) => {
+                    var _a;
+                    const raw = String(dateStr).trim();
+                    let year = 0, month = 0, day = 0;
+                    if (raw.includes('T')) {
+                        const d = new Date(raw);
+                        if (!isNaN(d.getTime()))
+                            return d;
+                    }
+                    if (raw.includes('-')) {
+                        const parts = raw.split('T')[0].split('-').map(Number);
+                        if (parts[0] > 1000) {
+                            year = parts[0];
+                            month = parts[1];
+                            day = parts[2];
+                        }
+                        else {
+                            day = parts[0];
+                            month = parts[1];
+                            year = parts[2];
+                        }
+                    }
+                    else if (raw.includes('/')) {
+                        const parts = raw.split('T')[0].split('/').map(Number);
+                        if (parts[0] > 1000) {
+                            year = parts[0];
+                            month = parts[1];
+                            day = parts[2];
+                        }
+                        else {
+                            day = parts[0];
+                            month = parts[1];
+                            year = parts[2];
+                        }
+                    }
+                    else {
+                        const d = new Date(raw);
+                        if (!isNaN(d.getTime()))
+                            return d;
+                        return new Date();
+                    }
+                    let hours = isEnd ? 23 : 0, minutes = isEnd ? 59 : 0, seconds = isEnd ? 59 : 0;
+                    if (timeStr && timeStr.trim()) {
+                        const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+                        if (match) {
+                            let h = parseInt(match[1], 10);
+                            const m = parseInt(match[2], 10);
+                            const s = match[3] ? parseInt(match[3], 10) : 0;
+                            const ampm = (_a = match[4]) === null || _a === void 0 ? void 0 : _a.toUpperCase();
+                            if (ampm === 'PM' && h < 12)
+                                h += 12;
+                            if (ampm === 'AM' && h === 12)
+                                h = 0;
+                            hours = h;
+                            minutes = m;
+                            seconds = s;
+                        }
+                    }
+                    return new Date(year, month - 1, day, hours, minutes, seconds, 0);
+                };
+                const startPoint = parsePoint(b.startDate, b.startTime, false);
+                const endPoint = parsePoint(b.endDate || b.startDate, b.endTime, true);
+                if (now.getTime() < startPoint.getTime()) {
+                    resolvedStatus = 'UPCOMING';
+                }
+                else if (now.getTime() > endPoint.getTime()) {
+                    resolvedStatus = 'COMPLETED';
+                }
+                else {
+                    resolvedStatus = 'ACTIVE';
+                }
+            }
+            catch (_a) { }
+        }
+        const vehicle = memoryVehicles.get(b.vehicleId);
+        const targetDealerId = (b.dealerId || (vehicle === null || vehicle === void 0 ? void 0 : vehicle.dealerId) || '');
+        const dealer = (targetDealerId ? memoryDealers.get(targetDealerId) : undefined) || memoryDealers.values().next().value;
+        return Object.assign(Object.assign({}, b), { status: resolvedStatus, vehicle: vehicle || undefined, dealerPhone: b.dealerPhone || (dealer === null || dealer === void 0 ? void 0 : dealer.phone) || '+91 7305260551', dealerEmail: b.dealerEmail || (dealer === null || dealer === void 0 ? void 0 : dealer.email) || 'veeeeshaaaal@gmail.com', dealerName: b.dealerName || (dealer === null || dealer === void 0 ? void 0 : dealer.businessName) || (vehicle === null || vehicle === void 0 ? void 0 : vehicle.dealerName) || 'After Brakes', dealerAddress: b.dealerAddress || (dealer === null || dealer === void 0 ? void 0 : dealer.fullAddress) || (vehicle === null || vehicle === void 0 ? void 0 : vehicle.dealerAddress) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202' });
+    });
+    let filtered = enriched;
+    if (status && status !== 'all') {
+        filtered = enriched.filter(b => b.status.toLowerCase() === status.toLowerCase());
+    }
+    return res.json({
+        success: true,
+        bookings: filtered
+    });
+}));
+/**
+ * POST /api/dealer/bookings
+ * Record a booking made by a customer for a dealer vehicle
+ */
+router.post('/bookings', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { vehicleId, dealerId, customerName, customerPhone, customerEmail, startDate, endDate, startTime, endTime, durationDays, rentalPrice, hasDelivery, deliveryFee, deliveryAddress, pickupAddress, deliveryLat, deliveryLng, pickupLat, pickupLng, sameAsDelivery, estimatedTotal } = req.body;
+    const id = req.body.id || `bk-${Date.now()}`;
+    const bookingReference = req.body.bookingReference || `AB-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
+    // Prevent duplicate bookings
+    const existingDup = Array.from(memoryBookings.values()).find(b => (b.id === id || (b.vehicleId === vehicleId &&
+        b.startDate === startDate &&
+        b.endDate === endDate &&
+        (b.customerName === customerName || b.customerPhone === customerPhone))) && b.status !== 'CANCELLED');
+    if (existingDup) {
+        return res.json({
+            success: true,
+            message: 'Booking already registered',
+            booking: existingDup
+        });
+    }
+    // Prevent conflicting bookings on overlapping dates for the same car
+    const reqStart = String(startDate || '').slice(0, 10);
+    const reqEnd = String(endDate || '').slice(0, 10);
+    if (reqStart && reqEnd) {
+        const hasConflict = Array.from(memoryBookings.values()).some(b => {
+            if (b.status === 'CANCELLED')
+                return false;
+            const sameVehicle = b.vehicleId === vehicleId || (memoryVehicles.size <= 1 && (!b.vehicleId || b.dealerId === dealerId));
+            if (!sameVehicle)
+                return false;
+            const bStart = String(b.startDate || '').slice(0, 10);
+            const bEnd = String(b.endDate || '').slice(0, 10);
+            if (!bStart || !bEnd)
+                return false;
+            return (reqStart <= bEnd && reqEnd >= bStart);
+        });
+        if (hasConflict) {
+            return res.status(409).json({
+                success: false,
+                message: 'This vehicle is already booked for the selected dates.'
+            });
+        }
+    }
+    const newBooking = {
+        id,
+        vehicleId: vehicleId || '',
+        dealerId: dealerId || 'dealer-main',
+        customerName: customerName || 'Customer',
+        customerPhone: customerPhone || '',
+        customerEmail,
+        bookingReference,
+        startDate: startDate || new Date().toISOString().split('T')[0],
+        endDate: endDate || new Date().toISOString().split('T')[0],
+        startTime,
+        endTime,
+        durationDays: durationDays || 1,
+        rentalPrice: rentalPrice || 2500,
+        depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
+        hasDelivery: Boolean(hasDelivery),
+        deliveryFee: hasDelivery ? 350 : 0,
+        deliveryAddress,
+        pickupAddress: pickupAddress || deliveryAddress,
+        deliveryLat: deliveryLat ? Number(deliveryLat) : undefined,
+        deliveryLng: deliveryLng ? Number(deliveryLng) : undefined,
+        pickupLat: pickupLat ? Number(pickupLat) : undefined,
+        pickupLng: pickupLng ? Number(pickupLng) : undefined,
+        sameAsDelivery: Boolean(sameAsDelivery),
+        estimatedTotal: estimatedTotal || (rentalPrice + (hasDelivery ? 350 : 0)),
+        status: 'UPCOMING',
+        createdAt: new Date().toISOString(),
+        dlDocUrl: req.body.dlDocUrl || undefined,
+        aadhaarDocUrl: req.body.aadhaarDocUrl || undefined,
+        dlNumber: req.body.dlNumber || undefined,
+        aadhaarNumber: req.body.aadhaarNumber || undefined,
+        paymentMethod: req.body.paymentMethod || 'CASHFREE',
+        paymentStatus: req.body.paymentStatus || 'PAID',
+        paymentId: req.body.paymentId || `CF_TXN_${Date.now()}`,
+        cashfreeBeneficiaryId: req.body.cashfreeBeneficiaryId || undefined
+    };
+    memoryBookings.set(id, newBooking);
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        booking: newBooking
+    });
+}));
+/**
+ * POST /api/dealer/payments/create-order
+ * Create an official Cashfree Payment Gateway order and return payment_session_id
+ */
+router.post('/payments/create-order', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const { amount, customerName, customerPhone, customerEmail, carId, dealerId, returnUrl, appId, secretKey } = req.body;
+        const orderId = `order_ab_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        const pgResult = yield (0, cashfreePG_service_1.createCashfreePGOrder)({
+            appId,
+            secretKey,
+            orderId,
+            orderAmount: Number(amount) || 1,
+            orderCurrency: 'INR',
+            customerDetails: {
+                customerId: (customerPhone || customerEmail || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_'),
+                customerPhone: customerPhone || '9876543210',
+                customerEmail: customerEmail || 'customer@afterbrakes.com',
+                customerName: customerName || 'Valued Customer'
+            },
+            returnUrl: returnUrl || `${process.env.FRONTEND_URL || 'https://afterbrakes.in'}/bookings`
+        });
+        if (pgResult.success && pgResult.paymentSessionId) {
+            return res.json({
+                success: true,
+                orderId: pgResult.orderId,
+                paymentSessionId: pgResult.paymentSessionId
+            });
+        }
+        return res.status(400).json({
+            success: false,
+            message: pgResult.message || 'Failed to create Cashfree checkout session',
+            raw: pgResult.raw
+        });
+    }
+    catch (err) {
+        console.error('[Dealer Route] Error creating Cashfree order:', err);
+        return res.status(500).json({
+            success: false,
+            message: err.message || 'Internal error creating Cashfree payment session'
+        });
+    }
+}));
+/**
+ * POST /api/dealer/send-invoice
+ * Send invoice PDF and summary via email
+ */
+router.post('/send-invoice', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const { email, customerName, vehicleName, invoiceNum, totalAmount, depositAmount, pdfBase64, startDate, endDate, startTime, endTime } = req.body;
+        if (!email) {
+            return res.status(400).json({ success: false, error: 'Recipient email address is required' });
+        }
+        const result = yield (0, email_1.sendInvoiceEmail)({
+            toEmail: email,
+            customerName: customerName || 'Valued Customer',
+            vehicleName: vehicleName || 'Vehicle',
+            invoiceNum: invoiceNum || 'AB-INV',
+            totalAmount: Number(totalAmount) || 0,
+            depositAmount: depositAmount ? Number(depositAmount) : undefined,
+            startDate,
+            endDate,
+            startTime,
+            endTime,
+            pdfBase64
+        });
+        return res.json({
+            success: true,
+            message: `Invoice sent successfully to ${email}`,
+            result
+        });
+    }
+    catch (err) {
+        console.error('[Dealer Route] Error sending invoice:', err);
+        return res.status(500).json({
+            success: false,
+            error: err.message || 'Failed to dispatch invoice email'
+        });
+    }
+}));
+/**
+ * POST /api/dealer/admin/verify
+ * Integration point for administrative verification of dealer or vehicle
+ */
+router.post('/admin/verify', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { targetType, targetId, decision, rejectionReason } = req.body;
+    if (targetType === 'dealer') {
+        const dealer = memoryDealers.get(targetId);
+        if (!dealer)
+            return res.status(404).json({ success: false, message: 'Dealer not found' });
+        dealer.applicationStatus = decision;
+        dealer.identityStatus = decision === 'APPROVED' ? 'APPROVED' : 'ACTION_REQUIRED';
+        if (rejectionReason)
+            dealer.rejectionReason = rejectionReason;
+        memoryDealers.set(targetId, dealer);
+        (0, exports.saveStoreToDisk)();
+        return res.json({ success: true, dealer });
+    }
+    else if (targetType === 'vehicle') {
+        const vehicle = memoryVehicles.get(targetId);
+        if (!vehicle)
+            return res.status(404).json({ success: false, message: 'Vehicle not found' });
+        vehicle.listingStatus = decision;
+        memoryVehicles.set(targetId, vehicle);
+        (0, exports.saveStoreToDisk)();
+        return res.json({ success: true, vehicle });
+    }
+    return res.status(400).json({ success: false, message: 'Invalid targetType' });
+}));
+/**
+ * POST /api/dealer/rate & POST /api/dealer/:id/rate
+ * Allows customer to rate a dealer (1-5 stars) after a drive
+ */
+const handleRateDealer = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const targetId = req.params.id || req.body.dealerId;
+    const { rating, bookingId, feedback } = req.body;
+    const numRating = Number(rating);
+    if (isNaN(numRating) || numRating < 1 || numRating > 5) {
+        return res.status(400).json({
+            success: false,
+            message: 'Rating must be a number between 1 and 5 stars'
+        });
+    }
+    // Find dealer in memory store
+    let dealer;
+    if (targetId) {
+        dealer = memoryDealers.get(targetId);
+        if (!dealer) {
+            for (const d of memoryDealers.values()) {
+                if (d.id === targetId || d.userId === targetId || ((_a = d.businessName) === null || _a === void 0 ? void 0 : _a.toLowerCase()) === (targetId === null || targetId === void 0 ? void 0 : targetId.toLowerCase())) {
+                    dealer = d;
+                    break;
+                }
+            }
+        }
+    }
+    // Fallback to single dealer in store if only one exists
+    if (!dealer && memoryDealers.size > 0) {
+        dealer = Array.from(memoryDealers.values())[0];
+    }
+    if (!dealer) {
+        return res.status(404).json({
+            success: false,
+            message: 'Dealer not found'
+        });
+    }
+    const curRating = typeof dealer.rating === 'number' ? dealer.rating : 0;
+    const curCount = typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0;
+    const newCount = curCount + 1;
+    const newAvg = curCount === 0
+        ? Math.round(numRating * 10) / 10
+        : Math.round(((curRating * curCount + numRating) / newCount) * 10) / 10;
+    dealer.rating = newAvg;
+    dealer.ratingCount = newCount;
+    dealer.updatedAt = new Date().toISOString();
+    memoryDealers.set(dealer.id, dealer);
+    // If bookingId was passed, also mark booking as rated in memory store
+    if (bookingId) {
+        const booking = memoryBookings.get(bookingId);
+        if (booking) {
+            booking.rated = true;
+            booking.rating = numRating;
+            booking.ratingFeedback = feedback;
+            memoryBookings.set(bookingId, booking);
+        }
+    }
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        message: 'Rating submitted successfully',
+        dealerId: dealer.id,
+        businessName: dealer.businessName,
+        rating: dealer.rating,
+        ratingCount: dealer.ratingCount
+    });
+});
+router.post('/rate', handleRateDealer);
+router.post('/:id/rate', handleRateDealer);
+/**
+ * GET /api/dealer/search & GET /api/dealers/search
+ * Dynamic customer exploration endpoint querying all real registered dealers and approved cars
+ */
+router.get('/search', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
+    const { location = '', startDate = '', endDate = '', vehicleType, userLat, userLng, lat, lng, manufacturer, model, transmission, seats, maxPrice, deliveryType, maxDistance } = req.query;
+    const targetLat = Number(userLat || lat);
+    const targetLng = Number(userLng || lng);
+    const hasUserCoords = !isNaN(targetLat) && !isNaN(targetLng) && targetLat !== 0;
+    const results = [];
+    for (const dealer of memoryDealers.values()) {
+        if (dealer.applicationStatus === 'DRAFT')
+            continue;
+        // If dealer has marked shop closure on any date within requested search dates, do not show!
+        if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
+            const sStart = String(startDate).slice(0, 10);
+            const sEnd = String(endDate).slice(0, 10);
+            const isShopClosed = dealer.closedDates.some(cd => {
+                const d = String(cd).slice(0, 10);
+                return d >= sStart && d <= sEnd;
+            });
+            if (isShopClosed) {
+                continue;
+            }
+        }
+        // Only approved dealers or dealers with vehicles
+        let allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+        if (allCars.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
+            allCars = Array.from(memoryVehicles.values());
+        }
+        // Filter cars: must be APPROVED and not in MAINTENANCE
+        const approvedCars = allCars.filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) &&
+            String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' &&
+            String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED');
+        if (approvedCars.length === 0)
+            continue;
+        // Check date conflict with active bookings and map proper car details
+        const mappedCars = approvedCars.map(v => {
+            var _a;
+            const isBooked = (startDate && endDate) ? Array.from(memoryBookings.values()).some(b => {
+                if (b.status === 'CANCELLED')
+                    return false;
+                const appliesToVehicle = b.vehicleId === v.id || (allCars.length === 1 && (!b.vehicleId || b.vehicleId === 'veh-test-booking' || b.dealerId === v.dealerId));
+                if (!appliesToVehicle)
+                    return false;
+                const sStart = String(startDate).slice(0, 10);
+                const sEnd = String(endDate).slice(0, 10);
+                const bStart = String(b.startDate).slice(0, 10);
+                const bEnd = String(b.endDate).slice(0, 10);
+                if (!bStart || !bEnd)
+                    return false;
+                return (sStart <= bEnd && sEnd >= bStart);
+            }) : false;
+            return {
+                id: v.id,
+                vehicleType: v.vehicleType || 'car',
+                cc: v.cc || '',
+                manufacturer: v.manufacturer,
+                model: v.model,
+                variant: v.variant || '',
+                year: v.year,
+                fuelType: v.fuelType,
+                transmission: v.transmission,
+                seats: v.seats,
+                pricePerDay: v.pricePerDay,
+                discountedPrice: v.discountedPrice !== undefined && Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined,
+                rcNumber: v.rcNumber || '',
+                plateNumber: v.rcNumber || '',
+                availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+                deliveryOption: v.deliveryOption || 'delivery_and_pickup',
+                isSanitized: (_a = v.isSanitized) !== null && _a !== void 0 ? _a : true,
+                sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
+                dealerName: dealer.businessName,
+                dealerId: dealer.id,
+                dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
+                dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+                dealerTimingFrom: dealer.timingFrom || '9:00 AM',
+                dealerTimingTo: dealer.timingTo || '9:00 PM',
+                dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+                dealerClosedDates: dealer.closedDates || [],
+                isBooked,
+                depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
+                hourlyRates: v.hourlyRates || undefined,
+                photos: v.photos && v.photos.length > 0 ? v.photos : [
+                    'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
+                ]
+            };
+        });
+        // If dates are specified, completely exclude booked cars so they are not shown!
+        let filteredCars = (startDate && endDate)
+            ? mappedCars.filter(c => !c.isBooked)
+            : mappedCars;
+        // Filter by vehicle type (cars vs bikes)
+        if (vehicleType === 'bikes') {
+            filteredCars = filteredCars.filter(c => c.vehicleType === 'bike');
+        }
+        else if (vehicleType === 'cars') {
+            filteredCars = filteredCars.filter(c => c.vehicleType !== 'bike');
+        }
+        // Apply customer filters
+        if (manufacturer && typeof manufacturer === 'string' && manufacturer.trim()) {
+            filteredCars = filteredCars.filter(c => c.manufacturer.toLowerCase() === manufacturer.toLowerCase());
+        }
+        if (model && typeof model === 'string' && model.trim()) {
+            filteredCars = filteredCars.filter(c => c.model.toLowerCase() === model.toLowerCase());
+        }
+        if (transmission && typeof transmission === 'string' && transmission !== 'Any' && transmission.trim() !== '') {
+            const transLower = transmission.toLowerCase().trim();
+            const scootyKeywords = ['activa', 'jupiter', 'vespa', 'access', 'ntorq', 'dio', 'burgman', 'fascino', 'chetak', 'ola', 'ather', 'scooty', 'scooter'];
+            if (transLower === 'scooty') {
+                filteredCars = filteredCars.filter(c => {
+                    const t = (c.transmission || '').toLowerCase();
+                    const m = (c.model || '').toLowerCase();
+                    return t === 'automatic' || t === 'scooty' || scootyKeywords.some(k => m.includes(k));
+                });
+            }
+            else if (transLower === 'bike') {
+                filteredCars = filteredCars.filter(c => {
+                    const t = (c.transmission || '').toLowerCase();
+                    const m = (c.model || '').toLowerCase();
+                    const isScoot = t === 'automatic' || t === 'scooty' || scootyKeywords.some(k => m.includes(k));
+                    return !isScoot;
+                });
+            }
+            else {
+                filteredCars = filteredCars.filter(c => (c.transmission || '').toLowerCase() === transLower);
+            }
+        }
+        if (seats) {
+            if (seats === '4/5')
+                filteredCars = filteredCars.filter(c => c.seats <= 5);
+            else if (seats === '6/7')
+                filteredCars = filteredCars.filter(c => c.seats >= 6);
+        }
+        if (maxPrice && !isNaN(Number(maxPrice))) {
+            filteredCars = filteredCars.filter(c => {
+                const effectivePrice = c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay
+                    ? c.discountedPrice
+                    : c.pricePerDay;
+                return effectivePrice <= Number(maxPrice);
+            });
+        }
+        if (filteredCars.length === 0)
+            continue;
+        // Calculate distance
+        let distanceKm;
+        if (hasUserCoords && dealer.latitude && dealer.longitude) {
+            distanceKm = (0, exports.calculateHaversineKm)(targetLat, targetLng, dealer.latitude, dealer.longitude);
+        }
+        if (deliveryType === 'delivery' && distanceKm !== undefined && distanceKm > 5.0) {
+            continue;
+        }
+        if (maxDistance && !isNaN(Number(maxDistance)) && distanceKm !== undefined && distanceKm > Number(maxDistance)) {
+            continue;
+        }
+        results.push({
+            id: dealer.id,
+            name: dealer.businessName,
+            location: dealer.locality ? `${dealer.locality}, ${dealer.city}` : (dealer.city || dealer.fullAddress || 'Chennai'),
+            address: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || dealer.street,
+            fullAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || dealer.street,
+            coordinates: { lat: dealer.latitude, lng: dealer.longitude },
+            rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+            ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+            image: dealer.shopPhoto || ((_b = (_a = filteredCars[0]) === null || _a === void 0 ? void 0 : _a.photos) === null || _b === void 0 ? void 0 : _b[0]) || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
+            startingPrice: Math.min(...filteredCars.map(c => c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay ? c.discountedPrice : c.pricePerDay)),
+            cars: filteredCars,
+            distanceKm,
+            timingFrom: dealer.timingFrom || '9:00 AM',
+            timingTo: dealer.timingTo || '9:00 PM',
+            shopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+            closedDates: dealer.closedDates || []
+        });
+    }
+    // Sort near to far
+    results.sort((a, b) => { var _a, _b; return ((_a = a.distanceKm) !== null && _a !== void 0 ? _a : 999) - ((_b = b.distanceKm) !== null && _b !== void 0 ? _b : 999); });
+    return res.json(results);
+}));
+/**
+ * GET /api/dealer/filter-options & GET /api/dealers/filter-options & /public/filter-options
+ * Dynamic filter options based strictly on currently listed vehicles from dealers
+ */
+router.get(['/filter-options', '/public/filter-options'], (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { vehicleType = 'cars' } = req.query;
+    const manufacturersSet = new Set();
+    const modelsMap = {};
+    const transmissionsSet = new Set();
+    const fuelTypesSet = new Set();
+    let minPrice = Infinity;
+    let maxPrice = 0;
+    let count = 0;
+    for (const v of memoryVehicles.values()) {
+        if (v.listingStatus === 'REJECTED' || v.listingStatus === 'DRAFT')
+            continue;
+        if (String(v.availabilityStatus || '').toUpperCase() === 'MAINTENANCE')
+            continue;
+        if (String(v.availabilityStatus || '').toUpperCase() === 'UNLISTED')
+            continue;
+        const isBike = v.vehicleType === 'bike';
+        if (vehicleType === 'bikes' && !isBike)
+            continue;
+        if (vehicleType === 'cars' && isBike)
+            continue;
+        const manu = (v.manufacturer || '').trim();
+        const mod = (v.model || '').trim();
+        if (manu) {
+            manufacturersSet.add(manu);
+            if (!modelsMap[manu]) {
+                modelsMap[manu] = new Set();
+            }
+            if (mod) {
+                modelsMap[manu].add(mod);
+            }
+        }
+        if (v.transmission) {
+            transmissionsSet.add(v.transmission.trim());
+        }
+        if (v.fuelType) {
+            fuelTypesSet.add(v.fuelType.trim());
+        }
+        const effectivePrice = (v.discountedPrice && v.discountedPrice > 0 && v.discountedPrice < v.pricePerDay)
+            ? v.discountedPrice
+            : v.pricePerDay;
+        if (typeof effectivePrice === 'number' && effectivePrice > 0) {
+            if (effectivePrice < minPrice)
+                minPrice = effectivePrice;
+            if (effectivePrice > maxPrice)
+                maxPrice = effectivePrice;
+        }
+        count++;
+    }
+    const manufacturers = Array.from(manufacturersSet).sort();
+    const models = {};
+    for (const [m, mSet] of Object.entries(modelsMap)) {
+        models[m] = Array.from(mSet).sort();
+    }
+    return res.json({
+        success: true,
+        vehicleType,
+        totalVehicles: count,
+        manufacturers,
+        models,
+        transmissions: Array.from(transmissionsSet),
+        fuelTypes: Array.from(fuelTypesSet),
+        minPrice: minPrice === Infinity ? (vehicleType === 'bikes' ? 300 : 1000) : minPrice,
+        maxPrice: maxPrice === 0 ? (vehicleType === 'bikes' ? 5000 : 20000) : maxPrice
+    });
+}));
+/**
+ * POST /api/dealer/sync
+ * Two-way sync of dealer profile & fleet between client and server
+ */
+router.post('/sync', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { profile, vehicles, branches } = req.body;
+    const dealerId = (0, exports.getDealerId)(req);
+    if (profile) {
+        const existing = memoryDealers.get(dealerId);
+        memoryDealers.set(dealerId, {
+            id: dealerId,
+            userId: req.userId || (existing === null || existing === void 0 ? void 0 : existing.userId) || 'current-user',
+            businessName: profile.businessName || (existing === null || existing === void 0 ? void 0 : existing.businessName) || 'After Brakes Partner',
+            country: profile.country || (existing === null || existing === void 0 ? void 0 : existing.country) || 'India',
+            timingFrom: profile.timingFrom || (existing === null || existing === void 0 ? void 0 : existing.timingFrom),
+            timingTo: profile.timingTo || (existing === null || existing === void 0 ? void 0 : existing.timingTo),
+            shopTimings: profile.shopTimings || (existing === null || existing === void 0 ? void 0 : existing.shopTimings),
+            closedDates: Array.isArray(profile.closedDates) ? profile.closedDates : ((existing === null || existing === void 0 ? void 0 : existing.closedDates) || []),
+            street: profile.street || (existing === null || existing === void 0 ? void 0 : existing.street) || 'Main Road',
+            city: profile.city || (existing === null || existing === void 0 ? void 0 : existing.city) || 'Chennai',
+            state: profile.state || (existing === null || existing === void 0 ? void 0 : existing.state) || 'Tamil Nadu',
+            pincode: profile.pincode || (existing === null || existing === void 0 ? void 0 : existing.pincode) || '600001',
+            latitude: Number(profile.latitude) || (existing === null || existing === void 0 ? void 0 : existing.latitude) || 12.8534106,
+            longitude: Number(profile.longitude) || (existing === null || existing === void 0 ? void 0 : existing.longitude) || 80.0680474,
+            fullAddress: profile.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+            shopPhoto: profile.shopPhoto || (existing === null || existing === void 0 ? void 0 : existing.shopPhoto),
+            rating: typeof (existing === null || existing === void 0 ? void 0 : existing.rating) === 'number' ? existing.rating : (typeof profile.rating === 'number' ? profile.rating : 0),
+            ratingCount: typeof (existing === null || existing === void 0 ? void 0 : existing.ratingCount) === 'number' ? existing.ratingCount : (typeof profile.ratingCount === 'number' ? profile.ratingCount : 0),
+            applicationStatus: 'APPROVED',
+            identityStatus: 'APPROVED',
+            locationStatus: 'APPROVED',
+            createdAt: (existing === null || existing === void 0 ? void 0 : existing.createdAt) || new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        });
+    }
+    if (Array.isArray(branches)) {
+        for (const b of branches) {
+            if (b && b.id && b.applicationStatus !== 'DRAFT') {
+                const existingB = memoryDealers.get(b.id);
+                memoryDealers.set(b.id, Object.assign(Object.assign(Object.assign({}, existingB), b), { userId: req.userId || b.userId || 'current-user', applicationStatus: 'APPROVED', identityStatus: 'APPROVED', locationStatus: 'APPROVED', updatedAt: new Date().toISOString() }));
+            }
+        }
+    }
+    if (Array.isArray(vehicles)) {
+        for (const v of vehicles) {
+            if (v && v.id) {
+                memoryVehicles.set(v.id, Object.assign(Object.assign({}, v), { dealerId: v.dealerId || dealerId, listingStatus: v.listingStatus || 'APPROVED', availabilityStatus: v.availabilityStatus || 'AVAILABLE', pricePerDay: Number(v.pricePerDay) || 2500, discountedPrice: v.discountedPrice !== undefined && Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined, depositAmount: v.depositAmount !== undefined ? Number(v.depositAmount) : 0, hourlyRates: v.hourlyRates || undefined, updatedAt: new Date().toISOString() }));
+            }
+        }
+    }
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        message: 'Synced successfully',
+        dealer: memoryDealers.get(dealerId),
+        vehicles: Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealerId)
+    });
+}));
+/**
+ * GET /api/dealer/public/approved-dealers
+ * Returns list of approved dealers & approved vehicles for Explore page integration
+ */
+router.get('/public/approved-dealers', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
+    const { startDate = '', endDate = '', vehicleType } = req.query;
+    const approvedDealers = [];
+    for (const dealer of memoryDealers.values()) {
+        if (dealer.applicationStatus === 'DRAFT')
+            continue;
+        // If dealer has marked shop closure on any date within requested search dates, do not show!
+        if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
+            const sStart = String(startDate).slice(0, 10);
+            const sEnd = String(endDate).slice(0, 10);
+            const isShopClosed = dealer.closedDates.some(cd => {
+                const d = String(cd).slice(0, 10);
+                return d >= sStart && d <= sEnd;
+            });
+            if (isShopClosed) {
+                continue;
+            }
+        }
+        if (dealer.applicationStatus === 'APPROVED' || memoryDealers.size <= 1) {
+            let allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+            if (allCars.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
+                allCars = Array.from(memoryVehicles.values());
+            }
+            const approvedCars = allCars
+                .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
+                .map(v => {
+                var _a;
+                const isBooked = (startDate && endDate) ? Array.from(memoryBookings.values()).some(b => {
+                    if (b.status === 'CANCELLED')
+                        return false;
+                    const appliesToVehicle = b.vehicleId === v.id || (allCars.length === 1 && (!b.vehicleId || b.vehicleId === 'veh-test-booking' || b.dealerId === v.dealerId));
+                    if (!appliesToVehicle)
+                        return false;
+                    const sStart = String(startDate).slice(0, 10);
+                    const sEnd = String(endDate).slice(0, 10);
+                    const bStart = String(b.startDate).slice(0, 10);
+                    const bEnd = String(b.endDate).slice(0, 10);
+                    if (!bStart || !bEnd)
+                        return false;
+                    return (sStart <= bEnd && sEnd >= bStart);
+                }) : false;
+                return {
+                    id: v.id,
+                    vehicleType: v.vehicleType || 'car',
+                    cc: v.cc || '',
+                    manufacturer: v.manufacturer,
+                    model: v.model,
+                    variant: v.variant || '',
+                    fuelType: v.fuelType,
+                    transmission: v.transmission,
+                    year: v.year,
+                    seats: v.seats,
+                    pricePerDay: v.pricePerDay,
+                    discountedPrice: v.discountedPrice !== undefined && Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined,
+                    rcNumber: v.rcNumber || '',
+                    plateNumber: v.rcNumber || '',
+                    availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+                    deliveryOption: v.deliveryOption || 'delivery_and_pickup',
+                    isSanitized: (_a = v.isSanitized) !== null && _a !== void 0 ? _a : true,
+                    sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
+                    dealerName: dealer.businessName,
+                    dealerId: dealer.id,
+                    dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
+                    dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+                    dealerTimingFrom: dealer.timingFrom || '9:00 AM',
+                    dealerTimingTo: dealer.timingTo || '9:00 PM',
+                    dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+                    dealerClosedDates: dealer.closedDates || [],
+                    dealerPhone: dealer.phone || '+91 7305260551',
+                    dealerEmail: dealer.email || 'veeeeshaaaal@gmail.com',
+                    isBooked,
+                    depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
+                    hourlyRates: v.hourlyRates || undefined,
+                    photos: v.photos && v.photos.length > 0 ? v.photos : [
+                        'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
+                    ]
+                };
+            });
+            let availableCars = (startDate && endDate)
+                ? approvedCars.filter(c => !c.isBooked)
+                : approvedCars;
+            if (vehicleType === 'bikes') {
+                availableCars = availableCars.filter(c => c.vehicleType === 'bike');
+            }
+            else if (vehicleType === 'cars') {
+                availableCars = availableCars.filter(c => c.vehicleType !== 'bike');
+            }
+            if (availableCars.length > 0) {
+                approvedDealers.push({
+                    id: dealer.id,
+                    name: dealer.businessName,
+                    location: `${dealer.locality || dealer.street || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
+                    address: dealer.fullAddress || `${dealer.street || dealer.locality || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
+                    fullAddress: dealer.fullAddress || `${dealer.street || dealer.locality || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
+                    coordinates: { lat: dealer.latitude, lng: dealer.longitude },
+                    rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+                    ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+                    image: dealer.shopPhoto || ((_b = (_a = availableCars[0]) === null || _a === void 0 ? void 0 : _a.photos) === null || _b === void 0 ? void 0 : _b[0]) || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
+                    startingPrice: Math.min(...availableCars.map(c => c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay ? c.discountedPrice : c.pricePerDay)),
+                    cars: availableCars,
+                    timingFrom: dealer.timingFrom || '9:00 AM',
+                    timingTo: dealer.timingTo || '9:00 PM',
+                    shopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+                    closedDates: dealer.closedDates || []
+                });
+            }
+        }
+    }
+    return res.json({
+        success: true,
+        dealers: approvedDealers
+    });
+}));
+exports.default = router;

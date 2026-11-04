@@ -20,6 +20,28 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import ScrollToTop from './components/common/ScrollToTop';
 
+// Route guard: only allow authenticated users to access core customer app
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem('token');
+  if (!token) {
+    return <Navigate to="/auth" replace />;
+  }
+  return <>{children}</>;
+}
+
+// Public auth guard: logged-in users are redirected directly to /explore unless handling OAuth callback
+function PublicAuthRoute({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem('token');
+  const isOAuthCallback =
+    window.location.search.includes('token=') ||
+    window.location.search.includes('error=') ||
+    window.location.search.includes('google_otp=');
+  if (token && !isOAuthCallback) {
+    return <Navigate to="/explore" replace />;
+  }
+  return <>{children}</>;
+}
+
 function App() {
   const [loading, setLoading] = useState(true);
   const [isExiting, setIsExiting] = useState(false);
@@ -76,7 +98,7 @@ function App() {
             {/* Global one-time cookie consent banner (inside Router for navigation support) */}
             <CookieBanner />
             <Routes>
-              <Route path="/auth" element={<Auth />} />
+              <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
               <Route path="/payment" element={<PaymentPlaceholder />} />
               <Route path="/dealer/onboard" element={<DealerOnboarding />} />
               <Route path="/dealer/dashboard" element={<DealerDashboard />} />
@@ -84,7 +106,7 @@ function App() {
               {/* Legal pages */}
               <Route path="/legal" element={<LegalPage side="customer" />} />
               <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
-              <Route element={<MainLayout />}>
+              <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
                 <Route path="/explore" element={<Explore />} />
                 <Route path="/bookings" element={<Bookings />} />
                 <Route path="/wishlists" element={<Wishlists />} />

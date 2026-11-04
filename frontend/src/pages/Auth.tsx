@@ -49,11 +49,18 @@ export default function Auth() {
     document.body.style.backgroundColor = '#1E1E1E';
     document.documentElement.style.backgroundColor = '#1E1E1E';
 
+    const existingToken = localStorage.getItem('token');
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
     const urlError = params.get('error');
     const googleOtp = params.get('google_otp');
     const paramEmail = params.get('email');
+
+    // If user is already authenticated and not in an OAuth callback, go straight to explore
+    if (existingToken && !token && !urlError && !googleOtp) {
+      window.location.replace('/explore');
+      return;
+    }
 
     // Clean URL immediately regardless of outcome
     if (token || urlError || googleOtp) {
@@ -153,15 +160,17 @@ export default function Auth() {
 
     setHasEmailError(false);
     setError('');
-    setOtp('');
-    // Instantaneous transition to OTP step for zero perception latency
-    setStep('OTP');
-    setResendCooldown(60);
+    setLoading(true);
 
     try {
       await axios.post(`${API_URL}/auth/send-otp`, { email: cleanEmail });
+      setOtp('');
+      setStep('OTP');
+      setResendCooldown(60);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to send OTP. Please try again.');
+      setError(err.response?.data?.message || 'Failed to send verification code. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
