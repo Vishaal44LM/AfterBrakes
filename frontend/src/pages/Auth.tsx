@@ -15,6 +15,8 @@ export default function Auth() {
   const [hasEmailError, setHasEmailError] = useState(false);
   const [hasOtpError, setHasOtpError] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(60);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
 
   // Silently ping backend so it is warm and awake before user clicks Google Login
   useEffect(() => {
@@ -72,10 +74,16 @@ export default function Auth() {
 
     if (googleOtp === 'true' && paramEmail) {
       setEmail(paramEmail);
+      sessionStorage.setItem('pending_auth_email', paramEmail);
       setStep('OTP');
-      setResendCooldown(60);
+      setResendCooldown(30);
       setGoogleLoading(false);
       return;
+    }
+
+    const storedPendingEmail = sessionStorage.getItem('pending_auth_email');
+    if (storedPendingEmail && !paramEmail) {
+      setEmail(storedPendingEmail);
     }
 
     if (token) {
@@ -196,18 +204,27 @@ export default function Auth() {
   };
 
   const handleResendOtp = async () => {
-    if (resendCooldown > 0) return;
+    if (resendCooldown > 0 || resendLoading) return;
+    const targetEmail = (email || sessionStorage.getItem('pending_auth_email') || '').trim();
+    if (!targetEmail) {
+      setError('Email address not found. Please go back and enter your email.');
+      return;
+    }
+
     setError('');
-    
-    // Optimistic UI update for instant responsiveness
-    setResendCooldown(60);
-    
+    setSuccessMessage('');
+    setResendLoading(true);
+
     try {
-      await axios.post(`${API_URL}/auth/send-otp`, { email });
+      await axios.post(`${API_URL}/auth/send-otp`, { email: targetEmail });
+      setResendCooldown(60);
+      setSuccessMessage('A new 6-digit code has been sent to your email.');
+      setTimeout(() => setSuccessMessage(''), 5000);
     } catch (err: any) {
-      // Revert if API fails
       setResendCooldown(0);
       setError(err.response?.data?.message || 'Failed to resend OTP. Please try again.');
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -345,6 +362,12 @@ export default function Auth() {
             </div>
           )}
 
+          {successMessage && (
+            <div className="mb-6 p-3 bg-emerald-950/50 border border-emerald-500/60 rounded-xl text-xs text-emerald-200 text-center animate-in fade-in slide-in-from-top-1">
+              {successMessage}
+            </div>
+          )}
+
           {step === 'EMAIL' ? (
             <form onSubmit={handleContinue} className="space-y-4">
               <div>
@@ -456,7 +479,12 @@ export default function Auth() {
               </button>
 
               <div className="text-center pt-2">
-                {resendCooldown > 0 ? (
+                {resendLoading ? (
+                  <div className="flex items-center justify-center space-x-2 text-sm text-gray-300">
+                    <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                    <span>Sending new code...</span>
+                  </div>
+                ) : resendCooldown > 0 ? (
                   <p className="text-sm text-gray-500 font-medium">
                     Resend code in <span className="text-gray-300">{resendCooldown}s</span>
                   </p>
@@ -464,7 +492,7 @@ export default function Auth() {
                   <button
                     type="button"
                     onClick={handleResendOtp}
-                    className="text-sm text-white font-bold hover:underline"
+                    className="text-sm text-white font-bold hover:underline cursor-pointer"
                   >
                     Resend Code
                   </button>

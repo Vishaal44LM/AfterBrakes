@@ -141,9 +141,13 @@ export const generateAndSendOTP = async (
 
   if (asyncDelivery) {
     // Non-blocking email dispatch: fire email in background without delaying HTTP redirect!
-    sendOTP(cleanEmail, code).catch((err) => {
-      console.error(`[Email Service Background] Failed to deliver OTP email to ${cleanEmail}:`, err?.message || err);
-    });
+    sendOTP(cleanEmail, code)
+      .then((msgId) => {
+        console.log(`[Email Service Background] OTP email successfully delivered to ${cleanEmail}. MessageId: ${msgId}`);
+      })
+      .catch((err) => {
+        console.error(`[Email Service Background] Failed to deliver OTP email to ${cleanEmail}:`, err?.message || err);
+      });
     return { code, previewUrl: null };
   }
 
@@ -172,7 +176,7 @@ export const requestOTP = async (req: Request, res: Response): Promise<void> => 
     }
 
     try {
-      const { previewUrl } = await generateAndSendOTP(cleanEmail);
+      const { previewUrl } = await generateAndSendOTP(cleanEmail, undefined, true);
       res.status(200).json({ 
         message: 'OTP sent successfully',
         previewUrl 

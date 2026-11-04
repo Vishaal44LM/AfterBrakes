@@ -3,7 +3,7 @@ import nodemailer, { Transporter } from 'nodemailer';
 import { AFTERBRAKES_TILLANA_LOGO_BASE64 } from '../assets/tillanaLogoBase64';
 
 // Fast IPv4 cache for smtp.gmail.com to eliminate 20+ second OS DNS delay on macOS/Render
-let cachedSmtpIp = '192.178.211.109';
+let cachedSmtpIp = '192.178.211.108';
 const refreshSmtpIp = () => {
   dns.resolve4('smtp.gmail.com', (err, addrs) => {
     if (!err && addrs && addrs.length > 0) {
@@ -14,7 +14,7 @@ const refreshSmtpIp = () => {
 refreshSmtpIp();
 setInterval(refreshSmtpIp, 5 * 60 * 1000); // refresh every 5 min
 
-export function getMailTransporter(): Transporter | null {
+export function getMailTransporter(useDirectHost = false): Transporter | null {
   const user = (process.env.SMTP_USER || 'afterbrakes@gmail.com').trim();
   const rawPass = process.env.SMTP_PASS || '';
   const pass = rawPass.replace(/^["']|["']$/g, '').trim();
@@ -23,16 +23,16 @@ export function getMailTransporter(): Transporter | null {
     return null;
   }
 
-  // Use direct IPv4 with explicit TLS servername for 10x faster connection (<3s vs 25s)
-  // and fresh connection per email to avoid Gmail idle pool timeout/ECONNRESET errors
+  const host = useDirectHost ? 'smtp.gmail.com' : (cachedSmtpIp || 'smtp.gmail.com');
+
   return nodemailer.createTransport({
-    host: cachedSmtpIp || 'smtp.gmail.com',
+    host,
     port: 587,
     secure: false,
     auth: { user, pass },
-    connectionTimeout: 8000,
-    greetingTimeout: 5000,
-    socketTimeout: 10000,
+    connectionTimeout: 20000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000,
     tls: {
       servername: 'smtp.gmail.com',
       rejectUnauthorized: false
@@ -42,49 +42,59 @@ export function getMailTransporter(): Transporter | null {
 
 export const sendOTP = async (email: string, otp: string) => {
   console.log(`[Email Service] Attempting to send OTP ${otp} to ${email}`);
-  const transporter = getMailTransporter();
+  let transporter = getMailTransporter(false);
 
   if (transporter) {
-    try {
-      const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
-      const info = await transporter.sendMail({
-        from: `"After Brakes" <${fromEmail}>`,
-        to: email,
-        subject: `${otp} is your After Brakes verification code`,
-        priority: 'high',
-        headers: {
-          'X-Priority': '1',
-          'X-MSMail-Priority': 'High',
-          'Importance': 'high',
-        },
-        text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes. If you did not request this code, please ignore this email.`,
-        html: `
-          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px; border: 1px solid #282828;">
-            <div style="margin-bottom: 24px; text-align: left;">
-              <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; color: #2B5CE0;">After Brakes</h1>
-            </div>
-            <h2 style="font-size: 18px; font-weight: 700; color: #ffffff; margin-top: 0; margin-bottom: 8px;">Verification Code</h2>
-            <p style="font-size: 14px; color: #a0a0a0; margin-top: 0; margin-bottom: 24px; line-height: 1.5;">
-              Use the 6-digit code below to confirm your account and sign in to After Brakes.
-            </p>
-            <div style="background-color: #1c1c1c; border: 1px solid #333333; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
-              <span style="font-family: monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #ffffff;">${otp}</span>
-            </div>
-            <p style="font-size: 12px; color: #777777; margin-bottom: 20px; line-height: 1.5;">
-              This code will expire in <strong>10 minutes</strong>. For your security, never share this code with anyone.
-            </p>
-            <div style="border-top: 1px solid #282828; padding-top: 16px; font-size: 11px; color: #555555; text-align: center;">
-              After Brakes • Self-Drive Rentals &amp; Marketplace
-            </div>
+    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
+    const mailOptions = {
+      from: `"After Brakes" <${fromEmail}>`,
+      to: email,
+      subject: `${otp} is your After Brakes verification code`,
+      priority: 'high' as const,
+      headers: {
+        'X-Priority': '1',
+        'X-MSMail-Priority': 'High',
+        'Importance': 'high',
+      },
+      text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes. If you did not request this code, please ignore this email.`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px; border: 1px solid #282828;">
+          <div style="margin-bottom: 24px; text-align: left;">
+            <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; color: #2B5CE0;">After Brakes</h1>
           </div>
-        `
-      });
+          <h2 style="font-size: 18px; font-weight: 700; color: #ffffff; margin-top: 0; margin-bottom: 8px;">Verification Code</h2>
+          <p style="font-size: 14px; color: #a0a0a0; margin-top: 0; margin-bottom: 24px; line-height: 1.5;">
+            Use the 6-digit code below to confirm your account and sign in to After Brakes.
+          </p>
+          <div style="background-color: #1c1c1c; border: 1px solid #333333; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
+            <span style="font-family: monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #ffffff;">${otp}</span>
+          </div>
+          <p style="font-size: 12px; color: #777777; margin-bottom: 20px; line-height: 1.5;">
+            This code will expire in <strong>10 minutes</strong>. For your security, never share this code with anyone.
+          </p>
+          <div style="border-top: 1px solid #282828; padding-top: 16px; font-size: 11px; color: #555555; text-align: center;">
+            After Brakes • Self-Drive Rentals &amp; Marketplace
+          </div>
+        </div>
+      `
+    };
 
+    try {
+      const info = await transporter.sendMail(mailOptions);
       console.log(`[Email Service] OTP successfully delivered to ${email}. MessageId: ${info.messageId}`);
       return info.messageId;
-    } catch (err: any) {
-      console.error(`[Email Service] Failed to send OTP to ${email}:`, err.message || err);
-      throw err;
+    } catch (primaryErr: any) {
+      console.warn(`[Email Service] Primary SMTP send failed (${primaryErr?.message}), retrying directly with smtp.gmail.com...`);
+      try {
+        const fallbackTransporter = getMailTransporter(true);
+        if (!fallbackTransporter) throw primaryErr;
+        const info = await fallbackTransporter.sendMail(mailOptions);
+        console.log(`[Email Service] Fallback OTP successfully delivered to ${email}. MessageId: ${info.messageId}`);
+        return info.messageId;
+      } catch (fallbackErr: any) {
+        console.error(`[Email Service] Both primary and fallback failed to send OTP to ${email}:`, fallbackErr?.message || fallbackErr);
+        throw fallbackErr;
+      }
     }
   } else {
     // Fast path for development if no SMTP_PASS is configured
