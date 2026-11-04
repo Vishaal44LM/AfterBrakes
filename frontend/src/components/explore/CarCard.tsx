@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useWishlist } from '../../context/WishlistContext';
+import { preloadImages } from '../../utils/imagePreload';
 
 export interface Car {
   id: string;
@@ -66,6 +67,12 @@ export default function CarCard({
     ? car.photos
     : ["https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"];
 
+  useEffect(() => {
+    if (photos.length > 1) {
+      preloadImages(photos);
+    }
+  }, [photos]);
+
   const handlePrev = (e: React.MouseEvent) => {
     e.stopPropagation();
     setCurrentImage(prev => (prev === 0 ? photos.length - 1 : prev - 1));
@@ -104,11 +111,13 @@ export default function CarCard({
       </button>
 
       {/* Image Carousel */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl mb-3 bg-gray-200">
+      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl mb-3 bg-gray-900">
         <img 
           src={photos[currentImage]} 
           alt={`${car.manufacturer} ${car.model}`}
-          className="w-full h-full object-cover"
+          loading="eager"
+          decoding="async"
+          className="w-full h-full object-cover transition-opacity duration-150"
         />
 
         {/* Discount badge overlay */}

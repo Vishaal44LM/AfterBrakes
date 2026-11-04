@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useWishlist } from '../../context/WishlistContext';
 import DealerCard from '../../components/explore/DealerCard';
 import DealerView from '../../components/explore/DealerView';
@@ -8,10 +8,18 @@ import type { Dealer } from '../../services/exploreService';
 import type { Car } from '../../components/explore/CarCard';
 import { Heart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { preloadImages } from '../../utils/imagePreload';
 
 export default function Wishlists() {
   const { wishlistCars, wishlistDealers, toggleWishlistCar } = useWishlist();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (wishlistCars.length > 0) {
+      const photos = wishlistCars.flatMap(c => c.photos || []);
+      preloadImages(photos);
+    }
+  }, [wishlistCars]);
 
   const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
   const [detailCar, setDetailCar] = useState<Car | null>(null);
@@ -72,7 +80,13 @@ export default function Wishlists() {
                     onClick={() => setDetailCar(car)}
                   >
                     <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">
-                      <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover" />
+                      <img 
+                        src={car.photos[0]} 
+                        alt={car.model} 
+                        loading="eager"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-opacity duration-150" 
+                      />
                       <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
                         {car.fuelType}
                       </div>

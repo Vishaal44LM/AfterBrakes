@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { Star, Heart } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
+import { preloadImages } from '../../utils/imagePreload';
 
 export default function DealerCard({ 
   dealer, 
@@ -14,6 +16,13 @@ export default function DealerCard({
 }) {
   const { isDealerInWishlist, toggleWishlistDealer } = useWishlist();
   const isWishlisted = isDealerInWishlist(dealer.id);
+
+  useEffect(() => {
+    if (dealer.cars && dealer.cars.length > 0) {
+      const photos = dealer.cars.flatMap(c => c.photos || []);
+      preloadImages(photos);
+    }
+  }, [dealer.id]);
 
   const hourlyActive = isHourly ?? (sessionStorage.getItem('explore_is_hourly') === 'true');
   const computedHourlyRate = dealer.cars && dealer.cars.length > 0
@@ -34,11 +43,13 @@ export default function DealerCard({
       onClick={onClick} 
       className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-2.5 cursor-pointer group flex flex-col gap-2.5 transition-all duration-200 hover:bg-[#161616] hover:border-gray-700 shadow-sm"
     >
-      <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-gray-800">
+      <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-gray-900">
         <img 
           src={dealer.image} 
           alt={dealer.name} 
-          className="w-full h-full object-cover"
+          loading="eager"
+          decoding="async"
+          className="w-full h-full object-cover transition-opacity duration-150"
         />
         {(() => {
           const hasCars = dealer.cars.some(c => c.vehicleType !== 'bike');

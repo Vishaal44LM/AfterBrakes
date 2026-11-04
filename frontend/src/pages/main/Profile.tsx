@@ -167,6 +167,8 @@ export default function Profile() {
                 <img
                   src="/logo-icon.png"
                   alt="After Brakes"
+                  loading="eager"
+                  decoding="async"
                   className="h-8 w-auto object-contain inline-block"
                 />
                 ?

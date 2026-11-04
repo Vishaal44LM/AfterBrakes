@@ -124,7 +124,13 @@ export default function DealerView({
                 onClick={() => onCarClick(car)}
               >
                 <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">
-                   <img src={car.photos[0]} alt={car.model} className="w-full h-full object-cover" />
+                   <img 
+                     src={car.photos[0]} 
+                     alt={car.model} 
+                     loading="eager"
+                     decoding="async"
+                     className="w-full h-full object-cover transition-opacity duration-150" 
+                   />
                    <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
                      {car.fuelType}
                    </div>

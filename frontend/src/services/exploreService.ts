@@ -1,6 +1,7 @@
 import axios from 'axios';
 import type { Car } from '../components/explore/CarCard';
 import { calculateHaversineDistanceKm } from './deliveryService';
+import { preloadDealerImages } from '../utils/imagePreload';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -182,9 +183,12 @@ export const searchDealers = async (
       results.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
     }
 
+    preloadDealerImages(results);
     return results;
   } catch (error) {
-    return getLocalDealersFallback(coords, startDate, endDate);
+    const fallback = getLocalDealersFallback(coords, startDate, endDate);
+    preloadDealerImages(fallback);
+    return fallback;
   }
 };
 
@@ -329,6 +333,7 @@ function getLocalDealersFallback(
     }
   } catch {}
 
+  preloadDealerImages(localResults);
   return localResults;
 }
 

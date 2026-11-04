@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Car } from './CarCard';
 import { useDelivery } from '../../context/DeliveryContext';
 import { useWishlist } from '../../context/WishlistContext';
+import { preloadImages } from '../../utils/imagePreload';
 
 export default function CarDetailModal({ 
   car, 
@@ -27,6 +28,10 @@ export default function CarDetailModal({
     ? car.photos
     : ["https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"];
 
+  useEffect(() => {
+    preloadImages(photos);
+  }, [photos]);
+
   const handlePrevPhoto = (e: React.MouseEvent) => {
     e.stopPropagation();
     setCurrentPhotoIndex(prev => (prev === 0 ? photos.length - 1 : prev - 1));
@@ -49,7 +54,10 @@ export default function CarDetailModal({
           <img 
             src={photos[currentPhotoIndex]} 
             alt={car.model} 
-            className="w-full h-full object-cover transition-opacity duration-200" 
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            className="w-full h-full object-cover transition-opacity duration-150" 
           />
 
           {/* Carousel Arrows */}

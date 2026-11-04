@@ -209,6 +209,9 @@ export default function SearchModal({
                   <img
                     src="/assets/car-select.png"
                     alt="Cars"
+                    loading="eager"
+                    decoding="async"
+                    fetchPriority="high"
                     className="max-h-16 sm:max-h-20 max-w-[90%] object-contain filter drop-shadow-md"
                   />
                 </div>
@@ -232,11 +235,17 @@ export default function SearchModal({
                   <img
                     src="/assets/bike-select.png"
                     alt="Bike"
+                    loading="eager"
+                    decoding="async"
+                    fetchPriority="high"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                   <img
                     src="/assets/scooty-select.png"
                     alt="Scooty"
+                    loading="eager"
+                    decoding="async"
+                    fetchPriority="high"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                 </div>

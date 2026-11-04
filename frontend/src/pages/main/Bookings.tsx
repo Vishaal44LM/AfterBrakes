@@ -276,7 +276,9 @@ export default function Bookings() {
                       <img 
                         src={b.car.photos?.[0] || "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"} 
                         alt={b.car.model} 
-                        className="w-full h-full object-cover"
+                        loading="eager"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-opacity duration-150"
                       />
                     </div>
                     <div className="min-w-0">

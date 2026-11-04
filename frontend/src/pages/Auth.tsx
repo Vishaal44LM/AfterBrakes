@@ -304,6 +304,9 @@ export default function Auth() {
               <img 
                 src="/logo-cropped.png" 
                 alt="After Brakes" 
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
                 className="h-24 w-24 object-contain mx-auto mb-2" 
               />
               <h2 className="text-2xl font-semibold text-white">
