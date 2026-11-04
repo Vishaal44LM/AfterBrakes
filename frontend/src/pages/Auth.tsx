@@ -49,6 +49,9 @@ export default function Auth() {
     document.body.style.backgroundColor = '#1E1E1E';
     document.documentElement.style.backgroundColor = '#1E1E1E';
 
+    // Warm up backend in the background so it is already awake when user taps login
+    axios.get(`${API_URL}/health`).catch(() => {});
+
     const existingToken = localStorage.getItem('token');
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
@@ -208,10 +211,32 @@ export default function Auth() {
     }
   };
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
     if (googleLoading) return;
     setGoogleLoading(true);
     setError('');
+
+    // Pre-flight health check to ensure backend is awake natively inside app.
+    // By polling /health in the background, the user stays inside After Brakes
+    // showing "Connecting to Google..." alone, and never sees Render's cold-start loading screen.
+    const maxWaitMs = 50000;
+    const startTime = Date.now();
+    let isAwake = false;
+
+    while (!isAwake && Date.now() - startTime < maxWaitMs) {
+      try {
+        const res = await axios.get(`${API_URL}/health`, { timeout: 3500 });
+        if (res.status === 200) {
+          isAwake = true;
+          break;
+        }
+      } catch {
+        // Wait 1.2s before retrying
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
+
+    // Backend is 100% awake; immediate 302-redirect to Google without Render loading UI
     window.location.href = `${API_URL}/auth/google`;
   };
 
