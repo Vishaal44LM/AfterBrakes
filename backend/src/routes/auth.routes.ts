@@ -91,16 +91,12 @@ router.get(
       // Save user to store for fallback lookups
       saveUserToStore(user.id, user.email, user.name);
 
-      // Instantly generate and register 6-digit OTP code, and dispatch email asynchronously in background
-      await generateAndSendOTP(user.email, user.id, true, true);
+      // Directly generate JWT token - Google has already verified the user's identity!
+      const token = generateToken(user.id, user.email);
 
-      console.log(`[Google OAuth] User authenticated: ${user.email}, OTP registered & email dispatched, redirecting immediately`);
+      console.log(`[Google OAuth] User authenticated: ${user.email}, issuing direct token and redirecting instantly`);
 
-      // Redirect to frontend auth page with email, name and google_otp=true
-      const nameParam = user.name ? `&name=${encodeURIComponent(user.name)}` : '';
-      return res.redirect(
-        `${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}${nameParam}`
-      );
+      return res.redirect(`${frontendUrl}/auth?token=${token}`);
     } catch (err: any) {
       console.error('[Google OAuth] Error processing callback:', err?.message || err);
       return res.redirect(`${frontendUrl}/auth?error=TokenGenerationFailed`);
