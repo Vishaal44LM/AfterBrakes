@@ -75,7 +75,7 @@ export const sendOTP = async (email: string, otp: string) => {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          from: process.env.RESEND_FROM || 'After Brakes <onboarding@resend.dev>',
+          from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
           to: email,
           subject: `${otp} is your After Brakes verification code`,
           html: htmlContent
@@ -238,6 +238,43 @@ export const sendInvoiceEmail = async (params: {
     </div>
   `;
 
+  // 1. Try Resend HTTP API over Port 443
+  if (process.env.RESEND_API_KEY) {
+    try {
+      const attachments: any[] = [];
+      if (params.pdfBase64) {
+        attachments.push({
+          filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
+          content: params.pdfBase64
+        });
+      }
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
+          to: params.toEmail,
+          subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
+          html: htmlContent,
+          attachments: attachments.length > 0 ? attachments : undefined
+        })
+      });
+      const data: any = await res.json();
+      if (res.ok) {
+        console.log(`[Email Service - Resend] Invoice email sent to ${params.toEmail}`, data?.id);
+        return { success: true, messageId: data?.id };
+      } else {
+        console.warn(`[Email Service - Resend] Invoice email error:`, data);
+      }
+    } catch (httpErr: any) {
+      console.warn(`[Email Service - Resend] Invoice HTTP failed:`, httpErr?.message || httpErr);
+    }
+  }
+
+  // 2. Fallback to SMTP
   const transporter = getMailTransporter();
   if (transporter) {
     const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
