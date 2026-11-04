@@ -61,7 +61,7 @@ export default function Profile() {
     return false;
   });
 
-  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(false);
+  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(true);
 
   useEffect(() => {
     const savedProfile = localStorage.getItem('ab_user_profile');

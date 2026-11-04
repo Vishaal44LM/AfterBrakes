@@ -70,7 +70,7 @@ export default function Explore() {
   // On mount: if user had already searched, trigger fresh search to ensure data is updated
   useEffect(() => {
     if (location && startDate && endDate && hasSearched) {
-      setLoading(true);
+      if (dealers.length === 0) setLoading(true);
       searchDealers(location, startDate, endDate, { ...filters, vehicleType }).then(results => {
         setDealers(results);
       }).catch(console.error).finally(() => setLoading(false));

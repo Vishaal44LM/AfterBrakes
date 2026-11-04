@@ -45,6 +45,8 @@
     min-height: 100dvh;
     -webkit-text-size-adjust: 100%;
     overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   body {
     @apply font-sans antialiased text-gray-900 bg-[#1E1E1E];
