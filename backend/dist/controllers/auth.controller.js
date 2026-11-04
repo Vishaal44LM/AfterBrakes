@@ -49,7 +49,6 @@ const saveUserToStore = (id, email, name) => {
         const userObj = { id, email, name: name || 'User' };
         exports.memoryUsers.set(id, userObj);
         exports.memoryUsers.set(email, userObj);
-        exports.memoryUsers.set('fallback_user_id', userObj);
         let data = {};
         if (fs_1.default.existsSync(STORE_FILE)) {
             data = JSON.parse(fs_1.default.readFileSync(STORE_FILE, 'utf-8'));
@@ -63,9 +62,6 @@ const saveUserToStore = (id, email, name) => {
         }
         else {
             data.users.push({ id, email, name: name || 'User' });
-        }
-        if (Array.isArray(data.dealers) && data.dealers.length > 0) {
-            data.dealers[0].email = email;
         }
         fs_1.default.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
     }

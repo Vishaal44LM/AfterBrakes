@@ -204,13 +204,40 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
       }
       return { isDealer: true, dealer: mergedDealer };
     }
-  } catch (e) {
-    console.warn('API error fetching dealer profile, checking local storage cache', e);
+
+    if (res.data?.isDealer === false || (res.data?.success && !res.data?.dealer)) {
+      // Backend confirmed user is NOT a dealer
+      localStorage.removeItem('ab_dealer_profile');
+      localStorage.removeItem('ab_dealer_shop_photo');
+      localStorage.removeItem('ab_active_branch_id');
+      localStorage.removeItem('ab_dealer_branches');
+      return { isDealer: false };
+    }
+  } catch (e: any) {
+    if (e.response?.status === 401 || e.response?.status === 403) {
+      localStorage.removeItem('ab_dealer_profile');
+      localStorage.removeItem('ab_dealer_shop_photo');
+      localStorage.removeItem('ab_active_branch_id');
+      localStorage.removeItem('ab_dealer_branches');
+      return { isDealer: false };
+    }
+    console.warn('API error fetching dealer profile', e);
   }
 
-  // Safe fallback to local cache
+  // Safe fallback to local cache only if authenticated and matches current user
+  let currentUserId: string | null = null;
+  let currentUserEmail: string | null = null;
+  try {
+    const userStr = localStorage.getItem('user');
+    if (userStr) currentUserId = JSON.parse(userStr)?.id;
+    currentUserEmail = localStorage.getItem('auth_email');
+  } catch {}
+
   const effectiveFallback = activeBranchFromList || cachedParsed;
-  if (effectiveFallback) {
+  if (effectiveFallback && (
+    (currentUserId && effectiveFallback.userId === currentUserId) ||
+    (currentUserEmail && effectiveFallback.email === currentUserEmail)
+  )) {
     const fullDealer: DealerProfile = {
       ...effectiveFallback,
       businessName: effectiveFallback.businessName || 'After Brakes',
@@ -220,20 +247,6 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
       applicationStatus: 'APPROVED'
     };
     return { isDealer: true, dealer: fullDealer };
-  }
-
-  if (cachedPhoto) {
-    const defaultDealer: DealerProfile = {
-      id: 'dealer-current',
-      userId: 'current-user',
-      businessName: 'After Brakes',
-      shopPhoto: cachedPhoto,
-      city: 'Chennai',
-      state: 'Tamil Nadu',
-      fullAddress: 'Chennai, Tamil Nadu',
-      applicationStatus: 'APPROVED'
-    } as DealerProfile;
-    return { isDealer: true, dealer: defaultDealer };
   }
 
   return { isDealer: false };

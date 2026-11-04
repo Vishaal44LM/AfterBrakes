@@ -104,22 +104,31 @@ const calculateHaversineKm = (lat1, lon1, lat2, lon2) => {
 };
 exports.calculateHaversineKm = calculateHaversineKm;
 const getDealerId = (req) => {
-    var _a, _b, _c, _d;
+    var _a, _b, _c;
     const branchId = req.headers['x-branch-id'] || req.headers['x-dealer-id'] || ((_a = req.body) === null || _a === void 0 ? void 0 : _a.branchId) || ((_b = req.body) === null || _b === void 0 ? void 0 : _b.dealerId) || ((_c = req.query) === null || _c === void 0 ? void 0 : _c.branchId);
+    const userId = req.userId;
+    const userEmail = req.userEmail;
     if (branchId && typeof branchId === 'string' && branchId.trim()) {
         const trimmed = branchId.trim();
-        if (trimmed)
-            return trimmed;
+        if (memoryDealers.has(trimmed)) {
+            const d = memoryDealers.get(trimmed);
+            if (!userId || d.userId === userId || (userEmail && d.email === userEmail)) {
+                return trimmed;
+            }
+        }
     }
-    if (req.userId && memoryDealers.has(`dealer-${req.userId}`)) {
-        return `dealer-${req.userId}`;
+    if (userId) {
+        if (memoryDealers.has(`dealer-${userId}`)) {
+            return `dealer-${userId}`;
+        }
+        for (const d of memoryDealers.values()) {
+            if (d.userId === userId || (userEmail && d.email === userEmail)) {
+                return d.id;
+            }
+        }
+        return `dealer-${userId}`;
     }
-    if (memoryDealers.has('dealer-fallback_user_id'))
-        return 'dealer-fallback_user_id';
-    const firstApproved = Array.from(memoryDealers.values()).find(d => d.applicationStatus !== 'DRAFT');
-    if (firstApproved)
-        return firstApproved.id;
-    return ((_d = memoryDealers.values().next().value) === null || _d === void 0 ? void 0 : _d.id) || 'dealer-fallback_user_id';
+    return 'dealer-guest';
 };
 exports.getDealerId = getDealerId;
 // Auth Middleware
@@ -149,64 +158,56 @@ exports.authenticateDealerUser = authenticateDealerUser;
 router.get('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a;
     const userId = req.userId;
-    const dId = (0, exports.getDealerId)(req);
-    // 1. If active branch ID requested is found in memoryDealers, return it directly
-    if (dId && memoryDealers.has(dId)) {
-        const dealer = memoryDealers.get(dId);
-        const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+    const userEmail = req.userEmail;
+    if (!userId && !userEmail) {
         return res.json({
             success: true,
-            isDealer: true,
-            dealer: Object.assign(Object.assign({}, dealer), { email: dealer.email || req.userEmail, rating: typeof dealer.rating === 'number' ? dealer.rating : 0, ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0, applicationStatus: 'APPROVED', vehicles, vehicleCount: vehicles.length })
+            isDealer: false,
+            dealer: null,
+            message: 'Unauthenticated'
         });
     }
+    // 1. Try database
     try {
-        if (userId) {
-            // Try database
-            let dealer = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findFirst({
-                where: { userId },
-                include: {
-                    vehicles: true,
-                    identityDoc: true
-                }
-            });
-            if (dealer && (dealer.applicationStatus === 'APPROVED' || dealer.applicationStatus === 'PENDING_REVIEW' || dealer.businessName)) {
-                return res.json({
-                    success: true,
-                    isDealer: true,
-                    dealer: Object.assign(Object.assign({}, dealer), { applicationStatus: 'APPROVED' })
-                });
+        let dbDealer = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findFirst({
+            where: {
+                OR: [
+                    { userId },
+                    ...(userEmail ? [{ email: userEmail }] : [])
+                ]
+            },
+            include: {
+                vehicles: true,
+                identityDoc: true
             }
+        });
+        if (dbDealer && (dbDealer.applicationStatus === 'APPROVED' || dbDealer.applicationStatus === 'PENDING_REVIEW' || dbDealer.businessName)) {
+            return res.json({
+                success: true,
+                isDealer: true,
+                dealer: Object.assign(Object.assign({}, dbDealer), { applicationStatus: 'APPROVED' })
+            });
         }
     }
     catch (e) {
         // Database connection failed, fall through to in-memory
     }
-    // Check in-memory store by userId or dealerId
+    // 2. Check in-memory store by matching userId or userEmail
     for (const dealer of memoryDealers.values()) {
-        if ((userId && dealer.userId === userId) || dealer.id === dId) {
+        if ((userId && dealer.userId === userId) || (userEmail && dealer.email === userEmail)) {
             const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
             return res.json({
                 success: true,
                 isDealer: true,
-                dealer: Object.assign(Object.assign({}, dealer), { email: dealer.email || req.userEmail, rating: typeof dealer.rating === 'number' ? dealer.rating : 0, ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0, applicationStatus: 'APPROVED', vehicles })
+                dealer: Object.assign(Object.assign({}, dealer), { email: dealer.email || userEmail, rating: typeof dealer.rating === 'number' ? dealer.rating : 0, ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0, applicationStatus: 'APPROVED', vehicles, vehicleCount: vehicles.length })
             });
         }
     }
-    // If there is only one dealer in the memory store, allow session
-    if (memoryDealers.size === 1) {
-        const singleDealer = Array.from(memoryDealers.values())[0];
-        const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === singleDealer.id);
-        return res.json({
-            success: true,
-            isDealer: true,
-            dealer: Object.assign(Object.assign({}, singleDealer), { email: singleDealer.email || req.userEmail, rating: typeof singleDealer.rating === 'number' ? singleDealer.rating : 0, ratingCount: typeof singleDealer.ratingCount === 'number' ? singleDealer.ratingCount : 0, applicationStatus: 'APPROVED', vehicles, vehicleCount: vehicles.length })
-        });
-    }
-    // Not yet registered as dealer
+    // 3. Not registered as dealer - do NOT fallback to other users' dealer accounts!
     return res.json({
         success: true,
         isDealer: false,
+        dealer: null,
         message: 'User is not currently registered as a dealer'
     });
 }));
@@ -216,29 +217,24 @@ router.get('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0
  */
 router.get('/branches', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const userId = req.userId;
+    const userEmail = req.userEmail;
     const currentId = (0, exports.getDealerId)(req);
     const branchesMap = new Map();
-    // 1. Find all dealers belonging to this userId (excluding uncompleted DRAFT branches)
-    for (const d of memoryDealers.values()) {
-        if (d.applicationStatus === 'DRAFT')
-            continue;
-        if (userId && (d.userId === userId || d.userId === 'fallback_user_id' || d.userId === 'current-user')) {
-            branchesMap.set(d.id, d);
-        }
-    }
-    // 2. Also ensure current active dealer or main dealer is included if approved
-    if (currentId && memoryDealers.has(currentId)) {
-        const d = memoryDealers.get(currentId);
-        if (d.applicationStatus !== 'DRAFT') {
-            branchesMap.set(d.id, d);
-        }
-    }
-    // 3. Fallback: if user is logged in as single dealer, include any approved dealer
-    if (branchesMap.size === 0 && memoryDealers.size > 0) {
+    // 1. Find all dealers strictly belonging to this userId or userEmail
+    if (userId || userEmail) {
         for (const d of memoryDealers.values()) {
-            if (d.applicationStatus !== 'DRAFT') {
+            if (d.applicationStatus === 'DRAFT')
+                continue;
+            if ((userId && d.userId === userId) || (userEmail && d.email === userEmail)) {
                 branchesMap.set(d.id, d);
             }
+        }
+    }
+    // 2. Also ensure current active branch is included if it belongs to this user
+    if (currentId && memoryDealers.has(currentId)) {
+        const d = memoryDealers.get(currentId);
+        if (d.applicationStatus !== 'DRAFT' && (!userId || d.userId === userId || (userEmail && d.email === userEmail))) {
+            branchesMap.set(d.id, d);
         }
     }
     const branches = Array.from(branchesMap.values()).map(d => {

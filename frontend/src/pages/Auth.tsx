@@ -76,6 +76,12 @@ export default function Auth() {
     }
 
     if (token) {
+      // Clear any prior dealer state from other accounts
+      localStorage.removeItem('ab_dealer_profile');
+      localStorage.removeItem('ab_dealer_shop_photo');
+      localStorage.removeItem('ab_active_branch_id');
+      localStorage.removeItem('ab_dealer_branches');
+
       // Store the token
       localStorage.setItem('token', token);
 
@@ -126,6 +132,13 @@ export default function Auth() {
       const res = await axios.post(`${API_URL}/auth/verify-otp`, { email: email.trim(), otp: codeToVerify });
       const token = res.data.token;
       const verifiedEmail = res.data.user?.email || email.trim();
+
+      // Clear any prior dealer state from other accounts
+      localStorage.removeItem('ab_dealer_profile');
+      localStorage.removeItem('ab_dealer_shop_photo');
+      localStorage.removeItem('ab_active_branch_id');
+      localStorage.removeItem('ab_dealer_branches');
+
       localStorage.setItem('token', token);
       localStorage.setItem('auth_email', verifiedEmail);
       localStorage.setItem('user', JSON.stringify({ id: res.data.user?.id, email: verifiedEmail }));
@@ -195,50 +208,38 @@ export default function Auth() {
     }
   };
 
-  const handleGoogleLogin = async () => {
+  const handleGoogleLogin = () => {
     if (googleLoading) return;
     setGoogleLoading(true);
     setError('');
-
-    // Pre-flight health check to ensure backend is awake natively inside app.
-    // By polling /health in the background, the user stays inside After Brakes
-    // and never sees Render's cold-start loading screen.
-    const maxWaitMs = 50000;
-    const startTime = Date.now();
-    let isAwake = false;
-
-    while (!isAwake && Date.now() - startTime < maxWaitMs) {
-      try {
-        const res = await axios.get(`${API_URL}/health`, { timeout: 3500 });
-        if (res.status === 200) {
-          isAwake = true;
-          break;
-        }
-      } catch {
-        // Wait 1.5s before retrying
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-    }
-
-    // Backend is 100% awake; immediate 302-redirect to Google without Render loading UI
     window.location.href = `${API_URL}/auth/google`;
   };
 
-
   const handleOtpChange = (index: number, value: string) => {
-    // Only allow numbers
-    if (!/^\d*$/.test(value)) return;
-    
-    // Take just the last character typed
-    const digit = value.slice(-1);
-    
+    const rawDigits = value.replace(/\D/g, '');
+    if (!rawDigits && value !== '') return;
+
+    if (rawDigits.length > 1) {
+      // Full OTP pasted or entered via keyboard suggestion / clipboard
+      const pasted = rawDigits.slice(0, 6);
+      setOtp(pasted);
+      if (hasOtpError) setHasOtpError(false);
+      if (error) setError('');
+      const targetIndex = Math.min(pasted.length - 1, 5);
+      setTimeout(() => {
+        document.getElementById(`otp-${targetIndex}`)?.focus();
+      }, 10);
+      return;
+    }
+
+    // Single digit input
+    const digit = rawDigits.slice(-1);
     let newOtp = otp.split('');
     while (newOtp.length < 6) newOtp.push('');
-    
     newOtp[index] = digit;
     const finalOtp = newOtp.join('').slice(0, 6);
     setOtp(finalOtp);
-    
+
     // Auto-advance focus to next digit
     if (digit && index < 5) {
       const nextInput = document.getElementById(`otp-${index + 1}`);
@@ -255,8 +256,10 @@ export default function Auth() {
     if (hasOtpError) setHasOtpError(false);
     if (error) setError('');
 
-    const nextIndex = Math.min(pastedData.length, 5);
-    document.getElementById(`otp-${nextIndex}`)?.focus();
+    const targetIndex = Math.min(pastedData.length - 1, 5);
+    setTimeout(() => {
+      document.getElementById(`otp-${targetIndex}`)?.focus();
+    }, 10);
   };
 
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -395,7 +398,7 @@ export default function Auth() {
                       id={`otp-${index}`}
                       type="text"
                       inputMode="numeric"
-                      maxLength={1}
+                      maxLength={6}
                       value={otp[index] || ''}
                       onChange={(e) => {
                         handleOtpChange(index, e.target.value);

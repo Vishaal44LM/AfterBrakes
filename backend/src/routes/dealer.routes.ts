@@ -219,17 +219,32 @@ export const calculateHaversineKm = (lat1: number, lon1: number, lat2: number, l
 
 export const getDealerId = (req: Request): string => {
   const branchId = req.headers['x-branch-id'] || req.headers['x-dealer-id'] || req.body?.branchId || req.body?.dealerId || (req.query?.branchId as string);
+  const userId = (req as any).userId;
+  const userEmail = (req as any).userEmail;
+
   if (branchId && typeof branchId === 'string' && branchId.trim()) {
     const trimmed = branchId.trim();
-    if (trimmed) return trimmed;
+    if (memoryDealers.has(trimmed)) {
+      const d = memoryDealers.get(trimmed)!;
+      if (!userId || d.userId === userId || (userEmail && d.email === userEmail)) {
+        return trimmed;
+      }
+    }
   }
-  if ((req as any).userId && memoryDealers.has(`dealer-${(req as any).userId}`)) {
-    return `dealer-${(req as any).userId}`;
+
+  if (userId) {
+    if (memoryDealers.has(`dealer-${userId}`)) {
+      return `dealer-${userId}`;
+    }
+    for (const d of memoryDealers.values()) {
+      if (d.userId === userId || (userEmail && d.email === userEmail)) {
+        return d.id;
+      }
+    }
+    return `dealer-${userId}`;
   }
-  if (memoryDealers.has('dealer-fallback_user_id')) return 'dealer-fallback_user_id';
-  const firstApproved = Array.from(memoryDealers.values()).find(d => d.applicationStatus !== 'DRAFT');
-  if (firstApproved) return firstApproved.id;
-  return memoryDealers.values().next().value?.id || 'dealer-fallback_user_id';
+
+  return 'dealer-guest';
 };
 
 // Auth Middleware
@@ -258,95 +273,71 @@ export const authenticateDealerUser = (req: Request, res: Response, next: Functi
  */
 router.get('/me', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
-  const dId = getDealerId(req);
+  const userEmail = (req as any).userEmail;
 
-  // 1. If active branch ID requested is found in memoryDealers, return it directly
-  if (dId && memoryDealers.has(dId)) {
-    const dealer = memoryDealers.get(dId)!;
-    const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+  if (!userId && !userEmail) {
     return res.json({
       success: true,
-      isDealer: true,
-      dealer: {
-        ...dealer,
-        email: dealer.email || (req as any).userEmail,
-        rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
-        ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
-        applicationStatus: 'APPROVED',
-        vehicles,
-        vehicleCount: vehicles.length
-      }
+      isDealer: false,
+      dealer: null,
+      message: 'Unauthenticated'
     });
   }
 
+  // 1. Try database
   try {
-    if (userId) {
-      // Try database
-      let dealer = await (prisma as any).dealer?.findFirst({
-        where: { userId },
-        include: {
-          vehicles: true,
-          identityDoc: true
+    let dbDealer = await (prisma as any).dealer?.findFirst({
+      where: {
+        OR: [
+          { userId },
+          ...(userEmail ? [{ email: userEmail }] : [])
+        ]
+      },
+      include: {
+        vehicles: true,
+        identityDoc: true
+      }
+    });
+
+    if (dbDealer && (dbDealer.applicationStatus === 'APPROVED' || dbDealer.applicationStatus === 'PENDING_REVIEW' || dbDealer.businessName)) {
+      return res.json({
+        success: true,
+        isDealer: true,
+        dealer: {
+          ...dbDealer,
+          applicationStatus: 'APPROVED'
         }
       });
-
-      if (dealer && (dealer.applicationStatus === 'APPROVED' || dealer.applicationStatus === 'PENDING_REVIEW' || dealer.businessName)) {
-        return res.json({
-          success: true,
-          isDealer: true,
-          dealer: {
-            ...dealer,
-            applicationStatus: 'APPROVED'
-          }
-        });
-      }
     }
   } catch (e) {
     // Database connection failed, fall through to in-memory
   }
 
-  // Check in-memory store by userId or dealerId
+  // 2. Check in-memory store by matching userId or userEmail
   for (const dealer of memoryDealers.values()) {
-    if ((userId && dealer.userId === userId) || dealer.id === dId) {
+    if ((userId && dealer.userId === userId) || (userEmail && dealer.email === userEmail)) {
       const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
       return res.json({
         success: true,
         isDealer: true,
         dealer: {
           ...dealer,
-          email: dealer.email || (req as any).userEmail,
+          email: dealer.email || userEmail,
           rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
           ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
           applicationStatus: 'APPROVED',
           vehicles,
+          vehicleCount: vehicles.length
         }
       });
     }
   }
 
-  // If there is only one dealer in the memory store, allow session
-  if (memoryDealers.size === 1) {
-    const singleDealer = Array.from(memoryDealers.values())[0];
-    const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === singleDealer.id);
-    return res.json({
-      success: true,
-      isDealer: true,
-      dealer: {
-        ...singleDealer,
-        email: singleDealer.email || (req as any).userEmail,
-        rating: typeof singleDealer.rating === 'number' ? singleDealer.rating : 0,
-        ratingCount: typeof singleDealer.ratingCount === 'number' ? singleDealer.ratingCount : 0,
-        applicationStatus: 'APPROVED',
-        vehicles,
-        vehicleCount: vehicles.length
-      }
-    });
-  }
-
-  // Not yet registered as dealer
+  // 3. Not registered as dealer - do NOT fallback to other users' dealer accounts!
   return res.json({
     success: true,
     isDealer: false,
+    dealer: null,
     message: 'User is not currently registered as a dealer'
   });
 });
@@ -357,32 +348,26 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
  */
 router.get('/branches', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
+  const userEmail = (req as any).userEmail;
   const currentId = getDealerId(req);
 
   const branchesMap = new Map<string, InMemoryDealer>();
 
-  // 1. Find all dealers belonging to this userId (excluding uncompleted DRAFT branches)
-  for (const d of memoryDealers.values()) {
-    if (d.applicationStatus === 'DRAFT') continue;
-    if (userId && (d.userId === userId || d.userId === 'fallback_user_id' || d.userId === 'current-user')) {
-      branchesMap.set(d.id, d);
-    }
-  }
-
-  // 2. Also ensure current active dealer or main dealer is included if approved
-  if (currentId && memoryDealers.has(currentId)) {
-    const d = memoryDealers.get(currentId)!;
-    if (d.applicationStatus !== 'DRAFT') {
-      branchesMap.set(d.id, d);
-    }
-  }
-
-  // 3. Fallback: if user is logged in as single dealer, include any approved dealer
-  if (branchesMap.size === 0 && memoryDealers.size > 0) {
+  // 1. Find all dealers strictly belonging to this userId or userEmail
+  if (userId || userEmail) {
     for (const d of memoryDealers.values()) {
-      if (d.applicationStatus !== 'DRAFT') {
+      if (d.applicationStatus === 'DRAFT') continue;
+      if ((userId && d.userId === userId) || (userEmail && d.email === userEmail)) {
         branchesMap.set(d.id, d);
       }
+    }
+  }
+
+  // 2. Also ensure current active branch is included if it belongs to this user
+  if (currentId && memoryDealers.has(currentId)) {
+    const d = memoryDealers.get(currentId)!;
+    if (d.applicationStatus !== 'DRAFT' && (!userId || d.userId === userId || (userEmail && d.email === userEmail))) {
+      branchesMap.set(d.id, d);
     }
   }
 

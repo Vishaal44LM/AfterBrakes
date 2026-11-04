@@ -40,23 +40,28 @@ export default function Profile() {
 
   const [isDealer, setIsDealer] = useState<boolean>(() => {
     try {
+      const userStr = localStorage.getItem('user');
+      const currentUserId = userStr ? JSON.parse(userStr)?.id : null;
+      const currentUserEmail = localStorage.getItem('auth_email');
       const cachedDealer = localStorage.getItem('ab_dealer_profile');
       if (cachedDealer) {
         const parsed = JSON.parse(cachedDealer);
-        return (
-          parsed.applicationStatus === 'APPROVED' ||
-          parsed.applicationStatus === 'PENDING_REVIEW' ||
-          parsed.applicationStatus === 'SUBMITTED' ||
-          Boolean(parsed.businessName)
-        );
+        const matchesUser = (currentUserId && parsed.userId === currentUserId) ||
+                            (currentUserEmail && parsed.email === currentUserEmail);
+        if (matchesUser) {
+          return (
+            parsed.applicationStatus === 'APPROVED' ||
+            parsed.applicationStatus === 'PENDING_REVIEW' ||
+            parsed.applicationStatus === 'SUBMITTED' ||
+            Boolean(parsed.businessName)
+          );
+        }
       }
     } catch {}
     return false;
   });
 
-  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(() => {
-    return Boolean(localStorage.getItem('ab_dealer_profile'));
-  });
+  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(false);
 
   useEffect(() => {
     const savedProfile = localStorage.getItem('ab_user_profile');
@@ -89,30 +94,16 @@ export default function Profile() {
       });
     }
 
-    const cachedDealer = localStorage.getItem('ab_dealer_profile');
-    if (cachedDealer) {
-      try {
-        const parsed = JSON.parse(cachedDealer);
-        if (
-          parsed.applicationStatus === 'APPROVED' ||
-          parsed.applicationStatus === 'PENDING_REVIEW' ||
-          parsed.applicationStatus === 'SUBMITTED' ||
-          Boolean(parsed.businessName)
-        ) {
-          setIsDealer(true);
-        } else if (parsed.applicationStatus === 'DRAFT') {
-          setIsDealer(false);
-        }
-      } catch {
-        localStorage.removeItem('ab_dealer_profile');
-      }
-    }
-
     getDealerProfile().then((res) => {
       setHasCheckedDealer(true);
-      if (res.isDealer && res.dealer) setIsDealer(true);
+      if (res.isDealer && res.dealer) {
+        setIsDealer(true);
+      } else {
+        setIsDealer(false);
+      }
     }).catch(() => {
       setHasCheckedDealer(true);
+      setIsDealer(false);
     });
   }, []);
 
@@ -120,6 +111,11 @@ export default function Profile() {
     localStorage.removeItem('token');
     localStorage.removeItem('auth_email');
     localStorage.removeItem('user');
+    localStorage.removeItem('ab_user_profile');
+    localStorage.removeItem('ab_dealer_profile');
+    localStorage.removeItem('ab_dealer_shop_photo');
+    localStorage.removeItem('ab_active_branch_id');
+    localStorage.removeItem('ab_dealer_branches');
     sessionStorage.clear();
     window.location.href = '/auth';
   };
