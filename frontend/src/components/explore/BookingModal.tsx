@@ -736,8 +736,7 @@ export default function BookingModal({
                 } rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
                   <input 
                     type="file" 
-                    accept="image/png, image/jpeg, application/pdf"
-                    capture="environment"
+                    accept="image/png, image/jpeg, image/webp, application/pdf"
                     onChange={(e) => {
                       handleDlChange(e);
                       clearInvalidField('dlFile');
@@ -792,8 +791,7 @@ export default function BookingModal({
                 } rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
                   <input 
                     type="file" 
-                    accept="image/png, image/jpeg, application/pdf"
-                    capture="environment"
+                    accept="image/png, image/jpeg, image/webp, application/pdf"
                     onChange={(e) => {
                       handleAadhaarChange(e);
                       clearInvalidField('aadhaarFile');
