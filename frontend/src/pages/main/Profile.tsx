@@ -179,20 +179,17 @@ export default function Profile() {
               onClick={() => navigate('/dealer/onboard')}
               className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
             >
-              <span className="text-sm font-semibold text-white flex items-center gap-1.5 flex-wrap">
+              <span className="text-sm font-semibold text-white flex items-center gap-2">
                 Partner with
                 <img
                   src={AFTER_BRAKES_LOGO_DATA_URI}
                   alt="After Brakes"
                   loading="eager"
-                  className="h-6 w-auto object-contain inline-block align-middle"
+                  className="h-7 w-auto object-contain inline-block"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = '/logo-icon.png';
                   }}
                 />
-                <span className="font-['Tillana',cursive] text-blue-500 font-bold text-base tracking-tight align-middle">
-                  After Brakes
-                </span>
                 ?
               </span>
               <span className="text-xs text-gray-500">→</span>
