@@ -205,7 +205,7 @@ export default function Profile() {
         >
           <div>
             <span className="text-sm font-semibold text-white block">Legal &amp; Policies</span>
-            <span className="text-[11px] text-gray-500">Terms, Privacy, Cancellation &amp; Pricing</span>
+            <span className="text-[11px] text-gray-500">Terms &amp; Privacy Policy</span>
           </div>
           <span className="text-xs text-gray-500">→</span>
         </button>
@@ -213,16 +213,16 @@ export default function Profile() {
         <div className="h-px bg-gray-800 mx-5" />
 
         {/* Contact Us */}
-        <button
-          onClick={() => navigate('/legal?tab=contact')}
+        <a
+          href="mailto:afterbrakes@gmail.com"
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
         >
           <div>
             <span className="text-sm font-semibold text-white block">Contact Us</span>
-            <span className="text-[11px] text-gray-500">+91 7305260551 • afterbrakes@gmail.com</span>
+            <span className="text-[11px] text-gray-500">afterbrakes@gmail.com</span>
           </div>
           <span className="text-xs text-gray-500">→</span>
-        </button>
+        </a>
 
         <div className="h-px bg-gray-800 mx-5" />
 
@@ -243,19 +243,6 @@ export default function Profile() {
         >
           <span className="text-sm font-semibold text-red-500">Delete account</span>
         </button>
-      </div>
-
-      {/* Mandatory Merchant Entity & Compliance Information */}
-      <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-5 mb-5 space-y-2.5 text-left">
-        <span className="text-xs font-bold text-white uppercase tracking-wider block">Merchant Entity Details</span>
-        <div className="space-y-1.5 text-xs text-gray-400">
-          <p><span className="font-semibold text-white">Legal Entity:</span> THENNARASU VISHAAL</p>
-          <p><span className="font-semibold text-white">Trade Name:</span> After Brakes</p>
-          <p><span className="font-semibold text-white">Helpline / Phone:</span> +91 7305260551 (Mon–Sun 9:00 AM – 9:00 PM IST)</p>
-          <p><span className="font-semibold text-white">Official Email:</span> afterbrakes@gmail.com</p>
-          <p><span className="font-semibold text-white">Registered Address:</span> 512, A block SIS SAFAA, Guduvanchery, 603202</p>
-          <p><span className="font-semibold text-white">Rental Policy:</span> Strict No-Cancellation for rental bookings; 100% Refundable Security Deposit upon return inspection</p>
-        </div>
       </div>
 
       {/* Floating Switch to Dealer Button */}

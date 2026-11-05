@@ -27,7 +27,7 @@ const PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'How We Use Your Information',
-    content: `Your information is utilized to: (a) facilitate vehicle discovery, reservation, and booking confirmation for cars and bikes; (b) coordinate doorstep vehicle handover and return inspections with dealer partners; (c) communicate booking status, digital invoices, and KYC approval updates via SMS, WhatsApp, and email; (d) manage security deposit verifications; (e) resolve traffic violations or toll charges incurred during rentals; and (f) comply with statutory legal and law enforcement obligations.`,
+    content: `Your information is utilized to: (a) facilitate vehicle discovery, reservation, and booking confirmation for cars and bikes; (b) coordinate doorstep vehicle handover and return inspections with dealer partners; (c) communicate booking status, digital invoices, and KYC approval updates via email and platform messaging; (d) manage security deposit verifications; (e) resolve traffic violations or toll charges incurred during rentals; and (f) comply with statutory legal and law enforcement obligations.`,
   },
   {
     title: 'Data Sharing with Dealers & Partners',
@@ -35,7 +35,7 @@ const PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'Data Retention & Account Deletion',
-    content: `We retain your profile and KYC data as long as your account remains active or as needed to provide platform services. You may request account closure and deletion of your personal records by contacting support, provided there are no active bookings, pending traffic challans, or unresolved damage claims. Financial invoices and tax receipts are archived for statutory periods mandated under Indian tax laws.`,
+    content: `We retain your profile and KYC data as long as your account remains active or as needed to provide platform services. You may request account closure and deletion of your personal records by contacting support at afterbrakes@gmail.com, provided there are no active bookings, pending traffic challans, or unresolved damage claims. Invoices and transaction receipts are archived for statutory periods mandated under Indian tax laws.`,
   },
   {
     title: 'Cookies & Platform Storage',
@@ -50,7 +50,7 @@ const PRIVACY_SECTIONS: Section[] = [
 const TERMS_SECTIONS: Section[] = [
   {
     title: 'Acceptance of Terms & Platform Scope',
-    content: `By accessing or using the After Brakes marketplace platform ("Service"), you agree to be bound by these Terms and Conditions. After Brakes is an online vehicle rental marketplace connecting customers with verified host dealers offering multi-category rentals including Cars, Motorcycles (Bikes), and Scooters/Scooties. These terms apply to all visitors, registered renters, and dealer partners.`,
+    content: `By accessing or using the After Brakes marketplace platform ("Service"), you agree to be bound by these Terms and Conditions. After Brakes is an online self-drive vehicle rental marketplace connecting customers directly with verified host dealers offering multi-category rentals including Cars, Motorcycles (Bikes), and Scooters/Scooties. These terms apply to all visitors, registered renters, and dealer partners.`,
   },
   {
     title: 'Eligibility & Driving Licence Requirements (Cars & Bikes)',
@@ -61,20 +61,26 @@ const TERMS_SECTIONS: Section[] = [
     content: `In strict compliance with Section 129 of the Motor Vehicles Act, wearing an ISI or DOT-certified protective helmet is mandatory for BOTH the rider and pillion passenger at all times when operating any rented Motorcycle or Scooter. Failure to wear a helmet is a punishable offence under Indian law. Hosts provide compliant helmets upon request. Renters are strictly prohibited from operating two-wheelers without approved helmets. Pillion capacity is strictly limited to one person; tripling, overloading, stunt riding, and racing are strictly prohibited and result in immediate rental termination and deposit forfeiture.`,
   },
   {
-    title: 'Bookings, Pricing & Strict No-Cancellation Policy',
-    content: `All reservations are subject to host availability and confirmation. Displayed rental charges cover the vehicle package and any selected doorstep delivery and pickup fees. After Brakes enforces a strict no-cancellation and no-refund policy: all confirmed bookings are final, non-cancellable, and non-refundable under any circumstance once payment is processed. Because the host partner immediately locks their fleet and reserves the vehicle exclusively for your dates and time slot, voluntary cancellations, customer dropouts, or early returns are strictly not eligible for any refund. Renters must thoroughly review vehicle category, rental dates, time slots, and locations prior to payment.`,
+    title: 'After Brakes Vehicle Booking Framework & Policy',
+    content: `After Brakes connects renters with local verified dealer hosts with a streamlined direct booking process:
+• Exclusive Fleet Reservation: Upon booking confirmation, the host dealer immediately locks and sets aside the vehicle exclusively for your itinerary, removing it from marketplace availability.
+• Renter Commitment: Because fleet partners commit resources and hold vehicles exclusively for your dates and time slots, confirmed bookings are final, reserved with strict customer commitment, and not subject to cancellation, dropouts, or early return credits.
+• Direct Payment at Handover: Rental charges and security deposit are settled directly with the host at vehicle handover / pickup.
+• In-Person Inspection Protocol: At pickup or doorstep delivery, renters must present their original physical Driving Licence and Government ID (Aadhaar). Both parties conduct a mutual inspection recording odometer, fuel/battery level, and exterior condition before vehicle keys are handed over.`,
   },
   {
     title: 'Refundable Security Deposit & Payment Terms',
-    content: `A refundable security deposit is required for each rental and is payable either during checkout or directly to the dealer host at the time of vehicle delivery or pickup ("Pay Later"). Deposit amounts vary by vehicle category (standard for bikes/scooters; higher for cars and luxury models). The deposit is 100% refunded in full upon safe return of the vehicle, subject to a mutual post-trip inspection verifying absence of new damages, matching fuel/battery charge levels with handover records, and settlement of any traffic e-challans or late return charges.`,
+    content: `A refundable security deposit is maintained for every vehicle rental, displayed separately on its own field below the rental total and never bundled into the rental amount. 
+• The security deposit is held in fiduciary trust during your rental period.
+• The deposit is 100% refunded in full upon safe return of the vehicle, subject to a mutual post-trip inspection verifying absence of new damages, matching fuel/battery charge levels with handover records, and settlement of any traffic e-challans or late return charges.`,
   },
   {
-    title: 'Host Non-Fulfillment & Replacement / Refund Guarantee',
-    content: `In the rare event that a host dealer is unable to fulfill a confirmed reservation due to an unforeseen pre-trip mechanical breakdown or verified fleet unavailability, After Brakes will either arrange an equivalent or upgraded vehicle at zero additional cost or initiate a 100% full refund of the rental fee to the customer. Any approved administrative refund is credited back to the customer's original payment mode (Net Banking, UPI, Credit Card, or Debit Card) via Cashfree Payment Gateway within 5 to 7 business days, in accordance with standard Indian banking settlement cycles.`,
+    title: 'Host Non-Fulfillment & Replacement Guarantee',
+    content: `In the rare event that a host dealer is unable to fulfill a confirmed reservation due to an unforeseen pre-trip mechanical breakdown or verified fleet unavailability, After Brakes will either coordinate an equivalent or upgraded vehicle at zero additional cost or release the booking reservation immediately so you can select another vehicle.`,
   },
   {
     title: 'Doorstep Delivery, Pickup & Pre-Trip Joint Inspection',
-    content: `When doorstep delivery is opted, the host delivers the vehicle to your specified address at the scheduled time. Renter and host must conduct a mutual pre-trip inspection recording: (a) odometer reading; (b) fuel level or EV battery percentage; and (c) any existing exterior scratches, dents, or mechanical defects via walkaround photos or video. The vehicle must be returned in the same condition.`,
+    content: `When doorstep delivery is selected, the host delivers the vehicle to your specified address at the scheduled time. Renter and host must conduct a mutual pre-trip inspection recording: (a) odometer reading; (b) fuel level or EV battery percentage; and (c) any existing exterior scratches, dents, or mechanical defects via walkaround photos or video. The vehicle must be returned in the same condition.`,
   },
   {
     title: 'Fuel Policy & Electric Vehicle (EV) Charging',
@@ -97,8 +103,8 @@ const TERMS_SECTIONS: Section[] = [
     content: `After Brakes operates solely as a technology platform connecting renters with independent dealer hosts and does not own the listed fleet. Vehicles are covered under the host's third-party / commercial insurance policies. To the maximum extent permitted by law, After Brakes is not liable for personal injuries, accidents, third-party liabilities, or loss of personal belongings. Renter liability is governed by applicable vehicle insurance terms and conditions.`,
   },
   {
-    title: 'Customer Support, Helpline & Legal Inquiries',
-    content: `For booking coordination, emergency roadside assistance, or general inquiries, contact After Brakes customer support at afterbrakes@gmail.com or call our official helpline at +91 7305260551 (Monday to Sunday, 9:00 AM – 9:00 PM IST). Registered Office: 512, A block SIS SAFAA, Guduvanchery, 603202, Tamil Nadu, India.`,
+    title: 'Customer Support & Legal Inquiries',
+    content: `For booking coordination, roadside assistance guidance, or general inquiries, contact After Brakes official support at afterbrakes@gmail.com. Registered Office: 512, A block SIS SAFAA, Guduvanchery, 603202, Tamil Nadu, India.`,
   },
   {
     title: 'Governing Law & Dispute Resolution',
@@ -109,11 +115,7 @@ const TERMS_SECTIONS: Section[] = [
 const DEALER_PRIVACY_SECTIONS: Section[] = [
   {
     title: 'Information We Collect from Dealers & Hosts',
-    content: `We collect information necessary to onboard and verify your host profile, list and manage your fleet, and disburse vehicle rental earnings. This includes your business/dealership legal name, contact phone numbers, email address, physical hub/shop address, shop facade photos, and vehicle compliance documents (Registration Certificates [RC], commercial insurance, and PUC certificates). In addition, to process automated direct bank payouts for completed bookings, we collect financial details via our Payout Setup page (Account Holder Name, Bank Account Number, Bank Branch IFSC Code, and Permanent Account Number [PAN]).`,
-  },
-  {
-    title: 'Payout Setup, Bank Account & PAN Information',
-    content: `To ensure seamless, secure bank settlements and comply with Indian financial and tax regulations, we collect and store: (a) Bank Account Holder Name; (b) Bank Account Number; (c) Indian Financial System Code (IFSC); and (d) Permanent Account Number (PAN). This data is processed exclusively to remit your vehicle rental payouts via direct electronic bank transfers (NEFT, RTGS, or IMPS), verify account authenticity, deduct statutory Tax Deducted at Source (TDS) under Section 194-O of the Indian Income Tax Act, and issue annual Form 16A TDS certificates. We never access, request, or store net banking login passwords, UPI PINs, or debit card CVVs.`,
+    content: `We collect information necessary to onboard and verify your host profile and list and manage your fleet. This includes your business/dealership legal name, contact details, email address, physical hub/shop address, shop facade photos, and vehicle compliance documents (Registration Certificates [RC], commercial insurance, and PUC certificates).`,
   },
   {
     title: 'KYC, Identity & Commercial Verification Data',
@@ -125,23 +127,19 @@ const DEALER_PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'How We Use Dealer Information',
-    content: `Dealer information is utilized to: (a) publish and manage your Car, Motorcycle, and Scooter listings; (b) route confirmed reservations and delivery itineraries to your Dealer Dashboard; (c) disburse scheduled rental payouts directly into your registered bank account; (d) calculate transparent platform commissions and statutory tax deductions; (e) send real-time SMS and email alerts for new bookings and return inspections; and (f) arbitrate damage claims, traffic challan reconciliations, or customer disputes.`,
+    content: `Dealer information is utilized to: (a) publish and manage your Car, Motorcycle, and Scooter listings; (b) route confirmed reservations and delivery itineraries to your Dealer Dashboard; (c) send real-time alerts for new bookings and return inspections; and (d) arbitrate damage claims, traffic challan reconciliations, or customer disputes.`,
   },
   {
-    title: 'Financial Data Security & Banking Privacy',
-    content: `Bank account numbers, IFSC codes, and PAN details are classified as confidential financial records. We employ TLS/HTTPS transport-layer encryption, restricted role-based administrative access, and secure database architecture to protect all payout data. Payout records are never shared with renters or unauthorized third parties, and we strictly never sell dealer information to marketing entities.`,
-  },
-  {
-    title: 'Data Retention & Statutory Financial Archival',
-    content: `Your profile, fleet listings, and Payout Setup configurations remain active as long as your dealership maintains an active host account. Financial payout histories, GST tax invoices, and TDS transaction records are archived for statutory periods mandated under Indian commercial, taxation, and accounting laws. Dealers may request account closure once all pending bookings and financial reconciliations are completed.`,
+    title: 'Data Retention & Partner Security',
+    content: `Your profile and fleet listings remain active as long as your dealership maintains an active host account. We employ TLS/HTTPS transport-layer encryption and restricted role-based administrative access to protect all host information. Host records are never shared with unauthorized third parties or sold to marketing entities.`,
   },
   {
     title: 'Cookies, Session & Local Storage',
-    content: `We use secure authentication tokens, essential cookies, and local browser storage to keep you logged in to your Dealer Dashboard, retain fleet filtering selections, and cache Payout Setup preferences for fast, responsive navigation.`,
+    content: `We use secure authentication tokens, essential cookies, and local browser storage to keep you logged in to your Dealer Dashboard, retain fleet filtering selections, and cache preferences for fast, responsive navigation.`,
   },
   {
-    title: 'Grievance Redressal & Payout Inquiries',
-    content: `For any inquiries regarding Payout Setup, updating registered bank accounts, TDS reconciliation certificates, or privacy rights, dealers can reach our Finance & Grievance Department at afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
+    title: 'Grievance Redressal & Host Inquiries',
+    content: `For any inquiries regarding host onboarding, fleet verification, or privacy rights, dealers can reach our Grievance Department at afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
   },
 ];
 
@@ -159,98 +157,12 @@ const DEALER_TERMS_EXTRA: Section[] = [
     content: `Dealers collect and hold the refundable security deposit in fiduciary trust. Deductions are strictly limited to verifiable vehicle damage, documented traffic e-challans incurred during the rental, or fuel/battery deficits supported by timestamped pre-trip and post-trip photo/video evidence. Arbitrary or retaliatory deposit withholding is strictly prohibited and subject to dealer penalties and de-listing.`,
   },
   {
-    title: 'Strict No-Cancellation Enforcement for Hosts',
-    content: `Once a booking is confirmed, dealer hosts are strictly bound to honor the reservation. Cancelling a confirmed booking without an emergency, verified mechanical failure will result in financial penalty deductions, loss of platform visibility, or account suspension. All fleet availability must be kept up-to-date in real time.`,
+    title: 'Strict Booking Fulfillment Enforcement for Hosts',
+    content: `Once a booking is confirmed, dealer hosts are strictly bound to honor the reservation. Cancelling a confirmed booking without an emergency, verified mechanical failure will result in loss of platform visibility or account suspension. All fleet availability must be kept up-to-date in real time.`,
   },
   {
-    title: 'Payout Setup, Banking Details & Accurate Disbursements',
-    content: `To receive rental earnings disbursements, dealer hosts are required to complete Payout Setup with accurate and verified banking credentials: Account Holder Name, Bank Account Number, and Bank Branch IFSC Code, alongside a valid Permanent Account Number (PAN) matching the legal proprietor or registered business entity. Net rental earnings (after deducting agreed platform commissions) are remitted electronically to the registered bank account on the platform's settlement cycle. Dealers are solely responsible for ensuring the accuracy of submitted banking credentials; After Brakes is not responsible for delayed, rejected, or misdirected payouts caused by incorrect account numbers or IFSC codes provided by the host. Any change to payout bank details is subject to security verification prior to subsequent disbursements. PAN submission is mandatory for statutory TDS deductions and compliance under Indian tax laws.`,
-  },
-  {
-    title: 'Commission, Payout Settlements & Non-Circumvention',
-    content: `After Brakes deducts an agreed platform commission from in-app rental totals, with net earnings settled to the dealer's verified bank account on the designated cycle. Dealers are strictly prohibited from soliciting After Brakes renters for direct, off-platform cash bookings (non-circumvention clause). Violating non-circumvention terms results in immediate account termination and forfeiture of unpaid balances.`,
-  },
-];
-
-const CANCELLATION_SECTIONS: Section[] = [
-  {
-    title: 'Strict No-Cancellation & Non-Refundable Rental Policy',
-    content: `After Brakes enforces a strict No-Cancellation and No-Refund policy on all vehicle rental reservations:
-• Once a vehicle booking is confirmed and payment is successfully processed, the booking is final.
-• Cancellations, customer dropouts, change of travel dates, or early vehicle returns are strictly non-refundable under any circumstance.
-• Rental charges paid are non-refundable as the vehicle is immediately blocked, locked, and reserved exclusively for you, preventing other customers from renting it.`,
-  },
-  {
-    title: 'Why After Brakes Enforces a No-Cancellation Policy',
-    content: `When a reservation is made for a Car, Motorcycle, or Scooter on After Brakes, the assigned host dealer removes the vehicle from general marketplace availability and prepares it for your schedule. Late cancellations or change of mind directly result in vacant fleet time and business disruption for host partners. Customers are required to verify their itinerary, vehicle category, pickup location, and time slot prior to completing payment.`,
-  },
-  {
-    title: '100% Refundable Security Deposit Terms',
-    content: `While rental charges are non-refundable, your security deposit is 100% refundable:
-• The security deposit is collected either during checkout or at vehicle handover ("Pay Later") and held in fiduciary trust.
-• Upon vehicle return, a joint inspection is performed to verify absence of new damages, matching fuel/battery levels, and settlement of any traffic e-challans.
-• The security deposit is refunded 100% in full within 24 to 48 hours following vehicle return inspection.`,
-  },
-  {
-    title: 'Host Non-Fulfillment & Replacement / Refund Guarantee',
-    content: `In the rare event that a verified host dealer is unable to deliver or fulfill your confirmed vehicle booking due to an unforeseen mechanical failure or verified emergency prior to trip start:
-• After Brakes guarantees an immediate equivalent or upgraded category vehicle replacement at no extra charge, OR
-• A 100% full refund of the rental fee paid.
-• All administrative refunds are initiated immediately and credited back to the customer's original payment method via Cashfree Payment Gateway within 5 to 7 business days.`,
-  },
-  {
-    title: 'Payment Gateway Processing & Settlement Terms',
-    content: `Any platform-approved refund (such as host non-fulfillment or excess deposit reversals) is processed electronically via Cashfree Payments directly to the original payment source (UPI, Net Banking, Debit Card, or Credit Card). As per Reserve Bank of India (RBI) guidelines, bank processing times range between 5 and 7 business days.`,
-  },
-  {
-    title: 'Helpline & Assistance',
-    content: `For any questions regarding your booking, security deposit release status, or handover support:
-• Official Email: afterbrakes@gmail.com
-• Official Helpline / Phone: +91 7305260551 (Mon–Sun 9:00 AM – 9:00 PM IST)
-• Merchant / Proprietor: THENNARASU VISHAAL (Chennai, Tamil Nadu, India)`,
-  },
-];
-
-const CONTACT_SECTIONS: Section[] = [
-  {
-    title: 'Merchant & Legal Business Entity',
-    content: `In compliance with RBI and Indian Payment Gateway regulations, the registered business and merchant details are:
-• Legal Entity / Registered Proprietor: THENNARASU VISHAAL
-• Brand & Trade Name: After Brakes
-• Nature of Service: Self-Drive Car, Motorcycle & Scooter Rental Marketplace with Doorstep Delivery
-• Registered Business Address: 512, A block SIS SAFAA, Guduvanchery, 603202, Tamil Nadu, India`,
-  },
-  {
-    title: 'Customer Support & Helpline',
-    content: `Our customer support and reservations desk is available 7 days a week:
-• Official Email: afterbrakes@gmail.com
-• Official Helpline / Phone: +91 7305260551 (Call & WhatsApp)
-• Working Hours: Monday to Sunday: 9:00 AM – 9:00 PM IST
-• Registered Office: 512, A block SIS SAFAA, Guduvanchery, 603202, Tamil Nadu, India`,
-  },
-  {
-    title: 'Pricing & Rental Fleet Tariff Schedule',
-    content: `In compliance with payment gateway disclosure requirements, our standard rental rates and security deposit tariffs are:
-• Two-Wheelers (Bikes & Scooters): ₹499 to ₹899 / day (Security Deposit: ₹1,000, 100% Refundable)
-• Economy & Hatchback Cars: ₹1,499 to ₹2,199 / day (Security Deposit: ₹2,000, 100% Refundable)
-• Sedans & Compact SUVs: ₹2,499 to ₹3,499 / day (Security Deposit: ₹3,000, 100% Refundable)
-• Luxury & Premium SUVs: ₹4,499 to ₹7,999 / day (Security Deposit: ₹5,000, 100% Refundable)
-• Doorstep Delivery & Pickup: Distance-based calculation from host hub, shown transparently before checkout.`,
-  },
-  {
-    title: 'Grievance Officer (IT Act & Consumer Protection)',
-    content: `In accordance with the Information Technology Act, 2000 and consumer protection guidelines:
-• Grievance Officer: THENNARASU VISHAAL
-• Direct Grievance Email: afterbrakes@gmail.com
-• Phone: +91 7305260551
-• Resolution Timeframe: Formal acknowledgement within 24 hours, resolution within 48 business hours.`,
-  },
-  {
-    title: 'Host & Dealer Partnerships',
-    content: `For fleet listing, dealership onboarding, or payment gateway payout inquiries:
-• Host Onboarding Email: afterbrakes@gmail.com
-• Partner Support: +91 7305260551
-• Payout Settlement: Automated direct bank transfer disbursements via Cashfree Payouts.`,
+    title: '0% Platform Fee Policy & Direct Payment Model',
+    content: `After Brakes charges 0% commission on dealer bookings. Host dealers receive 100% of their listed vehicle rental price settled directly by customers at vehicle handover, fostering direct, transparent partnerships without intermediate payment withholding.`,
   },
 ];
 
@@ -282,12 +194,10 @@ function AccordionItem({ title, content, isOpen, onToggle }: {
 
 export default function LegalPage({ side = 'customer' }: LegalPageProps) {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'privacy' | 'terms' | 'refund' | 'contact'>(() => {
+  const [activeTab, setActiveTab] = useState<'privacy' | 'terms'>(() => {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
     if (tabParam === 'terms') return 'terms';
-    if (tabParam === 'refund' || tabParam === 'refunds' || tabParam === 'cancellation') return 'refund';
-    if (tabParam === 'contact' || tabParam === 'contact-us' || tabParam === 'pricing') return 'contact';
     return 'privacy';
   });
   const [openSection, setOpenSection] = useState<number | null>(0);
@@ -303,14 +213,9 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
   const tabs = [
     { id: 'privacy' as const, label: 'Privacy' },
     { id: 'terms' as const, label: 'Terms' },
-    { id: 'refund' as const, label: 'Cancellation' },
-    { id: 'contact' as const, label: 'Contact Us' },
   ];
 
-  let sections = privacySections;
-  if (activeTab === 'terms') sections = termsSections;
-  else if (activeTab === 'refund') sections = CANCELLATION_SECTIONS;
-  else if (activeTab === 'contact') sections = CONTACT_SECTIONS;
+  const sections = activeTab === 'terms' ? termsSections : privacySections;
 
   return (
     <div 
@@ -340,8 +245,8 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
           </div>
         </div>
 
-        {/* Tab switcher — 4 tabs for full payment gateway compliance, white fonts */}
-        <div className="grid grid-cols-4 gap-1.5 bg-[#111111] p-1.5 rounded-2xl border border-gray-800">
+        {/* Tab switcher — 2 tabs: Privacy and Terms */}
+        <div className="grid grid-cols-2 gap-2 bg-[#111111] p-1.5 rounded-2xl border border-gray-800">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -357,7 +262,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                 className={`py-2 rounded-xl text-xs font-semibold text-center transition-all duration-200 text-white ${
                   isActive
                     ? 'bg-[#2A2A2A] border border-white font-bold'
-                    : 'hover:bg-[#1A1A1A] font-normal'
+                    : 'hover:bg-[#1A1A1A] font-normal text-gray-400'
                 }`}
               >
                 {tab.label}
@@ -373,18 +278,18 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
         <div className="flex items-center gap-2 bg-[#111111] border border-gray-800 rounded-xl px-4 py-2.5">
           <div className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
           <p className="text-[11px] text-white">
-            Last updated: <span className="text-white font-medium">October 31, 2026</span>
+            Last updated: <span className="text-white font-medium">November 2026</span>
           </p>
         </div>
 
-        {/* Intro card — clean dark card with white font */}
+        {/* Intro card */}
         <div className="bg-[#111111] border border-gray-800 rounded-2xl px-5 py-4">
           {activeTab === 'privacy' && (
             <>
               <span className="text-[13px] font-bold text-white block mb-2">Privacy & Data Protection</span>
               <p className="text-[12px] text-white leading-relaxed">
                 {side === 'dealer'
-                  ? "After Brakes is committed to protecting our host and dealer partners' information. This policy explains what data we collect (including fleet documentation and Payout Setup banking details), how earnings are disbursed, our KYC verification standards, and your rights."
+                  ? "After Brakes is committed to protecting our host and dealer partners' information. This policy explains what data we collect, our KYC verification standards, and your rights."
                   : 'After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.'}
               </p>
             </>
@@ -396,24 +301,8 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
               </span>
               <p className="text-[12px] text-white leading-relaxed">
                 {side === 'dealer'
-                  ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, Payout Setup terms, and deposit handling policies.'
-                  : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our strict no-cancellation policy.'}
-              </p>
-            </>
-          )}
-          {activeTab === 'refund' && (
-            <>
-              <span className="text-[13px] font-bold text-white block mb-2">Strict No-Cancellation & Deposit Refund Policy</span>
-              <p className="text-[12px] text-white leading-relaxed">
-                Confirmed bookings are strictly non-cancellable and non-refundable once payment is completed. Security deposits are 100% refundable upon vehicle return inspection. Review full terms, exceptions, and payment processing details.
-              </p>
-            </>
-          )}
-          {activeTab === 'contact' && (
-            <>
-              <span className="text-[13px] font-bold text-white block mb-2">Merchant Contact, Grievance & Pricing</span>
-              <p className="text-[12px] text-white leading-relaxed">
-                Reach our customer care team, operations desk, or Grievance Officer. Operated by THENNARASU VISHAAL under trade name After Brakes in Chennai, Tamil Nadu, India.
+                  ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, and deposit handling policies.'
+                  : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our booking commitment policy.'}
               </p>
             </>
           )}

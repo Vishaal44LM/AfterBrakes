@@ -1668,19 +1668,7 @@ export default function DealerDashboard() {
                     <span className="text-xs text-gray-500 font-['Manrope']">→</span>
                   </button>
 
-                  <div className="h-px bg-gray-800 mx-5" />
 
-                  {/* Payout Setup */}
-                  <button
-                    onClick={() => navigate('/dealer/onboard?editPayout=true')}
-                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
-                  >
-                    <div>
-                      <span className="text-sm font-semibold text-white block font-['Manrope']">Payout Setup</span>
-                      <span className="text-[11px] text-gray-500 font-['Manrope']">Bank account &amp; PAN card details</span>
-                    </div>
-                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
-                  </button>
 
                   <div className="h-px bg-gray-800 mx-5" />
 

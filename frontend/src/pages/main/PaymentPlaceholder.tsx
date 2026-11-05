@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar, Clock, MapPin } from 'lucide-react';
+import confetti from 'canvas-confetti';
 import { reverseGeocodeLocation, getClosestLocalityName } from '../../services/deliveryService';
 import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
@@ -110,6 +111,63 @@ export default function PaymentPlaceholder() {
     }
   }, [pickupLocation, deliveryLocation, sameAsDelivery]);
 
+  // Celebratory greeting paper shower effect when payment/booking confirmation is reached
+  useEffect(() => {
+    if (!showSuccess) return;
+
+    const end = Date.now() + 3800;
+
+    // Initial festive burst from top center
+    confetti({
+      particleCount: 70,
+      spread: 90,
+      origin: { y: 0.15 },
+      colors: ['#2B5CE0', '#3B82F6', '#60A5FA', '#F59E0B', '#10B981', '#EC4899', '#FFFFFF'],
+      ticks: 240,
+      gravity: 0.85,
+      scalar: 1.1,
+    });
+
+    // Continuous streaming paper rain from left and right
+    const showerInterval = setInterval(() => {
+      if (Date.now() > end) {
+        clearInterval(showerInterval);
+        return;
+      }
+
+      confetti({
+        particleCount: 20,
+        angle: 60,
+        spread: 60,
+        origin: { x: 0, y: 0.1 },
+        colors: ['#2B5CE0', '#60A5FA', '#F59E0B', '#10B981', '#FFFFFF'],
+        ticks: 200,
+        gravity: 0.85,
+        scalar: 1.0,
+      });
+
+      confetti({
+        particleCount: 20,
+        angle: 120,
+        spread: 60,
+        origin: { x: 1, y: 0.1 },
+        colors: ['#2B5CE0', '#3B82F6', '#EC4899', '#F59E0B', '#FFFFFF'],
+        ticks: 200,
+        gravity: 0.85,
+        scalar: 1.0,
+      });
+    }, 250);
+
+    const redirectTimer = setTimeout(() => {
+      navigate('/bookings');
+    }, 4500);
+
+    return () => {
+      clearInterval(showerInterval);
+      clearTimeout(redirectTimer);
+    };
+  }, [showSuccess, navigate]);
+
   const handlePay = async () => {
     const existing = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
     const finalDeliveryAddress = cleanDropoffAddress || deliveryLocation?.address;
@@ -204,23 +262,46 @@ export default function PaymentPlaceholder() {
     }
 
     setShowSuccess(true);
-    setTimeout(() => {
-      navigate('/bookings');
-    }, 2000);
   };
 
   if (showSuccess) {
     return (
-      <div className="min-h-screen bg-[#0D0E12] text-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in font-sans">
-        <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mb-6 shadow-xl">
-          <svg className="w-9 h-9 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+      <div className="min-h-screen bg-[#0D0E12] text-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in font-sans relative overflow-hidden">
+        {/* White colour tick in a blue #2b5ce0 rounded blue colour circle */}
+        <div className="w-20 h-20 bg-[#2B5CE0] rounded-full flex items-center justify-center mb-6 shadow-2xl shadow-[#2B5CE0]/50 ring-4 ring-[#2B5CE0]/30 animate-in zoom-in duration-300">
+          <svg className="w-10 h-10 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
           </svg>
         </div>
-        <h1 className="text-3xl font-bold mb-2 text-white">Booking Confirmed!</h1>
-        <p className="text-gray-300 mb-8 max-w-sm">
-          Your in-app payment of ₹{estimatedTotal.toLocaleString()} was successful. {depositAmount > 0 ? `Please keep the refundable security deposit of ₹${depositAmount.toLocaleString()} ready to pay directly to the dealer at delivery. ` : ''}{hasDelivery ? 'Doorstep delivery and return pickup will be coordinated with the dealer.' : 'The dealer has received your self-pickup request.'}
+
+        <h1 className="text-2xl sm:text-3xl font-extrabold mb-2 text-white tracking-tight">Booking Confirmed!</h1>
+        <p className="text-gray-300 mb-6 max-w-sm text-xs sm:text-sm leading-relaxed">
+          Your booking for <span className="font-bold text-white">{car.manufacturer} {car.model}</span> is confirmed. {hasDelivery ? 'Doorstep delivery and pickup will be coordinated with the host.' : 'The host has received your self-pickup reservation.'}
         </p>
+
+        {/* Transparent summary pill card */}
+        <div className="w-full max-w-xs bg-[#161822] border border-gray-800 rounded-2xl p-4 mb-6 text-left space-y-2.5 text-xs shadow-xl">
+          <div className="flex justify-between items-center text-gray-300">
+            <span className="font-medium text-gray-400">Total Rental:</span>
+            <span className="font-bold text-white font-mono text-sm">₹{estimatedTotal.toLocaleString()}</span>
+          </div>
+          {depositAmount > 0 && (
+            <div className="flex justify-between items-center text-gray-300 pt-2 border-t border-gray-800">
+              <div>
+                <span className="block text-gray-200 font-semibold">Refundable Security Deposit:</span>
+                <span className="text-[10px] text-gray-400">100% refunded upon vehicle return</span>
+              </div>
+              <span className="font-bold text-white font-mono text-sm">₹{depositAmount.toLocaleString()}</span>
+            </div>
+          )}
+        </div>
+
+        <button
+          onClick={() => navigate('/bookings')}
+          className="bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.98] text-white text-xs sm:text-sm font-bold px-7 py-3 rounded-xl transition-all shadow-lg shadow-blue-600/30 cursor-pointer"
+        >
+          View My Bookings
+        </button>
       </div>
     );
   }
@@ -323,35 +404,41 @@ export default function PaymentPlaceholder() {
             )}
           </div>
 
-          {/* Security Deposit (Pay Later at Delivery) */}
-          <div className="bg-[#141620] p-3 rounded-xl border border-gray-800 space-y-1">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-gray-300 font-bold">Security Deposit (Pay Later)</span>
-              <span className="font-mono font-bold text-white text-sm">₹{depositAmount.toLocaleString()}</span>
-            </div>
-            <p className="text-[11px] text-gray-400 leading-normal">
-              Not charged in-app now. To be paid directly to the dealer at vehicle delivery (refundable upon safe vehicle return).
-            </p>
-          </div>
-
-          {/* In-App Total (Pay Now) */}
-          <div className="bg-[#242735] p-3 rounded-xl border border-gray-700/90 flex justify-between items-center mt-2 shadow-inner">
+          {/* Total Rental Amount */}
+          <div className="bg-[#242735] p-3.5 rounded-xl border border-gray-700/90 flex justify-between items-center mt-2 shadow-inner">
             <div>
-              <span className="font-bold text-gray-200 text-xs sm:text-sm block">Total To Pay Now</span>
-              <span className="text-[10px] text-gray-400">Online In-App Billing</span>
+              <span className="font-bold text-gray-200 text-xs sm:text-sm block">Total Rental</span>
+              <span className="text-[10px] text-gray-400">
+                {hasDelivery ? 'Vehicle rental + Doorstep delivery & pickup' : 'Vehicle rental package'}
+              </span>
             </div>
             <span className="font-extrabold text-white text-xl sm:text-2xl tracking-tight font-mono">
               ₹{estimatedTotal.toLocaleString()}
             </span>
           </div>
-          <p className="text-[10px] text-gray-500 text-right">* Final amount subject to confirmation by dealer</p>
 
-          {/* Pay Button */}
+          {/* Refundable Security Deposit — added separately on a field BELOW the total amount, NOT added to total */}
+          {depositAmount > 0 && (
+            <div className="bg-[#141620] p-3 rounded-xl border border-gray-800 space-y-1 mt-2">
+              <div className="flex justify-between items-center text-xs">
+                <div>
+                  <span className="text-gray-200 font-bold block">Refundable Security Deposit</span>
+                  <span className="text-[10px] text-gray-400 leading-normal">
+                    100% refundable upon vehicle return • Separate from total
+                  </span>
+                </div>
+                <span className="font-mono font-bold text-white text-base">₹{depositAmount.toLocaleString()}</span>
+              </div>
+            </div>
+          )}
+          <p className="text-[10px] text-gray-500 text-right mt-1">* Final amount subject to confirmation by dealer</p>
+
+          {/* Book Button */}
           <button
             onClick={handlePay}
-            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3 px-6 rounded-xl transition-all text-base shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2"
+            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3.5 px-6 rounded-xl transition-all text-base shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 cursor-pointer"
           >
-            Pay ₹{estimatedTotal.toLocaleString()}
+            Book Now • ₹{estimatedTotal.toLocaleString()}
           </button>
         </div>
       </div>

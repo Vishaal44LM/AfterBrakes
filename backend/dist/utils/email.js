@@ -80,7 +80,7 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
-                    from: process.env.RESEND_FROM || 'After Brakes <onboarding@resend.dev>',
+                    from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
                     to: email,
                     subject: `${otp} is your After Brakes verification code`,
                     html: htmlContent
@@ -233,6 +233,44 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
       </div>
     </div>
   `;
+    // 1. Try Resend HTTP API over Port 443
+    if (process.env.RESEND_API_KEY) {
+        try {
+            const attachments = [];
+            if (params.pdfBase64) {
+                attachments.push({
+                    filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
+                    content: params.pdfBase64
+                });
+            }
+            const res = yield fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
+                    to: params.toEmail,
+                    subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
+                    html: htmlContent,
+                    attachments: attachments.length > 0 ? attachments : undefined
+                })
+            });
+            const data = yield res.json();
+            if (res.ok) {
+                console.log(`[Email Service - Resend] Invoice email sent to ${params.toEmail}`, data === null || data === void 0 ? void 0 : data.id);
+                return { success: true, messageId: data === null || data === void 0 ? void 0 : data.id };
+            }
+            else {
+                console.warn(`[Email Service - Resend] Invoice email error:`, data);
+            }
+        }
+        catch (httpErr) {
+            console.warn(`[Email Service - Resend] Invoice HTTP failed:`, (httpErr === null || httpErr === void 0 ? void 0 : httpErr.message) || httpErr);
+        }
+    }
+    // 2. Fallback to SMTP
     const transporter = getMailTransporter();
     if (transporter) {
         const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';

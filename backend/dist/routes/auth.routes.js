@@ -16,7 +16,6 @@ const express_1 = require("express");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importDefault(require("../utils/passport"));
-const jwt_1 = require("../utils/jwt");
 const prisma_1 = require("../utils/prisma");
 const router = (0, express_1.Router)();
 function getFrontendUrl(req) {
@@ -93,10 +92,11 @@ router.get('/google/callback', (req, res, next) => {
     try {
         // Save user to store for fallback lookups
         (0, auth_controller_1.saveUserToStore)(user.id, user.email, user.name);
-        // Directly generate JWT token - Google has already verified the user's identity!
-        const token = (0, jwt_1.generateToken)(user.id, user.email);
-        console.log(`[Google OAuth] User authenticated: ${user.email}, issuing direct token and redirecting instantly`);
-        return res.redirect(`${frontendUrl}/auth?token=${token}`);
+        // Instantly generate 6-digit OTP code and dispatch email asynchronously
+        yield (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true, true);
+        console.log(`[Google OAuth] User authenticated: ${user.email}, OTP registered, redirecting to Confirm It's You page`);
+        const nameParam = user.name ? `&name=${encodeURIComponent(user.name)}` : '';
+        return res.redirect(`${frontendUrl}/auth?google_otp=true&email=${encodeURIComponent(user.email)}${nameParam}`);
     }
     catch (err) {
         console.error('[Google OAuth] Error processing callback:', (err === null || err === void 0 ? void 0 : err.message) || err);

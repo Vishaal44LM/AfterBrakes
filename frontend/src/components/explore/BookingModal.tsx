@@ -654,15 +654,15 @@ export default function BookingModal({
             </div>
 
             <div className="flex justify-between items-center border-t border-gray-700 pt-2.5 mt-2">
-              <span className="font-semibold text-sm text-gray-200">Total In-App Payment</span>
+              <span className="font-semibold text-sm text-gray-200">Total Rental</span>
               <span className="font-bold text-white text-lg sm:text-xl">₹{estimatedTotal.toLocaleString()}</span>
             </div>
 
             {depositAmount > 0 && (
-              <div className="flex justify-between items-center border-t border-dashed border-gray-700/80 pt-2 text-xs">
+              <div className="flex justify-between items-center border-t border-gray-700/70 pt-2 text-xs bg-[#222222] p-2.5 rounded-lg mt-2">
                 <div>
-                  <span className="font-semibold text-white block">Security Deposit (Pay Later)</span>
-                  <span className="text-[11px] text-gray-400">Pay directly to dealer at delivery • Refundable</span>
+                  <span className="font-semibold text-white block">Refundable Security Deposit</span>
+                  <span className="text-[11px] text-gray-400">100% refundable upon vehicle return • Separate from total</span>
                 </div>
                 <span className="font-bold text-white font-mono text-sm">₹{depositAmount.toLocaleString()}</span>
               </div>
@@ -859,7 +859,7 @@ export default function BookingModal({
                   <span className="font-bold text-white block mb-0.5">
                     Security Deposit Consent
                   </span>
-                  I consent and agree to pay the refundable security deposit of <span className="font-bold text-white font-mono">₹{depositAmount.toLocaleString()}</span> directly to the dealer at the time of delivery (Pay Later).
+                  I consent and agree to pay the refundable security deposit of <span className="font-bold text-white font-mono">₹{depositAmount.toLocaleString()}</span>.
                 </div>
               </label>
             </div>
