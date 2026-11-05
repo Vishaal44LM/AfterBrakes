@@ -101,6 +101,11 @@ export default function SearchModal({
       if (res && res.locationName) {
         setLocation(res.locationName);
         setShowSuggestions(false);
+        if (res.lat && res.lng) {
+          localStorage.setItem('ab_search_lat', res.lat.toString());
+          localStorage.setItem('ab_search_lng', res.lng.toString());
+          localStorage.setItem('ab_search_location', res.locationName);
+        }
       }
     } catch (err) {
       console.error("Live location fetching error:", err);

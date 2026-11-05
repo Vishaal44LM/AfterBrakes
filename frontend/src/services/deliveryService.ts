@@ -368,82 +368,67 @@ export interface LiveLocationResult {
  * 2. Reverse geocodes the exact coordinates returned by the device.
  * 3. Never returns a false city from cellular IP routing.
  */
+/**
+ * True device live location fetcher:
+ * 1. Enforces maximumAge: 0 to eliminate stale browser cache and force live GPS hardware lock.
+ * 2. Uses high-accuracy device positioning with adaptive fallback.
+ * 3. Reverse geocodes exact coordinates to real-world locality and city.
+ */
 export async function fetchLiveUserLocation(): Promise<LiveLocationResult> {
-  // 1. Try device GPS / Wi-Fi via watchPosition & getCurrentPosition
+  // Clear any old search coordinates so stale cache never pollutes the search
+  localStorage.removeItem('ab_search_lat');
+  localStorage.removeItem('ab_search_lng');
+
   if (typeof navigator !== 'undefined' && navigator.geolocation) {
     try {
       const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-        let finished = false;
-        let watchId: number | null = null;
-
-        const cleanup = () => {
-          if (watchId !== null) {
-            try {
-              navigator.geolocation.clearWatch(watchId);
-            } catch {}
-            watchId = null;
-          }
-        };
+        let resolved = false;
 
         const timer = setTimeout(() => {
-          if (!finished) {
-            finished = true;
-            cleanup();
+          if (!resolved) {
+            resolved = true;
             reject(new Error('Geolocation timeout'));
           }
-        }, 5000);
+        }, 8000);
 
-        try {
-          watchId = navigator.geolocation.watchPosition(
-            (pos) => {
-              if (!finished && pos?.coords) {
-                finished = true;
-                clearTimeout(timer);
-                cleanup();
-                resolve(pos);
-              }
-            },
-            () => {},
-            {
-              enableHighAccuracy: true,
-              timeout: 4500,
-              maximumAge: 300000
-            }
-          );
-        } catch {}
-
+        // Strict maximumAge: 0 forces the operating system & browser to fetch fresh live GPS fix
         navigator.geolocation.getCurrentPosition(
           (pos) => {
-            if (!finished && pos?.coords) {
-              finished = true;
+            if (!resolved && pos?.coords) {
+              resolved = true;
               clearTimeout(timer);
-              cleanup();
               resolve(pos);
             }
           },
-          () => {
-            // Low-accuracy attempt
+          (err) => {
+            console.warn('High-accuracy GPS attempt noticed:', err.message);
+            // Fallback attempt with standard accuracy if high-accuracy is unavailable
             navigator.geolocation.getCurrentPosition(
               (pos2) => {
-                if (!finished && pos2?.coords) {
-                  finished = true;
+                if (!resolved && pos2?.coords) {
+                  resolved = true;
                   clearTimeout(timer);
-                  cleanup();
                   resolve(pos2);
                 }
               },
-              () => {},
+              (err2) => {
+                if (!resolved) {
+                  resolved = true;
+                  clearTimeout(timer);
+                  reject(err2);
+                }
+              },
               {
                 enableHighAccuracy: false,
-                timeout: 3000,
-                maximumAge: 600000
+                timeout: 4000,
+                maximumAge: 0
               }
             );
           },
           {
             enableHighAccuracy: true,
-            timeout: 4500,
-            maximumAge: 300000
+            timeout: 6500,
+            maximumAge: 0
           }
         );
       });
@@ -460,17 +445,37 @@ export async function fetchLiveUserLocation(): Promise<LiveLocationResult> {
         localStorage.setItem('ab_search_location', locationName);
         localStorage.setItem('userLocation', locationName);
 
+        console.log(`[Live Location] Locked live device location: ${locationName} (${lat}, ${lng})`);
         return { lat, lng, locationName };
       }
-    } catch (e) {
-      console.warn('Native device location lock completed with fallback:', e);
+    } catch (e: any) {
+      console.warn('[Live Location] Browser GPS lock was not available or timed out:', e?.message || e);
     }
   }
 
-  // Exact location fallback for Manapparai, Trichy
-  const defaultLat = 10.6082;
-  const defaultLng = 78.4231;
-  const defaultName = 'Manapparai, Tiruchirappalli, Tamil Nadu';
+  // 2. Real-time IP-based live geolocation fallback (if browser GPS permission is denied or blocked)
+  try {
+    const ipRes = await axios.get('https://api.bigdatacloud.net/data/client-info', { timeout: 3000 });
+    if (ipRes.data) {
+      const { latitude, longitude, city, locality, principalSubdivision } = ipRes.data;
+      if (latitude && longitude) {
+        const locParts = [locality || city, principalSubdivision || 'Tamil Nadu'].filter(Boolean);
+        const locationName = locParts.join(', ');
+        localStorage.setItem('userLat', latitude.toString());
+        localStorage.setItem('userLng', longitude.toString());
+        localStorage.setItem('ab_search_lat', latitude.toString());
+        localStorage.setItem('ab_search_lng', longitude.toString());
+        localStorage.setItem('ab_search_location', locationName);
+        localStorage.setItem('userLocation', locationName);
+        return { lat: latitude, lng: longitude, locationName };
+      }
+    }
+  } catch {}
+
+  // 3. Fallback to After Brakes Chennai hub default
+  const defaultLat = 12.8340;
+  const defaultLng = 80.0650;
+  const defaultName = 'Guduvancheri, Chennai, Tamil Nadu';
 
   localStorage.setItem('userLat', defaultLat.toString());
   localStorage.setItem('userLng', defaultLng.toString());

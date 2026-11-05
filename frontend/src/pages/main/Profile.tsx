@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
+import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -14,17 +15,22 @@ export default function Profile() {
       const savedProfile = localStorage.getItem('ab_user_profile');
       if (savedProfile) {
         const profile = JSON.parse(savedProfile);
-        if (profile.name) return profile.name;
+        if (profile.name && profile.name.trim()) return profile.name.trim();
       }
       const savedUser = localStorage.getItem('user');
       if (savedUser) {
         const u = JSON.parse(savedUser);
-        if (u.name) return u.name;
+        if (u.name && u.name.trim()) return u.name.trim();
+      }
+      const dealerProfile = localStorage.getItem('ab_dealer_profile');
+      if (dealerProfile) {
+        const dp = JSON.parse(dealerProfile);
+        if (dp.ownerName && dp.ownerName.trim()) return dp.ownerName.trim();
       }
       const dealerIdentity = localStorage.getItem('ab_dealer_identity');
       if (dealerIdentity) {
         const id = JSON.parse(dealerIdentity);
-        if (id.legalName) return id.legalName;
+        if (id.legalName && id.legalName.trim()) return id.legalName.trim();
       }
       const rawBookings = localStorage.getItem('ab_bookings');
       if (rawBookings) {
@@ -34,8 +40,15 @@ export default function Profile() {
           if (firstWithName) return firstWithName.customerName || firstWithName.renterName;
         }
       }
+      const authEmail = localStorage.getItem('auth_email');
+      if (authEmail && authEmail.includes('@')) {
+        const prefix = authEmail.split('@')[0].replace(/[0-9_.-]/g, ' ').trim();
+        if (prefix) {
+          return prefix.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        }
+      }
     } catch {}
-    return '';
+    return 'Your Profile';
   });
 
   const [isDealer, setIsDealer] = useState<boolean>(() => {
@@ -74,12 +87,13 @@ export default function Profile() {
       }
     }
 
-    // Always fetch latest authenticated user details from backend
+    // Always fetch latest authenticated user details from backend in background
     const token = localStorage.getItem('token');
     const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
     if (token) {
       axios.get(`${apiBase}/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 3000
       }).then((res) => {
         if (res.data?.name) {
           setUserName(res.data.name);
@@ -87,6 +101,9 @@ export default function Profile() {
             const raw = localStorage.getItem('ab_user_profile');
             const prev = raw ? JSON.parse(raw) : {};
             localStorage.setItem('ab_user_profile', JSON.stringify({ ...prev, name: res.data.name, email: res.data.email || prev.email }));
+            const userRaw = localStorage.getItem('user');
+            const prevUser = userRaw ? JSON.parse(userRaw) : {};
+            localStorage.setItem('user', JSON.stringify({ ...prevUser, name: res.data.name, email: res.data.email || prevUser.email }));
           } catch {}
         }
       }).catch((e) => {
@@ -146,11 +163,11 @@ export default function Profile() {
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Profile</h1>
       </div>
 
-          {/* Name card — no avatar, clean typographic focus */}
-          <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg mb-5">
-            <h2 className="text-2xl font-bold text-white tracking-tight">{userName || 'Your Profile'}</h2>
-            <span className="text-xs text-gray-500 mt-1.5">Verified Member</span>
-          </div>
+      {/* Name card — clean typographic focus, instant zero-latency render */}
+      <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg mb-5">
+        <h2 className="text-2xl font-bold text-white tracking-tight">{userName || 'Your Profile'}</h2>
+        <span className="text-xs text-gray-500 mt-1.5">Verified Member</span>
+      </div>
 
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
@@ -162,15 +179,20 @@ export default function Profile() {
               onClick={() => navigate('/dealer/onboard')}
               className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
             >
-              <span className="text-sm font-semibold text-white flex items-center gap-2">
+              <span className="text-sm font-semibold text-white flex items-center gap-1.5 flex-wrap">
                 Partner with
                 <img
-                  src="/logo-icon.png"
+                  src={AFTER_BRAKES_LOGO_DATA_URI}
                   alt="After Brakes"
                   loading="eager"
-                  decoding="async"
-                  className="h-8 w-auto object-contain inline-block"
+                  className="h-6 w-auto object-contain inline-block align-middle"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = '/logo-icon.png';
+                  }}
                 />
+                <span className="font-['Tillana',cursive] text-blue-500 font-bold text-base tracking-tight align-middle">
+                  After Brakes
+                </span>
                 ?
               </span>
               <span className="text-xs text-gray-500">→</span>

@@ -75,6 +75,10 @@ export default function Auth() {
     if (googleOtp === 'true' && paramEmail) {
       setEmail(paramEmail);
       sessionStorage.setItem('pending_auth_email', paramEmail);
+      const paramName = params.get('name');
+      if (paramName) {
+        sessionStorage.setItem('pending_auth_name', paramName);
+      }
       setStep('OTP');
       setResendCooldown(30);
       setGoogleLoading(false);
@@ -96,19 +100,21 @@ export default function Auth() {
       // Store the token
       localStorage.setItem('token', token);
 
-      // Decode email from JWT payload if possible
+      // Decode email and name from JWT payload if possible
       try {
         if (token.includes('.')) {
           const payload = JSON.parse(atob(token.split('.')[1]));
+          const paramName = params.get('name');
+          const resolvedName = payload?.name || paramName || sessionStorage.getItem('pending_auth_name');
           if (payload?.email) {
             localStorage.setItem('auth_email', payload.email);
-            localStorage.setItem('user', JSON.stringify({ id: payload.id, email: payload.email }));
+            localStorage.setItem('user', JSON.stringify({ id: payload.id, email: payload.email, name: resolvedName }));
             try {
               const profileRaw = localStorage.getItem('ab_user_profile');
               const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};
               localStorage.setItem(
                 'ab_user_profile',
-                JSON.stringify({ ...existingProfile, email: payload.email })
+                JSON.stringify({ ...existingProfile, name: resolvedName || existingProfile.name, email: payload.email })
               );
             } catch {}
           }
@@ -143,6 +149,7 @@ export default function Auth() {
       const res = await axios.post(`${API_URL}/auth/verify-otp`, { email: email.trim(), otp: codeToVerify });
       const token = res.data.token;
       const verifiedEmail = res.data.user?.email || email.trim();
+      const verifiedName = res.data.user?.name || sessionStorage.getItem('pending_auth_name');
 
       // Clear any prior dealer state from other accounts
       localStorage.removeItem('ab_dealer_profile');
@@ -152,11 +159,11 @@ export default function Auth() {
 
       localStorage.setItem('token', token);
       localStorage.setItem('auth_email', verifiedEmail);
-      localStorage.setItem('user', JSON.stringify({ id: res.data.user?.id, email: verifiedEmail }));
+      localStorage.setItem('user', JSON.stringify({ id: res.data.user?.id, email: verifiedEmail, name: verifiedName }));
       try {
         const profileRaw = localStorage.getItem('ab_user_profile');
         const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};
-        localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, email: verifiedEmail }));
+        localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, name: verifiedName || existingProfile.name, email: verifiedEmail }));
       } catch {}
       window.location.href = '/explore';
     } catch (err: any) {
