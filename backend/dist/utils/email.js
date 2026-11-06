@@ -12,10 +12,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendInvoiceEmail = exports.sendOTP = void 0;
+exports.sendInvoiceEmail = exports.sendOTP = exports.COVER_IMAGE_HOSTED_URL = void 0;
 exports.getMailTransporter = getMailTransporter;
 const nodemailer_1 = __importDefault(require("nodemailer"));
-const tillanaLogoBase64_1 = require("../assets/tillanaLogoBase64");
+const emailCoverBase64_1 = require("../assets/emailCoverBase64");
+exports.COVER_IMAGE_HOSTED_URL = 'https://afterbrakes.in/assets/afterbrakes-email-cover.jpg';
 let sharedTransporter = null;
 function getMailTransporter() {
     if (sharedTransporter) {
@@ -51,9 +52,14 @@ getMailTransporter();
 const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
     console.log(`[Email Service] Attempting to deliver OTP ${otp} to ${email}`);
     const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px; border: 1px solid #282828;">
-      <div style="margin-bottom: 24px; text-align: left;">
-        <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; color: #2B5CE0;">After Brakes</h1>
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 28px 24px; border-radius: 18px; border: 1px solid #282828;">
+      <div style="text-align: center; margin-bottom: 24px; border-radius: 14px; overflow: hidden; background-color: #2b5ede;">
+        <img 
+          src="cid:afterbrakes-cover" 
+          alt="After Brakes" 
+          width="260" 
+          style="display: block; width: 260px; max-width: 100%; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 12px;" 
+        />
       </div>
       <h2 style="font-size: 18px; font-weight: 700; color: #ffffff; margin-top: 0; margin-bottom: 8px;">Verification Code</h2>
       <p style="font-size: 14px; color: #a0a0a0; margin-top: 0; margin-bottom: 24px; line-height: 1.5;">
@@ -70,6 +76,7 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
       </div>
     </div>
   `;
+    const htmlContentHosted = htmlContent.replace('cid:afterbrakes-cover', exports.COVER_IMAGE_HOSTED_URL);
     // 1. Try Resend HTTP API over Port 443 (never blocked by cloud firewalls)
     if (process.env.RESEND_API_KEY) {
         try {
@@ -83,7 +90,15 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
                     from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
                     to: email,
                     subject: `${otp} is your After Brakes verification code`,
-                    html: htmlContent
+                    html: htmlContentHosted,
+                    attachments: [
+                        {
+                            filename: 'afterbrakes-cover.jpg',
+                            content: emailCoverBase64_1.AFTERBRAKES_EMAIL_COVER_BASE64,
+                            contentType: 'image/jpeg',
+                            cid: 'afterbrakes-cover'
+                        }
+                    ]
                 })
             });
             const data = yield res.json();
@@ -112,7 +127,13 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
                     sender: { name: 'After Brakes', email: process.env.SMTP_USER || 'afterbrakes@gmail.com' },
                     to: [{ email }],
                     subject: `${otp} is your After Brakes verification code`,
-                    htmlContent
+                    htmlContent: htmlContentHosted,
+                    attachment: [
+                        {
+                            name: 'afterbrakes-cover.jpg',
+                            content: emailCoverBase64_1.AFTERBRAKES_EMAIL_COVER_BASE64
+                        }
+                    ]
                 })
             });
             const data = yield res.json();
@@ -138,7 +159,15 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
             subject: `${otp} is your After Brakes verification code`,
             priority: 'high',
             text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes.`,
-            html: htmlContent
+            html: htmlContent,
+            attachments: [
+                {
+                    filename: 'afterbrakes-cover.jpg',
+                    content: Buffer.from(emailCoverBase64_1.AFTERBRAKES_EMAIL_COVER_BASE64, 'base64'),
+                    cid: 'afterbrakes-cover',
+                    contentDisposition: 'inline'
+                }
+            ]
         };
         try {
             const info = yield transporter.sendMail(mailOptions);
@@ -174,14 +203,13 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
         return dateVal;
     };
     const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 16px;">
-      <div style="margin-bottom: 24px;">
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 28px 24px; border-radius: 18px; border: 1px solid #282828;">
+      <div style="text-align: center; margin-bottom: 24px; border-radius: 14px; overflow: hidden; background-color: #2b5ede;">
         <img 
-          src="cid:afterbrakes-tillana-header" 
+          src="cid:afterbrakes-cover" 
           alt="After Brakes" 
-          width="135" 
-          height="20" 
-          style="display: block; width: 135px; max-width: 135px; height: 20px; border: 0; outline: none; margin: 0;" 
+          width="260" 
+          style="display: block; width: 260px; max-width: 100%; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 12px;" 
         />
       </div>
 
@@ -233,10 +261,18 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
       </div>
     </div>
   `;
+    const htmlContentHosted = htmlContent.replace('cid:afterbrakes-cover', exports.COVER_IMAGE_HOSTED_URL);
     // 1. Try Resend HTTP API over Port 443
     if (process.env.RESEND_API_KEY) {
         try {
-            const attachments = [];
+            const attachments = [
+                {
+                    filename: 'afterbrakes-cover.jpg',
+                    content: emailCoverBase64_1.AFTERBRAKES_EMAIL_COVER_BASE64,
+                    contentType: 'image/jpeg',
+                    cid: 'afterbrakes-cover'
+                }
+            ];
             if (params.pdfBase64) {
                 attachments.push({
                     filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
@@ -253,7 +289,7 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
                     from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
                     to: params.toEmail,
                     subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
-                    html: htmlContent,
+                    html: htmlContentHosted,
                     attachments: attachments.length > 0 ? attachments : undefined
                 })
             });
@@ -282,9 +318,9 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
         };
         const attachments = [
             {
-                filename: 'afterbrakes-header.png',
-                content: Buffer.from(tillanaLogoBase64_1.AFTERBRAKES_TILLANA_LOGO_BASE64, 'base64'),
-                cid: 'afterbrakes-tillana-header',
+                filename: 'afterbrakes-cover.jpg',
+                content: Buffer.from(emailCoverBase64_1.AFTERBRAKES_EMAIL_COVER_BASE64, 'base64'),
+                cid: 'afterbrakes-cover',
                 contentDisposition: 'inline'
             }
         ];
