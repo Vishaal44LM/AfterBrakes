@@ -45,6 +45,16 @@ app.use(express.json({ limit: '20mb' }));
 app.use(passport.initialize());
 app.use(rateLimiter);
 
+import { AFTERBRAKES_EMAIL_LOGO_BASE64 } from './assets/emailLogoBase64';
+
+app.get(['/email-logo.jpg', '/assets/email-logo.jpg', '/api/email-logo.jpg'], (req, res) => {
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  const imgBuffer = Buffer.from(AFTERBRAKES_EMAIL_LOGO_BASE64, 'base64');
+  res.status(200).send(imgBuffer);
+});
+
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
 });

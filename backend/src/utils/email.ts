@@ -1,7 +1,7 @@
 import nodemailer, { Transporter } from 'nodemailer';
 
-export const EMAIL_LOGO_URL = 'https://raw.githubusercontent.com/Vishaal44LM/AfterBrakes/main/frontend/public/assets/afterbrakes-email-logo.jpg';
-export const EMAIL_LOGO_HOSTED_FALLBACK = 'https://afterbrakes.in/assets/afterbrakes-email-logo.jpg';
+export const EMAIL_LOGO_URL = 'https://iili.io/nt3EYUF.jpg';
+export const EMAIL_BACKEND_LOGO_URL = 'https://api.afterbrakes.in/email-logo.jpg';
 
 let sharedTransporter: Transporter | null = null;
 
