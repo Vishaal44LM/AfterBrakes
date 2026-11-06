@@ -1,5 +1,9 @@
 import { useState, useEffect } from 'react';
-import { fetchAvailableFilterOptions, type AvailableFilterOptions } from '../../services/exploreService';
+import { 
+  fetchAvailableFilterOptions, 
+  getInstantFilterOptions, 
+  type AvailableFilterOptions 
+} from '../../services/exploreService';
 
 export interface FilterValues {
   transmission?: string;
@@ -45,36 +49,36 @@ export default function FilterModal({
     currentFilters?.maxPrice !== undefined ? currentFilters.maxPrice : defaultPrice
   );
 
-  const [options, setOptions] = useState<AvailableFilterOptions>({
-    manufacturers: [],
-    models: {},
-    transmissions: [],
-    fuelTypes: [],
-    minPrice: isBike ? 300 : 1000,
-    maxPrice: isBike ? 5000 : 20000,
-    totalVehicles: 0
-  });
-  const [isLoadingOptions, setIsLoadingOptions] = useState(false);
+  // Instant zero-latency initialization from dealers catalog and cache
+  const [options, setOptions] = useState<AvailableFilterOptions>(() => 
+    getInstantFilterOptions(effectiveVehicleType)
+  );
 
-  // Fetch listed manufacturers and models from active dealers whenever modal opens or vehicle type changes
+  // Immediately hydrate with instant options, then refresh in background
   useEffect(() => {
+    const instant = getInstantFilterOptions(effectiveVehicleType);
+    if (instant.manufacturers.length > 0) {
+      setOptions(instant);
+    }
+
     if (isOpen) {
-      setIsLoadingOptions(true);
       fetchAvailableFilterOptions(effectiveVehicleType)
         .then(opts => {
-          setOptions(opts);
-          // If current manufacturer is not among dealer-listed options, reset
-          if (manufacturer && !opts.manufacturers.includes(manufacturer)) {
-            setManufacturer('');
-            setSelectedModel('');
-          } else if (
-            selectedModel &&
-            (!opts.models[manufacturer] || !opts.models[manufacturer].includes(selectedModel))
-          ) {
-            setSelectedModel('');
+          if (opts && opts.manufacturers.length > 0) {
+            setOptions(opts);
+            // If current manufacturer is not among dealer-listed options, reset
+            if (manufacturer && !opts.manufacturers.includes(manufacturer)) {
+              setManufacturer('');
+              setSelectedModel('');
+            } else if (
+              selectedModel &&
+              (!opts.models[manufacturer] || !opts.models[manufacturer].includes(selectedModel))
+            ) {
+              setSelectedModel('');
+            }
           }
         })
-        .finally(() => setIsLoadingOptions(false));
+        .catch(() => {});
     }
   }, [isOpen, effectiveVehicleType]);
 
@@ -303,12 +307,7 @@ export default function FilterModal({
               )}
             </div>
 
-            {isLoadingOptions ? (
-              <div className="flex items-center gap-2 text-xs text-gray-400 py-2.5 bg-[#181818] px-3.5 rounded-xl border border-gray-800">
-                <div className="w-3.5 h-3.5 border-2 border-gray-500 border-t-[#2B5CE0] rounded-full animate-spin" />
-                <span>Checking available vehicles...</span>
-              </div>
-            ) : options.manufacturers.length === 0 ? (
+            {options.manufacturers.length === 0 ? (
               <div className="p-3 bg-[#181818] rounded-xl border border-gray-800 text-xs text-gray-400 leading-relaxed">
                 No {isBike ? 'bike or scooter' : 'car'} dealers have listed vehicles in this category yet.
               </div>

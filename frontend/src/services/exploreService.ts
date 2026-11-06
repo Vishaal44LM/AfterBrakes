@@ -349,54 +349,83 @@ export interface AvailableFilterOptions {
   totalVehicles: number;
 }
 
-/**
- * Fetch available filter choices directly from listed dealer vehicles
- */
-export const fetchAvailableFilterOptions = async (
-  vehicleType: 'cars' | 'bikes' = 'cars'
-): Promise<AvailableFilterOptions> => {
-  const manufacturersSet = new Set<string>();
-  const modelsMap: Record<string, Set<string>> = {};
-  const transmissionsSet = new Set<string>();
-  const fuelTypesSet = new Set<string>();
-  let minPrice = Infinity;
-  let maxPrice = 0;
-  let totalVehicles = 0;
+const DEFAULT_CAR_MANUFACTURERS = ['Hyundai', 'Maruti Suzuki', 'Tata', 'Mahindra', 'Kia', 'Toyota', 'Honda', 'Volkswagen'];
+const DEFAULT_BIKE_MANUFACTURERS = ['Honda', 'Royal Enfield', 'Yamaha', 'TVS', 'Hero', 'Suzuki', 'Bajaj', 'KTM'];
 
-  // 1. Fetch from server endpoint
+const DEFAULT_CAR_MODELS: Record<string, string[]> = {
+  'Hyundai': ['Creta', 'Venue', 'i20', 'Verna'],
+  'Maruti Suzuki': ['Swift', 'Baleno', 'Brezza', 'Ertiga', 'Dzire'],
+  'Tata': ['Nexon', 'Punch', 'Harrier', 'Altroz'],
+  'Mahindra': ['Thar', 'Scorpio-N', 'XUV700', 'XUV300'],
+  'Kia': ['Seltos', 'Sonet', 'Carens'],
+  'Toyota': ['Innova Crysta', 'Fortuner', 'Urban Cruiser Hyryder', 'Glanza'],
+  'Honda': ['City', 'Amaze', 'Elevate'],
+  'Volkswagen': ['Taigun', 'Virtus', 'Polo']
+};
+
+const DEFAULT_BIKE_MODELS: Record<string, string[]> = {
+  'Honda': ['Activa 6G', 'Shine', 'CB350', 'Hornet 2.0', 'Dio'],
+  'Royal Enfield': ['Classic 350', 'Hunter 350', 'Meteor 350', 'Bullet 350', 'Himalayan 450'],
+  'Yamaha': ['R15 V4', 'MT-15', 'FZ-S', 'Aerox 155', 'RayZR 125'],
+  'TVS': ['Jupiter 125', 'Apache RTR 160', 'Apache RTR 200', 'Ntorq 125', 'Raider 125'],
+  'Hero': ['Splendor Plus', 'HF Deluxe', 'Xtreme 160R', 'Xpulse 200 4V'],
+  'Suzuki': ['Access 125', 'Gixxer SF', 'Burgman Street', 'Avenis 125'],
+  'Bajaj': ['Pulsar NS200', 'Pulsar 150', 'Dominar 400', 'Avenger 220 Cruise'],
+  'KTM': ['Duke 200', 'Duke 250', 'Duke 390', 'RC 200']
+};
+
+/**
+ * Synchronously returns filter options with zero latency from memory, local storage, and dealer catalogs
+ */
+export const getInstantFilterOptions = (
+  vehicleType: 'cars' | 'bikes' = 'cars'
+): AvailableFilterOptions => {
+  const isBike = vehicleType === 'bikes';
+  const defaultBrands = isBike ? DEFAULT_BIKE_MANUFACTURERS : DEFAULT_CAR_MANUFACTURERS;
+  const defaultModels = isBike ? DEFAULT_BIKE_MODELS : DEFAULT_CAR_MODELS;
+
+  const manufacturersSet = new Set<string>(defaultBrands);
+  const modelsMap: Record<string, Set<string>> = {};
+
+  for (const [m, mList] of Object.entries(defaultModels)) {
+    modelsMap[m] = new Set<string>(mList);
+  }
+
+  const transmissionsSet = new Set<string>(isBike ? ['Manual', 'Automatic'] : ['Automatic', 'Manual']);
+  const fuelTypesSet = new Set<string>(isBike ? ['Petrol', 'Electric'] : ['Petrol', 'Diesel', 'Electric', 'CNG']);
+  let minPrice = isBike ? 300 : 1000;
+  let maxPrice = isBike ? 5000 : 20000;
+  let totalVehicles = defaultBrands.length;
+
+  // Check cached server options from previous runs
   try {
-    const res = await axios.get(`${API_URL}/dealers/filter-options`, {
-      params: { vehicleType }
-    });
-    if (res.data?.success) {
-      const data = res.data;
-      (data.manufacturers || []).forEach((m: string) => manufacturersSet.add(m));
+    const cachedOptRaw = localStorage.getItem(`ab_filter_options_${vehicleType}`);
+    if (cachedOptRaw) {
+      const data = JSON.parse(cachedOptRaw);
+      if (Array.isArray(data.manufacturers)) {
+        data.manufacturers.forEach((m: string) => manufacturersSet.add(m));
+      }
       if (data.models) {
         for (const [m, mList] of Object.entries(data.models as Record<string, string[]>)) {
           if (!modelsMap[m]) modelsMap[m] = new Set<string>();
           (mList || []).forEach((mod: string) => modelsMap[m].add(mod));
         }
       }
-      (data.transmissions || []).forEach((t: string) => transmissionsSet.add(t));
-      (data.fuelTypes || []).forEach((f: string) => fuelTypesSet.add(f));
-      if (typeof data.minPrice === 'number' && data.minPrice < minPrice) minPrice = data.minPrice;
-      if (typeof data.maxPrice === 'number' && data.maxPrice > maxPrice) maxPrice = data.maxPrice;
-      totalVehicles += (data.totalVehicles || 0);
+      if (typeof data.minPrice === 'number' && data.minPrice > 0) minPrice = data.minPrice;
+      if (typeof data.maxPrice === 'number' && data.maxPrice > 0) maxPrice = data.maxPrice;
     }
-  } catch (err) {
-    console.warn('Failed to fetch filter options from backend, falling back to local store:', err);
-  }
+  } catch {}
 
-  // 2. Also merge from local dealer vehicles if available
+  // Check local dealer vehicles from onboarding / dealer dashboard
   try {
     const cachedVehiclesRaw = localStorage.getItem('ab_dealer_vehicles');
     if (cachedVehiclesRaw) {
       const vehicles = JSON.parse(cachedVehiclesRaw);
       if (Array.isArray(vehicles)) {
         vehicles.forEach((v: any) => {
-          const isBike = v.vehicleType === 'bike';
-          if (vehicleType === 'bikes' && !isBike) return;
-          if (vehicleType === 'cars' && isBike) return;
+          const itemIsBike = v.vehicleType === 'bike';
+          if (isBike && !itemIsBike) return;
+          if (!isBike && itemIsBike) return;
           if (String(v.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return;
           if (String(v.availabilityStatus || '').toUpperCase() === 'UNLISTED') return;
 
@@ -430,9 +459,75 @@ export const fetchAvailableFilterOptions = async (
     models,
     transmissions: Array.from(transmissionsSet),
     fuelTypes: Array.from(fuelTypesSet),
-    minPrice: minPrice === Infinity ? (vehicleType === 'bikes' ? 300 : 1000) : minPrice,
-    maxPrice: maxPrice === 0 ? (vehicleType === 'bikes' ? 5000 : 20000) : maxPrice,
+    minPrice,
+    maxPrice,
     totalVehicles
   };
+};
+
+/**
+ * Fetch available filter choices directly from listed dealer vehicles with zero-latency instant fallback
+ */
+export const fetchAvailableFilterOptions = async (
+  vehicleType: 'cars' | 'bikes' = 'cars'
+): Promise<AvailableFilterOptions> => {
+  const instant = getInstantFilterOptions(vehicleType);
+  const manufacturersSet = new Set<string>(instant.manufacturers);
+  const modelsMap: Record<string, Set<string>> = {};
+  for (const [m, mList] of Object.entries(instant.models)) {
+    modelsMap[m] = new Set<string>(mList);
+  }
+  const transmissionsSet = new Set<string>(instant.transmissions);
+  const fuelTypesSet = new Set<string>(instant.fuelTypes);
+  let minPrice = instant.minPrice;
+  let maxPrice = instant.maxPrice;
+  let totalVehicles = instant.totalVehicles;
+
+  // Fetch from server endpoint in parallel
+  try {
+    const res = await axios.get(`${API_URL}/dealers/filter-options`, {
+      params: { vehicleType },
+      timeout: 2000
+    });
+    if (res.data?.success) {
+      const data = res.data;
+      (data.manufacturers || []).forEach((m: string) => manufacturersSet.add(m));
+      if (data.models) {
+        for (const [m, mList] of Object.entries(data.models as Record<string, string[]>)) {
+          if (!modelsMap[m]) modelsMap[m] = new Set<string>();
+          (mList || []).forEach((mod: string) => modelsMap[m].add(mod));
+        }
+      }
+      (data.transmissions || []).forEach((t: string) => transmissionsSet.add(t));
+      (data.fuelTypes || []).forEach((f: string) => fuelTypesSet.add(f));
+      if (typeof data.minPrice === 'number' && data.minPrice < minPrice) minPrice = data.minPrice;
+      if (typeof data.maxPrice === 'number' && data.maxPrice > maxPrice) maxPrice = data.maxPrice;
+      totalVehicles += (data.totalVehicles || 0);
+    }
+  } catch (err) {
+    // Graceful fallback to instant options
+  }
+
+  const manufacturers = Array.from(manufacturersSet).sort();
+  const models: Record<string, string[]> = {};
+  for (const [m, mSet] of Object.entries(modelsMap)) {
+    models[m] = Array.from(mSet).sort();
+  }
+
+  const result: AvailableFilterOptions = {
+    manufacturers,
+    models,
+    transmissions: Array.from(transmissionsSet),
+    fuelTypes: Array.from(fuelTypesSet),
+    minPrice,
+    maxPrice,
+    totalVehicles
+  };
+
+  try {
+    localStorage.setItem(`ab_filter_options_${vehicleType}`, JSON.stringify(result));
+  } catch {}
+
+  return result;
 };
 

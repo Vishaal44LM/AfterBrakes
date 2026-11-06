@@ -507,15 +507,15 @@ export default function SearchModal({
         </div>
         
         <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex items-center justify-between gap-3">
-          <div className="text-xs text-gray-400 truncate max-w-[200px]">
+          <div className="text-xs text-gray-400 truncate flex-1 min-w-0 pr-2">
             {!isWhatValid ? (
-              <span className="text-amber-400 font-medium">• Select vehicle (What)</span>
+              <span className="text-white font-medium">Select vehicle</span>
             ) : !isWhereValid ? (
-              <span className="text-amber-400 font-medium">• Enter location (Where)</span>
+              <span className="text-white font-medium">Enter location</span>
             ) : !isWhenValid ? (
-              <span className="text-amber-400 font-medium">• {!startDate ? 'Pick start & return dates' : 'Pick return date'}</span>
+              <span className="text-white font-medium">{!startDate ? 'Pick start & return dates' : 'Pick return date'}</span>
             ) : (
-              <span className="text-gray-200 truncate font-medium">
+              <span className="text-white truncate font-medium">
                 {location} • {formatDateDisplay(startDate)}{endDate !== startDate ? ` – ${formatDateDisplay(endDate)}` : ''}
               </span>
             )}
