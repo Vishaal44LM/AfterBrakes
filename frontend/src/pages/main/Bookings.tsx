@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Car } from '../../components/explore/CarCard';
-import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2 } from 'lucide-react';
+import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
 import axios from 'axios';
 import { getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
 import TripRatingModal, { isBookingTripEnded, deduplicateBookings } from '../../components/customer/TripRatingModal';
@@ -9,6 +9,7 @@ import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { computeAccurateBookingStatus } from '../../services/dealerService';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
+import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 
 interface Booking {
   id: string;
@@ -27,9 +28,35 @@ interface Booking {
   renterEmail?: string;
   rated?: boolean;
   rating?: number;
+  dealerPhone?: string;
+  dealerEmail?: string;
+  dealerName?: string;
+  dealerAddress?: string;
 }
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+
+function resolveDealerPhone(b: Booking): string {
+  let phone = b.car?.dealerPhone || (b as any).dealerPhone || (b.car as any)?.phone || '';
+  if (!phone) {
+    try {
+      const idRaw = localStorage.getItem('ab_dealer_identity');
+      if (idRaw) {
+        const id = JSON.parse(idRaw);
+        if (id.phone) phone = id.phone;
+      }
+      if (!phone) {
+        const profRaw = localStorage.getItem('ab_dealer_profile');
+        if (profRaw) {
+          const prof = JSON.parse(profRaw);
+          if (prof.phone) phone = prof.phone;
+        }
+      }
+    } catch {}
+  }
+  return phone || '+91 7305260551';
+}
+
 
 function formatPlateNumber(plate?: string): string {
   if (!plate) return 'TN 01 AW 8472';
@@ -73,8 +100,36 @@ export default function Bookings() {
   const [sendingInvoiceId, setSendingInvoiceId] = useState<string | null>(null);
   const [sentInvoiceId, setSentInvoiceId] = useState<string | null>(null);
   const [toastEmail, setToastEmail] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [bookingToDelete, setBookingToDelete] = useState<Booking | null>(null);
+  const [isDeletingBooking, setIsDeletingBooking] = useState(false);
   const [activeOffscreenBooking, setActiveOffscreenBooking] = useState<Booking | null>(null);
   const offscreenInvoiceRef = useRef<HTMLDivElement>(null);
+
+  const handleConfirmDeleteBooking = async () => {
+    if (!bookingToDelete) return;
+    setIsDeletingBooking(true);
+    try {
+      const updated = bookings.filter(b => b.id !== bookingToDelete.id);
+      setBookings(updated);
+      localStorage.setItem('ab_bookings', JSON.stringify(updated));
+
+      try {
+        const dBookingsRaw = localStorage.getItem('ab_dealer_bookings');
+        if (dBookingsRaw) {
+          const db = JSON.parse(dBookingsRaw).filter((b: any) => b.id !== bookingToDelete.id && b.bookingReference !== bookingToDelete.id);
+          localStorage.setItem('ab_dealer_bookings', JSON.stringify(db));
+        }
+      } catch {}
+
+      await axios.delete(`${API_URL}/dealer/bookings/${bookingToDelete.id}`).catch(() => {});
+      setToastMessage('Booking cancelled successfully');
+      setTimeout(() => setToastMessage(null), 3000);
+    } finally {
+      setIsDeletingBooking(false);
+      setBookingToDelete(null);
+    }
+  };
 
   useEffect(() => {
     const rawSaved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
@@ -117,9 +172,25 @@ export default function Bookings() {
              v.model?.toLowerCase() === b.car?.model?.toLowerCase())
           ) || (liveVehicles.length === 1 ? liveVehicles[0] : null);
 
+          // Resolve dealer genuine contact information
+          let resolvedPhone = match?.dealerPhone || b.dealerPhone || b.car?.dealerPhone;
+          let resolvedEmail = match?.dealerEmail || b.dealerEmail || b.car?.dealerEmail;
+          if (!resolvedPhone) {
+            try {
+              const idRaw = localStorage.getItem('ab_dealer_identity');
+              if (idRaw) resolvedPhone = JSON.parse(idRaw).phone;
+              if (!resolvedPhone) {
+                const profRaw = localStorage.getItem('ab_dealer_profile');
+                if (profRaw) resolvedPhone = JSON.parse(profRaw).phone;
+              }
+            } catch {}
+          }
+
           if (match) {
             return {
               ...b,
+              dealerPhone: resolvedPhone || b.dealerPhone,
+              dealerEmail: resolvedEmail || b.dealerEmail,
               car: {
                 ...b.car,
                 manufacturer: match.manufacturer || b.car.manufacturer,
@@ -133,9 +204,16 @@ export default function Bookings() {
                 photos: match.photos && match.photos.length > 0 ? match.photos : b.car.photos,
                 dealerName: match.dealerName || b.car.dealerName,
                 dealerAddress: match.dealerAddress || b.car.dealerAddress,
-                dealerPhone: match.dealerPhone || b.car.dealerPhone,
-                dealerEmail: match.dealerEmail || b.car.dealerEmail
+                dealerPhone: resolvedPhone || match.dealerPhone || b.car.dealerPhone,
+                dealerEmail: resolvedEmail || match.dealerEmail || b.car.dealerEmail
               }
+            };
+          }
+          if (resolvedPhone && resolvedPhone !== b.car?.dealerPhone) {
+            return {
+              ...b,
+              dealerPhone: resolvedPhone,
+              car: { ...b.car, dealerPhone: resolvedPhone }
             };
           }
           return b;
@@ -266,6 +344,8 @@ export default function Bookings() {
               b.car?.dealerAddress || (b.car?.dealerName ? `${b.car.dealerName}, Nandhivaram, Guduvancheri` : undefined)
             );
 
+            const cardDealerPhone = resolveDealerPhone(b);
+
             return (
               <div key={b.id} className="bg-[#121212] rounded-2xl p-3 shadow-sm border border-gray-800/90 flex flex-col gap-2">
                 
@@ -286,22 +366,44 @@ export default function Bookings() {
                       <p className="text-gray-400 text-xs flex items-center gap-1 truncate mt-0.5">
                         <MapPin size={10} className="text-white shrink-0" /> <span className="truncate">{b.car.dealerName}</span>
                       </p>
+                      {cardDealerPhone && (
+                        <a 
+                          href={`tel:${cardDealerPhone.replace(/\s+/g, '')}`}
+                          className="text-gray-300 hover:text-white text-[11px] flex items-center gap-1.5 mt-1 truncate transition-colors group"
+                          title="Call Dealer"
+                        >
+                          <Phone size={10} className="text-[#2B5CE0] group-hover:scale-110 transition-transform shrink-0" />
+                          <span className="font-mono tracking-tight text-gray-300 group-hover:text-white">{formatDisplayPhoneNumber(cardDealerPhone)}</span>
+                        </a>
+                      )}
                     </div>
                   </div>
-                  {(() => {
-                    const status = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
-                    return (
-                      <div className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider font-sans shrink-0 ${
-                        status === 'ACTIVE'
-                          ? 'bg-[#2B5CE0] text-white shadow-sm'
-                          : status === 'COMPLETED'
-                          ? 'bg-[#1E1E1E] text-gray-300 border border-gray-700'
-                          : 'bg-blue-950/80 text-white border border-blue-800/80'
-                      }`}>
-                        {status}
-                      </div>
-                    );
-                  })()}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {(() => {
+                      const status = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
+                      return (
+                        <div className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider font-sans shrink-0 ${
+                          status === 'ACTIVE'
+                            ? 'bg-[#2B5CE0] text-white shadow-sm'
+                            : status === 'COMPLETED'
+                            ? 'bg-[#1E1E1E] text-gray-300 border border-gray-700'
+                            : 'bg-blue-950/80 text-white border border-blue-800/80'
+                        }`}>
+                          {status}
+                        </div>
+                      );
+                    })()}
+                    {/* Small red dustbin lucide icon for cancelling/deleting booking */}
+                    <button
+                      type="button"
+                      onClick={() => setBookingToDelete(b)}
+                      className="p-1 rounded-lg text-red-500 hover:text-red-400 hover:bg-red-500/10 active:scale-95 transition-all"
+                      title="Cancel booking"
+                      aria-label="Cancel booking"
+                    >
+                      <Trash2 size={13} className="text-red-500" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* 2. Compact Vehicle Specs & Plate Number Bar */}
@@ -544,6 +646,58 @@ export default function Bookings() {
             window.dispatchEvent(new CustomEvent('ab_dealer_rated'));
           }}
         />
+      )}
+
+      {/* Toast Message for booking cancellation */}
+      {toastMessage && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#161616] text-white border border-gray-700 shadow-2xl px-4 py-2.5 rounded-2xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-top-3 max-w-[90vw]">
+          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center shrink-0 border border-white/20">
+            <Check size={12} className="text-white" />
+          </div>
+          <span className="truncate">{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Two-Step Cancel Booking Confirmation Modal */}
+      {bookingToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
+            <div className="w-10 h-10 rounded-full bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mx-auto mb-1">
+              <Trash2 size={18} />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">Cancel Booking?</h3>
+              <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+                Are you sure you want to cancel your booking for <span className="text-white font-semibold">{bookingToDelete.car?.manufacturer} {bookingToDelete.car?.model}</span>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isDeletingBooking}
+                onClick={() => setBookingToDelete(null)}
+                className="w-full py-2.5 rounded-xl border border-gray-700 bg-transparent hover:bg-gray-800 text-xs font-semibold text-gray-300 transition-colors"
+              >
+                Keep Booking
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingBooking}
+                onClick={handleConfirmDeleteBooking}
+                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-md shadow-red-900/30 flex items-center justify-center gap-1.5"
+              >
+                {isDeletingBooking ? (
+                  <>
+                    <Loader2 size={12} className="animate-spin text-white" />
+                    <span>Cancelling...</span>
+                  </>
+                ) : (
+                  <span>Cancel Booking</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

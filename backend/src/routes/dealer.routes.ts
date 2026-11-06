@@ -1345,6 +1345,10 @@ router.post('/bookings', async (req: Request, res: Response) => {
     aadhaarDocUrl: req.body.aadhaarDocUrl || undefined,
     dlNumber: req.body.dlNumber || undefined,
     aadhaarNumber: req.body.aadhaarNumber || undefined,
+    dealerPhone: req.body.dealerPhone || (dealerId ? memoryDealers.get(dealerId)?.phone : undefined) || Array.from(memoryDealers.values())[0]?.phone || undefined,
+    dealerEmail: req.body.dealerEmail || (dealerId ? memoryDealers.get(dealerId)?.email : undefined) || Array.from(memoryDealers.values())[0]?.email || undefined,
+    dealerName: req.body.dealerName || (dealerId ? memoryDealers.get(dealerId)?.businessName : undefined) || Array.from(memoryDealers.values())[0]?.businessName || undefined,
+    dealerAddress: req.body.dealerAddress || (dealerId ? memoryDealers.get(dealerId)?.fullAddress : undefined) || Array.from(memoryDealers.values())[0]?.fullAddress || undefined,
     paymentMethod: req.body.paymentMethod || 'CASHFREE',
     paymentStatus: req.body.paymentStatus || 'PAID',
     paymentId: req.body.paymentId || `CF_TXN_${Date.now()}`,
@@ -1359,6 +1363,36 @@ router.post('/bookings', async (req: Request, res: Response) => {
     booking: newBooking
   });
 });
+
+/**
+ * DELETE /api/dealer/bookings/:id
+ * Delete or cancel a booking
+ */
+router.delete('/bookings/:id', async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  let found = false;
+
+  if (memoryBookings.has(id)) {
+    memoryBookings.delete(id);
+    found = true;
+  } else {
+    for (const [key, b] of memoryBookings.entries()) {
+      if (b.id === id || b.bookingReference === id) {
+        memoryBookings.delete(key);
+        found = true;
+        break;
+      }
+    }
+  }
+
+  saveStoreToDisk();
+  return res.json({
+    success: true,
+    message: 'Booking removed successfully',
+    found
+  });
+});
+
 
 /**
  * POST /api/dealer/payments/create-order

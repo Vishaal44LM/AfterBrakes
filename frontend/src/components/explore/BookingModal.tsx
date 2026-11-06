@@ -819,7 +819,7 @@ export default function BookingModal({
               )}
             </div>
 
-            {/* Mandatory Security Deposit Consent Checkbox */}
+            {/* Mandatory Accept Terms Checkbox */}
             <div className={`p-3.5 sm:p-4 rounded-xl transition-colors select-none ${
               invalidFields.has('depositConsent')
                 ? 'border border-red-500/80 ring-1 ring-red-500/30 bg-[#242424]'
@@ -855,9 +855,9 @@ export default function BookingModal({
                 />
                 <div className="text-xs text-gray-300 leading-relaxed font-sans">
                   <span className="font-bold text-white block mb-0.5">
-                    Security Deposit Consent
+                    Accept Terms
                   </span>
-                  I consent and agree to pay the refundable security deposit of <span className="font-bold text-white font-mono">₹{depositAmount.toLocaleString()}</span>.
+                  I consent and agree to pay total amount and the refundable security deposit of <span className="font-bold text-white font-mono">₹{depositAmount.toLocaleString()}</span>.
                 </div>
               </label>
             </div>

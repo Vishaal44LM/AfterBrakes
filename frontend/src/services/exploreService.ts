@@ -300,6 +300,8 @@ function getLocalDealersFallback(
             dealerTimingTo: profile.timingTo || '9:00 PM',
             dealerShopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
             dealerClosedDates: profile.closedDates || [],
+            dealerPhone: profile.phone || profile.identityData?.phone || '',
+            dealerEmail: profile.email || profile.officialEmail || '',
             photos: v.photos && v.photos.length > 0 ? v.photos : [
               'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
             ]

@@ -976,6 +976,7 @@ router.get('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter(
  * Record a booking made by a customer for a dealer vehicle
  */
 router.post('/bookings', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     const { vehicleId, dealerId, customerName, customerPhone, customerEmail, startDate, endDate, startTime, endTime, durationDays, rentalPrice, hasDelivery, deliveryFee, deliveryAddress, pickupAddress, deliveryLat, deliveryLng, pickupLat, pickupLng, sameAsDelivery, estimatedTotal } = req.body;
     const id = req.body.id || `bk-${Date.now()}`;
     const bookingReference = req.body.bookingReference || `AB-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
@@ -1045,6 +1046,10 @@ router.post('/bookings', (req, res) => __awaiter(void 0, void 0, void 0, functio
         aadhaarDocUrl: req.body.aadhaarDocUrl || undefined,
         dlNumber: req.body.dlNumber || undefined,
         aadhaarNumber: req.body.aadhaarNumber || undefined,
+        dealerPhone: req.body.dealerPhone || (dealerId ? (_a = memoryDealers.get(dealerId)) === null || _a === void 0 ? void 0 : _a.phone : undefined) || ((_b = Array.from(memoryDealers.values())[0]) === null || _b === void 0 ? void 0 : _b.phone) || undefined,
+        dealerEmail: req.body.dealerEmail || (dealerId ? (_c = memoryDealers.get(dealerId)) === null || _c === void 0 ? void 0 : _c.email : undefined) || ((_d = Array.from(memoryDealers.values())[0]) === null || _d === void 0 ? void 0 : _d.email) || undefined,
+        dealerName: req.body.dealerName || (dealerId ? (_e = memoryDealers.get(dealerId)) === null || _e === void 0 ? void 0 : _e.businessName : undefined) || ((_f = Array.from(memoryDealers.values())[0]) === null || _f === void 0 ? void 0 : _f.businessName) || undefined,
+        dealerAddress: req.body.dealerAddress || (dealerId ? (_g = memoryDealers.get(dealerId)) === null || _g === void 0 ? void 0 : _g.fullAddress : undefined) || ((_h = Array.from(memoryDealers.values())[0]) === null || _h === void 0 ? void 0 : _h.fullAddress) || undefined,
         paymentMethod: req.body.paymentMethod || 'CASHFREE',
         paymentStatus: req.body.paymentStatus || 'PAID',
         paymentId: req.body.paymentId || `CF_TXN_${Date.now()}`,
@@ -1055,6 +1060,33 @@ router.post('/bookings', (req, res) => __awaiter(void 0, void 0, void 0, functio
     return res.json({
         success: true,
         booking: newBooking
+    });
+}));
+/**
+ * DELETE /api/dealer/bookings/:id
+ * Delete or cancel a booking
+ */
+router.delete('/bookings/:id', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const id = String(req.params.id);
+    let found = false;
+    if (memoryBookings.has(id)) {
+        memoryBookings.delete(id);
+        found = true;
+    }
+    else {
+        for (const [key, b] of memoryBookings.entries()) {
+            if (b.id === id || b.bookingReference === id) {
+                memoryBookings.delete(key);
+                found = true;
+                break;
+            }
+        }
+    }
+    (0, exports.saveStoreToDisk)();
+    return res.json({
+        success: true,
+        message: 'Booking removed successfully',
+        found
     });
 }));
 /**

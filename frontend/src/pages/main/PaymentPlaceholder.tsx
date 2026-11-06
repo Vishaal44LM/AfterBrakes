@@ -196,9 +196,36 @@ export default function PaymentPlaceholder() {
       try { localStorage.setItem('ab_user_aadhaar_doc', aadhaarDocUrl); } catch {}
     }
 
+    // Resolve genuine dealer phone & email from car, onboarding identity or profile
+    let resolvedDealerPhone = car?.dealerPhone || (car as any)?.phone || '';
+    let resolvedDealerEmail = car?.dealerEmail || (car as any)?.email || '';
+    if (!resolvedDealerPhone || !resolvedDealerEmail) {
+      try {
+        const idRaw = localStorage.getItem('ab_dealer_identity');
+        const profRaw = localStorage.getItem('ab_dealer_profile');
+        if (idRaw) {
+          const parsed = JSON.parse(idRaw);
+          if (!resolvedDealerPhone && parsed.phone) resolvedDealerPhone = parsed.phone;
+          if (!resolvedDealerEmail && parsed.email) resolvedDealerEmail = parsed.email;
+        }
+        if (profRaw) {
+          const parsed = JSON.parse(profRaw);
+          if (!resolvedDealerPhone && parsed.phone) resolvedDealerPhone = parsed.phone;
+          if (!resolvedDealerEmail && parsed.email) resolvedDealerEmail = parsed.email;
+        }
+      } catch {}
+    }
+
     const newBooking = {
       id: Date.now().toString(),
       ...state,
+      dealerPhone: resolvedDealerPhone || '+91 7305260551',
+      dealerEmail: resolvedDealerEmail || 'veeeeshaaaal@gmail.com',
+      car: {
+        ...car,
+        dealerPhone: resolvedDealerPhone || car?.dealerPhone || '+91 7305260551',
+        dealerEmail: resolvedDealerEmail || car?.dealerEmail || 'veeeeshaaaal@gmail.com'
+      },
       customerEmail: customerAuthEmail,
       rentalPrice,
       depositAmount,
@@ -231,6 +258,8 @@ export default function PaymentPlaceholder() {
         body: JSON.stringify({
           vehicleId: car?.id,
           dealerId: car?.dealerId || 'dealer-main',
+          dealerPhone: resolvedDealerPhone || '+91 7305260551',
+          dealerEmail: resolvedDealerEmail || 'veeeeshaaaal@gmail.com',
           customerName: state.renterName || 'Verified Customer',
           customerPhone: state.renterPhone ? formatDisplayPhoneNumber(state.renterPhone) : '+91 98401 92831',
           customerEmail: customerAuthEmail,
