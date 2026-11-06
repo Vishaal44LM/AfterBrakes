@@ -1,7 +1,7 @@
 import nodemailer, { Transporter } from 'nodemailer';
-import { AFTERBRAKES_EMAIL_COVER_BASE64 } from '../assets/emailCoverBase64';
 
-export const COVER_IMAGE_HOSTED_URL = 'https://afterbrakes.in/assets/afterbrakes-email-cover.jpg';
+export const EMAIL_LOGO_URL = 'https://raw.githubusercontent.com/Vishaal44LM/AfterBrakes/main/frontend/public/assets/afterbrakes-email-logo.jpg';
+export const EMAIL_LOGO_HOSTED_FALLBACK = 'https://afterbrakes.in/assets/afterbrakes-email-logo.jpg';
 
 let sharedTransporter: Transporter | null = null;
 
@@ -47,13 +47,14 @@ export const sendOTP = async (email: string, otp: string) => {
   console.log(`[Email Service] Attempting to deliver OTP ${otp} to ${email}`);
 
   const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 28px 24px; border-radius: 18px; border: 1px solid #282828;">
-      <div style="text-align: center; margin-bottom: 24px; border-radius: 14px; overflow: hidden; background-color: #2b5ede;">
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 20px; border: 1px solid #282828;">
+      <div style="text-align: center; margin-bottom: 24px;">
         <img 
-          src="cid:afterbrakes-cover" 
+          src="${EMAIL_LOGO_URL}" 
           alt="After Brakes" 
-          width="260" 
-          style="display: block; width: 260px; max-width: 100%; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 12px;" 
+          width="105" 
+          height="98" 
+          style="display: inline-block; width: 105px; max-width: 105px; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 20px; box-shadow: 0 8px 24px rgba(43, 92, 224, 0.35); vertical-align: middle;" 
         />
       </div>
       <h2 style="font-size: 18px; font-weight: 700; color: #ffffff; margin-top: 0; margin-bottom: 8px;">Verification Code</h2>
@@ -72,8 +73,6 @@ export const sendOTP = async (email: string, otp: string) => {
     </div>
   `;
 
-  const htmlContentHosted = htmlContent.replace('cid:afterbrakes-cover', COVER_IMAGE_HOSTED_URL);
-
   // 1. Try Resend HTTP API over Port 443 (never blocked by cloud firewalls)
   if (process.env.RESEND_API_KEY) {
     try {
@@ -87,15 +86,7 @@ export const sendOTP = async (email: string, otp: string) => {
           from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
           to: email,
           subject: `${otp} is your After Brakes verification code`,
-          html: htmlContentHosted,
-          attachments: [
-            {
-              filename: 'afterbrakes-cover.jpg',
-              content: AFTERBRAKES_EMAIL_COVER_BASE64,
-              contentType: 'image/jpeg',
-              cid: 'afterbrakes-cover'
-            }
-          ]
+          html: htmlContent
         })
       });
       const data: any = await res.json();
@@ -123,13 +114,7 @@ export const sendOTP = async (email: string, otp: string) => {
           sender: { name: 'After Brakes', email: process.env.SMTP_USER || 'afterbrakes@gmail.com' },
           to: [{ email }],
           subject: `${otp} is your After Brakes verification code`,
-          htmlContent: htmlContentHosted,
-          attachment: [
-            {
-              name: 'afterbrakes-cover.jpg',
-              content: AFTERBRAKES_EMAIL_COVER_BASE64
-            }
-          ]
+          htmlContent
         })
       });
       const data: any = await res.json();
@@ -154,15 +139,7 @@ export const sendOTP = async (email: string, otp: string) => {
       subject: `${otp} is your After Brakes verification code`,
       priority: 'high' as const,
       text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes.`,
-      html: htmlContent,
-      attachments: [
-        {
-          filename: 'afterbrakes-cover.jpg',
-          content: Buffer.from(AFTERBRAKES_EMAIL_COVER_BASE64, 'base64'),
-          cid: 'afterbrakes-cover',
-          contentDisposition: 'inline'
-        }
-      ]
+      html: htmlContent
     };
 
     try {
@@ -209,13 +186,14 @@ export const sendInvoiceEmail = async (params: {
   };
 
   const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 28px 24px; border-radius: 18px; border: 1px solid #282828;">
-      <div style="text-align: center; margin-bottom: 24px; border-radius: 14px; overflow: hidden; background-color: #2b5ede;">
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 20px; border: 1px solid #282828;">
+      <div style="text-align: center; margin-bottom: 24px;">
         <img 
-          src="cid:afterbrakes-cover" 
+          src="${EMAIL_LOGO_URL}" 
           alt="After Brakes" 
-          width="260" 
-          style="display: block; width: 260px; max-width: 100%; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 12px;" 
+          width="105" 
+          height="98" 
+          style="display: inline-block; width: 105px; max-width: 105px; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 20px; box-shadow: 0 8px 24px rgba(43, 92, 224, 0.35); vertical-align: middle;" 
         />
       </div>
 
@@ -268,19 +246,10 @@ export const sendInvoiceEmail = async (params: {
     </div>
   `;
 
-  const htmlContentHosted = htmlContent.replace('cid:afterbrakes-cover', COVER_IMAGE_HOSTED_URL);
-
   // 1. Try Resend HTTP API over Port 443
   if (process.env.RESEND_API_KEY) {
     try {
-      const attachments: any[] = [
-        {
-          filename: 'afterbrakes-cover.jpg',
-          content: AFTERBRAKES_EMAIL_COVER_BASE64,
-          contentType: 'image/jpeg',
-          cid: 'afterbrakes-cover'
-        }
-      ];
+      const attachments: any[] = [];
       if (params.pdfBase64) {
         attachments.push({
           filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
@@ -297,7 +266,7 @@ export const sendInvoiceEmail = async (params: {
           from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
           to: params.toEmail,
           subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
-          html: htmlContentHosted,
+          html: htmlContent,
           attachments: attachments.length > 0 ? attachments : undefined
         })
       });
@@ -324,15 +293,7 @@ export const sendInvoiceEmail = async (params: {
       html: htmlContent,
     };
 
-    const attachments: any[] = [
-      {
-        filename: 'afterbrakes-cover.jpg',
-        content: Buffer.from(AFTERBRAKES_EMAIL_COVER_BASE64, 'base64'),
-        cid: 'afterbrakes-cover',
-        contentDisposition: 'inline'
-      }
-    ];
-
+    const attachments: any[] = [];
     if (params.pdfBase64) {
       attachments.push({
         filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
@@ -341,7 +302,9 @@ export const sendInvoiceEmail = async (params: {
       });
     }
 
-    mailOptions.attachments = attachments;
+    if (attachments.length > 0) {
+      mailOptions.attachments = attachments;
+    }
 
     const info = await transporter.sendMail(mailOptions);
     console.log(`[Email Service] Invoice email sent to ${params.toEmail}`, info.messageId);
