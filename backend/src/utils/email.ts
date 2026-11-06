@@ -73,29 +73,7 @@ export const sendOTP = async (email: string, otp: string) => {
     </div>
   `;
 
-  // 1. Prioritize Gmail SMTP with fast timeout so Google Account Profile Logo is displayed
-  const transporter = getMailTransporter();
-  if (transporter) {
-    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
-    const mailOptions = {
-      from: `"After Brakes" <${fromEmail}>`,
-      to: email,
-      subject: `${otp} is your After Brakes verification code`,
-      priority: 'high' as const,
-      text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes.`,
-      html: htmlContent
-    };
-
-    try {
-      const info = await transporter.sendMail(mailOptions);
-      console.log(`[Email Service - SMTP] OTP delivered to ${email} via ${fromEmail}. MessageId: ${info.messageId}`);
-      return info.messageId;
-    } catch (smtpErr: any) {
-      console.warn(`[Email Service - SMTP] SMTP send failed for ${email}, attempting HTTP API fallback:`, smtpErr?.message || smtpErr);
-    }
-  }
-
-  // 2. Fallback to Resend HTTP API over Port 443 (never blocked by cloud firewalls)
+  // 1. Primary: Resend HTTP API over Port 443 with auth@afterbrakes.in
   if (process.env.RESEND_API_KEY) {
     try {
       const res = await fetch('https://api.resend.com/emails', {
@@ -123,7 +101,7 @@ export const sendOTP = async (email: string, otp: string) => {
     }
   }
 
-  // 3. Fallback to Brevo HTTP API over Port 443
+  // 2. Secondary Fallback: Brevo HTTP API over Port 443
   if (process.env.BREVO_API_KEY) {
     try {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -148,6 +126,28 @@ export const sendOTP = async (email: string, otp: string) => {
       }
     } catch (httpErr: any) {
       console.warn(`[Email Service - Brevo] HTTP request failed:`, httpErr?.message || httpErr);
+    }
+  }
+
+  // 3. Tertiary Fallback: Gmail SMTP
+  const transporter = getMailTransporter();
+  if (transporter) {
+    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
+    const mailOptions = {
+      from: `"After Brakes" <${fromEmail}>`,
+      to: email,
+      subject: `${otp} is your After Brakes verification code`,
+      priority: 'high' as const,
+      text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes.`,
+      html: htmlContent
+    };
+
+    try {
+      const info = await transporter.sendMail(mailOptions);
+      console.log(`[Email Service - SMTP] OTP delivered to ${email} via ${fromEmail}. MessageId: ${info.messageId}`);
+      return info.messageId;
+    } catch (smtpErr: any) {
+      console.warn(`[Email Service - SMTP] SMTP send failed for ${email}:`, smtpErr?.message || smtpErr);
     }
   }
 
@@ -240,40 +240,7 @@ export const sendInvoiceEmail = async (params: {
     </div>
   `;
 
-  // 1. Prioritize Gmail SMTP so Google Account Logo is displayed
-  const transporter = getMailTransporter();
-  if (transporter) {
-    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
-    const mailOptions: any = {
-      from: `"After Brakes" <${fromEmail}>`,
-      to: params.toEmail,
-      subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
-      html: htmlContent,
-    };
-
-    const attachments: any[] = [];
-    if (params.pdfBase64) {
-      attachments.push({
-        filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
-        content: params.pdfBase64,
-        encoding: 'base64'
-      });
-    }
-
-    if (attachments.length > 0) {
-      mailOptions.attachments = attachments;
-    }
-
-    try {
-      const info = await transporter.sendMail(mailOptions);
-      console.log(`[Email Service - SMTP] Invoice email sent to ${params.toEmail}`, info.messageId);
-      return { success: true, messageId: info.messageId };
-    } catch (smtpErr: any) {
-      console.warn(`[Email Service - SMTP] Invoice SMTP failed for ${params.toEmail}, attempting Resend fallback:`, smtpErr?.message || smtpErr);
-    }
-  }
-
-  // 2. Fallback to Resend HTTP API over Port 443
+  // 1. Primary: Resend HTTP API over Port 443 with auth@afterbrakes.in
   if (process.env.RESEND_API_KEY) {
     try {
       const attachments: any[] = [];
@@ -306,6 +273,39 @@ export const sendInvoiceEmail = async (params: {
       }
     } catch (httpErr: any) {
       console.warn(`[Email Service - Resend] Invoice HTTP failed:`, httpErr?.message || httpErr);
+    }
+  }
+
+  // 2. Secondary Fallback: Gmail SMTP
+  const transporter = getMailTransporter();
+  if (transporter) {
+    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
+    const mailOptions: any = {
+      from: `"After Brakes" <${fromEmail}>`,
+      to: params.toEmail,
+      subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
+      html: htmlContent,
+    };
+
+    const attachments: any[] = [];
+    if (params.pdfBase64) {
+      attachments.push({
+        filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
+        content: params.pdfBase64,
+        encoding: 'base64'
+      });
+    }
+
+    if (attachments.length > 0) {
+      mailOptions.attachments = attachments;
+    }
+
+    try {
+      const info = await transporter.sendMail(mailOptions);
+      console.log(`[Email Service - SMTP] Invoice email sent to ${params.toEmail}`, info.messageId);
+      return { success: true, messageId: info.messageId };
+    } catch (smtpErr: any) {
+      console.warn(`[Email Service - SMTP] Invoice SMTP failed for ${params.toEmail}:`, smtpErr?.message || smtpErr);
     }
   }
 
