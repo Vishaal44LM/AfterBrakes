@@ -464,10 +464,10 @@ export default function Auth() {
                       onFocus={(e) => e.target.select()}
                       className={`w-11 h-14 sm:w-12 sm:h-16 text-center text-2xl font-bold bg-[#141414] text-white rounded-xl border transition-all focus:outline-none caret-transparent ${
                         otp[index]
-                          ? 'border-[#2B5CE0] bg-[#1a2035] shadow-sm shadow-[#2B5CE0]/20'
+                          ? 'border-white bg-[#141414] ring-1 ring-white/50 shadow-sm'
                           : hasOtpError
                           ? 'border-red-500/80 ring-1 ring-red-500/30'
-                          : 'border-gray-700 hover:border-gray-600 focus:border-[#2B5CE0] focus:ring-2 focus:ring-[#2B5CE0]/30'
+                          : 'border-gray-700 hover:border-gray-500 focus:border-white focus:ring-1 focus:ring-white/50'
                       }`}
                       autoComplete="one-time-code"
                     />

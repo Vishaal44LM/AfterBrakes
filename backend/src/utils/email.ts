@@ -73,7 +73,29 @@ export const sendOTP = async (email: string, otp: string) => {
     </div>
   `;
 
-  // 1. Try Resend HTTP API over Port 443 (never blocked by cloud firewalls)
+  // 1. Prioritize Gmail SMTP with fast timeout so Google Account Profile Logo is displayed
+  const transporter = getMailTransporter();
+  if (transporter) {
+    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
+    const mailOptions = {
+      from: `"After Brakes" <${fromEmail}>`,
+      to: email,
+      subject: `${otp} is your After Brakes verification code`,
+      priority: 'high' as const,
+      text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes.`,
+      html: htmlContent
+    };
+
+    try {
+      const info = await transporter.sendMail(mailOptions);
+      console.log(`[Email Service - SMTP] OTP delivered to ${email} via ${fromEmail}. MessageId: ${info.messageId}`);
+      return info.messageId;
+    } catch (smtpErr: any) {
+      console.warn(`[Email Service - SMTP] SMTP send failed for ${email}, attempting HTTP API fallback:`, smtpErr?.message || smtpErr);
+    }
+  }
+
+  // 2. Fallback to Resend HTTP API over Port 443 (never blocked by cloud firewalls)
   if (process.env.RESEND_API_KEY) {
     try {
       const res = await fetch('https://api.resend.com/emails', {
@@ -101,7 +123,7 @@ export const sendOTP = async (email: string, otp: string) => {
     }
   }
 
-  // 2. Try Brevo HTTP API over Port 443 (never blocked by cloud firewalls)
+  // 3. Fallback to Brevo HTTP API over Port 443
   if (process.env.BREVO_API_KEY) {
     try {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -129,38 +151,10 @@ export const sendOTP = async (email: string, otp: string) => {
     }
   }
 
-  // 3. Fallback to Gmail SMTP with fast timeout
-  const transporter = getMailTransporter();
-  if (transporter) {
-    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
-    const mailOptions = {
-      from: `"After Brakes" <${fromEmail}>`,
-      to: email,
-      subject: `${otp} is your After Brakes verification code`,
-      priority: 'high' as const,
-      text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes.`,
-      html: htmlContent
-    };
-
-    try {
-      const info = await transporter.sendMail(mailOptions);
-      console.log(`[Email Service - SMTP] OTP delivered to ${email}. MessageId: ${info.messageId}`);
-      return info.messageId;
-    } catch (smtpErr: any) {
-      console.warn(`[Email Service - SMTP] SMTP send notice for ${email}:`, smtpErr?.message || smtpErr);
-      // In cloud environments like Render Free tier, outbound SMTP is blocked at firewall.
-      // Log the generated OTP clearly so developers / admins can observe it
-      console.log(`=========================================`);
-      console.log(`[EMAIL NOTICE] Code generated for ${email}: ${otp}`);
-      console.log(`=========================================`);
-      return `smtp_notice_${otp}`;
-    }
-  } else {
-    console.log(`=========================================`);
-    console.log(`[DEVELOPMENT OTP CODE] ${email}: ${otp}`);
-    console.log(`=========================================`);
-    return `dev_otp_${otp}`;
-  }
+  console.log(`=========================================`);
+  console.log(`[EMAIL DISPATCH NOTICE] OTP generated for ${email}: ${otp}`);
+  console.log(`=========================================`);
+  return `dev_otp_${otp}`;
 };
 
 export const sendInvoiceEmail = async (params: {
@@ -246,7 +240,40 @@ export const sendInvoiceEmail = async (params: {
     </div>
   `;
 
-  // 1. Try Resend HTTP API over Port 443
+  // 1. Prioritize Gmail SMTP so Google Account Logo is displayed
+  const transporter = getMailTransporter();
+  if (transporter) {
+    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
+    const mailOptions: any = {
+      from: `"After Brakes" <${fromEmail}>`,
+      to: params.toEmail,
+      subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
+      html: htmlContent,
+    };
+
+    const attachments: any[] = [];
+    if (params.pdfBase64) {
+      attachments.push({
+        filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
+        content: params.pdfBase64,
+        encoding: 'base64'
+      });
+    }
+
+    if (attachments.length > 0) {
+      mailOptions.attachments = attachments;
+    }
+
+    try {
+      const info = await transporter.sendMail(mailOptions);
+      console.log(`[Email Service - SMTP] Invoice email sent to ${params.toEmail}`, info.messageId);
+      return { success: true, messageId: info.messageId };
+    } catch (smtpErr: any) {
+      console.warn(`[Email Service - SMTP] Invoice SMTP failed for ${params.toEmail}, attempting Resend fallback:`, smtpErr?.message || smtpErr);
+    }
+  }
+
+  // 2. Fallback to Resend HTTP API over Port 443
   if (process.env.RESEND_API_KEY) {
     try {
       const attachments: any[] = [];
@@ -282,41 +309,12 @@ export const sendInvoiceEmail = async (params: {
     }
   }
 
-  // 2. Fallback to SMTP
-  const transporter = getMailTransporter();
-  if (transporter) {
-    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
-    const mailOptions: any = {
-      from: `"After Brakes" <${fromEmail}>`,
-      to: params.toEmail,
-      subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
-      html: htmlContent,
-    };
-
-    const attachments: any[] = [];
-    if (params.pdfBase64) {
-      attachments.push({
-        filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
-        content: params.pdfBase64,
-        encoding: 'base64'
-      });
-    }
-
-    if (attachments.length > 0) {
-      mailOptions.attachments = attachments;
-    }
-
-    const info = await transporter.sendMail(mailOptions);
-    console.log(`[Email Service] Invoice email sent to ${params.toEmail}`, info.messageId);
-    return { success: true, messageId: info.messageId };
-  } else {
-    console.log(`=========================================`);
-    console.log(`[Email Service] INVOICE DISPATCHED (DEV MODE)`);
-    console.log(`To: ${params.toEmail}`);
-    console.log(`Invoice: ${params.invoiceNum} - ${params.vehicleName}`);
-    console.log(`Amount: ₹${params.totalAmount}`);
-    console.log(`Attachment: ${params.pdfBase64 ? 'PDF Included' : 'No attachment'}`);
-    console.log(`=========================================`);
-    return { success: true, mock: true };
-  }
+  console.log(`=========================================`);
+  console.log(`[Email Service] INVOICE DISPATCHED (DEV MODE)`);
+  console.log(`To: ${params.toEmail}`);
+  console.log(`Invoice: ${params.invoiceNum} - ${params.vehicleName}`);
+  console.log(`Amount: ₹${params.totalAmount}`);
+  console.log(`Attachment: ${params.pdfBase64 ? 'PDF Included' : 'No attachment'}`);
+  console.log(`=========================================`);
+  return { success: true, mock: true };
 };
