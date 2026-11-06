@@ -8,7 +8,8 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 export default function SearchModal({ 
   isOpen, 
   onClose,
-  onSearch 
+  onSearch,
+  initialVehicleType
 }: { 
   isOpen: boolean; 
   onClose: () => void;
@@ -21,9 +22,10 @@ export default function SearchModal({
     coords?: { lat: number; lng: number },
     vehicleType?: 'cars' | 'bikes'
   ) => void;
+  initialVehicleType?: 'cars' | 'bikes';
 }) {
-  const [vehicleType, setVehicleType] = useState<'cars' | 'bikes'>(() => {
-    return (localStorage.getItem('ab_search_vehicle_type') as 'cars' | 'bikes') || 'cars';
+  const [vehicleType, setVehicleType] = useState<'cars' | 'bikes' | null>(() => {
+    return (localStorage.getItem('ab_search_vehicle_type') as 'cars' | 'bikes') || initialVehicleType || 'cars';
   });
   const [location, setLocation] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -114,9 +116,14 @@ export default function SearchModal({
     }
   };
 
+  const isWhatValid = Boolean(vehicleType === 'cars' || vehicleType === 'bikes');
+  const isWhereValid = Boolean(location && location.trim().length > 0);
+  const isWhenValid = Boolean(startDate && endDate);
+  const isFormValid = isWhatValid && isWhereValid && isWhenValid;
+
   const handleSearch = async () => {
-    if (!startDate) return;
-    const finalEndDate = endDate || startDate;
+    if (!isFormValid || !vehicleType || !startDate || !endDate) return;
+    const finalEndDate = endDate;
 
     let coords: { lat: number; lng: number } | undefined;
     const sLat = parseFloat(localStorage.getItem('ab_search_lat') || '');
@@ -155,7 +162,7 @@ export default function SearchModal({
     }
 
     localStorage.setItem('ab_search_vehicle_type', vehicleType);
-    onSearch(location, startDate, finalEndDate, undefined, undefined, coords, vehicleType);
+    onSearch(location.trim(), startDate, finalEndDate, undefined, undefined, coords, vehicleType);
     onClose();
   };
 
@@ -164,7 +171,7 @@ export default function SearchModal({
     endDate || startDate,
     undefined,
     undefined,
-    vehicleType
+    vehicleType || 'cars'
   );
 
   if (!isOpen) return null;
@@ -180,13 +187,16 @@ export default function SearchModal({
             Close
           </button>
           <button onClick={() => { 
-            setVehicleType('cars'); 
+            setVehicleType(null); 
             setLocation(''); 
             setStartDate(''); 
             setEndDate(''); 
+            localStorage.removeItem('ab_search_vehicle_type');
+            localStorage.removeItem('ab_search_lat');
+            localStorage.removeItem('ab_search_lng');
             localStorage.removeItem('ab_search_start_time');
             localStorage.removeItem('ab_search_end_time');
-          }} className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
+          }} className="text-sm font-medium text-gray-300 hover:text-white transition-colors cursor-pointer">
             Clear all
           </button>
         </div>
@@ -350,14 +360,25 @@ export default function SearchModal({
                       </span>
                       <span className="text-sm sm:text-base font-bold text-white truncate block">
                         {formatDateDisplay(startDate)}
-                        {endDate && endDate !== startDate 
-                          ? ` — ${formatDateDisplay(endDate)}` 
-                          : ''}
+                        {endDate 
+                          ? (endDate !== startDate ? ` — ${formatDateDisplay(endDate)}` : ' (1 Day Trip)') 
+                          : ' — Select return date'}
                       </span>
                     </div>
-                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
-                      {pricingDuration.durationDays} {pricingDuration.durationDays === 1 ? 'day' : 'days'}
-                    </span>
+                    {endDate ? (
+                      <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
+                        {pricingDuration.durationDays} {pricingDuration.durationDays === 1 ? 'day' : 'days'}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setEndDate(startDate)}
+                        className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#2B5CE0]/20 hover:bg-[#2B5CE0]/30 text-blue-300 border border-blue-500/30 transition-colors shrink-0 cursor-pointer"
+                        title="Set return on same date (1-day trip)"
+                      >
+                        1-day trip
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -486,15 +507,31 @@ export default function SearchModal({
         </div>
         
         <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex items-center justify-between gap-3">
-          <span className="text-xs text-gray-400 truncate max-w-[180px]">
-            {location.trim() ? location : 'All locations'}
-            {startDate ? ` • ${formatDateDisplay(startDate)}` : ''}
-          </span>
+          <div className="text-xs text-gray-400 truncate max-w-[200px]">
+            {!isWhatValid ? (
+              <span className="text-amber-400 font-medium">• Select vehicle (What)</span>
+            ) : !isWhereValid ? (
+              <span className="text-amber-400 font-medium">• Enter location (Where)</span>
+            ) : !isWhenValid ? (
+              <span className="text-amber-400 font-medium">• {!startDate ? 'Pick start & return dates' : 'Pick return date'}</span>
+            ) : (
+              <span className="text-gray-200 truncate font-medium">
+                {location} • {formatDateDisplay(startDate)}{endDate !== startDate ? ` – ${formatDateDisplay(endDate)}` : ''}
+              </span>
+            )}
+          </div>
           <button 
+            type="button"
+            disabled={!isFormValid}
             onClick={handleSearch}
-            className="bg-[#2B5CE0] hover:bg-blue-600 active:scale-95 text-white font-semibold py-3 px-6 rounded-xl flex items-center gap-2 transition-all cursor-pointer text-sm shadow-md shadow-blue-900/30 shrink-0"
+            className={`font-semibold py-3 px-6 rounded-xl flex items-center gap-2 transition-all text-sm shrink-0 ${
+              isFormValid
+                ? 'bg-[#2B5CE0] hover:bg-blue-600 active:scale-95 text-white cursor-pointer shadow-md shadow-blue-900/30'
+                : 'bg-[#242424] text-gray-500 cursor-not-allowed opacity-40 border border-gray-700 shadow-none'
+            }`}
+            aria-disabled={!isFormValid}
           >
-            Search {vehicleType === 'bikes' ? 'Bikes' : 'Cars'}
+            Search {vehicleType === 'bikes' ? 'Bikes' : vehicleType === 'cars' ? 'Cars' : 'Vehicles'}
           </button>
         </div>
       </div>

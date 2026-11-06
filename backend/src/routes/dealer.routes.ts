@@ -115,7 +115,7 @@ export interface InMemoryBooking {
   pickupLng?: number;
   sameAsDelivery?: boolean;
   estimatedTotal: number;
-  status: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  status: 'ACTIVE' | 'IN PROGRESS' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED';
   createdAt: string;
   dlDocUrl?: string;
   aadhaarDocUrl?: string;
@@ -1166,28 +1166,34 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
 
   const now = new Date();
   const enriched = dealerBookings.map(b => {
-    let resolvedStatus: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED' = b.status || 'UPCOMING';
+    let resolvedStatus: 'ACTIVE' | 'IN PROGRESS' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED' = b.status || 'ACTIVE';
     if (resolvedStatus !== 'CANCELLED' && b.startDate) {
       try {
         const parsePoint = (dateStr: string, timeStr?: string, isEnd = false): Date => {
           const raw = String(dateStr).trim();
           let year = 0, month = 0, day = 0;
-          if (raw.includes('T')) {
-            const d = new Date(raw);
-            if (!isNaN(d.getTime())) return d;
-          }
-          if (raw.includes('-')) {
-            const parts = raw.split('T')[0].split('-').map(Number);
+          const cleanDate = raw.split('T')[0];
+
+          if (cleanDate.includes('-')) {
+            const parts = cleanDate.split('-').map(Number);
             if (parts[0] > 1000) { year = parts[0]; month = parts[1]; day = parts[2]; }
             else { day = parts[0]; month = parts[1]; year = parts[2]; }
-          } else if (raw.includes('/')) {
-            const parts = raw.split('T')[0].split('/').map(Number);
+          } else if (cleanDate.includes('/')) {
+            const parts = cleanDate.split('/').map(Number);
             if (parts[0] > 1000) { year = parts[0]; month = parts[1]; day = parts[2]; }
             else { day = parts[0]; month = parts[1]; year = parts[2]; }
           } else {
             const d = new Date(raw);
-            if (!isNaN(d.getTime())) return d;
-            return new Date();
+            if (!isNaN(d.getTime())) {
+              year = d.getFullYear();
+              month = d.getMonth() + 1;
+              day = d.getDate();
+            } else {
+              const today = new Date();
+              year = today.getFullYear();
+              month = today.getMonth() + 1;
+              day = today.getDate();
+            }
           }
 
           let hours = isEnd ? 23 : 0, minutes = isEnd ? 59 : 0, seconds = isEnd ? 59 : 0;
@@ -1209,11 +1215,11 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
         const startPoint = parsePoint(b.startDate, b.startTime, false);
         const endPoint = parsePoint(b.endDate || b.startDate, b.endTime, true);
         if (now.getTime() < startPoint.getTime()) {
-          resolvedStatus = 'UPCOMING';
+          resolvedStatus = 'ACTIVE';
         } else if (now.getTime() > endPoint.getTime()) {
           resolvedStatus = 'COMPLETED';
         } else {
-          resolvedStatus = 'ACTIVE';
+          resolvedStatus = 'IN PROGRESS';
         }
       } catch {}
     }

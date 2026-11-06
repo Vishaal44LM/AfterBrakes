@@ -380,7 +380,7 @@ export default function DealerDashboard() {
     } catch {}
     return [];
   });
-  const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'active' | 'completed'>('all');
+  const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'active' | 'in progress' | 'completed'>('all');
   const [showBranchView, setShowBranchView] = useState<boolean>(false);
   const [branches, setBranches] = useState<DealerProfile[]>(() => {
     try {
@@ -1079,7 +1079,7 @@ export default function DealerDashboard() {
 
             {/* Filter Chips */}
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-              {(['all', 'upcoming', 'active', 'completed'] as const).map((f) => (
+              {(['all', 'active', 'in progress', 'completed'] as const).map((f) => (
                 <button
                   key={f}
                   onClick={() => setBookingFilter(f)}
@@ -1131,12 +1131,14 @@ export default function DealerDashboard() {
                             Proofs
                           </button>
                           <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-sans ${
-                            b.status === 'ACTIVE'
-                              ? 'bg-[#2B5CE0] text-white shadow-sm'
+                            b.status === 'IN PROGRESS'
+                              ? 'bg-[#2B5CE0] text-white shadow-sm ring-1 ring-blue-400/50'
+                              : b.status === 'ACTIVE'
+                              ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/80'
                               : b.status === 'COMPLETED'
                               ? 'bg-[#222222] text-gray-300 border border-gray-700'
                               : b.status === 'CANCELLED'
-                              ? 'bg-gray-900 text-gray-400 border border-gray-700'
+                              ? 'bg-red-950/80 text-red-400 border border-red-800/80'
                               : 'bg-blue-950/80 text-white border border-blue-800/80'
                           }`}>
                             {b.status}

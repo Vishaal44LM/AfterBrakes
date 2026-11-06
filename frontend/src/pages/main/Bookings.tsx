@@ -382,12 +382,14 @@ export default function Bookings() {
                     {(() => {
                       const status = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
                       return (
-                        <div className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider font-sans shrink-0 ${
-                          status === 'ACTIVE'
-                            ? 'bg-[#2B5CE0] text-white shadow-sm'
+                        <div className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider font-sans shrink-0 ${
+                          status === 'IN PROGRESS'
+                            ? 'bg-[#2B5CE0] text-white shadow-sm ring-1 ring-blue-400/50'
+                            : status === 'ACTIVE'
+                            ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/80'
                             : status === 'COMPLETED'
                             ? 'bg-[#1E1E1E] text-gray-300 border border-gray-700'
-                            : 'bg-blue-950/80 text-white border border-blue-800/80'
+                            : 'bg-red-950/80 text-red-400 border border-red-800/80'
                         }`}>
                           {status}
                         </div>

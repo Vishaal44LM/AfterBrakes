@@ -105,7 +105,7 @@ export interface DealerBooking {
   pickupLng?: number;
   sameAsDelivery?: boolean;
   estimatedTotal: number;
-  status: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  status: 'ACTIVE' | 'IN PROGRESS' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED';
   vehicle?: Partial<VehicleListing>;
   createdAt?: string;
   dlDocUrl?: string;
@@ -748,21 +748,17 @@ export const computeAccurateBookingStatus = (
   startTime?: string,
   endTime?: string,
   currentStatus?: string
-): 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED' => {
+): 'ACTIVE' | 'IN PROGRESS' | 'COMPLETED' | 'CANCELLED' => {
   if (currentStatus?.toUpperCase() === 'CANCELLED') return 'CANCELLED';
-  if (!startDate) return 'UPCOMING';
+  if (!startDate) return 'ACTIVE';
 
   const parseBookingPoint = (dateStr: string, timeStr?: string, isEnd = false): Date => {
     const raw = String(dateStr).trim();
     let year = 0, month = 0, day = 0;
+    const cleanDate = raw.split('T')[0];
 
-    if (raw.includes('T')) {
-      const d = new Date(raw);
-      if (!isNaN(d.getTime())) return d;
-    }
-
-    if (raw.includes('-')) {
-      const parts = raw.split('T')[0].split('-').map(Number);
+    if (cleanDate.includes('-')) {
+      const parts = cleanDate.split('-').map(Number);
       if (parts[0] > 1000) {
         year = parts[0];
         month = parts[1];
@@ -772,8 +768,8 @@ export const computeAccurateBookingStatus = (
         month = parts[1];
         year = parts[2];
       }
-    } else if (raw.includes('/')) {
-      const parts = raw.split('T')[0].split('/').map(Number);
+    } else if (cleanDate.includes('/')) {
+      const parts = cleanDate.split('/').map(Number);
       if (parts[0] > 1000) {
         year = parts[0];
         month = parts[1];
@@ -785,8 +781,16 @@ export const computeAccurateBookingStatus = (
       }
     } else {
       const d = new Date(raw);
-      if (!isNaN(d.getTime())) return d;
-      return new Date();
+      if (!isNaN(d.getTime())) {
+        year = d.getFullYear();
+        month = d.getMonth() + 1;
+        day = d.getDate();
+      } else {
+        const today = new Date();
+        year = today.getFullYear();
+        month = today.getMonth() + 1;
+        day = today.getDate();
+      }
     }
 
     let hours = isEnd ? 23 : 0;
@@ -816,11 +820,11 @@ export const computeAccurateBookingStatus = (
   const endPoint = parseBookingPoint(endDate || startDate, endTime, true);
 
   if (now.getTime() < startPoint.getTime()) {
-    return 'UPCOMING';
+    return 'ACTIVE';
   } else if (now.getTime() > endPoint.getTime()) {
     return 'COMPLETED';
   } else {
-    return 'ACTIVE';
+    return 'IN PROGRESS';
   }
 };
 

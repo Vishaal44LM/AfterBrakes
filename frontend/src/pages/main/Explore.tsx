@@ -298,6 +298,7 @@ export default function Explore() {
       <SearchModal 
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
+        initialVehicleType={vehicleType}
         onSearch={(loc, start, end, sTime, eTime, coords, vType) => {
           const resolvedType = vType || vehicleType;
           if (vType) {
