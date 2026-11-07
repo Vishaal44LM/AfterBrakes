@@ -1,7 +1,8 @@
 import nodemailer, { Transporter } from 'nodemailer';
 
-export const EMAIL_COVER_URL = 'https://iili.io/nt6jFTB.jpg';
-export const EMAIL_BACKEND_COVER_URL = 'https://api.afterbrakes.in/email-cover.jpg';
+export const EMAIL_LOGO_URL = 'https://iili.io/ntPAgkJ.png';
+export const EMAIL_COVER_URL = EMAIL_LOGO_URL;
+export const EMAIL_BACKEND_COVER_URL = 'https://api.afterbrakes.in/email-logo.png';
 
 let sharedTransporter: Transporter | null = null;
 
@@ -47,26 +48,26 @@ export const sendOTP = async (email: string, otp: string) => {
   console.log(`[Email Service] Attempting to deliver OTP ${otp} to ${email}`);
 
   const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 20px; border: 1px solid #282828;">
-      <div style="text-align: center; margin-bottom: 24px;">
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 460px; margin: 0 auto; background-color: #ffffff; color: #111827; padding: 32px 28px; border-radius: 16px; border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+      <div style="text-align: left; margin: 0 0 24px 0;">
         <img 
-          src="${EMAIL_COVER_URL}" 
+          src="${EMAIL_LOGO_URL}" 
           alt="After Brakes" 
-          width="240" 
-          style="display: inline-block; width: 240px; max-width: 85%; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 16px; vertical-align: middle;" 
+          width="150" 
+          style="display: block; width: 150px; max-width: 50%; height: auto; margin: 0; border: 0; outline: none; vertical-align: top;" 
         />
       </div>
-      <h2 style="font-size: 18px; font-weight: 700; color: #ffffff; margin-top: 0; margin-bottom: 8px;">Verification Code</h2>
-      <p style="font-size: 14px; color: #a0a0a0; margin-top: 0; margin-bottom: 24px; line-height: 1.5;">
+      <h2 style="font-size: 20px; font-weight: 700; color: #111827; margin: 0 0 8px 0; letter-spacing: -0.3px;">Verification Code</h2>
+      <p style="font-size: 14px; color: #6b7280; margin: 0 0 24px 0; line-height: 1.5;">
         Use the 6-digit code below to confirm your account and sign in to After Brakes.
       </p>
-      <div style="background-color: #1c1c1c; border: 1px solid #333333; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
-        <span style="font-family: monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #ffffff;">${otp}</span>
+      <div style="background-color: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 12px; padding: 18px 24px; text-align: center; margin: 0 0 24px 0;">
+        <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #111827;">${otp}</span>
       </div>
-      <p style="font-size: 12px; color: #777777; margin-bottom: 20px; line-height: 1.5;">
-        This code will expire in <strong>10 minutes</strong>. For your security, never share this code with anyone.
+      <p style="font-size: 13px; color: #6b7280; margin: 0 0 24px 0; line-height: 1.5;">
+        This code will expire in <strong style="color: #374151;">10 minutes</strong>. For your security, never share this code with anyone.
       </p>
-      <div style="border-top: 1px solid #282828; padding-top: 16px; font-size: 11px; color: #555555; text-align: center;">
+      <div style="border-top: 1px solid #e5e7eb; padding-top: 18px; font-size: 12px; color: #9ca3af; text-align: left;">
         After Brakes • Self-Drive Rentals &amp; Marketplace
       </div>
     </div>
@@ -179,60 +180,60 @@ export const sendInvoiceEmail = async (params: {
   };
 
   const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 20px; border: 1px solid #282828;">
-      <div style="text-align: center; margin-bottom: 24px;">
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; background-color: #ffffff; color: #111827; padding: 32px 28px; border-radius: 16px; border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+      <div style="text-align: left; margin: 0 0 24px 0;">
         <img 
-          src="${EMAIL_COVER_URL}" 
+          src="${EMAIL_LOGO_URL}" 
           alt="After Brakes" 
-          width="240" 
-          style="display: inline-block; width: 240px; max-width: 85%; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 16px; vertical-align: middle;" 
+          width="150" 
+          style="display: block; width: 150px; max-width: 50%; height: auto; margin: 0; border: 0; outline: none; vertical-align: top;" 
         />
       </div>
 
-      <p style="font-size: 15px; line-height: 1.6; color: #e0e0e0; margin-bottom: 20px;">
+      <p style="font-size: 15px; line-height: 1.6; color: #374151; margin: 0 0 20px 0;">
         Hello <strong>${params.customerName}</strong>,<br/>
         Here is your official vehicle booking invoice for <strong>${params.vehicleName}</strong>.
       </p>
 
-      <div style="background-color: #1c1c1c; border: 1px solid #2e2e2e; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #cccccc;">
+      <div style="background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #4b5563;">
           <tr>
-            <td style="padding: 6px 0; color: #888888;">Booking ID</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-family: monospace; font-weight: bold;">${params.invoiceNum}</td>
+            <td style="padding: 6px 0; color: #6b7280;">Booking ID</td>
+            <td style="padding: 6px 0; text-align: right; color: #111827; font-family: ui-monospace, monospace; font-weight: bold;">${params.invoiceNum}</td>
           </tr>
           <tr>
-            <td style="padding: 6px 0; color: #888888;">Vehicle</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.vehicleName}</td>
+            <td style="padding: 6px 0; color: #6b7280;">Vehicle</td>
+            <td style="padding: 6px 0; text-align: right; color: #111827; font-weight: 600;">${params.vehicleName}</td>
           </tr>
           ${params.startDate || params.startTime ? `
           <tr>
-            <td style="padding: 6px 0; color: #888888;">From (Pickup)</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${formatDateDDMMYYYY(params.startDate)}${params.startTime ? ` • ${params.startTime}` : ''}</td>
+            <td style="padding: 6px 0; color: #6b7280;">From (Pickup)</td>
+            <td style="padding: 6px 0; text-align: right; color: #111827; font-weight: 600;">${formatDateDDMMYYYY(params.startDate)}${params.startTime ? ` • ${params.startTime}` : ''}</td>
           </tr>
           ` : ''}
           ${params.endDate || params.endTime ? `
           <tr>
-            <td style="padding: 6px 0; color: #888888;">To (Return)</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${formatDateDDMMYYYY(params.endDate)}${params.endTime ? ` • ${params.endTime}` : ''}</td>
+            <td style="padding: 6px 0; color: #6b7280;">To (Return)</td>
+            <td style="padding: 6px 0; text-align: right; color: #111827; font-weight: 600;">${formatDateDDMMYYYY(params.endDate)}${params.endTime ? ` • ${params.endTime}` : ''}</td>
           </tr>
           ` : ''}
-          <tr style="border-top: 1px solid #2e2e2e;">
-            <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #ffffff;">Total Amount Paid Online</td>
-            <td style="padding: 12px 0 6px 0; text-align: right; font-size: 18px; font-weight: 800; color: #ffffff; font-family: monospace;">₹${params.totalAmount.toLocaleString('en-IN')}</td>
+          <tr style="border-top: 1px solid #e5e7eb;">
+            <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #111827;">Total Amount Paid Online</td>
+            <td style="padding: 12px 0 6px 0; text-align: right; font-size: 18px; font-weight: 800; color: #111827; font-family: ui-monospace, monospace;">₹${params.totalAmount.toLocaleString('en-IN')}</td>
           </tr>
           ${params.depositAmount && params.depositAmount > 0 ? `
-          <tr style="border-top: 1px dashed #333333;">
-            <td style="padding: 10px 0 4px 0; font-size: 13px; font-weight: 600; color: #e0e0e0;">
+          <tr style="border-top: 1px dashed #d1d5db;">
+            <td style="padding: 10px 0 4px 0; font-size: 13px; font-weight: 600; color: #374151;">
               Security Deposit (Pay Later)
-              <div style="font-size: 11px; color: #888888; font-weight: normal;">To be paid directly to host at delivery • Refundable</div>
+              <div style="font-size: 11px; color: #6b7280; font-weight: normal;">To be paid directly to host at delivery • Refundable</div>
             </td>
-            <td style="padding: 10px 0 4px 0; text-align: right; font-size: 15px; font-weight: 700; color: #ffffff; font-family: monospace;">₹${params.depositAmount.toLocaleString('en-IN')}</td>
+            <td style="padding: 10px 0 4px 0; text-align: right; font-size: 15px; font-weight: 700; color: #111827; font-family: ui-monospace, monospace;">₹${params.depositAmount.toLocaleString('en-IN')}</td>
           </tr>
           ` : ''}
         </table>
       </div>
 
-      <div style="border-top: 1px solid #282828; padding-top: 16px; font-size: 11px; color: #777777; text-align: center;">
+      <div style="border-top: 1px solid #e5e7eb; padding-top: 18px; font-size: 12px; color: #9ca3af; text-align: left;">
         After Brakes Car &amp; Bike Rentals Marketplace App
       </div>
     </div>

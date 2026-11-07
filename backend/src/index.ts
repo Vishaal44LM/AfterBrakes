@@ -46,6 +46,15 @@ app.use(passport.initialize());
 app.use(rateLimiter);
 
 import { AFTERBRAKES_EMAIL_COVER_BASE64 } from './assets/emailCoverBase64';
+import { AFTERBRAKES_EMAIL_LOGO_BASE64 } from './assets/emailLogoBase64';
+
+app.get(['/email-logo.png', '/email-cover.png', '/assets/email-logo.png', '/assets/email-cover.png', '/api/email-logo.png', '/api/email-cover.png'], (req, res) => {
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  const imgBuffer = Buffer.from(AFTERBRAKES_EMAIL_LOGO_BASE64, 'base64');
+  res.status(200).send(imgBuffer);
+});
 
 app.get(['/email-cover.jpg', '/email-logo.jpg', '/assets/email-cover.jpg', '/assets/email-logo.jpg', '/api/email-cover.jpg', '/api/email-logo.jpg'], (req, res) => {
   res.setHeader('Content-Type', 'image/jpeg');
