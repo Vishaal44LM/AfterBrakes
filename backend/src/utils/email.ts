@@ -1,7 +1,7 @@
 import nodemailer, { Transporter } from 'nodemailer';
 
-export const EMAIL_LOGO_URL = 'https://iili.io/nt3EYUF.jpg';
-export const EMAIL_BACKEND_LOGO_URL = 'https://api.afterbrakes.in/email-logo.jpg';
+export const EMAIL_COVER_URL = 'https://iili.io/nt6jFTB.jpg';
+export const EMAIL_BACKEND_COVER_URL = 'https://api.afterbrakes.in/email-cover.jpg';
 
 let sharedTransporter: Transporter | null = null;
 
@@ -50,11 +50,10 @@ export const sendOTP = async (email: string, otp: string) => {
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 500px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 20px; border: 1px solid #282828;">
       <div style="text-align: center; margin-bottom: 24px;">
         <img 
-          src="${EMAIL_LOGO_URL}" 
+          src="${EMAIL_COVER_URL}" 
           alt="After Brakes" 
-          width="105" 
-          height="98" 
-          style="display: inline-block; width: 105px; max-width: 105px; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 20px; box-shadow: 0 8px 24px rgba(43, 92, 224, 0.35); vertical-align: middle;" 
+          width="240" 
+          style="display: inline-block; width: 240px; max-width: 85%; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 16px; vertical-align: middle;" 
         />
       </div>
       <h2 style="font-size: 18px; font-weight: 700; color: #ffffff; margin-top: 0; margin-bottom: 8px;">Verification Code</h2>
@@ -183,11 +182,10 @@ export const sendInvoiceEmail = async (params: {
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 24px; border-radius: 20px; border: 1px solid #282828;">
       <div style="text-align: center; margin-bottom: 24px;">
         <img 
-          src="${EMAIL_LOGO_URL}" 
+          src="${EMAIL_COVER_URL}" 
           alt="After Brakes" 
-          width="105" 
-          height="98" 
-          style="display: inline-block; width: 105px; max-width: 105px; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 20px; box-shadow: 0 8px 24px rgba(43, 92, 224, 0.35); vertical-align: middle;" 
+          width="240" 
+          style="display: inline-block; width: 240px; max-width: 85%; height: auto; margin: 0 auto; border: 0; outline: none; border-radius: 16px; vertical-align: middle;" 
         />
       </div>
 
