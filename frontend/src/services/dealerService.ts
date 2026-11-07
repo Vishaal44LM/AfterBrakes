@@ -138,6 +138,11 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
   if (cached) {
     try {
       cachedParsed = JSON.parse(cached);
+      if (cachedParsed && (cachedParsed.rating === 4.3 || cachedParsed.ratingCount === 3)) {
+        cachedParsed.rating = 0;
+        cachedParsed.ratingCount = 0;
+        localStorage.setItem('ab_dealer_profile', JSON.stringify(cachedParsed));
+      }
     } catch {}
   }
 
@@ -187,6 +192,7 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
     if (res.data?.success && res.data?.isDealer && res.data?.dealer) {
       const serverDealer = res.data.dealer;
       const isTargetBranch = Boolean(activeBranchFromList);
+      const isDemoServerRating = serverDealer.rating === 4.3 || cachedParsed?.rating === 4.3;
       const mergedDealer: DealerProfile = {
         ...cachedParsed,
         ...serverDealer,
@@ -194,8 +200,8 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
         id: activeBranchFromList?.id || serverDealer.id || cachedParsed?.id || 'dealer-fallback_user_id',
         businessName: (isTargetBranch && activeBranchFromList?.businessName) ? activeBranchFromList.businessName : (serverDealer.businessName || cachedParsed?.businessName || 'After Brakes'),
         shopPhoto: (isTargetBranch && activeBranchFromList?.shopPhoto) ? activeBranchFromList.shopPhoto : (serverDealer.shopPhoto || cachedParsed?.shopPhoto || cachedPhoto || undefined),
-        rating: typeof serverDealer.rating === 'number' ? serverDealer.rating : (cachedParsed?.rating ?? 0),
-        ratingCount: typeof serverDealer.ratingCount === 'number' ? serverDealer.ratingCount : (cachedParsed?.ratingCount ?? 0),
+        rating: isDemoServerRating ? 0 : (typeof serverDealer.rating === 'number' ? serverDealer.rating : (cachedParsed?.rating ?? 0)),
+        ratingCount: isDemoServerRating ? 0 : (typeof serverDealer.ratingCount === 'number' ? serverDealer.ratingCount : (cachedParsed?.ratingCount ?? 0)),
         applicationStatus: 'APPROVED'
       };
       localStorage.setItem('ab_dealer_profile', JSON.stringify(mergedDealer));
@@ -238,12 +244,13 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
     (currentUserId && effectiveFallback.userId === currentUserId) ||
     (currentUserEmail && effectiveFallback.email === currentUserEmail)
   )) {
+    const isDemoFallbackRating = effectiveFallback.rating === 4.3;
     const fullDealer: DealerProfile = {
       ...effectiveFallback,
       businessName: effectiveFallback.businessName || 'After Brakes',
       shopPhoto: effectiveFallback.shopPhoto || cachedPhoto || undefined,
-      rating: typeof effectiveFallback.rating === 'number' ? effectiveFallback.rating : 0,
-      ratingCount: typeof effectiveFallback.ratingCount === 'number' ? effectiveFallback.ratingCount : 0,
+      rating: isDemoFallbackRating ? 0 : (typeof effectiveFallback.rating === 'number' ? effectiveFallback.rating : 0),
+      ratingCount: isDemoFallbackRating ? 0 : (typeof effectiveFallback.ratingCount === 'number' ? effectiveFallback.ratingCount : 0),
       applicationStatus: 'APPROVED'
     };
     return { isDealer: true, dealer: fullDealer };
@@ -257,7 +264,9 @@ export const getDealerBranches = async (): Promise<DealerProfile[]> => {
   try {
     const cached = localStorage.getItem('ab_dealer_branches');
     if (cached) {
-      branches = JSON.parse(cached).filter((b: any) => b && b.applicationStatus !== 'DRAFT');
+      branches = JSON.parse(cached)
+        .filter((b: any) => b && b.applicationStatus !== 'DRAFT')
+        .map((b: any) => (b && (b.rating === 4.3 || b.ratingCount === 3)) ? { ...b, rating: 0, ratingCount: 0 } : b);
     }
   } catch {}
 

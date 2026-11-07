@@ -38,7 +38,8 @@ const loadStoreFromDisk = () => {
             if (Array.isArray(data.dealers)) {
                 memoryDealers.clear();
                 for (const d of data.dealers) {
-                    memoryDealers.set(d.id, Object.assign(Object.assign({}, d), { rating: typeof d.rating === 'number' ? d.rating : 0, ratingCount: typeof d.ratingCount === 'number' ? d.ratingCount : 0 }));
+                    const isDemoRating = d.rating === 4.3 && (d.ratingCount === 3 || !d.ratingCount);
+                    memoryDealers.set(d.id, Object.assign(Object.assign({}, d), { rating: isDemoRating ? 0 : (typeof d.rating === 'number' ? d.rating : 0), ratingCount: isDemoRating ? 0 : (typeof d.ratingCount === 'number' ? d.ratingCount : 0) }));
                 }
             }
             if (Array.isArray(data.vehicles)) {
@@ -1533,6 +1534,7 @@ router.get(['/filter-options', '/public/filter-options'], (req, res) => __awaite
  * Two-way sync of dealer profile & fleet between client and server
  */
 router.post('/sync', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
     const { profile, vehicles, branches } = req.body;
     const dealerId = (0, exports.getDealerId)(req);
     if (profile) {
@@ -1554,8 +1556,8 @@ router.post('/sync', exports.authenticateDealerUser, (req, res) => __awaiter(voi
             longitude: Number(profile.longitude) || (existing === null || existing === void 0 ? void 0 : existing.longitude) || 80.0680474,
             fullAddress: profile.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
             shopPhoto: profile.shopPhoto || (existing === null || existing === void 0 ? void 0 : existing.shopPhoto),
-            rating: typeof (existing === null || existing === void 0 ? void 0 : existing.rating) === 'number' ? existing.rating : (typeof profile.rating === 'number' ? profile.rating : 0),
-            ratingCount: typeof (existing === null || existing === void 0 ? void 0 : existing.ratingCount) === 'number' ? existing.ratingCount : (typeof profile.ratingCount === 'number' ? profile.ratingCount : 0),
+            rating: (profile.rating === 4.3 || (existing === null || existing === void 0 ? void 0 : existing.rating) === 4.3) ? 0 : (typeof (existing === null || existing === void 0 ? void 0 : existing.rating) === 'number' ? existing.rating : (typeof profile.rating === 'number' ? profile.rating : 0)),
+            ratingCount: (profile.rating === 4.3 || (existing === null || existing === void 0 ? void 0 : existing.rating) === 4.3) ? 0 : (typeof (existing === null || existing === void 0 ? void 0 : existing.ratingCount) === 'number' ? existing.ratingCount : (typeof profile.ratingCount === 'number' ? profile.ratingCount : 0)),
             applicationStatus: 'APPROVED',
             identityStatus: 'APPROVED',
             locationStatus: 'APPROVED',
@@ -1567,7 +1569,8 @@ router.post('/sync', exports.authenticateDealerUser, (req, res) => __awaiter(voi
         for (const b of branches) {
             if (b && b.id && b.applicationStatus !== 'DRAFT') {
                 const existingB = memoryDealers.get(b.id);
-                memoryDealers.set(b.id, Object.assign(Object.assign(Object.assign({}, existingB), b), { userId: req.userId || b.userId || 'current-user', applicationStatus: 'APPROVED', identityStatus: 'APPROVED', locationStatus: 'APPROVED', updatedAt: new Date().toISOString() }));
+                const isDemoBranchRating = b.rating === 4.3 && (b.ratingCount === 3 || !b.ratingCount);
+                memoryDealers.set(b.id, Object.assign(Object.assign(Object.assign({}, existingB), b), { rating: isDemoBranchRating ? 0 : (typeof b.rating === 'number' ? b.rating : ((_a = existingB === null || existingB === void 0 ? void 0 : existingB.rating) !== null && _a !== void 0 ? _a : 0)), ratingCount: isDemoBranchRating ? 0 : (typeof b.ratingCount === 'number' ? b.ratingCount : ((_b = existingB === null || existingB === void 0 ? void 0 : existingB.ratingCount) !== null && _b !== void 0 ? _b : 0)), userId: req.userId || b.userId || 'current-user', applicationStatus: 'APPROVED', identityStatus: 'APPROVED', locationStatus: 'APPROVED', updatedAt: new Date().toISOString() }));
             }
         }
     }

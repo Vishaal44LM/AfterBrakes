@@ -149,10 +149,11 @@ export const loadStoreFromDisk = () => {
       if (Array.isArray(data.dealers)) {
         memoryDealers.clear();
         for (const d of data.dealers) {
+          const isDemoRating = d.rating === 4.3 && (d.ratingCount === 3 || !d.ratingCount);
           memoryDealers.set(d.id, {
             ...d,
-            rating: typeof d.rating === 'number' ? d.rating : 0,
-            ratingCount: typeof d.ratingCount === 'number' ? d.ratingCount : 0
+            rating: isDemoRating ? 0 : (typeof d.rating === 'number' ? d.rating : 0),
+            ratingCount: isDemoRating ? 0 : (typeof d.ratingCount === 'number' ? d.ratingCount : 0)
           });
         }
       }
@@ -1905,8 +1906,8 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
       longitude: Number(profile.longitude) || existing?.longitude || 80.0680474,
       fullAddress: profile.fullAddress || existing?.fullAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
       shopPhoto: profile.shopPhoto || existing?.shopPhoto,
-      rating: typeof existing?.rating === 'number' ? existing.rating : (typeof profile.rating === 'number' ? profile.rating : 0),
-      ratingCount: typeof existing?.ratingCount === 'number' ? existing.ratingCount : (typeof profile.ratingCount === 'number' ? profile.ratingCount : 0),
+      rating: (profile.rating === 4.3 || existing?.rating === 4.3) ? 0 : (typeof existing?.rating === 'number' ? existing.rating : (typeof profile.rating === 'number' ? profile.rating : 0)),
+      ratingCount: (profile.rating === 4.3 || existing?.rating === 4.3) ? 0 : (typeof existing?.ratingCount === 'number' ? existing.ratingCount : (typeof profile.ratingCount === 'number' ? profile.ratingCount : 0)),
       applicationStatus: 'APPROVED',
       identityStatus: 'APPROVED',
       locationStatus: 'APPROVED',
@@ -1919,9 +1920,12 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
     for (const b of branches) {
       if (b && b.id && b.applicationStatus !== 'DRAFT') {
         const existingB = memoryDealers.get(b.id);
+        const isDemoBranchRating = b.rating === 4.3 && (b.ratingCount === 3 || !b.ratingCount);
         memoryDealers.set(b.id, {
           ...existingB,
           ...b,
+          rating: isDemoBranchRating ? 0 : (typeof b.rating === 'number' ? b.rating : (existingB?.rating ?? 0)),
+          ratingCount: isDemoBranchRating ? 0 : (typeof b.ratingCount === 'number' ? b.ratingCount : (existingB?.ratingCount ?? 0)),
           userId: (req as any).userId || b.userId || 'current-user',
           applicationStatus: 'APPROVED',
           identityStatus: 'APPROVED',
