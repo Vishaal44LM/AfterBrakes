@@ -138,6 +138,9 @@ const memoryBookings = new Map<string, InMemoryBooking>();
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
 
+const DEMO_VEHICLE_IDS = new Set(['veh-1792168210730-71', 'veh-bike-101', 'veh-bike-102']);
+const DEMO_BOOKING_IDS = new Set(['bk-1792175055497', 'bk-1792230668610', 'bk-1792000000001']);
+
 export const loadStoreFromDisk = () => {
   try {
     if (fs.existsSync(STORE_FILE)) {
@@ -156,6 +159,7 @@ export const loadStoreFromDisk = () => {
       if (Array.isArray(data.vehicles)) {
         memoryVehicles.clear();
         for (const v of data.vehicles) {
+          if (DEMO_VEHICLE_IDS.has(v.id)) continue;
           if (v.sanitizationPolicy && v.sanitizationPolicy.includes('Deep cleaned')) {
             v.sanitizationPolicy = v.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned');
           }
@@ -164,7 +168,10 @@ export const loadStoreFromDisk = () => {
       }
       if (Array.isArray(data.bookings)) {
         memoryBookings.clear();
-        for (const b of data.bookings) memoryBookings.set(b.id, b);
+        for (const b of data.bookings) {
+          if (DEMO_BOOKING_IDS.has(b.id) || DEMO_VEHICLE_IDS.has(b.vehicleId)) continue;
+          memoryBookings.set(b.id, b);
+        }
       }
     }
   } catch (err) {
@@ -1927,7 +1934,7 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
 
   if (Array.isArray(vehicles)) {
     for (const v of vehicles) {
-      if (v && v.id) {
+      if (v && v.id && !DEMO_VEHICLE_IDS.has(v.id)) {
         memoryVehicles.set(v.id, {
           ...v,
           dealerId: v.dealerId || dealerId,

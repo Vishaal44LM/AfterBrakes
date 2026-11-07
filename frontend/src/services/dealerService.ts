@@ -563,15 +563,21 @@ export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDra
   return newVeh;
 };
 
+export const DEMO_VEHICLE_IDS = new Set(['veh-1792168210730-71', 'veh-bike-101', 'veh-bike-102']);
+export const DEMO_BOOKING_IDS = new Set(['bk-1792175055497', 'bk-1792230668610', 'bk-1792000000001']);
+
 export const getDealerVehicles = async (): Promise<VehicleListing[]> => {
-  const localList: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+  const rawList: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+  const localList = rawList.filter(v => !DEMO_VEHICLE_IDS.has(v.id));
+  if (localList.length !== rawList.length) {
+    localStorage.setItem('ab_dealer_vehicles', JSON.stringify(localList));
+  }
   try {
     const res = await axios.get(`${API_URL}/dealer/vehicles`, { headers: getAuthHeaders() });
     if (res.data?.success && Array.isArray(res.data.vehicles)) {
-      const map = new Map<string, VehicleListing>();
-      localList.forEach(v => map.set(v.id, v));
-      res.data.vehicles.forEach((v: VehicleListing) => map.set(v.id, v));
-      return Array.from(map.values());
+      const serverVehicles = res.data.vehicles.filter((v: VehicleListing) => !DEMO_VEHICLE_IDS.has(v.id));
+      localStorage.setItem('ab_dealer_vehicles', JSON.stringify(serverVehicles));
+      return serverVehicles;
     }
   } catch (e) {
     console.warn('API error fetching vehicles, returning local cache', e);
@@ -963,17 +969,19 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
 
   // Deduplicate any duplicate bookings across backendList by vehicle & customer and compute accurate status
   const seenKeys = new Set<string>();
-  const deduplicatedList = backendList.map(b => ({
-    ...b,
-    status: computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status)
-  })).filter(b => {
-    const custKey = (b.customerName || '').toLowerCase().trim();
-    const vehKey = b.vehicleId || b.vehicle?.id || '';
-    const key = `${vehKey}_${custKey}`;
-    if (seenKeys.has(key)) return false;
-    seenKeys.add(key);
-    return true;
-  });
+  const deduplicatedList = backendList
+    .filter(b => !DEMO_BOOKING_IDS.has(b.id) && !DEMO_VEHICLE_IDS.has(b.vehicleId))
+    .map(b => ({
+      ...b,
+      status: computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status)
+    })).filter(b => {
+      const custKey = (b.customerName || '').toLowerCase().trim();
+      const vehKey = b.vehicleId || b.vehicle?.id || '';
+      const key = `${vehKey}_${custKey}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
 
   if (status && status !== 'all') {
     return deduplicatedList.filter(b => b.status?.toLowerCase() === status.toLowerCase());

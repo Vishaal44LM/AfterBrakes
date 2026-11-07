@@ -28,6 +28,8 @@ const memoryVehicles = new Map();
 const memoryBookings = new Map();
 const DATA_DIR = path_1.default.resolve(__dirname, '../../data');
 const STORE_FILE = path_1.default.join(DATA_DIR, 'store.json');
+const DEMO_VEHICLE_IDS = new Set(['veh-1792168210730-71', 'veh-bike-101', 'veh-bike-102']);
+const DEMO_BOOKING_IDS = new Set(['bk-1792175055497', 'bk-1792230668610', 'bk-1792000000001']);
 const loadStoreFromDisk = () => {
     try {
         if (fs_1.default.existsSync(STORE_FILE)) {
@@ -42,6 +44,8 @@ const loadStoreFromDisk = () => {
             if (Array.isArray(data.vehicles)) {
                 memoryVehicles.clear();
                 for (const v of data.vehicles) {
+                    if (DEMO_VEHICLE_IDS.has(v.id))
+                        continue;
                     if (v.sanitizationPolicy && v.sanitizationPolicy.includes('Deep cleaned')) {
                         v.sanitizationPolicy = v.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned');
                     }
@@ -50,8 +54,11 @@ const loadStoreFromDisk = () => {
             }
             if (Array.isArray(data.bookings)) {
                 memoryBookings.clear();
-                for (const b of data.bookings)
+                for (const b of data.bookings) {
+                    if (DEMO_BOOKING_IDS.has(b.id) || DEMO_VEHICLE_IDS.has(b.vehicleId))
+                        continue;
                     memoryBookings.set(b.id, b);
+                }
             }
         }
     }
@@ -1566,7 +1573,7 @@ router.post('/sync', exports.authenticateDealerUser, (req, res) => __awaiter(voi
     }
     if (Array.isArray(vehicles)) {
         for (const v of vehicles) {
-            if (v && v.id) {
+            if (v && v.id && !DEMO_VEHICLE_IDS.has(v.id)) {
                 memoryVehicles.set(v.id, Object.assign(Object.assign({}, v), { dealerId: v.dealerId || dealerId, listingStatus: v.listingStatus || 'APPROVED', availabilityStatus: v.availabilityStatus || 'AVAILABLE', pricePerDay: Number(v.pricePerDay) || 2500, discountedPrice: v.discountedPrice !== undefined && Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined, depositAmount: v.depositAmount !== undefined ? Number(v.depositAmount) : 0, hourlyRates: v.hourlyRates || undefined, updatedAt: new Date().toISOString() }));
             }
         }

@@ -44,6 +44,9 @@ const QUICK_TAGS = [
   'Polite communication'
 ];
 
+const DEMO_BOOKING_IDS = new Set(['bk-1792175055497', 'bk-1792230668610', 'bk-1792000000001']);
+const DEMO_VEHICLE_IDS = new Set(['veh-1792168210730-71', 'veh-bike-101', 'veh-bike-102']);
+
 export function deduplicateBookings(bookingsList: any[]): any[] {
   if (!Array.isArray(bookingsList)) return [];
 
@@ -51,6 +54,7 @@ export function deduplicateBookings(bookingsList: any[]): any[] {
 
   for (const b of bookingsList) {
     if (!b) continue;
+    if (DEMO_BOOKING_IDS.has(b.id) || DEMO_VEHICLE_IDS.has(b.vehicleId) || DEMO_VEHICLE_IDS.has(b.car?.id)) continue;
     const vehicleKey = b.car?.id || b.vehicleId || `${b.car?.manufacturer || ''}_${b.car?.model || ''}`;
     const sDate = (b.startDate || '').slice(0, 10);
     const eDate = (b.endDate || '').slice(0, 10);

@@ -320,7 +320,7 @@ export default function Bookings() {
       ) : (
         <div className="space-y-3.5">
           {bookings.map((b) => {
-            const rawPlate = (b.car as any).rcNumber || (b.car as any).plateNumber || 'PY05M7626';
+            const rawPlate = (b.car as any)?.rcNumber || (b.car as any)?.plateNumber || '';
             const displayPlate = formatPlateNumber(rawPlate);
 
             // Dropoff coordinates and address

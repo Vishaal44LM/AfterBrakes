@@ -5,6 +5,9 @@ import { preloadDealerImages } from '../utils/imagePreload';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
+const DEMO_VEHICLE_IDS = new Set(['veh-1792168210730-71', 'veh-bike-101', 'veh-bike-102']);
+const DEMO_BOOKING_IDS = new Set(['bk-1792175055497', 'bk-1792230668610', 'bk-1792000000001']);
+
 export interface Dealer {
   id: string;
   name: string;
@@ -54,13 +57,30 @@ export const searchDealers = async (
     coords = { lat: 12.837529, lng: 80.0680905 };
   }
 
+  // Purge any legacy demo vehicles from client storage
+  try {
+    const rawV = localStorage.getItem('ab_dealer_vehicles');
+    if (rawV) {
+      const parsed = JSON.parse(rawV);
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter((v: any) => !DEMO_VEHICLE_IDS.has(v.id));
+        if (cleaned.length !== parsed.length) {
+          localStorage.setItem('ab_dealer_vehicles', JSON.stringify(cleaned));
+        }
+      }
+    }
+  } catch {}
+
   // Two-way sync: Push any local dealer listings to backend store in background
   try {
     const cachedProfile = localStorage.getItem('ab_dealer_profile');
     const cachedVehicles = localStorage.getItem('ab_dealer_vehicles');
     if (cachedProfile) {
       const profile = JSON.parse(cachedProfile);
-      const vehicles = cachedVehicles ? JSON.parse(cachedVehicles) : undefined;
+      let vehicles = cachedVehicles ? JSON.parse(cachedVehicles) : undefined;
+      if (Array.isArray(vehicles)) {
+        vehicles = vehicles.filter((v: any) => !DEMO_VEHICLE_IDS.has(v.id));
+      }
       if (profile && profile.applicationStatus !== 'DRAFT') {
         const token = localStorage.getItem('token');
         axios.post(`${API_URL}/dealer/sync`, { profile, vehicles }, {
@@ -225,15 +245,15 @@ function getLocalDealersFallback(
     }
 
     if (candidateProfiles.length > 0 && cachedVehicles) {
-      const allVehicles: any[] = JSON.parse(cachedVehicles);
+      const allVehicles: any[] = JSON.parse(cachedVehicles).filter((v: any) => !DEMO_VEHICLE_IDS.has(v.id));
 
       // Check client active bookings
       const clientBookings: any[] = [];
       try {
         const b1 = localStorage.getItem('ab_bookings');
-        if (b1) clientBookings.push(...JSON.parse(b1));
+        if (b1) clientBookings.push(...JSON.parse(b1).filter((b: any) => !DEMO_VEHICLE_IDS.has(b.vehicleId) && !DEMO_BOOKING_IDS.has(b.id)));
         const b2 = localStorage.getItem('ab_dealer_bookings');
-        if (b2) clientBookings.push(...JSON.parse(b2));
+        if (b2) clientBookings.push(...JSON.parse(b2).filter((b: any) => !DEMO_VEHICLE_IDS.has(b.vehicleId) && !DEMO_BOOKING_IDS.has(b.id)));
       } catch {}
 
       for (const profile of candidateProfiles) {
