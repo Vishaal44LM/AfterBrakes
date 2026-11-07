@@ -216,7 +216,7 @@ export default function SearchModal({
                 }}
                 className={`h-24 sm:h-28 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
                   vehicleType === 'cars'
-                    ? 'bg-[#2B5CE0] border-[#2B5CE0] text-white shadow-lg shadow-blue-900/30'
+                    ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
                     : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
                 }`}
               >
@@ -242,7 +242,7 @@ export default function SearchModal({
                 }}
                 className={`h-24 sm:h-28 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
                   vehicleType === 'bikes'
-                    ? 'bg-[#2B5CE0] border-[#2B5CE0] text-white shadow-lg shadow-blue-900/30'
+                    ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
                     : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
                 }`}
               >
@@ -320,7 +320,7 @@ export default function SearchModal({
                 disabled={isLocating} 
                 className="flex items-center gap-4 w-full p-2.5 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
               >
-                <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-blue-900/30">
+                <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-black/40">
                   {isLocating ? (
                     <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   ) : (
@@ -373,7 +373,7 @@ export default function SearchModal({
                       <button
                         type="button"
                         onClick={() => setEndDate(startDate)}
-                        className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#2B5CE0]/20 hover:bg-[#2B5CE0]/30 text-blue-300 border border-blue-500/30 transition-colors shrink-0 cursor-pointer"
+                        className="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-gray-200 border border-white/20 transition-colors shrink-0 cursor-pointer"
                         title="Set return on same date (1-day trip)"
                       >
                         1-day trip
@@ -526,7 +526,7 @@ export default function SearchModal({
             onClick={handleSearch}
             className={`font-semibold py-3 px-6 rounded-xl flex items-center gap-2 transition-all text-sm shrink-0 ${
               isFormValid
-                ? 'bg-[#2B5CE0] hover:bg-blue-600 active:scale-95 text-white cursor-pointer shadow-md shadow-blue-900/30'
+                ? 'bg-[#2B5CE0] hover:bg-blue-600 active:scale-95 text-white cursor-pointer shadow-md shadow-black/40'
                 : 'bg-[#242424] text-gray-500 cursor-not-allowed opacity-40 border border-gray-700 shadow-none'
             }`}
             aria-disabled={!isFormValid}

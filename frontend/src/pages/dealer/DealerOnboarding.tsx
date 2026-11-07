@@ -1728,7 +1728,7 @@ export default function DealerOnboarding() {
                     onClick={() => setFleetCategory('cars')}
                     className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
                       fleetCategory === 'cars'
-                        ? 'border-[#2B5CE0] bg-[#161616]'
+                        ? 'border-white bg-[#1a1a1a]'
                         : 'border-gray-800 bg-[#111111] hover:border-gray-700'
                     }`}
                   >
@@ -1750,7 +1750,7 @@ export default function DealerOnboarding() {
                     onClick={() => setFleetCategory('bikes')}
                     className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
                       fleetCategory === 'bikes'
-                        ? 'border-[#2B5CE0] bg-[#161616]'
+                        ? 'border-white bg-[#1a1a1a]'
                         : 'border-gray-800 bg-[#111111] hover:border-gray-700'
                     }`}
                   >
@@ -1772,7 +1772,7 @@ export default function DealerOnboarding() {
                     onClick={() => setFleetCategory('both')}
                     className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
                       fleetCategory === 'both'
-                        ? 'border-[#2B5CE0] bg-[#161616]'
+                        ? 'border-white bg-[#1a1a1a]'
                         : 'border-gray-800 bg-[#111111] hover:border-gray-700'
                     }`}
                   >

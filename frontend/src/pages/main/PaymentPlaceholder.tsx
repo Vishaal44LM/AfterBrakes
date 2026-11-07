@@ -297,7 +297,7 @@ export default function PaymentPlaceholder() {
     return (
       <div className="min-h-screen bg-[#0D0E12] text-white flex flex-col items-center justify-center p-6 text-center animate-in fade-in font-sans relative overflow-hidden">
         {/* White colour tick in a blue #2b5ce0 rounded blue colour circle */}
-        <div className="w-20 h-20 bg-[#2B5CE0] rounded-full flex items-center justify-center mb-6 shadow-2xl shadow-[#2B5CE0]/50 ring-4 ring-[#2B5CE0]/30 animate-in zoom-in duration-300">
+        <div className="w-20 h-20 bg-[#2B5CE0] rounded-full flex items-center justify-center mb-6 shadow-xl shadow-black/40 animate-in zoom-in duration-300">
           <svg className="w-10 h-10 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
           </svg>
@@ -309,7 +309,7 @@ export default function PaymentPlaceholder() {
         </p>
 
         {/* Transparent summary pill card */}
-        <div className="w-full max-w-xs bg-[#161822] border border-gray-800 rounded-2xl p-4 mb-6 text-left space-y-2.5 text-xs shadow-xl">
+        <div className="w-full max-w-xs bg-[#181818] border border-gray-800 rounded-2xl p-4 mb-6 text-left space-y-2.5 text-xs shadow-xl">
           <div className="flex justify-between items-center text-gray-300">
             <span className="font-medium text-gray-400">Total Rental:</span>
             <span className="font-bold text-white font-mono text-sm">₹{estimatedTotal.toLocaleString()}</span>
@@ -327,7 +327,7 @@ export default function PaymentPlaceholder() {
 
         <button
           onClick={() => navigate('/bookings')}
-          className="bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.98] text-white text-xs sm:text-sm font-bold px-7 py-3 rounded-xl transition-all shadow-lg shadow-blue-600/30 cursor-pointer"
+          className="bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.98] text-white text-xs sm:text-sm font-bold px-7 py-3 rounded-xl transition-all shadow-md shadow-black/40 cursor-pointer"
         >
           View My Bookings
         </button>
@@ -337,7 +337,7 @@ export default function PaymentPlaceholder() {
 
   return (
     <div 
-      className="min-h-screen min-h-[100dvh] bg-[#0D0E12] text-white font-sans flex flex-col items-center justify-center p-3 sm:p-6 relative overflow-y-auto"
+      className="min-h-screen min-h-[100dvh] bg-[#0f0f11] text-white font-sans flex flex-col items-center justify-center p-3 sm:p-6 relative overflow-y-auto"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)'
@@ -347,7 +347,7 @@ export default function PaymentPlaceholder() {
       <div className="w-full max-w-md flex items-center justify-between mb-3 px-1">
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#1C1E26] hover:bg-[#252834] rounded-full text-gray-300 hover:text-white border border-gray-700/70 transition-colors shadow-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#181818] hover:bg-[#222222] rounded-full text-gray-300 hover:text-white border border-gray-800 transition-colors shadow-sm cursor-pointer"
         >
           <ArrowLeft size={13} /> Back
         </button>
@@ -356,16 +356,16 @@ export default function PaymentPlaceholder() {
       </div>
 
       {/* Main Elevated Compact Card */}
-      <div className="w-full max-w-md bg-[#1B1D26] rounded-2xl border border-gray-700/80 shadow-2xl shadow-black/85 overflow-hidden flex flex-col transition-all">
+      <div className="w-full max-w-md bg-[#161616] rounded-2xl border border-gray-800 shadow-2xl shadow-black/85 overflow-hidden flex flex-col transition-all">
         {/* Card Header */}
-        <div className="p-4 px-5 bg-gradient-to-r from-[#222533] to-[#1D202C] border-b border-gray-700/70 flex items-center justify-between">
+        <div className="p-4 px-5 bg-gradient-to-r from-[#202020] to-[#181818] border-b border-gray-800 flex items-center justify-between">
           <div>
             <h2 className="font-extrabold text-lg text-white tracking-tight">{car.manufacturer} {car.model}</h2>
             <p className="text-xs text-blue-400 font-semibold">{car.dealerName || 'After Brakes Partner'}</p>
           </div>
           <div className="text-right">
             <span className="text-[10px] text-gray-400 block font-medium">Rate</span>
-            <span className="text-xs font-bold text-white bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 rounded-md">
+            <span className="text-xs font-bold text-white bg-white/10 border border-white/15 px-2 py-0.5 rounded-md">
               {isHourly
                 ? `₹${(car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8))).toLocaleString()}/hr`
                 : `₹${car.pricePerDay?.toLocaleString()}/day`}
@@ -405,7 +405,7 @@ export default function PaymentPlaceholder() {
           </div>
 
           {/* Delivery & Pickup Group */}
-          <div className="bg-[#13151D] p-3 rounded-xl border border-gray-800 space-y-2 mt-1">
+          <div className="bg-[#181818] p-3 rounded-xl border border-gray-800 space-y-2 mt-1">
             <div className="flex justify-between items-center">
               <span className="text-gray-300 font-bold flex items-center gap-1.5 text-xs">
                 <MapPin size={13} className="text-blue-400" /> Delivery & Pickup
@@ -434,7 +434,7 @@ export default function PaymentPlaceholder() {
           </div>
 
           {/* Total Rental Amount */}
-          <div className="bg-[#242735] p-3.5 rounded-xl border border-gray-700/90 flex justify-between items-center mt-2 shadow-inner">
+          <div className="bg-[#202020] p-3.5 rounded-xl border border-gray-800 flex justify-between items-center mt-2 shadow-inner">
             <div>
               <span className="font-bold text-gray-200 text-xs sm:text-sm block">Total Rental</span>
               <span className="text-[10px] text-gray-400">
@@ -448,7 +448,7 @@ export default function PaymentPlaceholder() {
 
           {/* Refundable Security Deposit — added separately on a field BELOW the total amount, NOT added to total */}
           {depositAmount > 0 && (
-            <div className="bg-[#141620] p-3 rounded-xl border border-gray-800 space-y-1 mt-2">
+            <div className="bg-[#181818] p-3 rounded-xl border border-gray-800 space-y-1 mt-2">
               <div className="flex justify-between items-center text-xs">
                 <div>
                   <span className="text-gray-200 font-bold block">Refundable Security Deposit</span>
@@ -465,7 +465,7 @@ export default function PaymentPlaceholder() {
           {/* Book Button */}
           <button
             onClick={handlePay}
-            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3.5 px-6 rounded-xl transition-all text-base shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3.5 px-6 rounded-xl transition-all text-base shadow-md shadow-black/40 flex items-center justify-center gap-2 cursor-pointer"
           >
             Book Now • ₹{estimatedTotal.toLocaleString()}
           </button>

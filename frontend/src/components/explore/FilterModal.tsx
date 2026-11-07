@@ -396,7 +396,7 @@ export default function FilterModal({
           <button 
             type="button"
             onClick={handleApply}
-            className="w-full bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3 px-6 rounded-xl transition-all text-xs sm:text-sm cursor-pointer shadow-lg shadow-blue-900/25"
+            className="w-full bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3 px-6 rounded-xl transition-all text-xs sm:text-sm cursor-pointer shadow-md shadow-black/40"
           >
             Apply Filters
           </button>

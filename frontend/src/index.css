@@ -249,3 +249,23 @@ body::-webkit-scrollbar {
   animation: shimmerWave 1.8s ease-in-out infinite;
 }
 
+/* Card border neutralization: ensure all cards use clean neutral graphite borders with zero blue tint */
+.border-gray-800,
+.border-gray-800\/90,
+.border-gray-800\/80,
+.border-gray-800\/60,
+.border-gray-700,
+.border-gray-700\/80,
+.border-gray-700\/70,
+.border-gray-700\/60 {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Eliminate any accidental browser focus rings or blue tap highlights on cards */
+div:focus,
+div:focus-visible,
+div:active {
+  outline: none !important;
+}
+
+

@@ -53,7 +53,7 @@ export default function NotFound({ onReset }: NotFoundProps) {
           onClick={handleBackToHome}
           aria-label="Back to Home"
           title="Back to Home"
-          className="absolute left-[40.42%] top-[50.10%] w-[19.06%] h-[4.98%] rounded-full cursor-pointer z-10 transition-all duration-200 hover:shadow-[0_0_22px_rgba(27,95,230,0.6)] hover:bg-white/10 active:scale-95 focus:outline-none focus:ring-2 focus:ring-blue-400 before:absolute before:-inset-2.5 before:content-['']"
+          className="absolute left-[40.42%] top-[50.10%] w-[19.06%] h-[4.98%] rounded-full cursor-pointer z-10 transition-all duration-200 hover:bg-white/10 active:scale-95 focus:outline-none focus:ring-2 focus:ring-white/40 before:absolute before:-inset-2.5 before:content-['']"
         >
           <span className="sr-only">Back to Home</span>
         </button>

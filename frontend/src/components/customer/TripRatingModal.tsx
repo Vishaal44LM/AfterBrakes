@@ -314,7 +314,7 @@ export default function TripRatingModal({
                       onClick={() => toggleTag(tag)}
                       className={`text-[10px] px-2.5 py-1 rounded-full border transition-all ${
                         isSelected
-                          ? 'bg-[#2B5CE0]/20 border-[#2B5CE0] text-blue-400 font-semibold'
+                          ? 'bg-white border-white text-black font-semibold'
                           : 'bg-[#1C1C1C] border-gray-800 text-gray-400 hover:border-gray-700'
                       }`}
                     >

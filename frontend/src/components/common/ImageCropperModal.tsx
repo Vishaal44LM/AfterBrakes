@@ -178,7 +178,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
         </div>
 
         {/* 16:9 Aspect Video Crop Frame matching uploaded preview */}
-        <div className="relative w-full aspect-video rounded-2xl overflow-hidden border-2 border-[#2B5CE0]/60 bg-gray-950 shadow-inner select-none cursor-grab active:cursor-grabbing">
+        <div className="relative w-full aspect-video rounded-2xl overflow-hidden border-2 border-white/40 bg-gray-950 shadow-inner select-none cursor-grab active:cursor-grabbing">
           
           {/* Interactive Image Viewport */}
           <div

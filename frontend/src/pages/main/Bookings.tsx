@@ -384,7 +384,7 @@ export default function Bookings() {
                       return (
                         <div className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider font-sans shrink-0 ${
                           status === 'IN PROGRESS'
-                            ? 'bg-[#2B5CE0] text-white shadow-sm ring-1 ring-blue-400/50'
+                            ? 'bg-[#2B5CE0] text-white shadow-sm'
                             : status === 'ACTIVE'
                             ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/80'
                             : status === 'COMPLETED'

@@ -227,7 +227,7 @@ function DealerVehicleCard({
                 Maintenance
               </span>
             ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#2B5CE0]/15 text-blue-400 border border-blue-500/30 shrink-0">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
                 Available
               </span>
             )}
@@ -1132,14 +1132,14 @@ export default function DealerDashboard() {
                           </button>
                           <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-sans ${
                             b.status === 'IN PROGRESS'
-                              ? 'bg-[#2B5CE0] text-white shadow-sm ring-1 ring-blue-400/50'
+                              ? 'bg-[#2B5CE0] text-white shadow-sm'
                               : b.status === 'ACTIVE'
                               ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/80'
                               : b.status === 'COMPLETED'
                               ? 'bg-[#222222] text-gray-300 border border-gray-700'
                               : b.status === 'CANCELLED'
                               ? 'bg-red-950/80 text-red-400 border border-red-800/80'
-                              : 'bg-blue-950/80 text-white border border-blue-800/80'
+                              : 'bg-gray-800 text-white border border-gray-700'
                           }`}>
                             {b.status}
                           </span>
