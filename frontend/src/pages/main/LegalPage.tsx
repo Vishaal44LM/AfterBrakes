@@ -241,7 +241,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
             ←
           </button>
           <div>
-            <h1 className="text-xl font-bold text-white tracking-tight leading-none">Legal & Policies</h1>
+            <h1 className="text-xl font-bold text-white tracking-tight leading-none">Legal</h1>
           </div>
         </div>
 

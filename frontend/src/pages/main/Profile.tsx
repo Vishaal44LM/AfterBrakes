@@ -198,13 +198,13 @@ export default function Profile() {
           </>
         )}
 
-        {/* Legal & Policies */}
+        {/* Legal */}
         <button
           onClick={() => navigate('/legal')}
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
         >
           <div>
-            <span className="text-sm font-semibold text-white block">Legal &amp; Policies</span>
+            <span className="text-sm font-semibold text-white block">Legal</span>
             <span className="text-[11px] text-gray-500">Terms &amp; Privacy Policy</span>
           </div>
           <span className="text-xs text-gray-500">→</span>
@@ -217,10 +217,7 @@ export default function Profile() {
           href="mailto:afterbrakes@gmail.com"
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
         >
-          <div>
-            <span className="text-sm font-semibold text-white block">Contact Us</span>
-            <span className="text-[11px] text-gray-500">afterbrakes@gmail.com</span>
-          </div>
+          <span className="text-sm font-semibold text-white">Contact Us</span>
           <span className="text-xs text-gray-500">→</span>
         </a>
 
