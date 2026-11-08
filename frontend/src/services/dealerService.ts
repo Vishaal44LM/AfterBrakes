@@ -707,7 +707,7 @@ export const discardBranchDraft = async (branchId: string) => {
   } catch {}
 };
 
-export const discardOnboardingDraft = async () => {
+export const discardOnboardingDraft = () => {
   try {
     const cached = localStorage.getItem('ab_dealer_profile');
     if (cached) {
@@ -718,8 +718,12 @@ export const discardOnboardingDraft = async () => {
         localStorage.removeItem('ab_dealer_identity');
         localStorage.removeItem('ab_dealer_vehicles');
       }
+    } else {
+      localStorage.removeItem('ab_dealer_shop_photo');
+      localStorage.removeItem('ab_dealer_identity');
+      localStorage.removeItem('ab_dealer_vehicles');
     }
-    await axios.post(`${API_URL}/dealer/onboarding/discard-draft`, {}, { headers: getAuthHeaders() }).catch(() => {});
+    axios.post(`${API_URL}/dealer/onboarding/discard-draft`, {}, { headers: getAuthHeaders() }).catch(() => {});
   } catch {}
 };
 

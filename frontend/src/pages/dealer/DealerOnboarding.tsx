@@ -527,7 +527,7 @@ export default function DealerOnboarding() {
   };
 
   // Exit action
-  const handleExit = async () => {
+  const handleExit = () => {
     if (isBranchMode && branchIdRef.current) {
       discardBranchDraft(branchIdRef.current);
       navigate('/dealer/dashboard?tab=profile');
@@ -552,10 +552,8 @@ export default function DealerOnboarding() {
     if (isApprovedDealer) {
       navigate('/dealer/dashboard?tab=listings');
     } else {
-      // Halfway exit: discard draft so no dealer is created or listed
-      try {
-        await discardOnboardingDraft();
-      } catch {}
+      // Synchronously purge storage and fire background cleanup, then instantly navigate
+      discardOnboardingDraft();
       navigate('/profile');
     }
   };
