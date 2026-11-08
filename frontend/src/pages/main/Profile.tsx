@@ -185,7 +185,6 @@ export default function Profile() {
                     (e.currentTarget as HTMLImageElement).src = '/logo-icon.png';
                   }}
                 />
-                ?
               </span>
               <span className="text-xs text-white">→</span>
             </button>
