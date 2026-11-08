@@ -111,7 +111,7 @@ export const searchDealers = async (
       if (Array.isArray(vehicles)) {
         vehicles = vehicles.filter((v: any) => !DEMO_VEHICLE_IDS.has(v.id));
       }
-      if (profile && profile.applicationStatus !== 'DRAFT') {
+      if (profile && profile.applicationStatus === 'APPROVED') {
         const token = localStorage.getItem('token');
         axios.post(`${API_URL}/dealer/sync`, { profile, vehicles }, {
           headers: {
@@ -260,7 +260,7 @@ function getLocalDealersFallback(
         const bl = JSON.parse(cachedBranches);
         if (Array.isArray(bl)) {
           bl.forEach(b => {
-            if (b && b.applicationStatus !== 'DRAFT') candidateProfiles.push(b);
+            if (b && b.applicationStatus === 'APPROVED') candidateProfiles.push(b);
           });
         }
       } catch {}
@@ -268,7 +268,7 @@ function getLocalDealersFallback(
     if (cachedProfile) {
       try {
         const cp = JSON.parse(cachedProfile);
-        if (cp && cp.applicationStatus !== 'DRAFT' && !candidateProfiles.some(p => p.id === cp.id)) {
+        if (cp && cp.applicationStatus === 'APPROVED' && !candidateProfiles.some(p => p.id === cp.id)) {
           candidateProfiles.unshift(cp);
         }
       } catch {}

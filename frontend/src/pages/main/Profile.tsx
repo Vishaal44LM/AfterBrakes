@@ -62,12 +62,7 @@ export default function Profile() {
         const matchesUser = (currentUserId && parsed.userId === currentUserId) ||
                             (currentUserEmail && parsed.email === currentUserEmail);
         if (matchesUser) {
-          return (
-            parsed.applicationStatus === 'APPROVED' ||
-            parsed.applicationStatus === 'PENDING_REVIEW' ||
-            parsed.applicationStatus === 'SUBMITTED' ||
-            Boolean(parsed.businessName)
-          );
+          return parsed.applicationStatus === 'APPROVED';
         }
       }
     } catch {}
@@ -113,7 +108,7 @@ export default function Profile() {
 
     getDealerProfile().then((res) => {
       setHasCheckedDealer(true);
-      if (res.isDealer && res.dealer) {
+      if (res.isDealer && res.dealer && res.dealer.applicationStatus === 'APPROVED') {
         setIsDealer(true);
       } else {
         setIsDealer(false);

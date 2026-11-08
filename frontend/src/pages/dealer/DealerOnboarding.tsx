@@ -14,7 +14,8 @@ import {
   saveVehicleListing, 
   submitDealerApplication,
   getDealerProfile,
-  discardBranchDraft
+  discardBranchDraft,
+  discardOnboardingDraft
 } from '../../services/dealerService';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
@@ -526,7 +527,7 @@ export default function DealerOnboarding() {
   };
 
   // Exit action
-  const handleExit = () => {
+  const handleExit = async () => {
     if (isBranchMode && branchIdRef.current) {
       discardBranchDraft(branchIdRef.current);
       navigate('/dealer/dashboard?tab=profile');
@@ -545,12 +546,16 @@ export default function DealerOnboarding() {
     if (cachedProfile) {
       try {
         const status = JSON.parse(cachedProfile).applicationStatus;
-        isApprovedDealer = status === 'APPROVED' || status === 'PENDING_REVIEW' || status === 'SUBMITTED';
+        isApprovedDealer = status === 'APPROVED';
       } catch {}
     }
     if (isApprovedDealer) {
       navigate('/dealer/dashboard?tab=listings');
     } else {
+      // Halfway exit: discard draft so no dealer is created or listed
+      try {
+        await discardOnboardingDraft();
+      } catch {}
       navigate('/profile');
     }
   };
@@ -1061,20 +1066,26 @@ export default function DealerOnboarding() {
   const currentBike = bikesList[currentBikeIndex] || DEFAULT_BIKE;
 
   return (
-    <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full relative pb-28">
+    <div 
+      className="min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full relative"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 7rem)' }}
+    >
       {/* Top Header Pills - hidden on step 6 */}
       {currentStep < 6 && (
-        <div className="px-5 pt-8 pb-4 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E]/90 backdrop-blur-md sticky top-0 z-40">
+        <div 
+          className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E]/95 backdrop-blur-md sticky top-0 z-40 transition-all"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
+        >
           <button
             onClick={handleExit}
-            className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-white transition-colors"
+            className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] active:scale-95 text-xs font-semibold text-white transition-all shadow-sm"
           >
             Exit
           </button>
 
           <button
             onClick={() => setShowQuestionsModal(true)}
-            className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-white transition-colors"
+            className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] active:scale-95 text-xs font-semibold text-white transition-all shadow-sm"
           >
             Questions?
           </button>
@@ -1089,13 +1100,13 @@ export default function DealerOnboarding() {
       )}
 
       {/* Main Content Area */}
-      <div ref={stepContainerRef} className="flex-1 px-5 pt-6 overflow-y-auto">
+      <div ref={stepContainerRef} className="flex-1 px-5 pt-4 sm:pt-6">
 
         {/* STEP 1: BUSINESS LOCATION SEARCH */}
         {currentStep === 1 && (
           <div className="flex flex-col gap-5 animate-in fade-in">
             <div className="space-y-2">
-              <h1 className="text-3xl font-extrabold text-white tracking-tight leading-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
                 Set up your{' '}
                 <span 
                   className="font-tillana font-normal tracking-normal text-[1.14em] text-white inline-block align-baseline ml-2"
@@ -1124,7 +1135,7 @@ export default function DealerOnboarding() {
                     clearInvalidField('location');
                     if (isAddressSelected) setIsAddressSelected(false);
                   }}
-
+                  placeholder="Search area, landmark or street..."
                   className="bg-transparent text-white placeholder-gray-500 text-sm focus:outline-none w-full"
                 />
                 {searchQuery && (
@@ -2866,7 +2877,10 @@ export default function DealerOnboarding() {
 
       {/* Floating Bottom Action Bar */}
       {currentStep < 6 && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-gray-800 px-5 py-3">
+        <div 
+          className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111]/95 backdrop-blur-md border-t border-gray-800 px-5 pt-3 shadow-2xl"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
+        >
           <div className="max-w-md mx-auto flex flex-col gap-2.5">
             {/* Step progress segments - removed if in Add Car mode */}
             {!isAddingCarMode && (

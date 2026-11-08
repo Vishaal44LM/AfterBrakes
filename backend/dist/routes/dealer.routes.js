@@ -189,7 +189,7 @@ router.get('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0
                 identityDoc: true
             }
         });
-        if (dbDealer && (dbDealer.applicationStatus === 'APPROVED' || dbDealer.applicationStatus === 'PENDING_REVIEW' || dbDealer.businessName)) {
+        if (dbDealer && dbDealer.applicationStatus === 'APPROVED') {
             return res.json({
                 success: true,
                 isDealer: true,
@@ -203,6 +203,9 @@ router.get('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0
     // 2. Check in-memory store by matching userId or userEmail
     for (const dealer of memoryDealers.values()) {
         if ((userId && dealer.userId === userId) || (userEmail && dealer.email === userEmail)) {
+            if (dealer.applicationStatus !== 'APPROVED') {
+                continue; // Incomplete onboarding draft is NOT an active dealer
+            }
             const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
             return res.json({
                 success: true,
@@ -389,7 +392,8 @@ router.post('/onboarding/address', exports.authenticateDealerUser, (req, res) =>
     const resolvedTimingTo = timingTo || (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.timingTo);
     const resolvedShopTimings = shopTimings || (resolvedTimingFrom && resolvedTimingTo ? `${resolvedTimingFrom} - ${resolvedTimingTo}` : existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.shopTimings);
     const isBranch = Boolean(((_a = req.body) === null || _a === void 0 ? void 0 : _a.branchId) || req.headers['x-branch-id']);
-    const initialStatus = isBranch ? 'DRAFT' : 'APPROVED';
+    const isAlreadyApproved = (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.applicationStatus) === 'APPROVED';
+    const resolvedStatus = isAlreadyApproved ? 'APPROVED' : 'DRAFT';
     const dealerRecord = Object.assign(Object.assign({ id: dealerId, userId: userId || (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.userId) || 'current-user' }, existingDealer), { businessName,
         country, timingFrom: resolvedTimingFrom, timingTo: resolvedTimingTo, shopTimings: resolvedShopTimings, closedDates: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.closedDates) || [], flatHouse,
         street,
@@ -397,7 +401,7 @@ router.post('/onboarding/address', exports.authenticateDealerUser, (req, res) =>
         locality,
         city,
         state,
-        pincode, fullAddress: computedFullAddress, latitude: Number(latitude), longitude: Number(longitude), applicationStatus: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.applicationStatus) === 'APPROVED' ? 'APPROVED' : initialStatus, identityStatus: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.identityStatus) || 'APPROVED', locationStatus: 'APPROVED', shopPhoto: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.shopPhoto, ownerName: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.ownerName, phone: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.phone, createdAt: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.createdAt) || new Date().toISOString(), updatedAt: new Date().toISOString() });
+        pincode, fullAddress: computedFullAddress, latitude: Number(latitude), longitude: Number(longitude), applicationStatus: resolvedStatus, identityStatus: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.identityStatus) || 'NOT_SUBMITTED', locationStatus: 'APPROVED', shopPhoto: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.shopPhoto, ownerName: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.ownerName, phone: existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.phone, createdAt: (existingDealer === null || existingDealer === void 0 ? void 0 : existingDealer.createdAt) || new Date().toISOString(), updatedAt: new Date().toISOString() });
     memoryDealers.set(dealerId, dealerRecord);
     (0, exports.saveStoreToDisk)();
     try {
@@ -532,6 +536,8 @@ router.post('/onboarding/shop-photo', exports.authenticateDealerUser, (req, res)
     }
     const dealerId = (0, exports.getDealerId)(req);
     let dealer = memoryDealers.get(dealerId);
+    const isAlreadyApproved = (dealer === null || dealer === void 0 ? void 0 : dealer.applicationStatus) === 'APPROVED';
+    const resolvedStatus = isAlreadyApproved ? 'APPROVED' : 'DRAFT';
     if (!dealer) {
         dealer = {
             id: dealerId,
@@ -542,8 +548,8 @@ router.post('/onboarding/shop-photo', exports.authenticateDealerUser, (req, res)
             longitude: 80.0680474,
             fullAddress: 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
             shopPhoto,
-            applicationStatus: 'APPROVED',
-            identityStatus: 'APPROVED',
+            applicationStatus: resolvedStatus,
+            identityStatus: 'NOT_SUBMITTED',
             locationStatus: 'APPROVED',
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
@@ -551,7 +557,7 @@ router.post('/onboarding/shop-photo', exports.authenticateDealerUser, (req, res)
     }
     else {
         dealer.shopPhoto = shopPhoto;
-        dealer.applicationStatus = 'APPROVED';
+        dealer.applicationStatus = resolvedStatus;
         dealer.updatedAt = new Date().toISOString();
     }
     memoryDealers.set(dealerId, dealer);
@@ -593,8 +599,8 @@ router.post('/vehicles', exports.authenticateDealerUser, (req, res) => __awaiter
             fullAddress: 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
             latitude: 12.8534106,
             longitude: 80.0680474,
-            applicationStatus: 'APPROVED',
-            identityStatus: 'APPROVED',
+            applicationStatus: 'DRAFT',
+            identityStatus: 'NOT_SUBMITTED',
             locationStatus: 'APPROVED',
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
@@ -837,6 +843,27 @@ router.get('/onboarding/payout', (req, res) => __awaiter(void 0, void 0, void 0,
         payoutDetails: payout ? Object.assign(Object.assign({}, payout), { maskedAccountNumber: maskedAcc }) : null,
         dealerName: (dealer === null || dealer === void 0 ? void 0 : dealer.businessName) || 'After Brakes Partner'
     });
+}));
+/**
+ * POST /api/dealer/onboarding/discard-draft
+ * Discards incomplete dealer onboarding draft so it is not listed or treated as active
+ */
+router.post('/onboarding/discard-draft', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const dealerId = (0, exports.getDealerId)(req);
+    const userId = req.userId;
+    const userEmail = req.userEmail;
+    for (const [id, d] of Array.from(memoryDealers.entries())) {
+        const matches = (id === dealerId) || (userId && d.userId === userId) || (userEmail && d.email === userEmail);
+        if (matches && d.applicationStatus !== 'APPROVED') {
+            memoryDealers.delete(id);
+            for (const [vId, v] of Array.from(memoryVehicles.entries())) {
+                if (v.dealerId === id)
+                    memoryVehicles.delete(vId);
+            }
+        }
+    }
+    (0, exports.saveStoreToDisk)();
+    return res.json({ success: true, message: 'Draft discarded successfully' });
 }));
 /**
  * POST /api/dealer/onboarding/submit
@@ -1612,11 +1639,8 @@ router.get('/public/approved-dealers', (req, res) => __awaiter(void 0, void 0, v
                 continue;
             }
         }
-        if (dealer.applicationStatus === 'APPROVED' || memoryDealers.size <= 1) {
+        if (dealer.applicationStatus === 'APPROVED') {
             let allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
-            if (allCars.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
-                allCars = Array.from(memoryVehicles.values());
-            }
             const approvedCars = allCars
                 .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
                 .map(v => {

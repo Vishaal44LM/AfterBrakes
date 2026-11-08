@@ -189,7 +189,7 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
 
   try {
     const res = await axios.get(`${API_URL}/dealer/me`, { headers: getAuthHeaders() });
-    if (res.data?.success && res.data?.isDealer && res.data?.dealer) {
+    if (res.data?.success && res.data?.isDealer && res.data?.dealer && res.data.dealer.applicationStatus === 'APPROVED') {
       const serverDealer = res.data.dealer;
       const isTargetBranch = Boolean(activeBranchFromList);
       const isDemoServerRating = serverDealer.rating === 4.3 || cachedParsed?.rating === 4.3;
@@ -211,12 +211,13 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
       return { isDealer: true, dealer: mergedDealer };
     }
 
-    if (res.data?.isDealer === false || (res.data?.success && !res.data?.dealer)) {
-      // Backend confirmed user is NOT a dealer
-      localStorage.removeItem('ab_dealer_profile');
-      localStorage.removeItem('ab_dealer_shop_photo');
-      localStorage.removeItem('ab_active_branch_id');
-      localStorage.removeItem('ab_dealer_branches');
+    if (res.data?.isDealer === false || (res.data?.success && (!res.data?.dealer || res.data?.dealer?.applicationStatus !== 'APPROVED'))) {
+      if (cachedParsed && cachedParsed.applicationStatus !== 'APPROVED') {
+        localStorage.removeItem('ab_dealer_profile');
+        localStorage.removeItem('ab_dealer_shop_photo');
+        localStorage.removeItem('ab_active_branch_id');
+        localStorage.removeItem('ab_dealer_branches');
+      }
       return { isDealer: false };
     }
   } catch (e: any) {
@@ -230,7 +231,7 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
     console.warn('API error fetching dealer profile', e);
   }
 
-  // Safe fallback to local cache only if authenticated and matches current user
+  // Safe fallback to local cache only if authenticated, matches current user, AND is already APPROVED
   let currentUserId: string | null = null;
   let currentUserEmail: string | null = null;
   try {
@@ -240,7 +241,7 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
   } catch {}
 
   const effectiveFallback = activeBranchFromList || cachedParsed;
-  if (effectiveFallback && (
+  if (effectiveFallback && effectiveFallback.applicationStatus === 'APPROVED' && (
     (currentUserId && effectiveFallback.userId === currentUserId) ||
     (currentUserEmail && effectiveFallback.email === currentUserEmail)
   )) {
@@ -387,12 +388,7 @@ export const saveBusinessAddress = async (data: {
     } catch {}
   }
 
-  const isAlreadyApproved = Boolean(
-    currentProfile.applicationStatus === 'APPROVED' ||
-    currentProfile.applicationStatus === 'PENDING_REVIEW' ||
-    currentProfile.applicationStatus === 'SUBMITTED' ||
-    currentProfile.businessName
-  );
+  const isAlreadyApproved = Boolean(currentProfile.applicationStatus === 'APPROVED');
   const existingPhoto = currentProfile.shopPhoto || localStorage.getItem('ab_dealer_shop_photo') || undefined;
 
   const effectiveId = currentProfile.id || `dealer-${Date.now()}`;
@@ -403,7 +399,7 @@ export const saveBusinessAddress = async (data: {
     id: effectiveId,
     shopPhoto: existingPhoto,
     country: data.country || 'India',
-    applicationStatus: isAlreadyApproved ? 'APPROVED' : (currentProfile.applicationStatus || 'DRAFT'),
+    applicationStatus: isAlreadyApproved ? 'APPROVED' : 'DRAFT',
     identityStatus: currentProfile.identityStatus || 'NOT_SUBMITTED',
     locationStatus: 'APPROVED'
   };
@@ -708,6 +704,22 @@ export const discardBranchDraft = async (branchId: string) => {
       localStorage.setItem('ab_dealer_branches', JSON.stringify(filtered));
     }
     await axios.post(`${API_URL}/dealer/branches/discard-draft`, { branchId }, { headers: getAuthHeaders() }).catch(() => {});
+  } catch {}
+};
+
+export const discardOnboardingDraft = async () => {
+  try {
+    const cached = localStorage.getItem('ab_dealer_profile');
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed.applicationStatus !== 'APPROVED') {
+        localStorage.removeItem('ab_dealer_profile');
+        localStorage.removeItem('ab_dealer_shop_photo');
+        localStorage.removeItem('ab_dealer_identity');
+        localStorage.removeItem('ab_dealer_vehicles');
+      }
+    }
+    await axios.post(`${API_URL}/dealer/onboarding/discard-draft`, {}, { headers: getAuthHeaders() }).catch(() => {});
   } catch {}
 };
 
