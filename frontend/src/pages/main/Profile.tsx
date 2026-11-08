@@ -172,7 +172,7 @@ export default function Profile() {
           <>
             <button
               onClick={() => navigate('/dealer/onboard')}
-              className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
+              className="w-full flex items-center justify-between px-5 py-4 bg-[#2b5ce0] hover:bg-[#2550c0] active:bg-[#1f44a8] transition-colors text-left"
             >
               <span className="text-sm font-semibold text-white flex items-center gap-2">
                 Partner with
@@ -187,7 +187,7 @@ export default function Profile() {
                 />
                 ?
               </span>
-              <span className="text-xs text-gray-500">→</span>
+              <span className="text-xs text-white">→</span>
             </button>
             <div className="h-px bg-gray-800 mx-5" />
           </>
