@@ -1,1 +1,1 @@
-Find your ride.
+Rent Now. Pay at Wheels.
