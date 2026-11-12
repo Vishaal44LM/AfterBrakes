@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
@@ -9,8 +10,10 @@ const isLocal = !connectionString || connectionString.includes('localhost') || c
 const pool = new Pool({
   connectionString,
   ssl: isLocal ? false : { rejectUnauthorized: false },
-  connectionTimeoutMillis: 3000,
+  connectionTimeoutMillis: 10000,
+  max: 10,
 });
 const adapter = new PrismaPg(pool);
 
 export const prisma = new PrismaClient({ adapter });
+export default prisma;
