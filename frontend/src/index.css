@@ -261,11 +261,20 @@ body::-webkit-scrollbar {
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-/* Eliminate any accidental browser focus rings or blue tap highlights on cards */
+/* Eliminate any accidental browser focus rings or blue tap highlights on cards, buttons, and links */
 div:focus,
 div:focus-visible,
-div:active {
+div:active,
+button:focus,
+button:focus-visible,
+button:active,
+a:focus,
+a:focus-visible,
+a:active {
   outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
 }
+
 
 

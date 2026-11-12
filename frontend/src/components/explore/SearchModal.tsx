@@ -523,10 +523,13 @@ export default function SearchModal({
           <button 
             type="button"
             disabled={!isFormValid}
-            onClick={handleSearch}
-            className={`font-semibold py-3 px-6 rounded-xl flex items-center gap-2 transition-all text-sm shrink-0 ${
+            onClick={(e) => {
+              (e.currentTarget as HTMLButtonElement).blur();
+              handleSearch();
+            }}
+            className={`font-semibold py-3 px-6 rounded-xl flex items-center gap-2 transition-all duration-150 text-sm shrink-0 ${
               isFormValid
-                ? 'bg-[#2B5CE0] hover:bg-blue-600 active:scale-95 text-white cursor-pointer shadow-md shadow-black/40'
+                ? 'bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.985] text-white cursor-pointer shadow-md shadow-black/40'
                 : 'bg-[#242424] text-gray-500 cursor-not-allowed opacity-40 border border-gray-700 shadow-none'
             }`}
             aria-disabled={!isFormValid}

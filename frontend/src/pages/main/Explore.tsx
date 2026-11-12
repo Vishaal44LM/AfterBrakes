@@ -177,8 +177,11 @@ export default function Explore() {
               /* Single Search Bar on Find your ride page */
               <div className="flex justify-center">
                 <button 
-                  onClick={() => setIsSearchOpen(true)}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
+                  onClick={(e) => {
+                    (e.currentTarget as HTMLButtonElement).blur();
+                    setIsSearchOpen(true);
+                  }}
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-14 min-w-[200px] cursor-pointer group"
                 >
                   <Search size={22} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-base tracking-wide">
@@ -191,8 +194,11 @@ export default function Explore() {
               <div className="flex items-center justify-center gap-2.5">
                 {/* Separate Card for Date & Time */}
                 <button 
-                  onClick={() => setIsSearchOpen(true)}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-transform hover:bg-[#333333] active:scale-95 h-12 min-w-0 group cursor-pointer"
+                  onClick={(e) => {
+                    (e.currentTarget as HTMLButtonElement).blur();
+                    setIsSearchOpen(true);
+                  }}
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-12 min-w-0 group cursor-pointer"
                 >
                   <Calendar size={17} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-xs sm:text-sm truncate">
@@ -212,8 +218,11 @@ export default function Explore() {
 
                 {/* Filters Button */}
                 <button 
-                  onClick={() => setIsFilterOpen(true)}
-                  className="w-11 h-11 flex items-center justify-center text-gray-300 hover:text-white transition-colors shrink-0 cursor-pointer"
+                  onClick={(e) => {
+                    (e.currentTarget as HTMLButtonElement).blur();
+                    setIsFilterOpen(true);
+                  }}
+                  className="w-11 h-11 flex items-center justify-center text-gray-300 hover:text-white transition-all active:scale-[0.98] shrink-0 cursor-pointer"
                   aria-label="Filters"
                 >
                   <SlidersHorizontal size={20} />
@@ -232,8 +241,11 @@ export default function Explore() {
               Find your ride<span className="text-[1.35em] font-black inline-block leading-none text-white ml-0.5">.</span>
             </h1>
             <button 
-              onClick={() => setIsSearchOpen(true)}
-              className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-95 h-14 min-w-[200px] cursor-pointer group"
+              onClick={(e) => {
+                (e.currentTarget as HTMLButtonElement).blur();
+                setIsSearchOpen(true);
+              }}
+              className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-14 min-w-[200px] cursor-pointer group"
             >
               <Search size={22} className="text-white shrink-0" />
               <span className="text-gray-200 font-semibold text-base tracking-wide">

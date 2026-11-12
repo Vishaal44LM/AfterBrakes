@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.prisma = void 0;
+require("dotenv/config");
 const pg_1 = require("pg");
 const adapter_pg_1 = require("@prisma/adapter-pg");
 const client_1 = require("@prisma/client");
@@ -9,7 +10,9 @@ const isLocal = !connectionString || connectionString.includes('localhost') || c
 const pool = new pg_1.Pool({
     connectionString,
     ssl: isLocal ? false : { rejectUnauthorized: false },
-    connectionTimeoutMillis: 3000,
+    connectionTimeoutMillis: 10000,
+    max: 10,
 });
 const adapter = new adapter_pg_1.PrismaPg(pool);
 exports.prisma = new client_1.PrismaClient({ adapter });
+exports.default = exports.prisma;
