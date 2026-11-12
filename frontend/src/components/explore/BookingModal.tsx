@@ -10,6 +10,7 @@ import DeliveryMap from './DeliveryMap';
 import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import PhoneInput from '../common/PhoneInput';
+import { uploadMediaToSupabase } from '../../utils/storageService';
 
 function parseTimeToMinutes(t?: string): number {
   if (!t) return 0;
@@ -158,19 +159,17 @@ export default function BookingModal({
     setDlError('');
     setIsDlVerifying(true);
 
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = ev.target?.result as string;
-      if (dataUrl) {
-        setDlUrl(dataUrl);
-        try { localStorage.setItem('ab_user_dl_doc', dataUrl); } catch {}
-      }
-    };
-    reader.readAsDataURL(file);
+    const previewUrl = URL.createObjectURL(file);
+    setDlUrl(previewUrl);
 
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     if (isPdf) {
       setDlFile(file);
+      try {
+        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        setDlUrl(publicUrl);
+        localStorage.setItem('ab_user_dl_doc', publicUrl);
+      } catch {}
       setIsDlVerifying(false);
       return;
     }
@@ -181,11 +180,20 @@ export default function BookingModal({
       const isDL = text.includes('DRIVING') || text.includes('LICENCE') || text.includes('LICENSE') || text.includes('DL-') || text.includes('D.L');
       if (!isDL) {
         setDlError('This does not appear to be a Driving Licence. Please upload the correct document.');
+        setDlUrl('');
         return;
       }
       setDlFile(file);
+      const publicUrl = await uploadMediaToSupabase(file, 'documents');
+      setDlUrl(publicUrl);
+      try { localStorage.setItem('ab_user_dl_doc', publicUrl); } catch {}
     } catch {
       setDlFile(file); // Accept on OCR failure
+      try {
+        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        setDlUrl(publicUrl);
+        localStorage.setItem('ab_user_dl_doc', publicUrl);
+      } catch {}
     } finally {
       setIsDlVerifying(false);
     }
@@ -197,19 +205,17 @@ export default function BookingModal({
     setAadhaarError('');
     setIsAadhaarVerifying(true);
 
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = ev.target?.result as string;
-      if (dataUrl) {
-        setAadhaarUrl(dataUrl);
-        try { localStorage.setItem('ab_user_aadhaar_doc', dataUrl); } catch {}
-      }
-    };
-    reader.readAsDataURL(file);
+    const previewUrl = URL.createObjectURL(file);
+    setAadhaarUrl(previewUrl);
 
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     if (isPdf) {
       setAadhaarFile(file);
+      try {
+        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        setAadhaarUrl(publicUrl);
+        localStorage.setItem('ab_user_aadhaar_doc', publicUrl);
+      } catch {}
       setIsAadhaarVerifying(false);
       return;
     }
@@ -220,11 +226,20 @@ export default function BookingModal({
       const isAadhaar = text.includes('AADHAAR') || text.includes('AADHAR') || text.includes('UNIQUE IDENTIFICATION') || text.includes('UIDAI') || /\d{4}\s\d{4}\s\d{4}/.test(text);
       if (!isAadhaar) {
         setAadhaarError('This does not appear to be an Aadhaar Card. Please upload the correct document.');
+        setAadhaarUrl('');
         return;
       }
       setAadhaarFile(file);
+      const publicUrl = await uploadMediaToSupabase(file, 'documents');
+      setAadhaarUrl(publicUrl);
+      try { localStorage.setItem('ab_user_aadhaar_doc', publicUrl); } catch {}
     } catch {
       setAadhaarFile(file); // Accept on OCR failure
+      try {
+        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        setAadhaarUrl(publicUrl);
+        localStorage.setItem('ab_user_aadhaar_doc', publicUrl);
+      } catch {}
     } finally {
       setIsAadhaarVerifying(false);
     }

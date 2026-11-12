@@ -19,6 +19,7 @@ import {
 } from '../../services/dealerService';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
+import { uploadMediaToSupabase } from '../../utils/storageService';
 import { getDefaultHourlyRates } from '../../utils/pricing';
 import PhoneInput from '../../components/common/PhoneInput';
 import { 
@@ -558,30 +559,40 @@ export default function DealerOnboarding() {
     }
   };
 
-  // Convert uploaded file to base64 (supports PDF, PNG, JPEG)
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, callback: (url: string) => void) => {
+  // Upload vehicle photo or RC document (auto-resizes to WebP or uploads native PDF directly to Supabase)
+  const handleFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    callback: (url: string) => void,
+    folder: 'vehicles' | 'shops' | 'documents' = 'vehicles'
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 10MB limit. Please choose a smaller file.');
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMessage('File size exceeds 25MB limit. Please choose a smaller file.');
       return;
     }
 
-    const validTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
-    if (!validTypes.includes(file.type) && !file.name.match(/\.(pdf|png|jpe?g)$/i)) {
-      setErrorMessage('Please upload a valid PDF, PNG, or JPEG document.');
+    const validTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!validTypes.includes(file.type) && !file.name.match(/\.(pdf|png|jpe?g|webp)$/i)) {
+      setErrorMessage('Please upload a valid image or PDF document.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      if (event.target?.result) {
-        callback(event.target.result as string);
-        setErrorMessage('');
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      setErrorMessage('');
+      const publicUrl = await uploadMediaToSupabase(file, folder);
+      callback(publicUrl);
+    } catch (err) {
+      console.warn('Upload error, fallback:', err);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) callback(event.target.result as string);
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      e.target.value = '';
+    }
   };
 
   // Handle Shop Photo selection -> opens cropper modal to fit 16:9 frame
@@ -589,8 +600,8 @@ export default function DealerOnboarding() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 15 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 15MB limit. Please choose a smaller photo.');
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMessage('File size exceeds 25MB limit. Please choose a smaller photo.');
       return;
     }
 
@@ -612,13 +623,13 @@ export default function DealerOnboarding() {
     e.target.value = '';
   };
 
-  // Handle Driving Licence upload with OCR verification
+  // Handle Driving Licence upload with OCR verification & Supabase Storage upload
   const handleDlUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 10MB limit. Please choose a smaller file.');
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMessage('File size exceeds 25MB limit. Please choose a smaller file.');
       return;
     }
 
@@ -632,19 +643,13 @@ export default function DealerOnboarding() {
         setDlError('invalid documemt');
         setIdentityData(prev => ({ ...prev, dlFrontUrl: '' }));
       } else {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          if (event.target?.result) {
-            const dataUrl = event.target.result as string;
-            setIdentityData(prev => {
-              const updated = { ...prev, dlFrontUrl: dataUrl };
-              localStorage.setItem('ab_dealer_identity', JSON.stringify(updated));
-              return updated;
-            });
-            setDlError('');
-          }
-        };
-        reader.readAsDataURL(file);
+        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        setIdentityData(prev => {
+          const updated = { ...prev, dlFrontUrl: publicUrl };
+          localStorage.setItem('ab_dealer_identity', JSON.stringify(updated));
+          return updated;
+        });
+        setDlError('');
       }
     } catch (err) {
       console.warn('DL OCR error:', err);
@@ -656,13 +661,13 @@ export default function DealerOnboarding() {
     }
   };
 
-  // Handle Aadhaar upload with OCR verification
+  // Handle Aadhaar upload with OCR verification & Supabase Storage upload
   const handleAadhaarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 10MB limit. Please choose a smaller file.');
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMessage('File size exceeds 25MB limit. Please choose a smaller file.');
       return;
     }
 
@@ -676,19 +681,13 @@ export default function DealerOnboarding() {
         setAadhaarError('invalid documemt');
         setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
       } else {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          if (event.target?.result) {
-            const dataUrl = event.target.result as string;
-            setIdentityData(prev => {
-              const updated = { ...prev, aadhaarFrontUrl: dataUrl };
-              localStorage.setItem('ab_dealer_identity', JSON.stringify(updated));
-              return updated;
-            });
-            setAadhaarError('');
-          }
-        };
-        reader.readAsDataURL(file);
+        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        setIdentityData(prev => {
+          const updated = { ...prev, aadhaarFrontUrl: publicUrl };
+          localStorage.setItem('ab_dealer_identity', JSON.stringify(updated));
+          return updated;
+        });
+        setAadhaarError('');
       }
     } catch (err) {
       console.warn('Aadhaar OCR error:', err);
@@ -3044,10 +3043,16 @@ export default function DealerOnboarding() {
       <ImageCropperModal
         isOpen={isCroppingShopPhoto}
         imageSrc={rawShopPhoto}
-        onCropComplete={(cropped) => {
+        onCropComplete={async (cropped) => {
           setShopPhoto(cropped);
-          localStorage.setItem('ab_dealer_shop_photo', cropped);
           setIsCroppingShopPhoto(false);
+          try {
+            const publicUrl = await uploadMediaToSupabase(cropped, 'shops');
+            setShopPhoto(publicUrl);
+            localStorage.setItem('ab_dealer_shop_photo', publicUrl);
+          } catch {
+            localStorage.setItem('ab_dealer_shop_photo', cropped);
+          }
         }}
         onCancel={() => {
           setIsCroppingShopPhoto(false);
