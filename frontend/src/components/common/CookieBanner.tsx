@@ -12,8 +12,8 @@ export default function CookieBanner() {
   useEffect(() => {
     const accepted = localStorage.getItem(COOKIE_KEY);
     if (!accepted) {
-      // Small delay so it slides in after page load
-      const t = setTimeout(() => setVisible(true), 1200);
+      // Gentle slide-in delay once page content is ready
+      const t = setTimeout(() => setVisible(true), 500);
       return () => clearTimeout(t);
     }
   }, []);

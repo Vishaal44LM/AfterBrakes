@@ -95,8 +95,8 @@ function App() {
           <BrowserRouter>
             {/* Global scroll-to-top handler on route changes */}
             <ScrollToTop />
-            {/* Global one-time cookie consent banner (inside Router for navigation support) */}
-            <CookieBanner />
+            {/* Global one-time cookie consent banner (only renders after preloader finishes) */}
+            {!loading && <CookieBanner />}
             <Routes>
               <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
               <Route path="/payment" element={<PaymentPlaceholder />} />
