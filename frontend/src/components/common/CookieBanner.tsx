@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 const COOKIE_KEY = 'ab_cookie_consent';
 
 export default function CookieBanner() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [visible, setVisible] = useState(false);
   const [hiding, setHiding] = useState(false);
 
@@ -27,12 +28,20 @@ export default function CookieBanner() {
 
   if (!visible) return null;
 
+  const isMainTab = ['/explore', '/bookings', '/wishlists', '/profile'].includes(location.pathname);
+  const bottomPosition = isMainTab
+    ? 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)'
+    : 'calc(env(safe-area-inset-bottom, 0px) + 3.25rem)';
+
   return (
     <div
-      className={`fixed bottom-0 left-0 right-0 z-[9999] px-4 pb-4 pt-0 flex justify-center pointer-events-none transition-all duration-300 ${
+      className={`fixed left-0 right-0 z-[9999] px-4 flex justify-center pointer-events-none transition-all duration-300 ${
         hiding ? 'opacity-0 translate-y-4' : 'opacity-100 translate-y-0'
       }`}
-      style={{ animation: hiding ? undefined : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both' }}
+      style={{
+        bottom: bottomPosition,
+        animation: hiding ? undefined : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both'
+      }}
     >
       <style>{`
         @keyframes cookieSlideUp {
