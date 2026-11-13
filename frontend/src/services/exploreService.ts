@@ -334,6 +334,8 @@ function getLocalDealersFallback(
             transmission: v.transmission,
             year: v.year,
             seats: v.seats,
+            airConditioning: v.airConditioning || (v.hasAc !== false ? 'Yes' : 'No'),
+            hasAc: v.hasAc !== undefined ? Boolean(v.hasAc) : v.airConditioning !== 'No',
             pricePerDay: v.pricePerDay,
             discountedPrice: v.discountedPrice,
             rcNumber: v.rcNumber || '',

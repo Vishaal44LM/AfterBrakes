@@ -84,6 +84,8 @@ export interface InMemoryVehicle {
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  airConditioning?: 'Yes' | 'No' | string;
+  hasAc?: boolean;
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   createdAt: string;
   updatedAt: string;
@@ -877,6 +879,8 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
     photos: photos || [],
     listingStatus: isDraft ? 'DRAFT' : 'APPROVED',
     availabilityStatus: 'AVAILABLE',
+    airConditioning: req.body.airConditioning || (req.body.hasAc === false ? 'No' : 'Yes'),
+    hasAc: req.body.hasAc !== undefined ? Boolean(req.body.hasAc) : req.body.airConditioning !== 'No',
     deliveryOption: (req.body.deliveryOption as any) || 'delivery_and_pickup',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -1718,6 +1722,8 @@ router.get('/search', async (req: Request, res: Response) => {
         fuelType: v.fuelType,
         transmission: v.transmission,
         seats: v.seats,
+        airConditioning: (v as any).airConditioning || ((v as any).hasAc !== false ? 'Yes' : 'No'),
+        hasAc: (v as any).hasAc !== undefined ? Boolean((v as any).hasAc) : (v as any).airConditioning !== 'No',
         pricePerDay: v.pricePerDay,
         discountedPrice: (v as any).discountedPrice !== undefined && Number((v as any).discountedPrice) > 0 ? Number((v as any).discountedPrice) : undefined,
         rcNumber: v.rcNumber || '',

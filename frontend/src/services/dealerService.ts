@@ -76,6 +76,8 @@ export interface VehicleListing {
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  airConditioning?: 'Yes' | 'No' | string;
+  hasAc?: boolean;
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   createdAt?: string;
 }
@@ -546,6 +548,8 @@ export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDra
     photos: data.photos && data.photos.length > 0 ? data.photos : [],
     listingStatus: data.isDraft ? 'DRAFT' : 'APPROVED',
     availabilityStatus: 'AVAILABLE',
+    airConditioning: data.airConditioning || (data.hasAc === false ? 'No' : 'Yes'),
+    hasAc: data.hasAc !== undefined ? Boolean(data.hasAc) : data.airConditioning !== 'No',
     createdAt: new Date().toISOString()
   };
 

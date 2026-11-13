@@ -165,7 +165,9 @@ export default function CarDetailModal({
             {car.vehicleType !== 'bike' && (
               <div className="flex justify-between items-center py-1">
                 <span className="text-gray-400">Air Conditioning</span>
-                <span className="text-white font-medium">Yes</span>
+                <span className="text-white font-medium">
+                  {(car.hasAc !== false && car.airConditioning !== 'No') ? 'Yes' : 'No'}
+                </span>
               </div>
             )}
             {car.depositAmount ? (

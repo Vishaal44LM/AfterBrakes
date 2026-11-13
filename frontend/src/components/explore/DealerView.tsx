@@ -151,7 +151,10 @@ export default function DealerView({
                 </div>
                 <div className="p-3 flex-1 flex flex-col justify-between">
                   <div>
-                    <h3 className="font-bold text-[15px] text-white leading-tight mb-1">{car.manufacturer} {car.model}</h3>
+                    <h3 className="font-bold text-[15px] text-white leading-tight mb-0.5">{car.manufacturer} {car.model}</h3>
+                    <p className="text-[11px] text-gray-400 mb-1">
+                      {car.year} • {car.fuelType} • {car.transmission}{car.vehicleType !== 'bike' ? ` • ${(car.hasAc !== false && car.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}
+                    </p>
                   </div>
 
                   <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">

@@ -36,6 +36,8 @@ export interface Car {
   isBooked?: boolean;
   availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
+  airConditioning?: 'Yes' | 'No' | string;
+  hasAc?: boolean;
 }
 
 export default function CarCard({ 
@@ -175,6 +177,9 @@ export default function CarCard({
       <div className="flex justify-between items-start mb-1">
         <div>
           <h3 className="font-bold text-gray-900 text-lg leading-tight">{car.manufacturer} {car.model}</h3>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {car.year} • {car.fuelType} • {car.transmission}{car.vehicleType !== 'bike' ? ` • ${(car.hasAc !== false && car.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}
+          </p>
         </div>
       </div>
 

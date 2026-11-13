@@ -196,7 +196,7 @@ function DealerVehicleCard({
                 </div>
               </div>
             </div>
-            <p className="text-xs text-gray-400 mt-0.5">{vehicle.year} &bull; {vehicle.fuelType} &bull; {vehicle.transmission}</p>
+            <p className="text-xs text-gray-400 mt-0.5">{vehicle.year} &bull; {vehicle.fuelType} &bull; {vehicle.transmission}{!isBikeVehicle(vehicle) ? ` • ${(vehicle.hasAc !== false && vehicle.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}</p>
           </div>
 
           <div className="flex items-center justify-between mt-1.5">
@@ -438,6 +438,7 @@ export default function DealerDashboard() {
   const [editTransmission, setEditTransmission] = useState<string>('Automatic');
   const [editSeats, setEditSeats] = useState<number>(5);
   const [editRcNumber, setEditRcNumber] = useState<string>('');
+  const [editAirConditioning, setEditAirConditioning] = useState<'Yes' | 'No'>('Yes');
   const [editPrice, setEditPrice] = useState<number>(0);
   const [editDiscountedPrice, setEditDiscountedPrice] = useState<number>(0);
   const [editDepositAmount, setEditDepositAmount] = useState<number>(0);
@@ -590,6 +591,7 @@ export default function DealerDashboard() {
     setEditTransmission(v.transmission || 'Automatic');
     setEditSeats(v.seats || 5);
     setEditRcNumber(v.rcNumber || '');
+    setEditAirConditioning((v.airConditioning === 'No' || v.hasAc === false) ? 'No' : 'Yes');
     setEditPrice(v.pricePerDay || 0);
     setEditDiscountedPrice(v.discountedPrice || 0);
     setEditDepositAmount(v.depositAmount || 0);
@@ -622,6 +624,8 @@ export default function DealerDashboard() {
         transmission: editTransmission,
         seats: Number(editSeats),
         rcNumber: editRcNumber.trim().toUpperCase(),
+        airConditioning: editAirConditioning,
+        hasAc: editAirConditioning !== 'No',
         pricePerDay: Number(editPrice),
         discountedPrice: editDiscountedPrice > 0 && editDiscountedPrice < Number(editPrice) ? editDiscountedPrice : undefined,
         depositAmount: Number(editDepositAmount) || 0,
@@ -1899,7 +1903,10 @@ export default function DealerDashboard() {
               <div className="flex justify-between"><span className="text-gray-500">RC Plate</span><span className="font-mono text-white font-bold">{selectedVehicleDetails.rcNumber}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">Transmission</span><span className="text-white">{selectedVehicleDetails.transmission}</span></div>
               {selectedVehicleDetails.vehicleType !== 'bike' && (
-                <div className="flex justify-between"><span className="text-gray-500">Seating</span><span className="text-white">{selectedVehicleDetails.seats} Passengers</span></div>
+                <>
+                  <div className="flex justify-between"><span className="text-gray-500">Seating</span><span className="text-white">{selectedVehicleDetails.seats} Passengers</span></div>
+                  <div className="flex justify-between"><span className="text-gray-500">Air Conditioning</span><span className="text-white">{(selectedVehicleDetails.hasAc !== false && selectedVehicleDetails.airConditioning !== 'No') ? 'Yes' : 'No'}</span></div>
+                </>
               )}
               <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">Daily Price</span><span className="text-white font-bold text-sm">₹{selectedVehicleDetails.pricePerDay.toLocaleString()} / day</span></div>
               <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{(selectedVehicleDetails.depositAmount || 0).toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Pay later at delivery)</span></span></div>
@@ -2029,9 +2036,16 @@ export default function DealerDashboard() {
                     </div>
                     <div>
                       <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Air Conditioning</label>
-                      <div className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-medium flex items-center justify-between">
-                        <span>Yes</span>
-                        <span className="text-[10px] text-gray-400">Standard</span>
+                      <div className="relative">
+                        <select
+                          value={editAirConditioning}
+                          onChange={(e) => setEditAirConditioning(e.target.value as 'Yes' | 'No')}
+                          className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                        >
+                          <option value="Yes">Yes</option>
+                          <option value="No">No</option>
+                        </select>
+                        <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
                       </div>
                     </div>
                   </div>

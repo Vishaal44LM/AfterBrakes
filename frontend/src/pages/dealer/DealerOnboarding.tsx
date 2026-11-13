@@ -120,6 +120,8 @@ interface VehicleFormData {
   depositAmount?: number | '';
   hourlyRates?: Record<number, number>;
   photos: string[];
+  airConditioning?: 'Yes' | 'No' | '';
+  hasAc?: boolean;
 }
 
 const DEFAULT_CAR: VehicleFormData = {
@@ -142,7 +144,9 @@ const DEFAULT_CAR: VehicleFormData = {
   pricePerDay: '',
   discountedPrice: '',
   depositAmount: '',
-  photos: []
+  photos: [],
+  airConditioning: 'Yes',
+  hasAc: true
 };
 
 const DEFAULT_BIKE: VehicleFormData = {
@@ -164,7 +168,9 @@ const DEFAULT_BIKE: VehicleFormData = {
   pricePerDay: '',
   discountedPrice: '',
   depositAmount: '',
-  photos: []
+  photos: [],
+  airConditioning: 'Yes',
+  hasAc: true
 };
 
 export default function DealerOnboarding() {
@@ -1014,6 +1020,8 @@ export default function DealerOnboarding() {
           vehicleType: 'car',
           year: Number(currentCar.year),
           seats: Number(currentCar.seats),
+          airConditioning: currentCar.airConditioning || 'Yes',
+          hasAc: currentCar.airConditioning !== 'No',
           pricePerDay: carPrice,
           discountedPrice: currentCar.discountedPrice && Number(currentCar.discountedPrice) > 0 && Number(currentCar.discountedPrice) < carPrice ? Number(currentCar.discountedPrice) : undefined,
           depositAmount: Number(currentCar.depositAmount) || 0,
@@ -1913,7 +1921,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Manufacturer</option>
+                              <option value=""></option>
                               {INDIAN_BIKE_MANUFACTURERS.map((m) => (
                                 <option key={m} value={m}>{m}</option>
                               ))}
@@ -1939,9 +1947,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">
-                                {currentBike.manufacturer ? 'Model' : 'Pick manufacturer first'}
-                              </option>
+                              <option value=""></option>
                               {currentBike.manufacturer && (INDIAN_BIKE_MODELS[currentBike.manufacturer] || []).map((mod) => (
                                 <option key={mod} value={mod}>{mod}</option>
                               ))}
@@ -1973,7 +1979,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Year</option>
+                              <option value=""></option>
                               {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
                                 <option key={y} value={y}>{y}</option>
                               ))}
@@ -1998,7 +2004,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Fuel Type</option>
+                              <option value=""></option>
                               <option value="Petrol">Petrol</option>
                               <option value="Electric">Electric</option>
                             </select>
@@ -2025,7 +2031,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Transmission</option>
+                              <option value=""></option>
                               <option value="Manual">Manual</option>
                               <option value="Automatic">Automatic</option>
                             </select>
@@ -2357,7 +2363,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Manufacturer</option>
+                              <option value=""></option>
                               {INDIAN_MANUFACTURERS.map((m) => (
                                 <option key={m} value={m}>{m}</option>
                               ))}
@@ -2383,9 +2389,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">
-                                {currentCar.manufacturer ? 'Model' : 'Pick manufacturer first'}
-                              </option>
+                              <option value=""></option>
                               {currentCar.manufacturer && (INDIAN_CAR_MODELS[currentCar.manufacturer] || []).map((mod) => (
                                 <option key={mod} value={mod}>{mod}</option>
                               ))}
@@ -2415,7 +2419,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Variant</option>
+                              <option value=""></option>
                               <option value="Base">Base</option>
                               <option value="Mid">Mid</option>
                               <option value="High-end">High-end</option>
@@ -2441,7 +2445,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Year</option>
+                              <option value=""></option>
                               {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
                                 <option key={y} value={y}>{y}</option>
                               ))}
@@ -2467,7 +2471,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Seats</option>
+                              <option value=""></option>
                               <option value={4}>4 Seats</option>
                               <option value={5}>5 Seats</option>
                               <option value={7}>7 Seats</option>
@@ -2495,7 +2499,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Fuel Type</option>
+                              <option value=""></option>
                               <option value="Petrol">Petrol</option>
                               <option value="Diesel">Diesel</option>
                               <option value="Electric">Electric</option>
@@ -2522,7 +2526,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Transmission</option>
+                              <option value=""></option>
                               <option value="Manual">Manual</option>
                               <option value="Automatic">Automatic</option>
                             </select>
@@ -2553,9 +2557,18 @@ export default function DealerOnboarding() {
                         </div>
                       <div>
                         <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Air Conditioning</label>
-                        <div className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-semibold flex items-center justify-between">
-                          <span>Yes</span>
-                          <span className="text-[10px] text-gray-400 font-normal">Standard</span>
+                        <div className="relative">
+                          <select
+                            value={currentCar.airConditioning || 'Yes'}
+                            onChange={(e) => updateCurrentCar({ airConditioning: e.target.value as 'Yes' | 'No', hasAc: e.target.value !== 'No' })}
+                            className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                          >
+                            <option value="Yes">Yes</option>
+                            <option value="No">No</option>
+                          </select>
+                          <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                            <polyline points="6 9 12 15 18 9" />
+                          </svg>
                         </div>
                       </div>
                     </div>
