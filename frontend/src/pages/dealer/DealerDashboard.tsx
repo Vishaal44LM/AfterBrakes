@@ -43,7 +43,6 @@ import {
 } from '../../services/dealerService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 import { getGmapsLocationUrl } from '../../utils/maps';
-import { getDefaultHourlyRates } from '../../utils/pricing';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import { DealerListingSkeleton, BookingCardSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 
@@ -603,11 +602,10 @@ export default function DealerDashboard() {
 
     const isBike = isBikeVehicle(v);
     const existingRates = v.hourlyRates || {};
-    const defaultRates = getDefaultHourlyRates(v.pricePerDay || 0, isBike);
     const initialRates: Record<number, number> = {};
     const maxH = isBike ? 6 : 8;
     for (let h = 1; h <= maxH; h++) {
-      initialRates[h] = existingRates[h] !== undefined ? existingRates[h] : (defaultRates[h] || 0);
+      initialRates[h] = existingRates[h] !== undefined ? existingRates[h] : 0;
     }
     setEditHourlyRates(initialRates);
   };

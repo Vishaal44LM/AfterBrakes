@@ -20,7 +20,6 @@ import {
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { uploadMediaToSupabase } from '../../utils/storageService';
-import { getDefaultHourlyRates } from '../../utils/pricing';
 import PhoneInput from '../../components/common/PhoneInput';
 import {
   INDIAN_CAR_MODELS,
@@ -943,7 +942,7 @@ export default function DealerOnboarding() {
           pricePerDay: bikePrice,
           discountedPrice: currentBike.discountedPrice && Number(currentBike.discountedPrice) > 0 && Number(currentBike.discountedPrice) < bikePrice ? Number(currentBike.discountedPrice) : undefined,
           depositAmount: Number(currentBike.depositAmount) || 0,
-          hourlyRates: currentBike.hourlyRates || (getDefaultHourlyRates(bikePrice, true) as Record<number, number>),
+          hourlyRates: currentBike.hourlyRates || {},
           includedKmPerDay: currentBike.mileagePolicy === 'limited' ? (currentBike.includedKmPerDay !== undefined ? Number(currentBike.includedKmPerDay) : 300) : undefined,
           extraKmCharge: currentBike.mileagePolicy === 'limited' ? (Number(currentBike.extraKmCharge) || undefined) : undefined,
           photos: currentBike.photos
@@ -1018,7 +1017,7 @@ export default function DealerOnboarding() {
           pricePerDay: carPrice,
           discountedPrice: currentCar.discountedPrice && Number(currentCar.discountedPrice) > 0 && Number(currentCar.discountedPrice) < carPrice ? Number(currentCar.discountedPrice) : undefined,
           depositAmount: Number(currentCar.depositAmount) || 0,
-          hourlyRates: currentCar.hourlyRates || (getDefaultHourlyRates(carPrice, false) as Record<number, number>),
+          hourlyRates: currentCar.hourlyRates || {},
           includedKmPerDay: currentCar.mileagePolicy === 'limited' ? (currentCar.includedKmPerDay !== undefined ? Number(currentCar.includedKmPerDay) : 300) : undefined,
           extraKmCharge: currentCar.mileagePolicy === 'limited' ? (Number(currentCar.extraKmCharge) || undefined) : undefined,
           photos: currentCar.photos
@@ -2201,13 +2200,13 @@ export default function DealerOnboarding() {
                       <div className="pt-2 border-t border-gray-800 space-y-2">
                         <div>
                           <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
-                          <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 6hr rentals</span>
+                          <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 6hr rentals (optional)</span>
                         </div>
                         <div className="grid grid-cols-3 gap-2">
                           {[1, 2, 3, 4, 5, 6].map(hr => {
-                            const p = Number(currentBike.pricePerDay) || 0;
-                            const defs = getDefaultHourlyRates(p, true);
-                            const val = currentBike.hourlyRates?.[hr] !== undefined ? currentBike.hourlyRates[hr] : (p > 0 ? defs[hr] : '');
+                            const val = currentBike.hourlyRates?.[hr] && currentBike.hourlyRates[hr] > 0
+                              ? currentBike.hourlyRates[hr]
+                              : '';
                             return (
                               <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2.5 text-center">
                                 <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
@@ -2216,15 +2215,20 @@ export default function DealerOnboarding() {
                                   <input
                                     type="number"
                                     min="0"
-                                    value={val === 0 ? '' : (val ?? '')}
+                                    placeholder="0"
+                                    value={val}
                                     onFocus={(e) => e.target.select()}
                                     onChange={(e) => {
                                       const num = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
-                                      const currentRates: Record<number, number> = { ...(currentBike.hourlyRates || (defs as Record<number, number>)) };
-                                      currentRates[hr] = num;
+                                      const currentRates: Record<number, number> = { ...(currentBike.hourlyRates || {}) };
+                                      if (num > 0) {
+                                        currentRates[hr] = num;
+                                      } else {
+                                        delete currentRates[hr];
+                                      }
                                       updateCurrentBike({ hourlyRates: currentRates });
                                     }}
-                                    className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                    className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal"
                                   />
                                 </div>
                               </div>
@@ -2438,6 +2442,32 @@ export default function DealerOnboarding() {
                                 }`}
                             >
                               <option value="">Year</option>
+                              {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
+                                <option key={y} value={y}>{y}</option>
+                              ))}
+                            </select>
+                            <svg className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                              <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats *</label>
+                          <div className="relative">
+                            <select
+                              value={currentCar.seats}
+                              onChange={(e) => {
+                                const val = e.target.value ? parseInt(e.target.value) : '';
+                                updateCurrentCar({ seats: val });
+                                if (val) clearInvalidField('carSeats');
+                              }}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('carSeats')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
+                            >
+                              <option value="">Seats</option>
                               <option value={4}>4 Seats</option>
                               <option value={5}>5 Seats</option>
                               <option value={7}>7 Seats</option>
@@ -2677,13 +2707,13 @@ export default function DealerOnboarding() {
                   <div className="pt-2 border-t border-gray-800 space-y-2">
                     <div>
                       <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
-                      <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 8hr rentals</span>
+                      <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 8hr rentals (optional)</span>
                     </div>
                     <div className="grid grid-cols-4 gap-2">
                       {[1, 2, 3, 4, 5, 6, 7, 8].map(hr => {
-                        const p = Number(currentCar.pricePerDay) || 0;
-                        const defs = getDefaultHourlyRates(p, false);
-                        const val = currentCar.hourlyRates?.[hr] !== undefined ? currentCar.hourlyRates[hr] : (p > 0 ? defs[hr] : '');
+                        const val = currentCar.hourlyRates?.[hr] && currentCar.hourlyRates[hr] > 0
+                          ? currentCar.hourlyRates[hr]
+                          : '';
                         return (
                           <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2.5 text-center">
                             <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
@@ -2692,15 +2722,20 @@ export default function DealerOnboarding() {
                               <input
                                 type="number"
                                 min="0"
-                                value={val === 0 ? '' : (val ?? '')}
+                                placeholder="0"
+                                value={val}
                                 onFocus={(e) => e.target.select()}
                                 onChange={(e) => {
                                   const num = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
-                                  const currentRates: Record<number, number> = { ...(currentCar.hourlyRates || (defs as Record<number, number>)) };
-                                  currentRates[hr] = num;
+                                  const currentRates: Record<number, number> = { ...(currentCar.hourlyRates || {}) };
+                                  if (num > 0) {
+                                    currentRates[hr] = num;
+                                  } else {
+                                    delete currentRates[hr];
+                                  }
                                   updateCurrentCar({ hourlyRates: currentRates });
                                 }}
-                                className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal"
                               />
                             </div>
                           </div>

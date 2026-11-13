@@ -67,13 +67,12 @@ export default function Explore() {
     }
   }, [isSearchOpen, isFilterOpen]);
 
-  // On mount: if user had already searched, trigger fresh search to ensure data is updated
+  // On mount: if user had already searched, refresh silently in background without flickering skeleton
   useEffect(() => {
     if (location && startDate && endDate && hasSearched) {
-      if (dealers.length === 0) setLoading(true);
       searchDealers(location, startDate, endDate, { ...filters, vehicleType }).then(results => {
         setDealers(results);
-      }).catch(console.error).finally(() => setLoading(false));
+      }).catch(console.error);
     }
   }, []);
 
@@ -171,7 +170,10 @@ export default function Explore() {
     <div className="min-h-screen bg-[#1E1E1E] text-white">
       {/* Sticky Header - only shown when searched */}
       {hasSearched && (
-        <div className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-5 py-3.5 border-b border-gray-800">
+        <div 
+          className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-5 pb-3 border-b border-gray-800"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        >
           <div className="max-w-md mx-auto w-full space-y-2 sm:space-y-0">
             {!location || !startDate || !endDate ? (
               /* Single Search Bar on Find your ride page */
@@ -234,7 +236,10 @@ export default function Explore() {
       )}
       
       {/* Main Content Area */}
-      <div className="max-w-md mx-auto w-full px-5 py-4 pb-8">
+      <div 
+        className="max-w-md mx-auto w-full px-5 py-4 pb-8"
+        style={!hasSearched ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 2rem)' } : undefined}
+      >
         {!hasSearched ? (
           <div className="flex flex-col items-center justify-center min-h-[65vh] text-center px-4">
             <h1 className="text-3xl sm:text-4xl font-bold mb-6 text-white">
@@ -272,9 +277,9 @@ export default function Explore() {
                   <ExploreResultsSkeleton />
                 ) : (
                   <>
-                    <div className="mb-6">
-                      <span className="text-xs font-semibold text-gray-400 uppercase tracking-widest block mb-1">Available near</span>
-                      <h2 className="text-2xl font-bold text-white leading-tight">{location}</h2>
+                    <div className="mb-4">
+                      <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Available near</span>
+                      <h2 className="text-base sm:text-lg font-bold text-white leading-snug">{location}</h2>
                     </div>
                     
                     {dealers.length === 0 ? (
