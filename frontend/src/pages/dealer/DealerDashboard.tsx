@@ -45,6 +45,14 @@ import SwitchPillButton from '../../components/common/SwitchPillButton';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import { DealerListingSkeleton, BookingCardSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
+import {
+  INDIAN_CAR_MODELS,
+  INDIAN_MANUFACTURERS,
+  INDIAN_BIKE_MODELS,
+  INDIAN_BIKE_MANUFACTURERS,
+  MODEL_YEARS,
+  VEHICLE_VARIANTS
+} from '../../constants/carData';
 
 // Helper to detect bike listings
 const isBikeVehicle = (v: VehicleListing): boolean => {
@@ -270,7 +278,7 @@ function DealerVehicleCard({
                   : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
             >
-              Drop off and Return Pickup
+              Delivery & Pickup
             </button>
           </div>
         </div>
@@ -805,10 +813,16 @@ export default function DealerDashboard() {
     );
   };
 
+  const customerDocsCacheRef = useRef<Record<string, string>>({});
+
   const fetchAppropriateCustomerDoc = (
     docType: 'DL' | 'Aadhaar',
     b: DealerBooking
   ): string => {
+    const cacheKey = `${b.id}_${docType}`;
+    if (customerDocsCacheRef.current[cacheKey]) {
+      return customerDocsCacheRef.current[cacheKey];
+    }
     const isDL = docType === 'DL';
 
     // 1. Direct booking docUrl if customer uploaded it (including PDFs and images)
@@ -859,7 +873,9 @@ export default function DealerDashboard() {
     } catch {}
 
     // 5. Fallback: generate authentic verified official Indian government document for this specific customer
-    return generateCustomerDocumentDataUrl(docType, b);
+    const resUrl = generateCustomerDocumentDataUrl(docType, b);
+    customerDocsCacheRef.current[cacheKey] = resUrl;
+    return resUrl;
   };
 
   const getResolvedCustomerName = (b?: DealerBooking | null): string => {
@@ -1909,7 +1925,7 @@ export default function DealerDashboard() {
                 </>
               )}
               <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">Daily Price</span><span className="text-white font-bold text-sm">₹{selectedVehicleDetails.pricePerDay.toLocaleString()} / day</span></div>
-              <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{(selectedVehicleDetails.depositAmount || 0).toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Pay later at delivery)</span></span></div>
+              <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{(selectedVehicleDetails.depositAmount || 0).toLocaleString()}</span></div>
             </div>
 
             <button
@@ -1939,21 +1955,50 @@ export default function DealerDashboard() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Manufacturer</label>
-                  <input
-                    type="text"
-                    value={editManufacturer}
-                    onChange={(e) => setEditManufacturer(e.target.value)}
-                    className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white"
-                  />
+                  <div className="relative">
+                    <select
+                      value={editManufacturer}
+                      onChange={(e) => {
+                        const newM = e.target.value;
+                        setEditManufacturer(newM);
+                        const isBike = editingVehicle ? isBikeVehicle(editingVehicle) : false;
+                        const list = isBike ? (INDIAN_BIKE_MODELS[newM] || []) : (INDIAN_CAR_MODELS[newM] || []);
+                        if (!list.includes(editModel)) {
+                          setEditModel(list[0] || '');
+                        }
+                      }}
+                      className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                    >
+                      <option value="">Select Manufacturer</option>
+                      {(editingVehicle && isBikeVehicle(editingVehicle) ? INDIAN_BIKE_MANUFACTURERS : INDIAN_MANUFACTURERS).map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                      {editManufacturer && !(editingVehicle && isBikeVehicle(editingVehicle) ? INDIAN_BIKE_MANUFACTURERS : INDIAN_MANUFACTURERS).includes(editManufacturer) && (
+                        <option value={editManufacturer}>{editManufacturer}</option>
+                      )}
+                    </select>
+                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+                  </div>
                 </div>
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Model</label>
-                  <input
-                    type="text"
-                    value={editModel}
-                    onChange={(e) => setEditModel(e.target.value)}
-                    className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white"
-                  />
+                  <div className="relative">
+                    <select
+                      value={editModel}
+                      onChange={(e) => setEditModel(e.target.value)}
+                      disabled={!editManufacturer}
+                      className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 cursor-pointer"
+                    >
+                      <option value="">{editManufacturer ? 'Select Model' : 'Pick manufacturer first'}</option>
+                      {editManufacturer && ((editingVehicle && isBikeVehicle(editingVehicle) ? INDIAN_BIKE_MODELS : INDIAN_CAR_MODELS)[editManufacturer] || []).map((mod) => (
+                        <option key={mod} value={mod}>{mod}</option>
+                      ))}
+                      {editModel && editManufacturer && !((editingVehicle && isBikeVehicle(editingVehicle) ? INDIAN_BIKE_MODELS : INDIAN_CAR_MODELS)[editManufacturer] || []).includes(editModel) && (
+                        <option value={editModel}>{editModel}</option>
+                      )}
+                    </select>
+                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+                  </div>
                 </div>
               </div>
 
@@ -1961,21 +2006,38 @@ export default function DealerDashboard() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Variant</label>
-                  <input
-                    type="text"
-                    value={editVariant}
-                    onChange={(e) => setEditVariant(e.target.value)}
-                    className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white"
-                  />
+                  <div className="relative">
+                    <select
+                      value={editVariant}
+                      onChange={(e) => setEditVariant(e.target.value)}
+                      className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                    >
+                      <option value="">Select Variant</option>
+                      {VEHICLE_VARIANTS.map((v) => (
+                        <option key={v} value={v}>{v}</option>
+                      ))}
+                      {editVariant && !VEHICLE_VARIANTS.includes(editVariant) && (
+                        <option value={editVariant}>{editVariant}</option>
+                      )}
+                    </select>
+                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+                  </div>
                 </div>
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Year</label>
-                  <input
-                    type="number"
-                    value={editYear}
-                    onChange={(e) => setEditYear(parseInt(e.target.value) || 2024)}
-                    className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white"
-                  />
+                  <div className="relative">
+                    <select
+                      value={editYear}
+                      onChange={(e) => setEditYear(parseInt(e.target.value) || 2024)}
+                      className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
+                    >
+                      <option value="">Select Year</option>
+                      {MODEL_YEARS.map((y) => (
+                        <option key={y} value={y}>{y}</option>
+                      ))}
+                    </select>
+                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" />
+                  </div>
                 </div>
               </div>
 
@@ -2103,10 +2165,10 @@ export default function DealerDashboard() {
                 <span className="text-[10px] text-gray-500 block mt-1">Set a price lower than daily rate to offer a discount. Leave 0 to remove discount.</span>
               </div>
 
-              {/* Security Deposit Amount (Pay Later at Delivery) */}
+              {/* Security Deposit Amount  */}
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
-                  Security Deposit Amount (₹) — Pay Later at Delivery
+                  Security Deposit Amount (₹)
                 </label>
                 <input
                   type="number"
@@ -2288,7 +2350,7 @@ export default function DealerDashboard() {
 
               <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">Total In-App Paid</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.estimatedTotal.toLocaleString()}</span></div>
               {selectedBookingSummary.depositAmount ? (
-                <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit (Pay Later)</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.depositAmount.toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Collect at delivery)</span></span></div>
+                <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.depositAmount.toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Collect at delivery)</span></span></div>
               ) : null}
             </div>
 

@@ -1698,18 +1698,23 @@ router.get('/search', async (req: Request, res: Response) => {
 
     // Check date conflict with active bookings and map proper car details
     const mappedCars = approvedCars.map(v => {
-      const isBooked = (startDate && endDate) ? Array.from(memoryBookings.values()).some(b => {
-        if (b.status === 'CANCELLED') return false;
-        const appliesToVehicle = b.vehicleId === v.id || (allCars.length === 1 && (!b.vehicleId || b.vehicleId === 'veh-test-booking' || b.dealerId === v.dealerId));
-        if (!appliesToVehicle) return false;
+      let isBooked = false;
+      let conflictBooking: any = undefined;
+      if (startDate && endDate) {
+        conflictBooking = Array.from(memoryBookings.values()).find(b => {
+          if (b.status === 'CANCELLED') return false;
+          const appliesToVehicle = b.vehicleId === v.id || (allCars.length === 1 && (!b.vehicleId || b.vehicleId === 'veh-test-booking' || b.dealerId === v.dealerId));
+          if (!appliesToVehicle) return false;
 
-        const sStart = String(startDate).slice(0, 10);
-        const sEnd = String(endDate).slice(0, 10);
-        const bStart = String(b.startDate).slice(0, 10);
-        const bEnd = String(b.endDate).slice(0, 10);
-        if (!bStart || !bEnd) return false;
-        return (sStart <= bEnd && sEnd >= bStart);
-      }) : false;
+          const sStart = String(startDate).slice(0, 10);
+          const sEnd = String(endDate).slice(0, 10);
+          const bStart = String(b.startDate).slice(0, 10);
+          const bEnd = String(b.endDate).slice(0, 10);
+          if (!bStart || !bEnd) return false;
+          return (sStart <= bEnd && sEnd >= bStart);
+        });
+        isBooked = Boolean(conflictBooking);
+      }
 
       return {
         id: v.id,
@@ -1741,6 +1746,9 @@ router.get('/search', async (req: Request, res: Response) => {
         dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
         dealerClosedDates: dealer.closedDates || [],
         isBooked,
+        availableFromDate: conflictBooking ? conflictBooking.endDate : undefined,
+        availableFromTime: conflictBooking ? (conflictBooking.endTime || '9:00 PM') : undefined,
+        availableFromText: conflictBooking ? `${conflictBooking.endDate}${conflictBooking.endTime ? ` (${conflictBooking.endTime})` : ''}` : undefined,
         depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
         hourlyRates: v.hourlyRates || undefined,
         photos: v.photos && v.photos.length > 0 ? v.photos : [
@@ -1749,10 +1757,8 @@ router.get('/search', async (req: Request, res: Response) => {
       };
     });
 
-    // If dates are specified, completely exclude booked cars so they are not shown!
-    let filteredCars = (startDate && endDate)
-      ? mappedCars.filter(c => !c.isBooked)
-      : mappedCars;
+    // Keep all approved cars visible, with accurate isBooked and availability dates
+    let filteredCars = mappedCars;
 
     // Filter by vehicle type (cars vs bikes)
     if (vehicleType === 'bikes') {

@@ -25,7 +25,9 @@ import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
   INDIAN_BIKE_MODELS,
-  INDIAN_BIKE_MANUFACTURERS
+  INDIAN_BIKE_MANUFACTURERS,
+  MODEL_YEARS,
+  VEHICLE_VARIANTS
 } from '../../constants/carData';
 
 const SHOP_TIMING_OPTIONS = [
@@ -1921,7 +1923,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">Select Manufacturer</option>
                               {INDIAN_BIKE_MANUFACTURERS.map((m) => (
                                 <option key={m} value={m}>{m}</option>
                               ))}
@@ -1947,7 +1949,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">{currentBike.manufacturer ? 'Select Model' : 'Pick manufacturer first'}</option>
                               {currentBike.manufacturer && (INDIAN_BIKE_MODELS[currentBike.manufacturer] || []).map((mod) => (
                                 <option key={mod} value={mod}>{mod}</option>
                               ))}
@@ -1979,8 +1981,8 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
-                              {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
+                              <option value="">Select Year</option>
+                              {MODEL_YEARS.map(y => (
                                 <option key={y} value={y}>{y}</option>
                               ))}
                             </select>
@@ -2004,7 +2006,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">Select Fuel Type</option>
                               <option value="Petrol">Petrol</option>
                               <option value="Electric">Electric</option>
                             </select>
@@ -2031,7 +2033,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">Select Transmission</option>
                               <option value="Manual">Manual</option>
                               <option value="Automatic">Automatic</option>
                             </select>
@@ -2243,7 +2245,7 @@ export default function DealerOnboarding() {
                         </div>
                       </div>
 
-                      {/* Bike Security Deposit Amount (Pay Later) */}
+                      {/* Bike Security Deposit Amount */}
                       <div className="pt-2 border-t border-gray-800">
                         <label className="text-xs font-bold text-white block mb-1">Security Deposit Amount (₹)</label>
                         <div className="relative">
@@ -2257,7 +2259,7 @@ export default function DealerOnboarding() {
                           />
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">
-                          Refundable security deposit collected directly from customer at delivery (Pay Later).
+                          Refundable security deposit collected directly from customer at delivery.
                         </p>
                       </div>
                     </div>
@@ -2363,7 +2365,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">Select Manufacturer</option>
                               {INDIAN_MANUFACTURERS.map((m) => (
                                 <option key={m} value={m}>{m}</option>
                               ))}
@@ -2389,7 +2391,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">{currentCar.manufacturer ? 'Select Model' : 'Pick manufacturer first'}</option>
                               {currentCar.manufacturer && (INDIAN_CAR_MODELS[currentCar.manufacturer] || []).map((mod) => (
                                 <option key={mod} value={mod}>{mod}</option>
                               ))}
@@ -2419,10 +2421,10 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
-                              <option value="Base">Base</option>
-                              <option value="Mid">Mid</option>
-                              <option value="High-end">High-end</option>
+                              <option value="">Select Variant</option>
+                              {VEHICLE_VARIANTS.map(v => (
+                                <option key={v} value={v}>{v}</option>
+                              ))}
                             </select>
                             <svg className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                               <polyline points="6 9 12 15 18 9" />
@@ -2445,8 +2447,8 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
-                              {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
+                              <option value="">Select Year</option>
+                              {MODEL_YEARS.map(y => (
                                 <option key={y} value={y}>{y}</option>
                               ))}
                             </select>
@@ -2471,7 +2473,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">Select Seats</option>
                               <option value={4}>4 Seats</option>
                               <option value={5}>5 Seats</option>
                               <option value={7}>7 Seats</option>
@@ -2499,7 +2501,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">Select Fuel Type</option>
                               <option value="Petrol">Petrol</option>
                               <option value="Diesel">Diesel</option>
                               <option value="Electric">Electric</option>
@@ -2526,7 +2528,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value=""></option>
+                              <option value="">Select Transmission</option>
                               <option value="Manual">Manual</option>
                               <option value="Automatic">Automatic</option>
                             </select>
@@ -2757,7 +2759,7 @@ export default function DealerOnboarding() {
                     </div>
                   </div>
 
-                  {/* Car Security Deposit Amount (Pay Later) */}
+                  {/* Car Security Deposit Amount */}
                   <div className="pt-2 border-t border-gray-800">
                     <label className="text-xs font-bold text-white block mb-1">Security Deposit Amount (₹)</label>
                     <div className="relative">
@@ -2771,7 +2773,7 @@ export default function DealerOnboarding() {
                       />
                     </div>
                     <p className="text-[10px] text-gray-400 mt-1">
-                      Refundable security deposit collected directly from customer at delivery (Pay Later).
+                      Refundable security deposit collected directly from customer at delivery.
                     </p>
                   </div>
                 </div>

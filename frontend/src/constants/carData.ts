@@ -667,3 +667,18 @@ export const INDIAN_BIKE_MODELS: Record<string, string[]> = {
 export const INDIAN_BIKE_MANUFACTURERS = Object.keys(INDIAN_BIKE_MODELS);
 
 
+
+export const MODEL_YEARS = Array.from(
+  { length: new Date().getFullYear() - 1990 + 1 },
+  (_, i) => new Date().getFullYear() - i
+);
+
+export const VEHICLE_VARIANTS = [
+  'Base',
+  'Mid',
+  'Top / High-end',
+  'Standard',
+  'Sport / GT',
+  'Luxury',
+  'Adventure'
+];

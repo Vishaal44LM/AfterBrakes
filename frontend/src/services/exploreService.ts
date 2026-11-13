@@ -1,3 +1,4 @@
+import { formatDateDDMMYYYY } from '../utils/dateUtils';
 import axios from 'axios';
 import type { Car } from '../components/explore/CarCard';
 import { calculateHaversineDistanceKm } from './deliveryService';
@@ -176,11 +177,10 @@ export const searchDealers = async (
 
       results = results
         .map(dealer => {
-          const availableCars = dealer.cars.filter(car => {
-            if (car.isBooked) return false;
-            if (String(car.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return false;
+          const availableCars = dealer.cars.map(car => {
+            if (String(car.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return null;
 
-            const isConflicted = clientBookings.some(b => {
+            const conflictBooking = clientBookings.find(b => {
               if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
               const matchesCar = b.vehicleId === car.id || b.car?.id === car.id || dealer.cars.length === 1;
               if (!matchesCar) return false;
@@ -190,8 +190,19 @@ export const searchDealers = async (
               return (sStart <= bEnd && sEnd >= bStart);
             });
 
-            return !isConflicted;
-          });
+            if (conflictBooking) {
+              const formattedAvail = `${formatDateDDMMYYYY(conflictBooking.endDate)}${conflictBooking.endTime ? ` (${conflictBooking.endTime})` : ''}`;
+              return {
+                ...car,
+                isBooked: true,
+                availableFromDate: conflictBooking.endDate,
+                availableFromTime: conflictBooking.endTime || '9:00 PM',
+                availableFromText: formattedAvail
+              };
+            }
+
+            return car;
+          }).filter(Boolean) as Car[];
 
           return {
             ...dealer,
@@ -308,22 +319,24 @@ function getLocalDealersFallback(
             if (vType === 'cars') return itemType === 'car';
             return true;
           })
-          .filter(v => {
-            if (!startDate || !endDate) return true;
-            const sStart = startDate.slice(0, 10);
-            const sEnd = endDate.slice(0, 10);
-            const isConflicted = clientBookings.some(b => {
-              if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
-              const matchesCar = b.vehicleId === v.id || branchVehicles.length === 1;
-              if (!matchesCar) return false;
-              const bStart = (b.startDate || '').slice(0, 10);
-              const bEnd = (b.endDate || '').slice(0, 10);
-              if (!bStart || !bEnd) return false;
-              return (sStart <= bEnd && sEnd >= bStart);
-            });
-            return !isConflicted;
-          })
-          .map(v => ({
+          .map(v => {
+            let isBooked = false;
+            let conflictBooking: any = undefined;
+            if (startDate && endDate) {
+              const sStart = startDate.slice(0, 10);
+              const sEnd = endDate.slice(0, 10);
+              conflictBooking = clientBookings.find(b => {
+                if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
+                const matchesCar = b.vehicleId === v.id || branchVehicles.length === 1;
+                if (!matchesCar) return false;
+                const bStart = (b.startDate || '').slice(0, 10);
+                const bEnd = (b.endDate || '').slice(0, 10);
+                if (!bStart || !bEnd) return false;
+                return (sStart <= bEnd && sEnd >= bStart);
+              });
+              isBooked = Boolean(conflictBooking);
+            }
+            return {
             id: v.id,
             vehicleType: v.vehicleType || 'car',
             cc: v.cc,
@@ -351,13 +364,17 @@ function getLocalDealersFallback(
             dealerTimingFrom: profile.timingFrom || '9:00 AM',
             dealerTimingTo: profile.timingTo || '9:00 PM',
             dealerShopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
+            isBooked,
+            availableFromDate: conflictBooking ? conflictBooking.endDate : undefined,
+            availableFromTime: conflictBooking ? (conflictBooking.endTime || '9:00 PM') : undefined,
+            availableFromText: conflictBooking ? `${formatDateDDMMYYYY(conflictBooking.endDate)}${conflictBooking.endTime ? ` (${conflictBooking.endTime})` : ''}` : undefined,
             dealerClosedDates: profile.closedDates || [],
             dealerPhone: profile.phone || profile.identityData?.phone || '',
             dealerEmail: profile.email || profile.officialEmail || '',
             photos: v.photos && v.photos.length > 0 ? v.photos : [
               'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
             ]
-          }));
+          }; });
 
         if (approvedCars.length > 0) {
           const dealerLat = profile.latitude || 12.8534106;

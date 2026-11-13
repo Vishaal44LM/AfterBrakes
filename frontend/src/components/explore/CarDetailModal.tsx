@@ -173,7 +173,7 @@ export default function CarDetailModal({
             {car.depositAmount ? (
               <div className="flex justify-between items-center py-1 border-t border-gray-800/60 pt-1">
                 <span className="text-gray-400">Security Deposit</span>
-                <span className="text-white font-medium">₹{car.depositAmount.toLocaleString()} <span className="text-gray-400 text-[11px]">(Pay later at delivery)</span></span>
+                <span className="text-white font-medium">₹{car.depositAmount.toLocaleString()}</span>
               </div>
             ) : null}
           </div>
@@ -300,7 +300,7 @@ export default function CarDetailModal({
               </div>
               <button 
                 onClick={onBook}
-                className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-3.5 px-10 rounded-2xl transition-colors font-sans"
+                className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-2.5 px-6 rounded-xl transition-colors text-sm font-sans shrink-0"
               >
                 Book Now
               </button>

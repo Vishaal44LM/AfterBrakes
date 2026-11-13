@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Calendar, Clock, MapPin } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { reverseGeocodeLocation, getClosestLocalityName } from '../../services/deliveryService';
 import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
@@ -349,7 +348,7 @@ export default function PaymentPlaceholder() {
           onClick={() => navigate(-1)}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#181818] hover:bg-[#222222] rounded-full text-gray-300 hover:text-white border border-gray-800 transition-colors shadow-sm cursor-pointer"
         >
-          <ArrowLeft size={13} /> Back
+          Back
         </button>
         <h1 className="text-sm font-bold text-gray-200 tracking-wide uppercase">Review & Pay</h1>
         <div className="w-12"></div>
@@ -376,20 +375,16 @@ export default function PaymentPlaceholder() {
         {/* Compact Summary Rows */}
         <div className="p-4 sm:p-5 space-y-3 text-xs sm:text-sm">
           {/* Rental Period */}
-          <div className="flex justify-between items-center py-0.5">
-            <span className="text-gray-400 font-medium flex items-center gap-1.5">
-              <Calendar size={13} className="text-gray-400" /> Rental period
-            </span>
-            <span className="font-semibold text-gray-200 text-right text-xs">
+          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 py-0.5">
+            <span className="text-gray-400 font-medium">Rental period</span>
+            <span className="font-semibold text-gray-200 text-xs sm:text-right">
               {formatDateDDMMYYYY(startDate)} {startTime ? `(${startTime})` : ''} — {formatDateDDMMYYYY(endDate)} {endTime ? `(${endTime})` : ''}
             </span>
           </div>
 
           {/* Duration */}
           <div className="flex justify-between items-center py-0.5">
-            <span className="text-gray-400 font-medium flex items-center gap-1.5">
-              <Clock size={13} className="text-gray-400" /> Duration
-            </span>
+            <span className="text-gray-400 font-medium">Duration</span>
             <span className="font-semibold text-white">
               {isHourly ? `${effectiveHours} hrs` : `${durationDays} ${durationDays === 1 ? 'day' : 'days'}`}
             </span>
@@ -407,9 +402,7 @@ export default function PaymentPlaceholder() {
           {/* Delivery & Pickup Group */}
           <div className="bg-[#181818] p-3 rounded-xl border border-gray-800 space-y-2 mt-1">
             <div className="flex justify-between items-center">
-              <span className="text-gray-300 font-bold flex items-center gap-1.5 text-xs">
-                <MapPin size={13} className="text-blue-400" /> Delivery & Pickup
-              </span>
+              <span className="text-gray-300 font-bold text-xs">Delivery & Pickup</span>
               <span className={`font-bold text-xs ${hasDelivery ? 'text-blue-400' : 'text-gray-400'}`}>
                 {hasDelivery ? '₹350' : 'Self-Pickup (₹0)'}
               </span>
@@ -465,7 +458,7 @@ export default function PaymentPlaceholder() {
           {/* Book Button */}
           <button
             onClick={handlePay}
-            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3.5 px-6 rounded-xl transition-all text-base shadow-md shadow-black/40 flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3 px-6 rounded-xl transition-all text-sm sm:text-base shadow-md flex items-center justify-center cursor-pointer"
           >
             Book Now • ₹{estimatedTotal.toLocaleString()}
           </button>

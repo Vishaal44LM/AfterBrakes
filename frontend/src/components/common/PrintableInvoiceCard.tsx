@@ -403,14 +403,12 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                   </div>
                 )}
 
-                {/* Pay Later: Refundable Security Deposit */}
+                {/* Refundable Security Deposit */}
                 <div className="px-4 py-3 grid grid-cols-12 items-center bg-[#F9FAFB]">
                   <div className="col-span-6">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-gray-900">Refundable Security Deposit</span>
-                      <span className="text-[11px] font-semibold text-blue-600">
-                        (Pay Later)
-                      </span>
+                      
                     </div>
                     <span className="text-[11px] text-gray-500">
                       Must be paid directly to host at delivery • Refundable upon return
@@ -452,7 +450,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
               <div className="flex justify-between items-center text-xs pt-1">
                 <div>
                   <span className="font-bold text-gray-900 block">
-                    Security Deposit to be Paid at Delivery (Pay Later)
+                    Security Deposit to be Paid at Delivery 
                   </span>
                   <span className="text-[11px] text-gray-500">
                     Pay directly to host at vehicle handover ({numberToWordsINR(depositAmount)})

@@ -664,9 +664,7 @@ export default function Bookings() {
       {bookingToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
-            <div className="w-10 h-10 rounded-full bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mx-auto mb-1">
-              <Trash2 size={18} />
-            </div>
+
             <div>
               <h3 className="text-base font-bold text-white">Cancel Booking?</h3>
               <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
