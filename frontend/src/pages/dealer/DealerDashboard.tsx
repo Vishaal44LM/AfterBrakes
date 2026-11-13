@@ -1008,7 +1008,10 @@ export default function DealerDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative pb-28">
+    <div
+      className="min-h-screen bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative pb-28"
+      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+    >
 
       {/* Main Tab Content */}
       <main ref={mainRef} className="flex-1 px-5 pt-8 pb-4 overflow-y-auto">
@@ -1020,13 +1023,15 @@ export default function DealerDashboard() {
               <div>
                 <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Listings</h1>
               </div>
-              <button
-                onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0 shadow-sm"
-              >
-                <Plus size={14} />
-                <span>Add Vehicle</span>
-              </button>
+              {vehicles.length > 0 && (
+                <button
+                  onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0 shadow-sm"
+                >
+                  <Plus size={14} />
+                  <span>Add Vehicle</span>
+                </button>
+              )}
             </div>
 
             {showVehiclesSkeleton ? (

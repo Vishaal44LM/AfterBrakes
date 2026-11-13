@@ -1,17 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import DealerLocationMap from '../../components/dealer/DealerLocationMap';
-import { 
-  searchDeliveryLocations, 
+import {
+  searchDeliveryLocations,
   reverseGeocodeDetails,
   resolveAccurateIndianPincode,
-  getUserLiveCoordinates 
+  getUserLiveCoordinates
 } from '../../services/deliveryService';
-import { 
-  saveBusinessAddress, 
-  submitIdentityVerification, 
-  uploadShopPhoto, 
-  saveVehicleListing, 
+import {
+  saveBusinessAddress,
+  submitIdentityVerification,
+  uploadShopPhoto,
+  saveVehicleListing,
   submitDealerApplication,
   getDealerProfile,
   discardBranchDraft,
@@ -22,8 +22,8 @@ import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 import { getDefaultHourlyRates } from '../../utils/pricing';
 import PhoneInput from '../../components/common/PhoneInput';
-import { 
-  INDIAN_CAR_MODELS, 
+import {
+  INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
   INDIAN_BIKE_MODELS,
   INDIAN_BIKE_MANUFACTURERS
@@ -311,7 +311,7 @@ export default function DealerOnboarding() {
           aadhaarBackUrl: idData.aadhaarBackUrl || prev.aadhaarBackUrl,
           consentGiven: idData.consentGiven ?? true
         }));
-      } catch {}
+      } catch { }
     }
 
     // 2. Shop photo pre-filling (skip if creating a brand new branch)
@@ -377,7 +377,7 @@ export default function DealerOnboarding() {
             consentGiven: true
           }));
         }
-      } catch {}
+      } catch { }
     }
 
     const savedUser = localStorage.getItem('ab_user_profile');
@@ -386,7 +386,7 @@ export default function DealerOnboarding() {
         const p = JSON.parse(savedUser);
         if (p.name) setIdentityData(prev => ({ ...prev, legalName: prev.legalName || p.name }));
         if (p.phone) setIdentityData(prev => ({ ...prev, phone: prev.phone || p.phone }));
-      } catch {}
+      } catch { }
     }
 
     // 4. Fetch dealer profile from server to ensure complete pre-fill for existing dealers
@@ -431,7 +431,7 @@ export default function DealerOnboarding() {
         }));
 
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }, [isBranchMode]);
 
   // Location search effect for Step 1
@@ -480,7 +480,7 @@ export default function DealerOnboarding() {
               try {
                 localStorage.setItem('userLat', live.lat.toString());
                 localStorage.setItem('userLng', live.lng.toString());
-              } catch {}
+              } catch { }
               resolve(live);
             },
             (err) => {
@@ -548,7 +548,7 @@ export default function DealerOnboarding() {
       try {
         const status = JSON.parse(cachedProfile).applicationStatus;
         isApprovedDealer = status === 'APPROVED';
-      } catch {}
+      } catch { }
     }
     if (isApprovedDealer) {
       navigate('/dealer/dashboard?tab=listings');
@@ -702,7 +702,7 @@ export default function DealerOnboarding() {
   // Select suggestion from dropdown
   const handleSelectSearchLocation = async (item: { name: string; lat: number; lng: number }) => {
     const rawParts = typeof item?.name === 'string' ? item.name.split(',').map(p => p.trim()).filter(Boolean) : [];
-    
+
     // Resolve 100% accurate PIN code
     const pin = await resolveAccurateIndianPincode(
       rawParts[1] || '',
@@ -1063,13 +1063,13 @@ export default function DealerOnboarding() {
   const currentBike = bikesList[currentBikeIndex] || DEFAULT_BIKE;
 
   return (
-    <div 
+    <div
       className="min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full relative"
       style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 7rem)' }}
     >
       {/* Top Header Pills - hidden on step 6 */}
       {currentStep < 6 && (
-        <div 
+        <div
           className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E]/95 backdrop-blur-md sticky top-0 z-40 transition-all"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
         >
@@ -1105,7 +1105,7 @@ export default function DealerOnboarding() {
             <div className="space-y-2">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
                 Set up your{' '}
-                <span 
+                <span
                   className="font-tillana font-normal tracking-normal text-[1.14em] text-white inline-block align-baseline ml-2"
                   style={{ fontFamily: "'Tillana', cursive", fontWeight: 400 }}
                 >
@@ -1117,12 +1117,11 @@ export default function DealerOnboarding() {
 
             {/* Address Search Input matching media_1791985648847.jpg */}
             <div className="relative mt-2">
-              <div className={`flex items-center gap-3 bg-[#111111] rounded-full px-5 py-4 transition-colors shadow-inner ${
-                invalidFields.has('location') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700 focus-within:border-[#2B5CE0]'
-              }`}>
+              <div className={`flex items-center gap-3 bg-[#111111] rounded-full px-5 py-4 transition-colors shadow-inner ${invalidFields.has('location') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700 focus-within:border-[#2B5CE0]'
+                }`}>
                 <svg className="w-5 h-5 text-gray-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                  <circle cx="11" cy="11" r="8"/>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
                 <input
                   type="text"
@@ -1166,7 +1165,7 @@ export default function DealerOnboarding() {
                       className="w-full text-left p-3.5 hover:bg-[#252525] transition-colors text-xs text-gray-200 flex items-start gap-2.5"
                     >
                       <svg className="w-4 h-4 text-[#2B5CE0] mt-0.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
                       </svg>
                       <span className="line-clamp-2">{item.name}</span>
                     </button>
@@ -1215,21 +1214,20 @@ export default function DealerOnboarding() {
                 <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3">
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Country/region</label>
                   <div className="relative flex items-center">
-                    <select 
+                    <select
                       value={addressData.country}
                       onChange={(e) => setAddressData({ ...addressData, country: e.target.value })}
                       className="w-full appearance-none bg-transparent text-sm font-semibold text-white focus:outline-none cursor-pointer pr-6"
                     >
                       <option value="India" className="bg-[#1E1E1E] text-white">India</option>
                     </select>
-                    <svg className="w-3.5 h-3.5 absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    <svg className="w-3.5 h-3.5 absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
                   </div>
                 </div>
 
                 {/* Business Name */}
-                <div className={`bg-[#111111] rounded-2xl p-3 transition-colors ${
-                  invalidFields.has('businessName') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
-                }`}>
+                <div className={`bg-[#111111] rounded-2xl p-3 transition-colors ${invalidFields.has('businessName') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+                  }`}>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Business / Garage Name</label>
                   <input
                     type="text"
@@ -1270,7 +1268,7 @@ export default function DealerOnboarding() {
                               </option>
                             ))}
                           </select>
-                          <svg className="w-3.5 h-3.5 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                          <svg className="w-3.5 h-3.5 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
                         </div>
                       </div>
 
@@ -1295,7 +1293,7 @@ export default function DealerOnboarding() {
                               </option>
                             ))}
                           </select>
-                          <svg className="w-3.5 h-3.5 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                          <svg className="w-3.5 h-3.5 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
                         </div>
                       </div>
                     </div>
@@ -1434,17 +1432,15 @@ export default function DealerOnboarding() {
                     clearInvalidField('legalName');
                   }}
 
-                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white focus:outline-none transition-colors ${
-                    invalidFields.has('legalName') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
-                  }`}
+                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white focus:outline-none transition-colors ${invalidFields.has('legalName') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
+                    }`}
                 />
               </div>
 
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number *</label>
-                <div className={`rounded-xl transition-colors ${
-                  invalidFields.has('phone') ? 'border border-red-500/80 ring-1 ring-red-500/30' : ''
-                }`}>
+                <div className={`rounded-xl transition-colors ${invalidFields.has('phone') ? 'border border-red-500/80 ring-1 ring-red-500/30' : ''
+                  }`}>
                   <PhoneInput
                     value={identityData.phone}
                     onChange={(val) => {
@@ -1459,9 +1455,8 @@ export default function DealerOnboarding() {
             </div>
 
             {/* Driving Licence Upload Card */}
-            <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${
-              invalidFields.has('dlFrontUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
-            }`}>
+            <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('dlFrontUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+              }`}>
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Driving Licence</h3>
@@ -1515,9 +1510,9 @@ export default function DealerOnboarding() {
                 /* Idle upload field */
                 <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl py-4 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818]">
                   <svg className="w-6 h-6 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                    <polyline points="17 8 12 3 7 8"/>
-                    <line x1="12" y1="3" x2="12" y2="15"/>
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
                   </svg>
                   <span className="text-xs text-gray-300 font-semibold">Upload Driving Licence Document</span>
                   <span className="text-[10px] text-gray-500 mt-0.5">PDF, PNG or JPEG up to 10MB</span>
@@ -1535,9 +1530,8 @@ export default function DealerOnboarding() {
             </div>
 
             {/* Aadhaar Card Upload Card */}
-            <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${
-              invalidFields.has('aadhaarFrontUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
-            }`}>
+            <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('aadhaarFrontUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+              }`}>
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Aadhaar Card</h3>
@@ -1591,9 +1585,9 @@ export default function DealerOnboarding() {
                 /* Idle upload field */
                 <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl py-4 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818]">
                   <svg className="w-6 h-6 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                    <polyline points="17 8 12 3 7 8"/>
-                    <line x1="12" y1="3" x2="12" y2="15"/>
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
                   </svg>
                   <span className="text-xs text-gray-300 font-semibold">Upload Aadhaar Document</span>
                   <span className="text-[10px] text-gray-500 mt-0.5">PDF, PNG or JPEG up to 10MB</span>
@@ -1611,9 +1605,8 @@ export default function DealerOnboarding() {
             </div>
 
             {/* Explicit Consent Checkbox */}
-            <div className={`bg-[#1A1A1A] p-3.5 rounded-2xl flex items-start gap-3 transition-colors ${
-              invalidFields.has('consentGiven') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
-            }`}>
+            <div className={`bg-[#1A1A1A] p-3.5 rounded-2xl flex items-start gap-3 transition-colors ${invalidFields.has('consentGiven') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+              }`}>
               <input
                 type="checkbox"
                 id="dealerConsent"
@@ -1658,8 +1651,8 @@ export default function DealerOnboarding() {
                       title="Adjust crop"
                     >
                       <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path d="M6 2v14a2 2 0 0 0 2 2h14"/>
-                        <path d="M18 22V8a2 2 0 0 0-2-2H2"/>
+                        <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+                        <path d="M18 22V8a2 2 0 0 0-2-2H2" />
                       </svg>
                       <span>Adjust</span>
                     </button>
@@ -1674,14 +1667,13 @@ export default function DealerOnboarding() {
                 </div>
               </div>
             ) : (
-              <div className={`space-y-3 pt-2 rounded-2xl transition-colors ${
-                invalidFields.has('shopPhoto') ? 'border border-red-500/80 ring-1 ring-red-500/30 p-2' : ''
-              }`}>
+              <div className={`space-y-3 pt-2 rounded-2xl transition-colors ${invalidFields.has('shopPhoto') ? 'border border-red-500/80 ring-1 ring-red-500/30 p-2' : ''
+                }`}>
                 {/* Add photos pill button matching reference */}
                 <label className="w-full flex items-center gap-3.5 p-4 bg-[#111111] hover:bg-[#1A1A1A] border border-gray-700/80 rounded-2xl cursor-pointer transition-colors shadow-sm">
                   <svg className="w-5 h-5 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <line x1="12" y1="5" x2="12" y2="19"/>
-                    <line x1="5" y1="12" x2="19" y2="12"/>
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
                   </svg>
                   <span className="text-sm font-semibold text-white">Add photos</span>
                   <input
@@ -1698,8 +1690,8 @@ export default function DealerOnboarding() {
                 {/* Take new photos pill button matching reference */}
                 <label className="w-full flex items-center gap-3.5 p-4 bg-[#111111] hover:bg-[#1A1A1A] border border-gray-700/80 rounded-2xl cursor-pointer transition-colors shadow-sm">
                   <svg className="w-5 h-5 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-                    <circle cx="12" cy="13" r="4"/>
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
                   </svg>
                   <span className="text-sm font-semibold text-white">Take new photos</span>
                   <input
@@ -1734,20 +1726,18 @@ export default function DealerOnboarding() {
                   {/* Cars Option */}
                   <div
                     onClick={() => setFleetCategory('cars')}
-                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
-                      fleetCategory === 'cars'
-                        ? 'border-white bg-[#1a1a1a]'
-                        : 'border-gray-800 bg-[#111111] hover:border-gray-700'
-                    }`}
+                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${fleetCategory === 'cars'
+                      ? 'border-white bg-[#1a1a1a]'
+                      : 'border-gray-800 bg-[#111111] hover:border-gray-700'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <h3 className="text-base font-bold text-white">Cars</h3>
                         <p className="text-xs text-gray-400 mt-0.5">Sedans, Hatchbacks, SUVs & 7-Seaters</p>
                       </div>
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                        fleetCategory === 'cars' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
-                      }`}>
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${fleetCategory === 'cars' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
+                        }`}>
                         {fleetCategory === 'cars' && <div className="w-2 h-2 rounded-full bg-white" />}
                       </div>
                     </div>
@@ -1756,20 +1746,18 @@ export default function DealerOnboarding() {
                   {/* Bikes Option */}
                   <div
                     onClick={() => setFleetCategory('bikes')}
-                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
-                      fleetCategory === 'bikes'
-                        ? 'border-white bg-[#1a1a1a]'
-                        : 'border-gray-800 bg-[#111111] hover:border-gray-700'
-                    }`}
+                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${fleetCategory === 'bikes'
+                      ? 'border-white bg-[#1a1a1a]'
+                      : 'border-gray-800 bg-[#111111] hover:border-gray-700'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <h3 className="text-base font-bold text-white">Bikes</h3>
                         <p className="text-xs text-gray-400 mt-0.5">Motorcycles, Scooters & Electric 2-Wheelers</p>
                       </div>
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                        fleetCategory === 'bikes' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
-                      }`}>
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${fleetCategory === 'bikes' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
+                        }`}>
                         {fleetCategory === 'bikes' && <div className="w-2 h-2 rounded-full bg-white" />}
                       </div>
                     </div>
@@ -1778,20 +1766,18 @@ export default function DealerOnboarding() {
                   {/* Both Option */}
                   <div
                     onClick={() => setFleetCategory('both')}
-                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${
-                      fleetCategory === 'both'
-                        ? 'border-white bg-[#1a1a1a]'
-                        : 'border-gray-800 bg-[#111111] hover:border-gray-700'
-                    }`}
+                    className={`p-4 rounded-2xl border cursor-pointer transition-colors ${fleetCategory === 'both'
+                      ? 'border-white bg-[#1a1a1a]'
+                      : 'border-gray-800 bg-[#111111] hover:border-gray-700'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <h3 className="text-base font-bold text-white">Both</h3>
                         <p className="text-xs text-gray-400 mt-0.5">Cars and Bikes (Full Fleet)</p>
                       </div>
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                        fleetCategory === 'both' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
-                      }`}>
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${fleetCategory === 'both' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
+                        }`}>
                         {fleetCategory === 'both' && <div className="w-2 h-2 rounded-full bg-white" />}
                       </div>
                     </div>
@@ -1807,22 +1793,20 @@ export default function DealerOnboarding() {
                     <button
                       type="button"
                       onClick={() => setActiveFleetTab('car')}
-                      className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
-                        activeFleetTab === 'car'
-                          ? 'bg-[#2B5CE0] text-white'
-                          : 'text-gray-400 hover:text-white'
-                      }`}
+                      className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${activeFleetTab === 'car'
+                        ? 'bg-[#2B5CE0] text-white'
+                        : 'text-gray-400 hover:text-white'
+                        }`}
                     >
                       Cars ({currentCarIndex + 1}/{totalCarsCount})
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveFleetTab('bike')}
-                      className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
-                        activeFleetTab === 'bike'
-                          ? 'bg-[#2B5CE0] text-white'
-                          : 'text-gray-400 hover:text-white'
-                      }`}
+                      className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${activeFleetTab === 'bike'
+                        ? 'bg-[#2B5CE0] text-white'
+                        : 'text-gray-400 hover:text-white'
+                        }`}
                     >
                       Bikes ({currentBikeIndex + 1}/{totalBikesCount})
                     </button>
@@ -1889,8 +1873,8 @@ export default function DealerOnboarding() {
                         {currentBike.photos.length < 10 && (
                           <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
                             <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <line x1="12" y1="5" x2="12" y2="19"/>
-                              <line x1="5" y1="12" x2="19" y2="12"/>
+                              <line x1="12" y1="5" x2="12" y2="19" />
+                              <line x1="5" y1="12" x2="19" y2="12" />
                             </svg>
                             <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
                             <input
@@ -1919,25 +1903,24 @@ export default function DealerOnboarding() {
                                 const newManufacturer = e.target.value;
                                 const models = INDIAN_BIKE_MODELS[newManufacturer] || [];
                                 const isStillValid = models.includes(currentBike.model);
-                                updateCurrentBike({ 
+                                updateCurrentBike({
                                   manufacturer: newManufacturer,
                                   model: isStillValid ? currentBike.model : ''
                                 });
                                 if (newManufacturer) clearInvalidField('bikeManufacturer');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('bikeManufacturer')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('bikeManufacturer')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Manufacturer</option>
+                              <option value="">Manufacturer</option>
                               {INDIAN_BIKE_MANUFACTURERS.map((m) => (
                                 <option key={m} value={m}>{m}</option>
                               ))}
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -1952,14 +1935,13 @@ export default function DealerOnboarding() {
                                 if (e.target.value) clearInvalidField('bikeModel');
                               }}
                               disabled={!currentBike.manufacturer}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
-                                invalidFields.has('bikeModel')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${invalidFields.has('bikeModel')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
                               <option value="">
-                                {currentBike.manufacturer ? 'Select Model' : 'Select Manufacturer first'}
+                                {currentBike.manufacturer ? 'Model' : 'Pick manufacturer first'}
                               </option>
                               {currentBike.manufacturer && (INDIAN_BIKE_MODELS[currentBike.manufacturer] || []).map((mod) => (
                                 <option key={mod} value={mod}>{mod}</option>
@@ -1969,7 +1951,7 @@ export default function DealerOnboarding() {
                               )}
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -1987,19 +1969,18 @@ export default function DealerOnboarding() {
                                 updateCurrentBike({ year: val });
                                 if (val) clearInvalidField('bikeYear');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('bikeYear')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('bikeYear')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Year</option>
+                              <option value="">Year</option>
                               {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
                                 <option key={y} value={y}>{y}</option>
                               ))}
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2013,18 +1994,17 @@ export default function DealerOnboarding() {
                                 updateCurrentBike({ fuelType: e.target.value });
                                 if (e.target.value) clearInvalidField('bikeFuelType');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('bikeFuelType')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('bikeFuelType')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Fuel</option>
+                              <option value="">Fuel Type</option>
                               <option value="Petrol">Petrol</option>
                               <option value="Electric">Electric</option>
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2041,18 +2021,17 @@ export default function DealerOnboarding() {
                                 updateCurrentBike({ transmission: e.target.value });
                                 if (e.target.value) clearInvalidField('bikeTransmission');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('bikeTransmission')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('bikeTransmission')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Transmission</option>
+                              <option value="">Transmission</option>
                               <option value="Manual">Manual</option>
                               <option value="Automatic">Automatic</option>
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2067,11 +2046,10 @@ export default function DealerOnboarding() {
                               updateCurrentBike({ rcNumber: val });
                               if (val.trim()) clearInvalidField('bikeRcNumber');
                             }}
-                            className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-xs text-white font-mono uppercase focus:outline-none ${
-                              invalidFields.has('bikeRcNumber')
-                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                : 'border border-gray-700'
-                            }`}
+                            className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-xs text-white font-mono uppercase focus:outline-none ${invalidFields.has('bikeRcNumber')
+                              ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                              : 'border border-gray-700'
+                              }`}
                           />
                         </div>
                       </div>
@@ -2105,11 +2083,10 @@ export default function DealerOnboarding() {
                               includedKmPerDay: undefined,
                               extraKmCharge: undefined
                             })}
-                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
-                              currentBike.mileagePolicy === 'unlimited'
-                                ? 'border-[#2B5CE0] bg-[#202020] text-white'
-                                : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
-                            }`}
+                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${currentBike.mileagePolicy === 'unlimited'
+                              ? 'border-[#2B5CE0] bg-[#202020] text-white'
+                              : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
+                              }`}
                           >
                             Unlimited km
                           </button>
@@ -2119,11 +2096,10 @@ export default function DealerOnboarding() {
                               mileagePolicy: 'limited',
                               includedKmPerDay: currentBike.includedKmPerDay ?? 300
                             })}
-                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
-                              currentBike.mileagePolicy === 'limited'
-                                ? 'border-[#2B5CE0] bg-[#202020] text-white'
-                                : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
-                            }`}
+                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${currentBike.mileagePolicy === 'limited'
+                              ? 'border-[#2B5CE0] bg-[#202020] text-white'
+                              : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
+                              }`}
                           >
                             Limited km / day
                           </button>
@@ -2142,11 +2118,10 @@ export default function DealerOnboarding() {
                                   updateCurrentBike({ includedKmPerDay: val === '' ? undefined : (parseInt(val) || 0) });
                                   if (val !== '' && (parseInt(val) || 0) > 0) clearInvalidField('bikeIncludedKmPerDay');
                                 }}
-                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                                  invalidFields.has('bikeIncludedKmPerDay')
-                                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                    : 'border border-gray-700'
-                                }`}
+                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${invalidFields.has('bikeIncludedKmPerDay')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                                  }`}
                               />
                             </div>
                             <div>
@@ -2160,11 +2135,10 @@ export default function DealerOnboarding() {
                                   updateCurrentBike({ extraKmCharge: val });
                                   if (val && val >= 1) clearInvalidField('bikeExtraKmCharge');
                                 }}
-                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                                  invalidFields.has('bikeExtraKmCharge')
-                                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                    : 'border border-gray-700'
-                                }`}
+                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${invalidFields.has('bikeExtraKmCharge')
+                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                  : 'border border-gray-700'
+                                  }`}
                               />
                             </div>
                           </div>
@@ -2185,11 +2159,10 @@ export default function DealerOnboarding() {
                               updateCurrentBike({ pricePerDay: val });
                               if (val && Number(val) > 0) clearInvalidField('bikePricePerDay');
                             }}
-                            className={`w-full bg-[#1A1A1A] rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                              invalidFields.has('bikePricePerDay')
-                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                : 'border border-gray-700'
-                            }`}
+                            className={`w-full bg-[#1A1A1A] rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${invalidFields.has('bikePricePerDay')
+                              ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                              : 'border border-gray-700'
+                              }`}
                           />
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">
@@ -2339,8 +2312,8 @@ export default function DealerOnboarding() {
                         {currentCar.photos.length < 10 && (
                           <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
                             <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <line x1="12" y1="5" x2="12" y2="19"/>
-                              <line x1="5" y1="12" x2="19" y2="12"/>
+                              <line x1="12" y1="5" x2="12" y2="19" />
+                              <line x1="5" y1="12" x2="19" y2="12" />
                             </svg>
                             <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
                             <input
@@ -2369,25 +2342,24 @@ export default function DealerOnboarding() {
                                 const newManufacturer = e.target.value;
                                 const models = INDIAN_CAR_MODELS[newManufacturer] || [];
                                 const isStillValid = models.includes(currentCar.model);
-                                updateCurrentCar({ 
+                                updateCurrentCar({
                                   manufacturer: newManufacturer,
                                   model: isStillValid ? currentCar.model : ''
                                 });
                                 if (newManufacturer) clearInvalidField('carManufacturer');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('carManufacturer')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('carManufacturer')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Manufacturer</option>
+                              <option value="">Manufacturer</option>
                               {INDIAN_MANUFACTURERS.map((m) => (
                                 <option key={m} value={m}>{m}</option>
                               ))}
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2402,14 +2374,13 @@ export default function DealerOnboarding() {
                                 if (e.target.value) clearInvalidField('carModel');
                               }}
                               disabled={!currentCar.manufacturer}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
-                                invalidFields.has('carModel')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${invalidFields.has('carModel')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
                               <option value="">
-                                {currentCar.manufacturer ? 'Select Model' : 'Select Manufacturer first'}
+                                {currentCar.manufacturer ? 'Model' : 'Pick manufacturer first'}
                               </option>
                               {currentCar.manufacturer && (INDIAN_CAR_MODELS[currentCar.manufacturer] || []).map((mod) => (
                                 <option key={mod} value={mod}>{mod}</option>
@@ -2419,7 +2390,7 @@ export default function DealerOnboarding() {
                               )}
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2435,19 +2406,18 @@ export default function DealerOnboarding() {
                                 updateCurrentCar({ variant: e.target.value });
                                 if (e.target.value) clearInvalidField('carVariant');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('carVariant')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('carVariant')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Variant</option>
+                              <option value="">Variant</option>
                               <option value="Base">Base</option>
                               <option value="Mid">Mid</option>
                               <option value="High-end">High-end</option>
                             </select>
                             <svg className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2462,47 +2432,19 @@ export default function DealerOnboarding() {
                                 updateCurrentCar({ year: val });
                                 if (val) clearInvalidField('carYear');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('carYear')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('carYear')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Year</option>
-                              {[2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018].map(y => (
-                                <option key={y} value={y}>{y}</option>
-                              ))}
-                            </select>
-                            <svg className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
-                            </svg>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats *</label>
-                          <div className="relative">
-                            <select
-                              value={currentCar.seats}
-                              onChange={(e) => {
-                                const val = e.target.value ? parseInt(e.target.value) : '';
-                                updateCurrentCar({ seats: val });
-                                if (val) clearInvalidField('carSeats');
-                              }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-2.5 pr-7 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('carSeats')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
-                            >
-                              <option value="">Select Seats</option>
+                              <option value="">Year</option>
                               <option value={4}>4 Seats</option>
                               <option value={5}>5 Seats</option>
                               <option value={7}>7 Seats</option>
                               <option value={8}>8 Seats</option>
                             </select>
                             <svg className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2518,13 +2460,12 @@ export default function DealerOnboarding() {
                                 updateCurrentCar({ fuelType: e.target.value });
                                 if (e.target.value) clearInvalidField('carFuelType');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('carFuelType')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('carFuelType')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Fuel</option>
+                              <option value="">Fuel Type</option>
                               <option value="Petrol">Petrol</option>
                               <option value="Diesel">Diesel</option>
                               <option value="Electric">Electric</option>
@@ -2532,7 +2473,7 @@ export default function DealerOnboarding() {
                               <option value="CNG">CNG</option>
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2546,18 +2487,17 @@ export default function DealerOnboarding() {
                                 updateCurrentCar({ transmission: e.target.value });
                                 if (e.target.value) clearInvalidField('carTransmission');
                               }}
-                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${
-                                invalidFields.has('carTransmission')
-                                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                  : 'border border-gray-700'
-                              }`}
+                              className={`w-full appearance-none bg-[#1A1A1A] rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer ${invalidFields.has('carTransmission')
+                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                                : 'border border-gray-700'
+                                }`}
                             >
-                              <option value="">Select Transmission</option>
+                              <option value="">Transmission</option>
                               <option value="Manual">Manual</option>
                               <option value="Automatic">Automatic</option>
                             </select>
                             <svg className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <polyline points="6 9 12 15 18 9"/>
+                              <polyline points="6 9 12 15 18 9" />
                             </svg>
                           </div>
                         </div>
@@ -2575,235 +2515,229 @@ export default function DealerOnboarding() {
                               updateCurrentCar({ rcNumber: val });
                               if (val.trim()) clearInvalidField('carRcNumber');
                             }}
-                            className={`w-full bg-[#1A1A1A] rounded-xl px-2.5 py-2 text-xs text-white font-mono uppercase focus:outline-none ${
-                              invalidFields.has('carRcNumber')
-                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                : 'border border-gray-700'
-                            }`}
+                            className={`w-full bg-[#1A1A1A] rounded-xl px-2.5 py-2 text-xs text-white font-mono uppercase focus:outline-none ${invalidFields.has('carRcNumber')
+                              ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                              : 'border border-gray-700'
+                              }`}
                           />
                         </div>
-                        <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Air Conditioning</label>
-                          <div className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-semibold flex items-center justify-between">
-                            <span>Yes</span>
-                            <span className="text-[10px] text-gray-400 font-normal">Standard</span>
-                          </div>
+                      <div>
+                        <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Air Conditioning</label>
+                        <div className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-semibold flex items-center justify-between">
+                          <span>Yes</span>
+                          <span className="text-[10px] text-gray-400 font-normal">Standard</span>
                         </div>
                       </div>
                     </div>
+                  </div>
 
-                    {/* Sanitisation & Mileage Policies */}
-                    <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
-                      <div>
-                        <label className="text-xs font-bold text-white block mb-1">Vehicle Sanitisation Policy</label>
-                        <div className="flex items-center gap-3 bg-[#1A1A1A] p-2.5 rounded-xl border border-gray-700">
+                {/* Sanitisation & Mileage Policies */}
+                <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                  <div>
+                    <label className="text-xs font-bold text-white block mb-1">Vehicle Sanitisation Policy</label>
+                    <div className="flex items-center gap-3 bg-[#1A1A1A] p-2.5 rounded-xl border border-gray-700">
+                      <input
+                        type="checkbox"
+                        id="isSanitized"
+                        checked={currentCar.isSanitized}
+                        onChange={(e) => updateCurrentCar({ isSanitized: e.target.checked })}
+                        className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
+                      />
+                      <label htmlFor="isSanitized" className="text-xs text-gray-300 cursor-pointer">
+                        Cleaned &amp; Safety Checked
+                      </label>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-white block mb-1">Mileage Policy</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateCurrentCar({
+                          mileagePolicy: 'unlimited',
+                          includedKmPerDay: undefined,
+                          extraKmCharge: undefined
+                        })}
+                        className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${currentCar.mileagePolicy === 'unlimited'
+                          ? 'border-[#2B5CE0] bg-[#202020] text-white'
+                          : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
+                          }`}
+                      >
+                        Unlimited km
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateCurrentCar({
+                          mileagePolicy: 'limited',
+                          includedKmPerDay: currentCar.includedKmPerDay ?? 300
+                        })}
+                        className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${currentCar.mileagePolicy === 'limited'
+                          ? 'border-[#2B5CE0] bg-[#202020] text-white'
+                          : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
+                          }`}
+                      >
+                        Limited km / day
+                      </button>
+                    </div>
+
+                    {currentCar.mileagePolicy === 'limited' && (
+                      <div className="grid grid-cols-2 gap-2 mt-2">
+                        <div>
+                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day *</span>
                           <input
-                            type="checkbox"
-                            id="isSanitized"
-                            checked={currentCar.isSanitized}
-                            onChange={(e) => updateCurrentCar({ isSanitized: e.target.checked })}
-                            className="w-4 h-4 rounded text-[#2B5CE0] focus:ring-[#2B5CE0] bg-gray-800"
+                            type="number"
+                            min="1"
+                            value={currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300}
+                            onChange={(e) => {
+                              const val = e.target.value.trim();
+                              updateCurrentCar({ includedKmPerDay: val === '' ? undefined : (parseInt(val) || 0) });
+                              if (val !== '' && (parseInt(val) || 0) > 0) clearInvalidField('carIncludedKmPerDay');
+                            }}
+                            className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${invalidFields.has('carIncludedKmPerDay')
+                              ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                              : 'border border-gray-700'
+                              }`}
                           />
-                          <label htmlFor="isSanitized" className="text-xs text-gray-300 cursor-pointer">
-                            Cleaned &amp; Safety Checked
-                          </label>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹) *</span>
+                          <input
+                            type="number"
+                            min="1"
+                            value={currentCar.extraKmCharge ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1);
+                              updateCurrentCar({ extraKmCharge: val });
+                              if (val && val >= 1) clearInvalidField('carExtraKmCharge');
+                            }}
+                            className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${invalidFields.has('carExtraKmCharge')
+                              ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                              : 'border border-gray-700'
+                              }`}
+                          />
                         </div>
                       </div>
+                    )}
+                  </div>
 
-                      <div>
-                        <label className="text-xs font-bold text-white block mb-1">Mileage Policy</label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => updateCurrentCar({
-                              mileagePolicy: 'unlimited',
-                              includedKmPerDay: undefined,
-                              extraKmCharge: undefined
-                            })}
-                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
-                              currentCar.mileagePolicy === 'unlimited'
-                                ? 'border-[#2B5CE0] bg-[#202020] text-white'
-                                : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
-                            }`}
-                          >
-                            Unlimited km
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateCurrentCar({
-                              mileagePolicy: 'limited',
-                              includedKmPerDay: currentCar.includedKmPerDay ?? 300
-                            })}
-                            className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
-                              currentCar.mileagePolicy === 'limited'
-                                ? 'border-[#2B5CE0] bg-[#202020] text-white'
-                                : 'border-gray-700 bg-[#1A1A1A] text-gray-400'
-                            }`}
-                          >
-                            Limited km / day
-                          </button>
-                        </div>
+                  {/* Daily Rental Price (₹/day) */}
+                  <div className="pt-2 border-t border-gray-800">
+                    <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹) *</label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={currentCar.pricePerDay || ''}
+                        onChange={(e) => {
+                          const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                          updateCurrentCar({ pricePerDay: val });
+                          if (val && Number(val) > 0) clearInvalidField('carPricePerDay');
+                        }}
+                        className={`w-full bg-[#1A1A1A] rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${invalidFields.has('carPricePerDay')
+                          ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                          : 'border border-gray-700'
+                          }`}
+                      />
+                    </div>
+                    <p className="text-[10px] text-gray-500 mt-1">
+                      Customer delivery & pickup fee (₹350) is separate and never added to your vehicle price.
+                    </p>
+                  </div>
 
-                        {currentCar.mileagePolicy === 'limited' && (
-                          <div className="grid grid-cols-2 gap-2 mt-2">
-                            <div>
-                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day *</span>
+                  {/* Car Discounted Price */}
+                  <div className="pt-2 border-t border-gray-800">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-bold text-white block">Discounted Price (₹) <span className="text-gray-500 font-normal text-[10px]">— optional</span></label>
+                      {currentCar.discountedPrice && Number(currentCar.discountedPrice) > 0 && Number(currentCar.discountedPrice) < Number(currentCar.pricePerDay) && (
+                        <span className="text-[10px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full shadow-sm">
+                          {Math.round(100 - (Number(currentCar.discountedPrice) / Number(currentCar.pricePerDay)) * 100)}% OFF
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-2.5 text-[#60A5FA] font-bold text-sm">₹</span>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="Leave empty for no discount"
+                        value={currentCar.discountedPrice ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
+                          updateCurrentCar({ discountedPrice: val });
+                        }}
+                        className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/50 focus:border-[#60A5FA] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
+                      />
+                    </div>
+                    <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
+                  </div>
+
+                  {/* Car Hourly Pricing (1hr to 8hr) */}
+                  <div className="pt-2 border-t border-gray-800 space-y-2">
+                    <div>
+                      <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
+                      <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 8hr rentals</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map(hr => {
+                        const p = Number(currentCar.pricePerDay) || 0;
+                        const defs = getDefaultHourlyRates(p, false);
+                        const val = currentCar.hourlyRates?.[hr] !== undefined ? currentCar.hourlyRates[hr] : (p > 0 ? defs[hr] : '');
+                        return (
+                          <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2.5 text-center">
+                            <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
+                            <div className="flex items-center justify-center gap-1">
+                              <span className="text-xs text-gray-400 font-bold shrink-0">₹</span>
                               <input
                                 type="number"
-                                min="1"
-                                value={currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300}
+                                min="0"
+                                value={val === 0 ? '' : (val ?? '')}
+                                onFocus={(e) => e.target.select()}
                                 onChange={(e) => {
-                                  const val = e.target.value.trim();
-                                  updateCurrentCar({ includedKmPerDay: val === '' ? undefined : (parseInt(val) || 0) });
-                                  if (val !== '' && (parseInt(val) || 0) > 0) clearInvalidField('carIncludedKmPerDay');
+                                  const num = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
+                                  const currentRates: Record<number, number> = { ...(currentCar.hourlyRates || (defs as Record<number, number>)) };
+                                  currentRates[hr] = num;
+                                  updateCurrentCar({ hourlyRates: currentRates });
                                 }}
-                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                                  invalidFields.has('carIncludedKmPerDay')
-                                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                    : 'border border-gray-700'
-                                }`}
-                              />
-                            </div>
-                            <div>
-                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹) *</span>
-                              <input
-                                type="number"
-                                min="1"
-                                value={currentCar.extraKmCharge ?? ''}
-                                onChange={(e) => {
-                                  const val = e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 1);
-                                  updateCurrentCar({ extraKmCharge: val });
-                                  if (val && val >= 1) clearInvalidField('carExtraKmCharge');
-                                }}
-                                className={`w-full bg-[#1A1A1A] rounded-xl px-2 py-1.5 text-xs text-white font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                                  invalidFields.has('carExtraKmCharge')
-                                    ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                    : 'border border-gray-700'
-                                }`}
+                                className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                               />
                             </div>
                           </div>
-                        )}
-                      </div>
-
-                      {/* Daily Rental Price (₹/day) */}
-                      <div className="pt-2 border-t border-gray-800">
-                        <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹) *</label>
-                        <div className="relative">
-                          <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
-                          <input
-                            type="number"
-                            min="0"
-                            value={currentCar.pricePerDay || ''}
-                            onChange={(e) => {
-                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
-                              updateCurrentCar({ pricePerDay: val });
-                              if (val && Number(val) > 0) clearInvalidField('carPricePerDay');
-                            }}
-                            className={`w-full bg-[#1A1A1A] rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                              invalidFields.has('carPricePerDay')
-                                ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                                : 'border border-gray-700'
-                            }`}
-                          />
-                        </div>
-                        <p className="text-[10px] text-gray-500 mt-1">
-                          Customer delivery & pickup fee (₹350) is separate and never added to your vehicle price.
-                        </p>
-                      </div>
-
-                      {/* Car Discounted Price */}
-                      <div className="pt-2 border-t border-gray-800">
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="text-xs font-bold text-white block">Discounted Price (₹) <span className="text-gray-500 font-normal text-[10px]">— optional</span></label>
-                          {currentCar.discountedPrice && Number(currentCar.discountedPrice) > 0 && Number(currentCar.discountedPrice) < Number(currentCar.pricePerDay) && (
-                            <span className="text-[10px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full shadow-sm">
-                              {Math.round(100 - (Number(currentCar.discountedPrice) / Number(currentCar.pricePerDay)) * 100)}% OFF
-                            </span>
-                          )}
-                        </div>
-                        <div className="relative">
-                          <span className="absolute left-3.5 top-2.5 text-[#60A5FA] font-bold text-sm">₹</span>
-                          <input
-                            type="number"
-                            min="0"
-                            placeholder="Leave empty for no discount"
-                            value={currentCar.discountedPrice ?? ''}
-                            onChange={(e) => {
-                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
-                              updateCurrentCar({ discountedPrice: val });
-                            }}
-                            className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/50 focus:border-[#60A5FA] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
-                          />
-                        </div>
-                        <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
-                      </div>
-
-                      {/* Car Hourly Pricing (1hr to 8hr) */}
-                      <div className="pt-2 border-t border-gray-800 space-y-2">
-                        <div>
-                          <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
-                          <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 8hr rentals</span>
-                        </div>
-                        <div className="grid grid-cols-4 gap-2">
-                          {[1, 2, 3, 4, 5, 6, 7, 8].map(hr => {
-                            const p = Number(currentCar.pricePerDay) || 0;
-                            const defs = getDefaultHourlyRates(p, false);
-                            const val = currentCar.hourlyRates?.[hr] !== undefined ? currentCar.hourlyRates[hr] : (p > 0 ? defs[hr] : '');
-                            return (
-                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2.5 text-center">
-                                <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
-                                <div className="flex items-center justify-center gap-1">
-                                  <span className="text-xs text-gray-400 font-bold shrink-0">₹</span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    value={val === 0 ? '' : (val ?? '')}
-                                    onFocus={(e) => e.target.select()}
-                                    onChange={(e) => {
-                                      const num = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
-                                      const currentRates: Record<number, number> = { ...(currentCar.hourlyRates || (defs as Record<number, number>)) };
-                                      currentRates[hr] = num;
-                                      updateCurrentCar({ hourlyRates: currentRates });
-                                    }}
-                                    className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Car Security Deposit Amount (Pay Later) */}
-                      <div className="pt-2 border-t border-gray-800">
-                        <label className="text-xs font-bold text-white block mb-1">Security Deposit Amount (₹)</label>
-                        <div className="relative">
-                          <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
-                          <input
-                            type="number"
-                            min="0"
-                            value={currentCar.depositAmount ?? ''}
-                            onChange={(e) => updateCurrentCar({ depositAmount: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
-                            className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                          />
-                        </div>
-                        <p className="text-[10px] text-gray-400 mt-1">
-                          Refundable security deposit collected directly from customer at delivery (Pay Later).
-                        </p>
-                      </div>
+                        );
+                      })}
                     </div>
-                  </>
-                )}
+                  </div>
+
+                  {/* Car Security Deposit Amount (Pay Later) */}
+                  <div className="pt-2 border-t border-gray-800">
+                    <label className="text-xs font-bold text-white block mb-1">Security Deposit Amount (₹)</label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={currentCar.depositAmount ?? ''}
+                        onChange={(e) => updateCurrentCar({ depositAmount: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
+                        className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl pl-8 pr-3 py-2 text-base text-white font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
+                    <p className="text-[10px] text-gray-400 mt-1">
+                      Refundable security deposit collected directly from customer at delivery (Pay Later).
+                    </p>
+                  </div>
+                </div>
               </>
             )}
-          </div>
+          </>
+        )}
+      </div>
         )}
 
-        {/* STEP 6: MINIMALISTIC BLUE TICK ANIMATION & AUTO-REDIRECT */}
-        {currentStep === 6 && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1E1E]">
-            <style>{`
+      {/* STEP 6: MINIMALISTIC BLUE TICK ANIMATION & AUTO-REDIRECT */}
+      {currentStep === 6 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1E1E]">
+          <style>{`
               @keyframes popTick {
                 0% {
                   transform: scale(0.4);
@@ -2832,232 +2766,234 @@ export default function DealerOnboarding() {
                 }
               }
             `}</style>
-            <div className="relative flex items-center justify-center">
-              {/* Subtle ambient pulse ring */}
-              <div 
-                className="absolute w-28 h-28 rounded-full bg-[#2B5CE0]/20 animate-ping opacity-60" 
-                style={{ animationDuration: '1.4s' }} 
-              />
-              
-              {/* Outer circular badge */}
-              <div 
-                className="w-20 h-20 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/40 flex items-center justify-center"
-                style={{
-                  animation: 'popTick 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards'
-                }}
+          <div className="relative flex items-center justify-center">
+            {/* Subtle ambient pulse ring */}
+            <div
+              className="absolute w-28 h-28 rounded-full bg-[#2B5CE0]/20 animate-ping opacity-60"
+              style={{ animationDuration: '1.4s' }}
+            />
+
+            {/* Outer circular badge */}
+            <div
+              className="w-20 h-20 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/40 flex items-center justify-center"
+              style={{
+                animation: 'popTick 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+              }}
+            >
+              {/* Minimalistic SVG checkmark with smooth drawing animation */}
+              <svg
+                className="w-10 h-10 text-[#2B5CE0]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
               >
-                {/* Minimalistic SVG checkmark with smooth drawing animation */}
-                <svg 
-                  className="w-10 h-10 text-[#2B5CE0]" 
-                  viewBox="0 0 24 24" 
-                  fill="none" 
-                  stroke="currentColor" 
-                  strokeWidth={2.8} 
-                  strokeLinecap="round" 
-                  strokeLinejoin="round"
-                >
-                  <polyline 
-                    points="20 6 9 17 4 12" 
-                    style={{
-                      strokeDasharray: 36,
-                      strokeDashoffset: 36,
-                      animation: 'drawTick 0.5s ease-out 0.15s forwards'
-                    }}
-                  />
-                </svg>
-              </div>
+                <polyline
+                  points="20 6 9 17 4 12"
+                  style={{
+                    strokeDasharray: 36,
+                    strokeDashoffset: 36,
+                    animation: 'drawTick 0.5s ease-out 0.15s forwards'
+                  }}
+                />
+              </svg>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-      </div>
+    </div>
 
-      {/* Floating Bottom Action Bar */}
-      {currentStep < 6 && (
-        <div 
-          className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111]/95 backdrop-blur-md border-t border-gray-800 px-5 pt-3 shadow-2xl"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
-        >
-          <div className="max-w-md mx-auto flex flex-col gap-2.5">
-            {/* Step progress segments - removed if in Add Car mode */}
-            {!isAddingCarMode && (
-              <div className="flex gap-1.5 w-full">
-                {(isEditMode ? [1, 2, 3, 4] : [1, 2, 3, 4, 5]).map((step) => (
-                  <div
-                    key={step}
-                    className={`h-1 flex-1 rounded-full transition-colors ${
-                      step <= currentStep ? 'bg-white' : 'bg-gray-800'
+      {/* Floating Bottom Action Bar */ }
+  {
+    currentStep < 6 && (
+      <div
+        className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111]/95 backdrop-blur-md border-t border-gray-800 px-5 pt-3 shadow-2xl"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
+      >
+        <div className="max-w-md mx-auto flex flex-col gap-2.5">
+          {/* Step progress segments - removed if in Add Car mode */}
+          {!isAddingCarMode && (
+            <div className="flex gap-1.5 w-full">
+              {(isEditMode ? [1, 2, 3, 4] : [1, 2, 3, 4, 5]).map((step) => (
+                <div
+                  key={step}
+                  className={`h-1 flex-1 rounded-full transition-colors ${step <= currentStep ? 'bg-white' : 'bg-gray-800'
                     }`}
-                  />
-                ))}
-              </div>
-            )}
+                />
+              ))}
+            </div>
+          )}
 
-            <div className={`flex items-center ${isAddingCarMode ? 'justify-end' : 'justify-between'} pt-1`}>
-              {!isAddingCarMode && (currentStep > 1 || isEditMode) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (currentStep === 1 && isEditMode) {
-                      navigate('/dealer/dashboard?tab=profile');
-                    } else if (currentStep === 2 && mapAdjustMode) {
-                      setMapAdjustMode(false);
-                    } else if (currentStep === 5) {
-                      if (isFleetSelected) {
-                        if (fleetCategory === 'both' && activeFleetTab === 'bike') {
-                          if (currentBikeIndex > 0) {
-                            setCurrentBikeIndex(prev => prev - 1);
-                          } else {
-                            setActiveFleetTab('car');
-                          }
-                        } else if (activeFleetTab === 'car' && currentCarIndex > 0) {
-                          setCurrentCarIndex(prev => prev - 1);
-                        } else if (activeFleetTab === 'bike' && currentBikeIndex > 0) {
+          <div className={`flex items-center ${isAddingCarMode ? 'justify-end' : 'justify-between'} pt-1`}>
+            {!isAddingCarMode && (currentStep > 1 || isEditMode) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentStep === 1 && isEditMode) {
+                    navigate('/dealer/dashboard?tab=profile');
+                  } else if (currentStep === 2 && mapAdjustMode) {
+                    setMapAdjustMode(false);
+                  } else if (currentStep === 5) {
+                    if (isFleetSelected) {
+                      if (fleetCategory === 'both' && activeFleetTab === 'bike') {
+                        if (currentBikeIndex > 0) {
                           setCurrentBikeIndex(prev => prev - 1);
                         } else {
-                          setIsFleetSelected(false);
+                          setActiveFleetTab('car');
                         }
+                      } else if (activeFleetTab === 'car' && currentCarIndex > 0) {
+                        setCurrentCarIndex(prev => prev - 1);
+                      } else if (activeFleetTab === 'bike' && currentBikeIndex > 0) {
+                        setCurrentBikeIndex(prev => prev - 1);
                       } else {
-                        setCurrentStep(4);
+                        setIsFleetSelected(false);
                       }
                     } else {
-                      setCurrentStep(prev => prev - 1);
+                      setCurrentStep(4);
                     }
-                  }}
-                  className="text-sm font-semibold text-gray-300 hover:text-white underline cursor-pointer"
-                >
-                  Back
-                </button>
-              )}
-              {!isAddingCarMode && currentStep === 1 && !isEditMode && <div />}
+                  } else {
+                    setCurrentStep(prev => prev - 1);
+                  }
+                }}
+                className="text-sm font-semibold text-gray-300 hover:text-white underline cursor-pointer"
+              >
+                Back
+              </button>
+            )}
+            {!isAddingCarMode && currentStep === 1 && !isEditMode && <div />}
 
-              {currentStep === 1 && (
-                <button
-                  type="button"
-                  disabled={!isAddressSelected}
-                  onClick={handleStep1Next}
-                  className={`px-6 py-2.5 font-bold text-sm rounded-xl transition-all ${
-                    isAddressSelected
-                      ? 'bg-[#2B5CE0] hover:bg-[#2550C0] text-white cursor-pointer'
-                      : 'bg-[#2A2A2A] text-gray-500 cursor-not-allowed opacity-50'
+            {currentStep === 1 && (
+              <button
+                type="button"
+                disabled={!isAddressSelected}
+                onClick={handleStep1Next}
+                className={`px-6 py-2.5 font-bold text-sm rounded-xl transition-all ${isAddressSelected
+                  ? 'bg-[#2B5CE0] hover:bg-[#2550C0] text-white cursor-pointer'
+                  : 'bg-[#2A2A2A] text-gray-500 cursor-not-allowed opacity-50'
                   }`}
-                >
-                  Next
-                </button>
-              )}
+              >
+                Next
+              </button>
+            )}
 
-              {currentStep === 2 && (
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={handleStep2Next}
-                  className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Saving...' : mapAdjustMode ? 'Confirm & Continue' : 'Next'}
-                </button>
-              )}
+            {currentStep === 2 && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleStep2Next}
+                className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
+              >
+                {isSubmitting ? 'Saving...' : mapAdjustMode ? 'Confirm & Continue' : 'Next'}
+              </button>
+            )}
 
-              {currentStep === 3 && (
-                <button
-                  type="button"
-                  disabled={isSubmitting || isDlVerifying || isAadhaarVerifying}
-                  onClick={handleStep3Next}
-                  className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Verifying...' : (isDlVerifying || isAadhaarVerifying) ? 'Checking OCR...' : 'Next'}
-                </button>
-              )}
+            {currentStep === 3 && (
+              <button
+                type="button"
+                disabled={isSubmitting || isDlVerifying || isAadhaarVerifying}
+                onClick={handleStep3Next}
+                className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
+              >
+                {isSubmitting ? 'Verifying...' : (isDlVerifying || isAadhaarVerifying) ? 'Checking OCR...' : 'Next'}
+              </button>
+            )}
 
-              {currentStep === 4 && (
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={isEditMode ? handleSaveEdits : handleStep4Next}
-                  className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
-                >
-                  {isSubmitting ? (isEditMode ? 'Saving...' : 'Saving...') : (isEditMode ? 'Save' : 'Next')}
-                </button>
-              )}
+            {currentStep === 4 && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={isEditMode ? handleSaveEdits : handleStep4Next}
+                className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
+              >
+                {isSubmitting ? (isEditMode ? 'Saving...' : 'Saving...') : (isEditMode ? 'Save' : 'Next')}
+              </button>
+            )}
 
-              {currentStep === 5 && !isEditMode && (
-                <button
-                  type="button"
-                  disabled={isSubmitting || (!isFleetSelected && !fleetCategory)}
-                  onClick={() => {
-                    if (!isFleetSelected) {
-                      if (!fleetCategory) return;
-                      setIsFleetSelected(true);
-                      if (fleetCategory === 'bikes') setActiveFleetTab('bike');
-                      else setActiveFleetTab('car');
-                      if (stepContainerRef.current) stepContainerRef.current.scrollTop = 0;
-                      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
-                    } else {
-                      handleListVehicle();
-                    }
-                  }}
-                  className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
-                >
-                  {isSubmitting
-                    ? 'Listing...'
-                    : !isFleetSelected
+            {currentStep === 5 && !isEditMode && (
+              <button
+                type="button"
+                disabled={isSubmitting || (!isFleetSelected && !fleetCategory)}
+                onClick={() => {
+                  if (!isFleetSelected) {
+                    if (!fleetCategory) return;
+                    setIsFleetSelected(true);
+                    if (fleetCategory === 'bikes') setActiveFleetTab('bike');
+                    else setActiveFleetTab('car');
+                    if (stepContainerRef.current) stepContainerRef.current.scrollTop = 0;
+                    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+                  } else {
+                    handleListVehicle();
+                  }
+                }}
+                className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
+              >
+                {isSubmitting
+                  ? 'Listing...'
+                  : !isFleetSelected
                     ? 'Continue'
                     : (activeFleetTab === 'bike' || fleetCategory === 'bikes')
-                    ? (currentBikeIndex < totalBikesCount - 1
+                      ? (currentBikeIndex < totalBikesCount - 1
                         ? 'Save & Next Bike'
                         : (fleetCategory === 'both' ? 'Submit Application' : (isAddingCarMode ? 'List Bike' : 'Submit Application')))
-                    : (currentCarIndex < totalCarsCount - 1
+                      : (currentCarIndex < totalCarsCount - 1
                         ? 'Save & Next Car'
                         : (fleetCategory === 'both' ? 'Save & Proceed to Bikes' : (isAddingCarMode ? 'List Car' : 'Submit Application')))}
-                </button>
-              )}
-            </div>
+              </button>
+            )}
           </div>
         </div>
-      )}
+      </div>
+    )
+  }
 
-      {/* Questions Modal */}
-      {showQuestionsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 animate-in fade-in">
-          <div className="bg-[#1E1E1E] border border-gray-700 rounded-2xl p-5 max-w-[330px] w-full space-y-3.5 shadow-2xl">
-            <div className="space-y-3 text-xs text-gray-300">
-              <div>
-                <p className="font-bold text-white mb-0.5">What is After Brakes fee policy?</p>
-                <p className="text-gray-400 leading-relaxed">After Brakes charges a strict 0% platform fee on dealer bookings. You keep 100% of your listed daily vehicle price.</p>
-              </div>
-              <div>
-                <p className="font-bold text-white mb-0.5">How does the ₹350 delivery fee work?</p>
-                <p className="text-gray-400 leading-relaxed">The ₹350 fee is an optional doorstep service paid by customers within 5 km. It does not affect your daily car price.</p>
-              </div>
+  {/* Questions Modal */ }
+  {
+    showQuestionsModal && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 animate-in fade-in">
+        <div className="bg-[#1E1E1E] border border-gray-700 rounded-2xl p-5 max-w-[330px] w-full space-y-3.5 shadow-2xl">
+          <div className="space-y-3 text-xs text-gray-300">
+            <div>
+              <p className="font-bold text-white mb-0.5">What is After Brakes fee policy?</p>
+              <p className="text-gray-400 leading-relaxed">After Brakes charges a strict 0% platform fee on dealer bookings. You keep 100% of your listed daily vehicle price.</p>
             </div>
-            <button
-              onClick={() => setShowQuestionsModal(false)}
-              className="w-full py-2 bg-[#2A2A2A] hover:bg-[#333333] text-white font-semibold rounded-xl text-xs transition-colors"
-            >
-              Close
-            </button>
+            <div>
+              <p className="font-bold text-white mb-0.5">How does the ₹350 delivery fee work?</p>
+              <p className="text-gray-400 leading-relaxed">The ₹350 fee is an optional doorstep service paid by customers within 5 km. It does not affect your daily car price.</p>
+            </div>
           </div>
+          <button
+            onClick={() => setShowQuestionsModal(false)}
+            className="w-full py-2 bg-[#2A2A2A] hover:bg-[#333333] text-white font-semibold rounded-xl text-xs transition-colors"
+          >
+            Close
+          </button>
         </div>
-      )}
+      </div>
+    )
+  }
 
-      {/* Shop Photo Image Cropper Modal */}
-      <ImageCropperModal
-        isOpen={isCroppingShopPhoto}
-        imageSrc={rawShopPhoto}
-        onCropComplete={async (cropped) => {
-          setShopPhoto(cropped);
-          setIsCroppingShopPhoto(false);
-          try {
-            const publicUrl = await uploadMediaToSupabase(cropped, 'shops');
-            setShopPhoto(publicUrl);
-            localStorage.setItem('ab_dealer_shop_photo', publicUrl);
-          } catch {
-            localStorage.setItem('ab_dealer_shop_photo', cropped);
-          }
-        }}
-        onCancel={() => {
-          setIsCroppingShopPhoto(false);
-        }}
-      />
-    </div>
+  {/* Shop Photo Image Cropper Modal */ }
+  <ImageCropperModal
+    isOpen={isCroppingShopPhoto}
+    imageSrc={rawShopPhoto}
+    onCropComplete={async (cropped) => {
+      setShopPhoto(cropped);
+      setIsCroppingShopPhoto(false);
+      try {
+        const publicUrl = await uploadMediaToSupabase(cropped, 'shops');
+        setShopPhoto(publicUrl);
+        localStorage.setItem('ab_dealer_shop_photo', publicUrl);
+      } catch {
+        localStorage.setItem('ab_dealer_shop_photo', cropped);
+      }
+    }}
+    onCancel={() => {
+      setIsCroppingShopPhoto(false);
+    }}
+  />
+    </div >
   );
 }
