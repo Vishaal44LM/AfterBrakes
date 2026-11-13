@@ -54,22 +54,38 @@ export default function Profile() {
   const [isDealer, setIsDealer] = useState<boolean>(() => {
     try {
       const userStr = localStorage.getItem('user');
-      const currentUserId = userStr ? JSON.parse(userStr)?.id : null;
-      const currentUserEmail = localStorage.getItem('auth_email');
+      if (userStr && JSON.parse(userStr)?.role === 'DEALER') return true;
+
       const cachedDealer = localStorage.getItem('ab_dealer_profile');
       if (cachedDealer) {
         const parsed = JSON.parse(cachedDealer);
-        const matchesUser = (currentUserId && parsed.userId === currentUserId) ||
-                            (currentUserEmail && parsed.email === currentUserEmail);
-        if (matchesUser) {
-          return parsed.applicationStatus === 'APPROVED';
+        if (parsed.applicationStatus === 'APPROVED' || parsed.businessName) {
+          return true;
+        }
+      }
+      const rawBranches = localStorage.getItem('ab_dealer_branches');
+      if (rawBranches) {
+        const branches = JSON.parse(rawBranches);
+        if (Array.isArray(branches) && branches.length > 0 && branches.some((b: any) => b.applicationStatus === 'APPROVED' || b.businessName)) {
+          return true;
         }
       }
     } catch {}
     return false;
   });
 
-  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(true);
+  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(() => {
+    try {
+      const userStr = localStorage.getItem('user');
+      if (userStr && JSON.parse(userStr)?.role === 'DEALER') return true;
+      const cachedDealer = localStorage.getItem('ab_dealer_profile');
+      if (cachedDealer) {
+        const parsed = JSON.parse(cachedDealer);
+        if (parsed.applicationStatus === 'APPROVED' || parsed.businessName) return true;
+      }
+    } catch {}
+    return false;
+  });
 
   useEffect(() => {
     const savedProfile = localStorage.getItem('ab_user_profile');
@@ -150,8 +166,11 @@ export default function Profile() {
 
   return (
     <div 
-      className="px-5 pt-6 min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative pb-20 animate-in fade-in duration-150 font-sans"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
+      className="px-5 pt-6 min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative animate-in fade-in duration-150 font-sans"
+      style={{ 
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12rem)'
+      }}
     >
       {/* Page heading */}
       <div className="w-full mb-5">

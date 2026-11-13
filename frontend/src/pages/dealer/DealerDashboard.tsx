@@ -1008,18 +1008,22 @@ export default function DealerDashboard() {
   };
 
   return (
-    <div
-      className="min-h-screen bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative pb-28"
-      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-    >
+    <div className="min-h-screen min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative">
 
       {/* Main Tab Content */}
-      <main ref={mainRef} className="flex-1 px-5 pt-8 pb-4 overflow-y-auto">
+      <main 
+        ref={mainRef} 
+        className="flex-1 px-5 pt-6 overflow-y-auto max-w-md mx-auto w-full"
+        style={{
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)',
+          paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12rem)'
+        }}
+      >
 
         {/* TAB 1: LISTINGS */}
         {activeTab === 'listings' && (
           <div className="space-y-4 animate-in fade-in">
-            <div className="w-full mb-6 flex justify-between items-center">
+            <div className="w-full mb-5 flex justify-between items-center">
               <div>
                 <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Listings</h1>
               </div>
@@ -1078,7 +1082,7 @@ export default function DealerDashboard() {
         {/* TAB 2: BOOKINGS */}
         {activeTab === 'bookings' && (
           <div className="space-y-4 animate-in fade-in">
-            <div className="w-full mb-6">
+            <div className="w-full mb-5">
               <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Fleet Bookings</h1>
             </div>
 
@@ -1294,7 +1298,7 @@ export default function DealerDashboard() {
         {/* TAB 3: CALENDAR */}
         {activeTab === 'calendar' && (
           <div className="space-y-4 animate-in fade-in">
-            <div className="w-full mb-6">
+            <div className="w-full mb-5">
               <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Booking Calendar</h1>
             </div>
 
@@ -1495,31 +1499,31 @@ export default function DealerDashboard() {
 
         {/* TAB 4: DEALER PROFILE */}
         {activeTab === 'profile' && (
-          <div className="space-y-4 animate-in fade-in font-['Manrope']">
+          <div className="space-y-4 animate-in fade-in">
             {showBranchView ? (
-              <div className="space-y-4 font-['Manrope']">
+              <div className="space-y-4">
                 {/* Back button */}
                 <button
                   type="button"
                   onClick={() => setShowBranchView(false)}
-                  className="inline-flex items-center gap-1.5 text-white font-['Manrope'] text-sm font-medium hover:text-gray-300 transition-colors"
+                  className="inline-flex items-center gap-1.5 text-white text-sm font-medium hover:text-gray-300 transition-colors"
                 >
                   <span>←</span>
                   <span>Back</span>
                 </button>
 
-                <div className="w-full mb-2">
-                  <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight font-['Manrope']">
+                <div className="w-full mb-5">
+                  <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">
                     Branch
                   </h1>
                 </div>
 
                 {/* Add Branch Card — minimalistic & compact */}
-                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 font-['Manrope'] shadow-md">
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-md">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h2 className="text-base font-semibold text-white font-['Manrope']">Add Branch</h2>
-                      <p className="text-xs text-gray-400 font-['Manrope'] mt-0.5">Register an additional shop or fleet</p>
+                      <h2 className="text-base font-semibold text-white">Add Branch</h2>
+                      <p className="text-xs text-gray-400 mt-0.5">Register an additional shop or fleet</p>
                     </div>
                     <button
                       type="button"
@@ -1527,7 +1531,7 @@ export default function DealerDashboard() {
                         const newBranchId = `branch-${Date.now()}`;
                         navigate(`/dealer/onboard?branch=new&branchId=${newBranchId}`);
                       }}
-                      className="px-4 py-2 bg-white text-black text-xs font-semibold rounded-xl hover:bg-gray-200 active:scale-95 transition-all font-['Manrope']"
+                      className="px-4 py-2 bg-white text-black text-xs font-semibold rounded-xl hover:bg-gray-200 active:scale-95 transition-all"
                     >
                       + Add
                     </button>
@@ -1536,9 +1540,9 @@ export default function DealerDashboard() {
 
                 {/* Manage Branch - Shown if 1 or more branches exist */}
                 {branches.length >= 1 && (
-                  <div className="w-full space-y-2.5 pt-3 font-['Manrope']">
+                  <div className="w-full space-y-2.5 pt-3">
                     <div className="px-1">
-                      <h2 className="text-sm font-semibold text-white tracking-wide font-['Manrope']">
+                      <h2 className="text-sm font-semibold text-white tracking-wide">
                         Manage Branch
                       </h2>
                     </div>
@@ -1553,7 +1557,7 @@ export default function DealerDashboard() {
                           <div
                             key={b.id}
                             onClick={() => handleBranchSelect(b)}
-                            className={`w-full p-3.5 rounded-xl border text-left cursor-pointer transition-all duration-200 font-['Manrope'] ${
+                            className={`w-full p-3.5 rounded-xl border text-left cursor-pointer transition-all duration-200 ${
                               isActive
                                 ? 'bg-[#181818] border-white/30 shadow-md'
                                 : 'bg-[#111111] border-gray-800 hover:border-gray-700 hover:bg-[#141414]'
@@ -1561,16 +1565,16 @@ export default function DealerDashboard() {
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0 flex-1">
-                                <div className="text-sm font-medium text-white font-['Manrope'] truncate">
+                                <div className="text-sm font-medium text-white truncate">
                                   {shopName}
                                 </div>
-                                <div className="text-xs text-gray-400 font-['Manrope'] mt-0.5 truncate">
+                                <div className="text-xs text-gray-400 mt-0.5 truncate">
                                   {locationText}
                                 </div>
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
                                 {isActive && (
-                                  <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/10 text-white font-['Manrope'] border border-white/20">
+                                  <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/10 text-white border border-white/20">
                                     Active
                                   </span>
                                 )}
@@ -1599,16 +1603,16 @@ export default function DealerDashboard() {
               </div>
             ) : (
               <>
-                <div className="w-full mb-6">
-                  <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight font-['Manrope']">Dealer Profile</h1>
+                <div className="w-full mb-5">
+                  <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Dealer Profile</h1>
                 </div>
 
                 {/* Business name card — clean typographic focus, rating, and verified partner */}
-                <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg font-['Manrope']">
-                  <h2 className="text-2xl sm:text-[26px] font-extrabold text-white tracking-tight text-center font-['Manrope']">
+                <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg mb-5">
+                  <h2 className="text-2xl font-bold text-white tracking-tight text-center">
                     {profile?.businessName || 'After Brakes'}
                   </h2>
-                  <span className="text-sm text-gray-500 mt-1.5 font-medium font-['Manrope']">
+                  <span className="text-xs text-gray-500 mt-1.5">
                     {[profile?.city, profile?.state].filter(Boolean).join(', ') || 'Chennai, Tamil Nadu'}
                   </span>
 
@@ -1635,33 +1639,33 @@ export default function DealerDashboard() {
                           );
                         })}
                       </div>
-                      <span className="text-xs font-bold text-white ml-0.5 font-['Manrope']">
+                      <span className="text-xs font-bold text-white ml-0.5">
                         {profile?.rating ? profile.rating.toFixed(1) : '0.0'}
                       </span>
                     </div>
                   </div>
 
-                  <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm font-['Manrope']">
+                  <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
                     Verified Partner
                   </span>
                 </div>
 
                 {/* Unified action list */}
-                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md font-['Manrope']">
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
 
                   {/* Branch */}
                   <button
                     type="button"
                     onClick={() => setShowBranchView(true)}
-                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
                   >
                     <div>
-                      <span className="text-sm font-semibold text-white block font-['Manrope']">Branch</span>
-                      <span className="text-[11px] text-gray-500 font-['Manrope']">
+                      <span className="text-sm font-semibold text-white block">Branch</span>
+                      <span className="text-[11px] text-gray-500">
                         {branches.length > 1 ? `${branches.length} branches registered` : 'Add or manage branches'}
                       </span>
                     </div>
-                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
+                    <span className="text-xs text-gray-500">→</span>
                   </button>
 
                   <div className="h-px bg-gray-800 mx-5" />
@@ -1669,26 +1673,24 @@ export default function DealerDashboard() {
                   {/* Business Information */}
                   <button
                     onClick={() => navigate('/dealer/onboard?edit=true')}
-                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
                   >
-                    <span className="text-sm font-semibold text-white font-['Manrope']">Business Information</span>
-                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
+                    <span className="text-sm font-semibold text-white">Business Information</span>
+                    <span className="text-xs text-gray-500">→</span>
                   </button>
-
-
 
                   <div className="h-px bg-gray-800 mx-5" />
 
                   {/* Legal */}
                   <button
                     onClick={() => navigate('/dealer/legal')}
-                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
                   >
                     <div>
-                      <span className="text-sm font-semibold text-white block font-['Manrope']">Legal</span>
-                      <span className="text-[11px] text-gray-500 font-['Manrope']">Privacy Policy &amp; Partner Terms</span>
+                      <span className="text-sm font-semibold text-white block">Legal</span>
+                      <span className="text-[11px] text-gray-500">Privacy Policy &amp; Partner Terms</span>
                     </div>
-                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
+                    <span className="text-xs text-gray-500">→</span>
                   </button>
 
                   <div className="h-px bg-gray-800 mx-5" />
@@ -1696,10 +1698,10 @@ export default function DealerDashboard() {
                   {/* Contact Us */}
                   <a
                     href="mailto:afterbrakes@gmail.com"
-                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors font-['Manrope']"
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors"
                   >
-                    <span className="text-sm font-semibold text-white font-['Manrope']">Contact Us</span>
-                    <span className="text-xs text-gray-500 font-['Manrope']">→</span>
+                    <span className="text-sm font-semibold text-white">Contact Us</span>
+                    <span className="text-xs text-gray-500">→</span>
                   </a>
 
                   <div className="h-px bg-gray-800 mx-5" />
@@ -1707,9 +1709,9 @@ export default function DealerDashboard() {
                   {/* Log out */}
                   <button
                     onClick={handleLogout}
-                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left font-['Manrope']"
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
                   >
-                    <span className="text-sm font-semibold text-red-400 font-['Manrope']">Log out</span>
+                    <span className="text-sm font-semibold text-red-400">Log out</span>
                   </button>
 
                   <div className="h-px bg-gray-800 mx-5" />
@@ -1717,9 +1719,9 @@ export default function DealerDashboard() {
                   {/* Delete account */}
                   <button
                     onClick={() => setShowDeleteAccountModal(true)}
-                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-red-500/10 active:bg-red-500/15 transition-colors text-left font-['Manrope']"
+                    className="w-full flex items-center justify-between px-5 py-4 hover:bg-red-500/10 active:bg-red-500/15 transition-colors text-left"
                   >
-                    <span className="text-sm font-semibold text-red-500 font-['Manrope']">Delete account</span>
+                    <span className="text-sm font-semibold text-red-500">Delete account</span>
                   </button>
                 </div>
               </>
@@ -1738,8 +1740,11 @@ export default function DealerDashboard() {
       )}
 
       {/* Floating Bottom Navigation Bar with EXACTLY 4 TABS matching specifications */}
-      <nav className="fixed bottom-6 left-0 right-0 z-50 px-4 pointer-events-none">
-        <div className="max-w-[340px] mx-auto bg-[#1C1C1C] rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
+      <nav 
+        className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
+      >
+        <div className="max-w-[340px] mx-auto bg-[#1C1C1C]/95 backdrop-blur-lg rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
           <ul className="flex justify-between items-center">
             {/* 1. Listings with FileText Icon */}
             <li className="flex-1">

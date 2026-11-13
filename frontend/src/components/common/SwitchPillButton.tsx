@@ -27,7 +27,10 @@ interface SwitchPillButtonProps {
 
 export default function SwitchPillButton({ label, onClick }: SwitchPillButtonProps) {
   return (
-    <div className="fixed bottom-[118px] left-0 right-0 z-50 flex justify-center px-4 pointer-events-none">
+    <div 
+      className="fixed left-0 right-0 z-50 flex justify-center px-4 pointer-events-none"
+      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)' }}
+    >
       <button
         onClick={onClick}
         type="button"

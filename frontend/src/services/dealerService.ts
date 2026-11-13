@@ -680,6 +680,15 @@ export const submitDealerApplication = async (branchId?: string) => {
   }
 
   try {
+    const userStr = localStorage.getItem('user');
+    if (userStr) {
+      const u = JSON.parse(userStr);
+      u.role = 'DEALER';
+      localStorage.setItem('user', JSON.stringify(u));
+    }
+  } catch {}
+
+  try {
     const res = await axios.post(`${API_URL}/dealer/onboarding/submit`, {}, { headers: getAuthHeaders() });
     if (res.data?.success && res.data.dealer) {
       const merged = { ...(currentDealer || {}), ...res.data.dealer, applicationStatus: 'APPROVED' };
