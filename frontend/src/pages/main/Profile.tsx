@@ -51,7 +51,7 @@ export default function Profile() {
     return 'Your Profile';
   });
 
-  const [isDealer, setIsDealer] = useState<boolean>(() => {
+  const checkIsDealerLocally = (): boolean => {
     try {
       const userStr = localStorage.getItem('user');
       if (userStr && JSON.parse(userStr)?.role === 'DEALER') return true;
@@ -59,7 +59,7 @@ export default function Profile() {
       const cachedDealer = localStorage.getItem('ab_dealer_profile');
       if (cachedDealer) {
         const parsed = JSON.parse(cachedDealer);
-        if (parsed.applicationStatus === 'APPROVED' || parsed.businessName) {
+        if (parsed.applicationStatus === 'APPROVED' || parsed.businessName || parsed.id) {
           return true;
         }
       }
@@ -70,22 +70,19 @@ export default function Profile() {
           return true;
         }
       }
-    } catch {}
-    return false;
-  });
-
-  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(() => {
-    try {
-      const userStr = localStorage.getItem('user');
-      if (userStr && JSON.parse(userStr)?.role === 'DEALER') return true;
-      const cachedDealer = localStorage.getItem('ab_dealer_profile');
-      if (cachedDealer) {
-        const parsed = JSON.parse(cachedDealer);
-        if (parsed.applicationStatus === 'APPROVED' || parsed.businessName) return true;
+      const rawVehicles = localStorage.getItem('ab_dealer_vehicles');
+      if (rawVehicles) {
+        const vehicles = JSON.parse(rawVehicles);
+        if (Array.isArray(vehicles) && vehicles.length > 0) {
+          return true;
+        }
       }
     } catch {}
     return false;
-  });
+  };
+
+  const [isDealer, setIsDealer] = useState<boolean>(() => checkIsDealerLocally());
+  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(() => checkIsDealerLocally());
 
   useEffect(() => {
     const savedProfile = localStorage.getItem('ab_user_profile');
@@ -126,12 +123,14 @@ export default function Profile() {
       setHasCheckedDealer(true);
       if (res.isDealer && res.dealer && res.dealer.applicationStatus === 'APPROVED') {
         setIsDealer(true);
-      } else {
+      } else if (!checkIsDealerLocally()) {
         setIsDealer(false);
       }
     }).catch(() => {
       setHasCheckedDealer(true);
-      setIsDealer(false);
+      if (!checkIsDealerLocally()) {
+        setIsDealer(false);
+      }
     });
   }, []);
 
@@ -269,6 +268,9 @@ export default function Profile() {
           <span className="text-sm font-semibold text-red-500">Delete account</span>
         </button>
       </div>
+
+      {/* Clearance spacer to prevent floating switch button from obscuring buttons */}
+      <div className="w-full h-24 shrink-0 pointer-events-none" aria-hidden="true" />
 
       {/* Floating Switch to Dealer Button */}
       {isDealer && (

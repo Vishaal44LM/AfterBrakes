@@ -411,7 +411,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                       
                     </div>
                     <span className="text-[11px] text-gray-500">
-                      Must be paid directly to host at delivery • Refundable upon return
+                      Refundable upon return
                     </span>
                   </div>
                   <div className="col-span-3 text-center text-gray-600 font-medium">

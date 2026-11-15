@@ -19,11 +19,11 @@ export default function DealerView({
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredCars = useMemo(() => {
-    const unbookedCars = dealer.cars.filter(c => !c.isBooked);
+    const allCars = dealer.cars;
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return unbookedCars;
+    if (!query) return allCars;
 
-    return unbookedCars.filter(car => {
+    return allCars.filter(car => {
       const fullTitle = `${car.manufacturer} ${car.model}`.toLowerCase();
       const manufacturer = car.manufacturer.toLowerCase();
       const model = car.model.toLowerCase();

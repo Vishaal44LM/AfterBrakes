@@ -585,8 +585,31 @@ export const getDealerVehicles = async (): Promise<VehicleListing[]> => {
     const res = await axios.get(`${API_URL}/dealer/vehicles`, { headers: getAuthHeaders() });
     if (res.data?.success && Array.isArray(res.data.vehicles)) {
       const serverVehicles = res.data.vehicles.filter((v: VehicleListing) => !DEMO_VEHICLE_IDS.has(v.id));
-      localStorage.setItem('ab_dealer_vehicles', JSON.stringify(serverVehicles));
-      return serverVehicles;
+      if (serverVehicles.length > 0) {
+        // Merge server and local listings so vehicles never vanish
+        const mergedMap = new Map<string, VehicleListing>();
+        localList.forEach((v: VehicleListing) => mergedMap.set(v.id, v));
+        serverVehicles.forEach((v: VehicleListing) => mergedMap.set(v.id, v));
+        const merged = Array.from(mergedMap.values());
+        localStorage.setItem('ab_dealer_vehicles', JSON.stringify(merged));
+        return merged;
+      } else if (localList.length > 0) {
+        // Server memory was empty, preserve local vehicles and sync to server
+        const token = localStorage.getItem('token');
+        const cachedProfile = localStorage.getItem('ab_dealer_profile');
+        if (cachedProfile) {
+          try {
+            const profile = JSON.parse(cachedProfile);
+            axios.post(`${API_URL}/dealer/sync`, { profile, vehicles: localList }, {
+              headers: {
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                ...(profile?.id ? { 'x-dealer-id': profile.id } : {})
+              }
+            }).catch(() => {});
+          } catch {}
+        }
+        return localList;
+      }
     }
   } catch (e) {
     console.warn('API error fetching vehicles, returning local cache', e);
@@ -1005,19 +1028,18 @@ export const getDealerBookings = async (status?: string): Promise<DealerBooking[
     }
   } catch (err) {}
 
-  // Deduplicate any duplicate bookings across backendList by vehicle & customer and compute accurate status
-  const seenKeys = new Set<string>();
+  // Deduplicate bookings strictly by booking ID/reference so different trips/statuses never vanish
+  const seenBookingIds = new Set<string>();
   const deduplicatedList = backendList
     .filter(b => !DEMO_BOOKING_IDS.has(b.id) && !DEMO_VEHICLE_IDS.has(b.vehicleId))
     .map(b => ({
       ...b,
       status: computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status)
     })).filter(b => {
-      const custKey = (b.customerName || '').toLowerCase().trim();
-      const vehKey = b.vehicleId || b.vehicle?.id || '';
-      const key = `${vehKey}_${custKey}`;
-      if (seenKeys.has(key)) return false;
-      seenKeys.add(key);
+      const idKey = b.id || b.bookingReference;
+      if (!idKey) return true;
+      if (seenBookingIds.has(idKey)) return false;
+      seenBookingIds.add(idKey);
       return true;
     });
 

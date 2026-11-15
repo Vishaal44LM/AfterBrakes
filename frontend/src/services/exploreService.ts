@@ -112,7 +112,7 @@ export const searchDealers = async (
       if (Array.isArray(vehicles)) {
         vehicles = vehicles.filter((v: any) => !DEMO_VEHICLE_IDS.has(v.id));
       }
-      if (profile && profile.applicationStatus === 'APPROVED') {
+      if (profile && (profile.applicationStatus === 'APPROVED' || profile.businessName || profile.id)) {
         const token = localStorage.getItem('token');
         axios.post(`${API_URL}/dealer/sync`, { profile, vehicles }, {
           headers: {
@@ -271,7 +271,7 @@ function getLocalDealersFallback(
         const bl = JSON.parse(cachedBranches);
         if (Array.isArray(bl)) {
           bl.forEach(b => {
-            if (b && b.applicationStatus === 'APPROVED') candidateProfiles.push(b);
+            if (b && (b.applicationStatus === 'APPROVED' || b.businessName || b.id)) candidateProfiles.push(b);
           });
         }
       } catch {}
@@ -279,8 +279,21 @@ function getLocalDealersFallback(
     if (cachedProfile) {
       try {
         const cp = JSON.parse(cachedProfile);
-        if (cp && cp.applicationStatus === 'APPROVED' && !candidateProfiles.some(p => p.id === cp.id)) {
+        if (cp && (cp.applicationStatus === 'APPROVED' || cp.businessName || cp.id) && !candidateProfiles.some(p => p.id === cp.id)) {
           candidateProfiles.unshift(cp);
+        }
+      } catch {}
+    }
+
+    if (candidateProfiles.length === 0 && cachedVehicles) {
+      try {
+        const parsedV = JSON.parse(cachedVehicles);
+        if (Array.isArray(parsedV) && parsedV.length > 0) {
+          candidateProfiles.push({
+            id: parsedV[0].dealerId || 'dealer-main',
+            businessName: parsedV[0].dealerName || 'After Brakes Partner',
+            applicationStatus: 'APPROVED'
+          });
         }
       } catch {}
     }

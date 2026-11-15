@@ -90,7 +90,7 @@ export default function CarCard({
     setCurrentImage(prev => (prev === photos.length - 1 ? 0 : prev + 1));
   };
 
-  if (car.isBooked || car.availabilityStatus === 'MAINTENANCE') {
+  if (car.availabilityStatus === 'MAINTENANCE') {
     return null;
   }
 
@@ -124,6 +124,7 @@ export default function CarCard({
           alt={`${car.manufacturer} ${car.model}`}
           loading="eager"
           decoding="async"
+          {...({ fetchPriority: 'high' } as any)}
           className="w-full h-full object-cover transition-opacity duration-150"
         />
 

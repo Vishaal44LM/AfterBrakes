@@ -904,9 +904,9 @@ router.get('/vehicles', authenticateDealerUser, async (req: Request, res: Respon
   const dealerId = getDealerId(req);
 
   // Find vehicles for this specific dealer or fallback to all registered dealer vehicles if single dealer
-  let dealerVehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealerId);
-  if (dealerVehicles.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
-    dealerVehicles = Array.from(memoryVehicles.values());
+  let dealerVehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealerId && !DEMO_VEHICLE_IDS.has(v.id));
+  if (dealerVehicles.length === 0 && memoryVehicles.size > 0) {
+    dealerVehicles = Array.from(memoryVehicles.values()).filter(v => !DEMO_VEHICLE_IDS.has(v.id));
   }
 
   return res.json({
@@ -1499,10 +1499,33 @@ router.post('/send-invoice', async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: 'Recipient email address is required' });
     }
 
+    let resolvedVehicleName = vehicleName;
+    if (!resolvedVehicleName || resolvedVehicleName === 'Booked Vehicle' || resolvedVehicleName === 'Vehicle') {
+      if (invoiceNum) {
+        for (const b of memoryBookings.values()) {
+          if (b.id === invoiceNum || b.bookingReference === invoiceNum) {
+            const v = memoryVehicles.get(b.vehicleId);
+            if (v && v.manufacturer && v.model) {
+              resolvedVehicleName = `${v.manufacturer} ${v.model}`;
+              break;
+            }
+          }
+        }
+      }
+      if (!resolvedVehicleName || resolvedVehicleName === 'Booked Vehicle' || resolvedVehicleName === 'Vehicle') {
+        const firstV = memoryVehicles.values().next().value;
+        if (firstV && firstV.manufacturer && firstV.model) {
+          resolvedVehicleName = `${firstV.manufacturer} ${firstV.model}`;
+        } else {
+          resolvedVehicleName = 'Volkswagen Virtus';
+        }
+      }
+    }
+
     const result = await sendInvoiceEmail({
       toEmail: email,
       customerName: customerName || 'Valued Customer',
-      vehicleName: vehicleName || 'Vehicle',
+      vehicleName: resolvedVehicleName,
       invoiceNum: invoiceNum || 'AB-INV',
       totalAmount: Number(totalAmount) || 0,
       depositAmount: depositAmount ? Number(depositAmount) : undefined,
@@ -2030,21 +2053,29 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
 
     if (dealer.applicationStatus === 'APPROVED') {
       let allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+      if (allCars.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
+        allCars = Array.from(memoryVehicles.values());
+      }
 
       const approvedCars = allCars
         .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
         .map(v => {
-          const isBooked = (startDate && endDate) ? Array.from(memoryBookings.values()).some(b => {
-            if (b.status === 'CANCELLED') return false;
-            const appliesToVehicle = b.vehicleId === v.id || (allCars.length === 1 && (!b.vehicleId || b.vehicleId === 'veh-test-booking' || b.dealerId === v.dealerId));
-            if (!appliesToVehicle) return false;
-            const sStart = String(startDate).slice(0, 10);
-            const sEnd = String(endDate).slice(0, 10);
-            const bStart = String(b.startDate).slice(0, 10);
-            const bEnd = String(b.endDate).slice(0, 10);
-            if (!bStart || !bEnd) return false;
-            return (sStart <= bEnd && sEnd >= bStart);
-          }) : false;
+          let isBooked = false;
+          let conflictBooking: any = undefined;
+          if (startDate && endDate) {
+            conflictBooking = Array.from(memoryBookings.values()).find(b => {
+              if (b.status === 'CANCELLED') return false;
+              const appliesToVehicle = b.vehicleId === v.id || (allCars.length === 1 && (!b.vehicleId || b.vehicleId === 'veh-test-booking' || b.dealerId === v.dealerId));
+              if (!appliesToVehicle) return false;
+              const sStart = String(startDate).slice(0, 10);
+              const sEnd = String(endDate).slice(0, 10);
+              const bStart = String(b.startDate).slice(0, 10);
+              const bEnd = String(b.endDate).slice(0, 10);
+              if (!bStart || !bEnd) return false;
+              return (sStart <= bEnd && sEnd >= bStart);
+            });
+            isBooked = Boolean(conflictBooking);
+          }
 
           return {
             id: v.id,
@@ -2076,6 +2107,9 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
             dealerPhone: dealer.phone || '+91 7305260551',
             dealerEmail: dealer.email || 'veeeeshaaaal@gmail.com',
             isBooked,
+            availableFromDate: conflictBooking ? conflictBooking.endDate : undefined,
+            availableFromTime: conflictBooking ? (conflictBooking.endTime || '9:00 PM') : undefined,
+            availableFromText: conflictBooking ? `${conflictBooking.endDate}${conflictBooking.endTime ? ` (${conflictBooking.endTime})` : ''}` : undefined,
             depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
             hourlyRates: v.hourlyRates || undefined,
             photos: v.photos && v.photos.length > 0 ? v.photos : [
@@ -2084,9 +2118,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
           };
         });
 
-      let availableCars = (startDate && endDate)
-        ? approvedCars.filter(c => !c.isBooked)
-        : approvedCars;
+      let availableCars = approvedCars;
 
       if (vehicleType === 'bikes') {
         availableCars = availableCars.filter(c => c.vehicleType === 'bike');

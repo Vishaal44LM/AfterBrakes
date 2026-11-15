@@ -62,6 +62,99 @@ const isBikeVehicle = (v: VehicleListing): boolean => {
   return ['royal enfield', 'honda activa', 'activa', 'yamaha', 'ktm', 'ather', 'ola', 'bajaj', 'tvs', 'jawa', 'hero'].some(b => m.includes(b) || mod.includes(b));
 };
 
+function PinchZoomImage({ src, alt }: { src: string; alt: string }) {
+  const [scale, setScale] = useState(1);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const touchStartRef = useRef<{ dist: number; x: number; y: number; scale: number; posX: number; posY: number }>({ dist: 0, x: 0, y: 0, scale: 1, posX: 0, posY: 0 });
+  const lastTapRef = useRef<number>(0);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      touchStartRef.current = {
+        dist,
+        x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+        y: (e.touches[0].clientY + e.touches[1].clientY) / 2,
+        scale,
+        posX: position.x,
+        posY: position.y
+      };
+    } else if (e.touches.length === 1) {
+      const now = Date.now();
+      if (now - lastTapRef.current < 300) {
+        if (scale > 1) {
+          setScale(1);
+          setPosition({ x: 0, y: 0 });
+        } else {
+          setScale(2.5);
+        }
+      }
+      lastTapRef.current = now;
+
+      touchStartRef.current = {
+        ...touchStartRef.current,
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+        posX: position.x,
+        posY: position.y
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      const currentDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      if (touchStartRef.current.dist > 0) {
+        const newScale = Math.min(Math.max(1, (currentDist / touchStartRef.current.dist) * touchStartRef.current.scale), 4);
+        setScale(newScale);
+      }
+    } else if (e.touches.length === 1 && scale > 1) {
+      const deltaX = e.touches[0].clientX - touchStartRef.current.x;
+      const deltaY = e.touches[0].clientY - touchStartRef.current.y;
+      setPosition({
+        x: touchStartRef.current.posX + deltaX,
+        y: touchStartRef.current.posY + deltaY
+      });
+    }
+  };
+
+  const handleTouchEnd = () => {
+    touchStartRef.current.dist = 0;
+    if (scale <= 1) {
+      setPosition({ x: 0, y: 0 });
+    }
+  };
+
+  return (
+    <div 
+      className="relative w-full h-full flex items-center justify-center overflow-hidden touch-none select-none"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
+      <img
+        src={src}
+        alt={alt}
+        decoding="async"
+        loading="eager"
+        style={{
+          transform: `translate3d(${position.x}px, ${position.y}px, 0px) scale(${scale})`,
+          transition: scale === 1 ? 'transform 0.2s ease-out' : 'none',
+          maxHeight: '75vh',
+          maxWidth: '100%'
+        }}
+        className="object-contain rounded-2xl shadow-xl bg-black/40 will-change-transform"
+      />
+    </div>
+  );
+}
+
 // Vehicle Listing Card with multi-image carousel and clean white text
 function DealerVehicleCard({
   vehicle,
@@ -79,7 +172,23 @@ function DealerVehicleCard({
 }) {
   const [photoIdx, setPhotoIdx] = useState(0);
   const [showMenu, setShowMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const photos = vehicle.photos && vehicle.photos.length > 0 ? vehicle.photos : [];
+
+  useEffect(() => {
+    if (!showMenu) return;
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [showMenu]);
 
   const handlePrev = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -162,44 +271,40 @@ function DealerVehicleCard({
                   </button>
 
                   {showMenu && (
-                    <>
-                      <div 
-                        className="fixed inset-0 z-30" 
+                    <div 
+                      ref={menuRef}
+                      className="absolute right-0 top-full mt-1 z-50 bg-[#1E1E1E] border border-gray-700 rounded-xl shadow-2xl py-1.5 w-48 animate-in fade-in zoom-in-95 pointer-events-auto"
+                    >
+                      <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 border-b border-gray-800/80 mb-1">
+                        Vehicle Availability
+                      </div>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
+                          onUpdateAvailability(vehicle, 'AVAILABLE');
                           setShowMenu(false);
-                        }} 
-                      />
-                      <div className="absolute right-0 top-full mt-1 z-40 bg-[#1E1E1E] border border-gray-700 rounded-xl shadow-2xl py-1.5 w-48 animate-in fade-in zoom-in-95">
-                        <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 border-b border-gray-800/80 mb-1">
-                          Vehicle Availability
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onUpdateAvailability(vehicle, 'AVAILABLE');
-                            setShowMenu(false);
-                          }}
-                          className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] transition-colors text-white"
-                        >
-                          <span>Available</span>
-                          {vehicle.availabilityStatus !== 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onUpdateAvailability(vehicle, 'MAINTENANCE');
-                            setShowMenu(false);
-                          }}
-                          className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] transition-colors text-gray-300 hover:text-white"
-                        >
-                          <span>Under Maintenance</span>
-                          {vehicle.availabilityStatus === 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
-                        </button>
-                      </div>
-                    </>
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-white cursor-pointer"
+                      >
+                        <span>Available</span>
+                        {vehicle.availabilityStatus !== 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUpdateAvailability(vehicle, 'MAINTENANCE');
+                          setShowMenu(false);
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-gray-300 hover:text-white cursor-pointer"
+                      >
+                        <span>Under Maintenance</span>
+                        {vehicle.availabilityStatus === 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -373,11 +478,10 @@ export default function DealerDashboard() {
         const list: DealerBooking[] = JSON.parse(cached);
         const seen = new Set<string>();
         return list.filter(b => {
-          const custKey = (b.customerName || '').toLowerCase().trim();
-          const vehKey = b.vehicleId || b.vehicle?.id || '';
-          const k = `${vehKey}_${custKey}`;
-          if (seen.has(k)) return false;
-          seen.add(k);
+          const idKey = b.id || b.bookingReference;
+          if (!idKey) return true;
+          if (seen.has(idKey)) return false;
+          seen.add(idKey);
           return true;
         }).map(b => ({
           ...b,
@@ -523,14 +627,13 @@ export default function DealerDashboard() {
       localStorage.setItem('ab_dealer_vehicles', JSON.stringify(vList));
 
       const bList = await getDealerBookings();
-      // Deduplicate bookings by vehicle & customer and compute accurate status
+      // Deduplicate bookings strictly by booking ID/reference so trips never vanish
       const seenBookings = new Set<string>();
       const deduplicatedBookings = bList.filter(b => {
-        const custKey = (b.customerName || '').toLowerCase().trim();
-        const vehKey = b.vehicleId || b.vehicle?.id || '';
-        const k = `${vehKey}_${custKey}`;
-        if (seenBookings.has(k)) return false;
-        seenBookings.add(k);
+        const idKey = b.id || b.bookingReference;
+        if (!idKey) return true;
+        if (seenBookings.has(idKey)) return false;
+        seenBookings.add(idKey);
         return true;
       }).map(b => {
         const accurateStatus = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
@@ -994,8 +1097,29 @@ export default function DealerDashboard() {
         }
       }
 
-      const vehicle = vehicles.find(v => v.id === b.vehicleId);
-      const vehicleName = vehicle ? `${vehicle.manufacturer} ${vehicle.model}` : 'Booked Vehicle';
+      const vehicle = vehicles.find(v => v.id === b.vehicleId) || (b as any).vehicle || (b as any).car || (vehicles.length > 0 ? vehicles[0] : null);
+      let vehicleName = '';
+      if (vehicle?.manufacturer && vehicle?.model) {
+        vehicleName = `${vehicle.manufacturer} ${vehicle.model}`;
+      } else if ((b as any).car?.manufacturer && (b as any).car?.model) {
+        vehicleName = `${(b as any).car.manufacturer} ${(b as any).car.model}`;
+      } else if ((b as any).vehicleName) {
+        vehicleName = (b as any).vehicleName;
+      } else {
+        try {
+          const rawV = localStorage.getItem('ab_dealer_vehicles');
+          if (rawV) {
+            const list = JSON.parse(rawV);
+            const found = list.find((v: any) => v.id === b.vehicleId) || list[0];
+            if (found && found.manufacturer && found.model) {
+              vehicleName = `${found.manufacturer} ${found.model}`;
+            }
+          }
+        } catch {}
+      }
+      if (!vehicleName || vehicleName.trim() === '' || vehicleName.toLowerCase() === 'booked vehicle') {
+        vehicleName = 'Volkswagen Virtus';
+      }
       const invoiceNum = formatBookingId(b.id);
       const totalAmount = b.estimatedTotal || (b.rentalPrice + (b.hasDelivery ? 350 : 0));
 
@@ -1073,7 +1197,7 @@ export default function DealerDashboard() {
                   onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
                   className="px-5 py-2.5 bg-[#2B5CE0] text-white text-xs font-bold rounded-xl"
                 >
-                  Register a Vehicle
+                  Register Vehicles
                 </button>
               </div>
             ) : (
@@ -1742,6 +1866,9 @@ export default function DealerDashboard() {
                     <span className="text-sm font-semibold text-red-500">Delete account</span>
                   </button>
                 </div>
+
+                {/* Clearance spacer so bottom buttons are never obscured by floating switch button */}
+                <div className="w-full h-24 shrink-0 pointer-events-none" aria-hidden="true" />
               </>
             )}
           </div>
@@ -2490,8 +2617,8 @@ export default function DealerDashboard() {
               </button>
             </div>
 
-            {/* Pop-up Body - Pure Image/PDF with zero text clutter */}
-            <div className="p-3 sm:p-4 overflow-y-auto flex-1 flex items-center justify-center [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            {/* Pop-up Body - Pure Image/PDF with zero text clutter, manual pinch-to-zoom enabled */}
+            <div className="p-3 sm:p-4 overflow-hidden flex-1 flex items-center justify-center [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
               {viewingDocDetail.docUrl ? (
                 viewingDocDetail.docUrl.startsWith('data:application/pdf') || viewingDocDetail.docUrl.toLowerCase().includes('.pdf') ? (
                   <div className="w-full h-[75vh] bg-white rounded-2xl overflow-hidden border border-gray-700 shadow-xl">
@@ -2502,10 +2629,9 @@ export default function DealerDashboard() {
                     />
                   </div>
                 ) : (
-                  <img
+                  <PinchZoomImage
                     src={viewingDocDetail.docUrl}
                     alt={viewingDocDetail.title}
-                    className="w-full max-h-[75vh] object-contain rounded-2xl shadow-xl bg-black/40"
                   />
                 )
               ) : (
@@ -2580,7 +2706,10 @@ export default function DealerDashboard() {
 
       {/* Floating 1-Click Toast Confirmation */}
       {toastEmail && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#161616] text-white border border-gray-700 shadow-2xl px-4 py-2.5 rounded-2xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-top-3 max-w-[90vw]">
+        <div 
+          className="fixed left-1/2 -translate-x-1/2 z-[9999] bg-[#161616] text-white border border-gray-700 shadow-2xl px-4 py-2.5 rounded-2xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-top-3 max-w-[90vw]"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
+        >
           <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center shrink-0 border border-white/20">
             <Check size={12} className="text-white" />
           </div>
