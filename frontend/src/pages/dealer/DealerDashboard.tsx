@@ -1881,7 +1881,7 @@ export default function DealerDashboard() {
                 </div>
 
                 {/* Clearance spacer so bottom buttons are never obscured by floating switch button */}
-                <div className="w-full h-24 shrink-0 pointer-events-none" aria-hidden="true" />
+                <div className="w-full h-32 shrink-0 pointer-events-none" aria-hidden="true" />
               </>
             )}
           </div>

@@ -270,7 +270,7 @@ export default function Profile() {
       </div>
 
       {/* Clearance spacer to prevent floating switch button from obscuring buttons */}
-      <div className="w-full h-24 shrink-0 pointer-events-none" aria-hidden="true" />
+      <div className="w-full h-32 shrink-0 pointer-events-none" aria-hidden="true" />
 
       {/* Floating Switch to Dealer Button */}
       {isDealer && (
