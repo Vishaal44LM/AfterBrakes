@@ -50,6 +50,8 @@ function App() {
     // If we are returning from Google OAuth, skip the preloader
     if (window.location.search.includes('token=') || window.location.search.includes('error=')) {
       setLoading(false);
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+      document.body.style.backgroundColor = '#1E1E1E';
       const metaThemeColor = document.querySelector('meta[name="theme-color"]');
       if (metaThemeColor) {
         metaThemeColor.setAttribute('content', '#1E1E1E');
@@ -65,6 +67,8 @@ function App() {
     // then trigger smooth exit fade at 1650ms
     const exitTimer = setTimeout(() => {
       setIsExiting(true);
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+      document.body.style.backgroundColor = '#1E1E1E';
       const metaThemeColor = document.querySelector('meta[name="theme-color"]');
       if (metaThemeColor) {
         metaThemeColor.setAttribute('content', '#1E1E1E');
@@ -74,6 +78,8 @@ function App() {
     // Completely unmount after the 500ms exit fade completes
     const doneTimer = setTimeout(() => {
       setLoading(false);
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+      document.body.style.backgroundColor = '#1E1E1E';
       const metaThemeColor = document.querySelector('meta[name="theme-color"]');
       if (metaThemeColor) {
         metaThemeColor.setAttribute('content', '#1E1E1E');

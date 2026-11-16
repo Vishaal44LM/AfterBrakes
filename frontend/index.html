@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="background-color: #2B5CE0;">
   <head>
     <meta charset="UTF-8" />
     <!-- Favicons & Mobile Icons -->
@@ -11,9 +11,9 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=8" />
     <link rel="manifest" href="/site.webmanifest?v=8" />
 
-    <!-- Browser & PWA Theme Colors (Default to dark background so page transitions never flash blue) -->
-    <meta name="theme-color" content="#1E1E1E" />
-    <meta name="msapplication-TileColor" content="#1E1E1E" />
+    <!-- Browser & PWA Theme Colors (Starts with #2B5CE0 during splash, transitions to #1E1E1E upon entrance) -->
+    <meta name="theme-color" content="#2B5CE0" />
+    <meta name="msapplication-TileColor" content="#2B5CE0" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="After Brakes" />
@@ -34,9 +34,9 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   </head>
-  <body style="margin: 0; background-color: #1E1E1E;">
+  <body style="margin: 0; background-color: #2B5CE0;">
     <div id="root">
-      <div id="initial-splash" style="position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;z-index:9999;background-color:#2B5CE0;"></div>
+      <div id="initial-splash" style="position:fixed;top:0;left:0;right:0;bottom:-120px;width:100%;height:calc(100% + 120px);z-index:99999;background-color:#2B5CE0;"></div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

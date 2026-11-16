@@ -14,11 +14,24 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
       metaThemeColor.setAttribute('content', '#2B5CE0');
     }
 
+    // Set document root and body background to #2B5CE0 so no black borders or gaps appear on mobile
+    document.documentElement.style.backgroundColor = '#2B5CE0';
+    document.body.style.backgroundColor = '#2B5CE0';
+
     // Smoothly trigger the entrance zoom & fade in
     const timer = setTimeout(() => {
       setEntered(true);
     }, 40);
-    return () => clearTimeout(timer);
+
+    return () => {
+      clearTimeout(timer);
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+      document.body.style.backgroundColor = '#1E1E1E';
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', '#1E1E1E');
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -27,12 +40,14 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
       if (metaThemeColor) {
         metaThemeColor.setAttribute('content', '#1E1E1E');
       }
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+      document.body.style.backgroundColor = '#1E1E1E';
     }
   }, [isExiting]);
 
   return (
     <div
-      className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#2B5CE0] transition-opacity duration-500 ease-in-out ${
+      className={`fixed z-[99999] flex items-center justify-center bg-[#2B5CE0] transition-opacity duration-500 ease-in-out select-none ${
         isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{
@@ -40,9 +55,10 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
         top: 0,
         left: 0,
         right: 0,
-        bottom: 0,
-        width: '100vw',
-        height: '100dvh',
+        bottom: '-120px',
+        paddingBottom: '120px',
+        width: '100%',
+        minHeight: '100vh',
         backgroundColor: '#2B5CE0',
       }}
     >
