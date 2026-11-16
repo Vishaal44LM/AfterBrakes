@@ -242,16 +242,51 @@ export default function Explore() {
       >
         {!hasSearched ? (
           <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4 select-none">
-            {/* 0% Platform Fee 4x4 Truck Illustration */}
-            <div className="w-full max-w-[280px] sm:max-w-[300px] flex items-center justify-center mb-6">
+            {/* 0% Platform Fee 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
+            <div className="relative w-full max-w-[280px] sm:max-w-[310px] aspect-[280/152] flex items-center justify-center mb-6 select-none">
               <img
-                src="/assets/explore-hero.png"
-                alt="0% platform fee - Find your ride"
+                src="/assets/explore-truck.png"
+                alt="Find your ride"
                 loading="eager"
                 decoding="async"
                 fetchPriority="high"
-                className="w-full h-auto object-contain"
+                className="absolute inset-0 w-full h-full object-contain pointer-events-none"
               />
+              <svg
+                viewBox="0 0 280 152"
+                className="absolute inset-0 w-full h-full pointer-events-none"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                {/* Left spark rays */}
+                <line x1="43" y1="20" x2="55" y2="30" stroke="white" strokeWidth="3" strokeLinecap="round" />
+                <line x1="38" y1="36" x2="52" y2="36" stroke="white" strokeWidth="3" strokeLinecap="round" />
+
+                {/* Right spark rays */}
+                <line x1="237" y1="30" x2="249" y2="20" stroke="white" strokeWidth="3" strokeLinecap="round" />
+                <line x1="240" y1="36" x2="254" y2="36" stroke="white" strokeWidth="3" strokeLinecap="round" />
+
+                {/* Support poles */}
+                <line x1="73" y1="46" x2="73" y2="88" stroke="#8E97A6" strokeWidth="2.2" strokeLinecap="round" />
+                <line x1="212" y1="46" x2="212" y2="88" stroke="#8E97A6" strokeWidth="2.2" strokeLinecap="round" />
+
+                {/* Vibrant Blue Pill Sign */}
+                <rect x="64" y="17" width="160" height="39" rx="11" fill="#2B5CE0" />
+
+                {/* Razor-Sharp Vector Text */}
+                <text
+                  x="144"
+                  y="42"
+                  fill="white"
+                  fontFamily="Manrope, sans-serif"
+                  fontSize="15"
+                  fontWeight="800"
+                  textAnchor="middle"
+                  letterSpacing="-0.01em"
+                >
+                  0% platform fee
+                </text>
+              </svg>
             </div>
 
             {/* Find your ride . Title */}
