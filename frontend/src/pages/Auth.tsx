@@ -91,12 +91,6 @@ export default function Auth() {
     }
 
     if (token) {
-      // Clear any prior dealer state from other accounts
-      localStorage.removeItem('ab_dealer_profile');
-      localStorage.removeItem('ab_dealer_shop_photo');
-      localStorage.removeItem('ab_active_branch_id');
-      localStorage.removeItem('ab_dealer_branches');
-
       // Store the token
       localStorage.setItem('token', token);
 
@@ -121,8 +115,29 @@ export default function Auth() {
         }
       } catch {}
 
-      // Navigate to explore
-      window.location.replace('/explore');
+      // Resolve dealer status before redirect so new browser session knows role immediately
+      axios.get(`${API_URL}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 2500
+      }).then((res) => {
+        if (res.data?.isDealer || res.data?.role === 'DEALER') {
+          const uStr = localStorage.getItem('user');
+          const u = uStr ? JSON.parse(uStr) : {};
+          localStorage.setItem('user', JSON.stringify({ ...u, role: 'DEALER', isDealer: true }));
+          if (res.data.dealer) {
+            localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
+            if (res.data.dealer.shopPhoto) {
+              localStorage.setItem('ab_dealer_shop_photo', res.data.dealer.shopPhoto);
+            }
+            if (res.data.dealer.id) {
+              localStorage.setItem('ab_active_branch_id', res.data.dealer.id);
+            }
+          }
+        }
+        window.location.replace('/explore');
+      }).catch(() => {
+        window.location.replace('/explore');
+      });
       return;
     }
 
@@ -150,16 +165,38 @@ export default function Auth() {
       const token = res.data.token;
       const verifiedEmail = res.data.user?.email || email.trim();
       const verifiedName = res.data.user?.name || sessionStorage.getItem('pending_auth_name');
+      const isDealer = Boolean(res.data.isDealer || res.data.user?.role === 'DEALER' || res.data.user?.isDealer);
+      const dealerData = res.data.dealer;
 
-      // Clear any prior dealer state from other accounts
-      localStorage.removeItem('ab_dealer_profile');
-      localStorage.removeItem('ab_dealer_shop_photo');
-      localStorage.removeItem('ab_active_branch_id');
-      localStorage.removeItem('ab_dealer_branches');
+      if (!isDealer) {
+        // Clear prior dealer state for customer accounts
+        localStorage.removeItem('ab_dealer_profile');
+        localStorage.removeItem('ab_dealer_shop_photo');
+        localStorage.removeItem('ab_active_branch_id');
+        localStorage.removeItem('ab_dealer_branches');
+      } else if (dealerData) {
+        // Immediately persist dealer profile for existing dealer
+        localStorage.setItem('ab_dealer_profile', JSON.stringify(dealerData));
+        if (dealerData.shopPhoto) {
+          localStorage.setItem('ab_dealer_shop_photo', dealerData.shopPhoto);
+        }
+        if (dealerData.id) {
+          localStorage.setItem('ab_active_branch_id', dealerData.id);
+        }
+      }
 
       localStorage.setItem('token', token);
       localStorage.setItem('auth_email', verifiedEmail);
-      localStorage.setItem('user', JSON.stringify({ id: res.data.user?.id, email: verifiedEmail, name: verifiedName }));
+      localStorage.setItem(
+        'user',
+        JSON.stringify({
+          id: res.data.user?.id,
+          email: verifiedEmail,
+          name: verifiedName,
+          role: isDealer ? 'DEALER' : 'CUSTOMER',
+          isDealer
+        })
+      );
       try {
         const profileRaw = localStorage.getItem('ab_user_profile');
         const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};

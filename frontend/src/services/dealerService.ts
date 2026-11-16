@@ -191,7 +191,7 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
 
   try {
     const res = await axios.get(`${API_URL}/dealer/me`, { headers: getAuthHeaders() });
-    if (res.data?.success && res.data?.isDealer && res.data?.dealer && res.data.dealer.applicationStatus === 'APPROVED') {
+    if (res.data?.success && res.data?.isDealer && res.data?.dealer && (res.data.dealer.applicationStatus === 'APPROVED' || res.data.dealer.businessName)) {
       const serverDealer = res.data.dealer;
       const isTargetBranch = Boolean(activeBranchFromList);
       const isDemoServerRating = serverDealer.rating === 4.3 || cachedParsed?.rating === 4.3;
@@ -210,6 +210,15 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
       if (mergedDealer.shopPhoto) {
         localStorage.setItem('ab_dealer_shop_photo', mergedDealer.shopPhoto);
       }
+      try {
+        const uStr = localStorage.getItem('user');
+        if (uStr) {
+          const u = JSON.parse(uStr);
+          u.role = 'DEALER';
+          u.isDealer = true;
+          localStorage.setItem('user', JSON.stringify(u));
+        }
+      } catch {}
       return { isDealer: true, dealer: mergedDealer };
     }
 
@@ -239,13 +248,15 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
   try {
     const userStr = localStorage.getItem('user');
     if (userStr) currentUserId = JSON.parse(userStr)?.id;
-    currentUserEmail = localStorage.getItem('auth_email');
+    currentUserEmail = (localStorage.getItem('auth_email') || '').trim().toLowerCase();
   } catch {}
 
   const effectiveFallback = activeBranchFromList || cachedParsed;
-  if (effectiveFallback && effectiveFallback.applicationStatus === 'APPROVED' && (
+  const fallbackEmail = (effectiveFallback?.email || '').trim().toLowerCase();
+  if (effectiveFallback && (effectiveFallback.applicationStatus === 'APPROVED' || effectiveFallback.businessName) && (
     (currentUserId && effectiveFallback.userId === currentUserId) ||
-    (currentUserEmail && effectiveFallback.email === currentUserEmail)
+    (currentUserEmail && fallbackEmail === currentUserEmail) ||
+    (!fallbackEmail && currentUserId)
   )) {
     const isDemoFallbackRating = effectiveFallback.rating === 4.3;
     const fullDealer: DealerProfile = {
@@ -256,6 +267,15 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; dealer?: 
       ratingCount: isDemoFallbackRating ? 0 : (typeof effectiveFallback.ratingCount === 'number' ? effectiveFallback.ratingCount : 0),
       applicationStatus: 'APPROVED'
     };
+    try {
+      const uStr = localStorage.getItem('user');
+      if (uStr) {
+        const u = JSON.parse(uStr);
+        u.role = 'DEALER';
+        u.isDealer = true;
+        localStorage.setItem('user', JSON.stringify(u));
+      }
+    } catch {}
     return { isDealer: true, dealer: fullDealer };
   }
 

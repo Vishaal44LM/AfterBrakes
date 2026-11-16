@@ -4,6 +4,7 @@ import path from 'path';
 import { prisma } from '../utils/prisma';
 import { generateToken } from '../utils/jwt';
 import { sendOTP } from '../utils/email';
+import { findDealerForUser } from '../routes/dealer.routes';
 
 const OTP_COOLDOWN_MS = 60 * 1000; // 1 minute
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
@@ -264,7 +265,23 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
       if (memUser?.name && memUser.name !== 'User') name = memUser.name;
     }
 
-    res.status(200).json({ token, user: { id: userId, email, name: name || undefined } });
+    // Check if user is an existing registered dealer
+    const dealerCheck = await findDealerForUser(userId, cleanEmail);
+    const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
+    const role = isDealer ? 'DEALER' : 'CUSTOMER';
+
+    res.status(200).json({
+      token,
+      user: {
+        id: userId,
+        email: cleanEmail,
+        name: name || undefined,
+        role,
+        isDealer
+      },
+      isDealer,
+      dealer: isDealer ? dealerCheck.dealer : undefined
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Internal server error' });

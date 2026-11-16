@@ -231,27 +231,30 @@ export const getDealerId = (req: Request): string => {
   const branchId = req.headers['x-branch-id'] || req.headers['x-dealer-id'] || req.body?.branchId || req.body?.dealerId || (req.query?.branchId as string);
   const userId = (req as any).userId;
   const userEmail = (req as any).userEmail;
+  const cleanEmail = (userEmail || '').trim().toLowerCase();
 
   if (branchId && typeof branchId === 'string' && branchId.trim()) {
     const trimmed = branchId.trim();
     if (memoryDealers.has(trimmed)) {
       const d = memoryDealers.get(trimmed)!;
-      if (!userId || d.userId === userId || (userEmail && d.email === userEmail)) {
+      const dEmail = (d.email || '').trim().toLowerCase();
+      if (!userId || d.userId === userId || (cleanEmail && dEmail === cleanEmail)) {
         return trimmed;
       }
     }
   }
 
-  if (userId) {
-    if (memoryDealers.has(`dealer-${userId}`)) {
+  if (userId || cleanEmail) {
+    if (userId && memoryDealers.has(`dealer-${userId}`)) {
       return `dealer-${userId}`;
     }
     for (const d of memoryDealers.values()) {
-      if (d.userId === userId || (userEmail && d.email === userEmail)) {
+      const dEmail = (d.email || '').trim().toLowerCase();
+      if ((userId && d.userId === userId) || (cleanEmail && dEmail === cleanEmail)) {
         return d.id;
       }
     }
-    return `dealer-${userId}`;
+    if (userId) return `dealer-${userId}`;
   }
 
   return 'dealer-guest';
@@ -278,6 +281,103 @@ export const authenticateDealerUser = (req: Request, res: Response, next: Functi
 };
 
 /**
+ * Universal lookup helper to resolve if an authenticated user owns an approved dealer account
+ */
+export const findDealerForUser = async (
+  userId?: string,
+  userEmail?: string
+): Promise<{ isDealer: boolean; dealer?: any }> => {
+  const cleanEmail = (userEmail || '').trim().toLowerCase();
+  if (!userId && !cleanEmail) {
+    return { isDealer: false };
+  }
+
+  // 1. Check PostgreSQL Prisma Database
+  try {
+    const orConditions: any[] = [];
+    if (userId) {
+      orConditions.push({ userId });
+    }
+    if (cleanEmail) {
+      orConditions.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+      orConditions.push({ user: { email: { equals: cleanEmail, mode: 'insensitive' } } });
+    }
+
+    if (orConditions.length > 0) {
+      const dbDealer = await (prisma as any).dealer?.findFirst({
+        where: { OR: orConditions },
+        include: {
+          vehicles: true,
+          identityDoc: true
+        }
+      });
+
+      if (dbDealer) {
+        const hasVehicles = Array.isArray(dbDealer.vehicles) && dbDealer.vehicles.length > 0;
+        const isApproved =
+          dbDealer.applicationStatus === 'APPROVED' ||
+          hasVehicles ||
+          dbDealer.locationStatus === 'APPROVED' ||
+          Boolean(dbDealer.businessName && dbDealer.shopPhoto);
+
+        if (isApproved) {
+          if (dbDealer.applicationStatus !== 'APPROVED') {
+            (prisma as any).dealer?.update({
+              where: { id: dbDealer.id },
+              data: { applicationStatus: 'APPROVED' }
+            }).catch(() => {});
+          }
+
+          return {
+            isDealer: true,
+            dealer: {
+              ...dbDealer,
+              email: dbDealer.email || cleanEmail,
+              applicationStatus: 'APPROVED',
+              vehicleCount: dbDealer.vehicles?.length || 0
+            }
+          };
+        }
+      }
+    }
+  } catch (e) {
+    // Database fallback to in-memory
+  }
+
+  // 2. Check In-Memory Store
+  for (const dealer of memoryDealers.values()) {
+    const dEmail = (dealer.email || '').trim().toLowerCase();
+    const isOwner = (userId && dealer.userId === userId) || (cleanEmail && dEmail === cleanEmail);
+    if (isOwner) {
+      const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+      const isApproved =
+        dealer.applicationStatus === 'APPROVED' ||
+        vehicles.length > 0 ||
+        Boolean(dealer.businessName && dealer.shopPhoto);
+
+      if (isApproved) {
+        dealer.applicationStatus = 'APPROVED';
+        if (!dealer.email && cleanEmail) dealer.email = cleanEmail;
+        return {
+          isDealer: true,
+          dealer: {
+            ...dealer,
+            email: dealer.email || cleanEmail,
+            rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+            ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+            applicationStatus: 'APPROVED',
+            vehicles,
+            vehicleCount: vehicles.length
+          }
+        };
+      }
+    }
+  }
+
+  return { isDealer: false };
+};
+
+/**
  * GET /api/dealer/me
  * Retrieves dealer profile for the authenticated user and active branch
  */
@@ -294,59 +394,16 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
     });
   }
 
-  // 1. Try database
-  try {
-    let dbDealer = await (prisma as any).dealer?.findFirst({
-      where: {
-        OR: [
-          { userId },
-          ...(userEmail ? [{ email: userEmail }] : [])
-        ]
-      },
-      include: {
-        vehicles: true,
-        identityDoc: true
-      }
+  const result = await findDealerForUser(userId, userEmail);
+  if (result.isDealer && result.dealer) {
+    return res.json({
+      success: true,
+      isDealer: true,
+      dealer: result.dealer
     });
-
-    if (dbDealer && dbDealer.applicationStatus === 'APPROVED') {
-      return res.json({
-        success: true,
-        isDealer: true,
-        dealer: {
-          ...dbDealer,
-          applicationStatus: 'APPROVED'
-        }
-      });
-    }
-  } catch (e) {
-    // Database connection failed, fall through to in-memory
   }
 
-  // 2. Check in-memory store by matching userId or userEmail
-  for (const dealer of memoryDealers.values()) {
-    if ((userId && dealer.userId === userId) || (userEmail && dealer.email === userEmail)) {
-      if (dealer.applicationStatus !== 'APPROVED') {
-        continue; // Incomplete onboarding draft is NOT an active dealer
-      }
-      const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
-      return res.json({
-        success: true,
-        isDealer: true,
-        dealer: {
-          ...dealer,
-          email: dealer.email || userEmail,
-          rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
-          ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
-          applicationStatus: 'APPROVED',
-          vehicles,
-          vehicleCount: vehicles.length
-        }
-      });
-    }
-  }
-
-  // 3. Not registered as dealer - do NOT fallback to other users' dealer accounts!
+  // Not registered as dealer
   return res.json({
     success: true,
     isDealer: false,
@@ -362,15 +419,17 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
 router.get('/branches', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
   const userEmail = (req as any).userEmail;
+  const cleanEmail = (userEmail || '').trim().toLowerCase();
   const currentId = getDealerId(req);
 
   const branchesMap = new Map<string, InMemoryDealer>();
 
   // 1. Find all dealers strictly belonging to this userId or userEmail
-  if (userId || userEmail) {
+  if (userId || cleanEmail) {
     for (const d of memoryDealers.values()) {
       if (d.applicationStatus === 'DRAFT') continue;
-      if ((userId && d.userId === userId) || (userEmail && d.email === userEmail)) {
+      const dEmail = (d.email || '').trim().toLowerCase();
+      if ((userId && d.userId === userId) || (cleanEmail && dEmail === cleanEmail)) {
         branchesMap.set(d.id, d);
       }
     }
@@ -379,7 +438,8 @@ router.get('/branches', authenticateDealerUser, async (req: Request, res: Respon
   // 2. Also ensure current active branch is included if it belongs to this user
   if (currentId && memoryDealers.has(currentId)) {
     const d = memoryDealers.get(currentId)!;
-    if (d.applicationStatus !== 'DRAFT' && (!userId || d.userId === userId || (userEmail && d.email === userEmail))) {
+    const dEmail = (d.email || '').trim().toLowerCase();
+    if (d.applicationStatus !== 'DRAFT' && (!userId || d.userId === userId || (cleanEmail && dEmail === cleanEmail))) {
       branchesMap.set(d.id, d);
     }
   }
@@ -566,9 +626,12 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
   const isAlreadyApproved = existingDealer?.applicationStatus === 'APPROVED';
   const resolvedStatus = isAlreadyApproved ? 'APPROVED' : 'DRAFT';
 
+  const cleanEmail = ((req as any).userEmail || existingDealer?.email || '').trim().toLowerCase();
+
   const dealerRecord: InMemoryDealer = {
     id: dealerId,
     userId: userId || existingDealer?.userId || 'current-user',
+    email: cleanEmail || existingDealer?.email,
     ...existingDealer,
     businessName,
     country,
@@ -616,7 +679,8 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
           fullAddress: computedFullAddress,
           latitude: Number(latitude),
           longitude: Number(longitude),
-          locationStatus: 'APPROVED'
+          locationStatus: 'APPROVED',
+          ...(cleanEmail ? { email: cleanEmail } : {})
         },
         create: {
           id: dealerId,
@@ -633,7 +697,8 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
           fullAddress: computedFullAddress,
           latitude: Number(latitude),
           longitude: Number(longitude),
-          locationStatus: 'APPROVED'
+          locationStatus: 'APPROVED',
+          ...(cleanEmail ? { email: cleanEmail } : {})
         }
       });
     }
@@ -1158,12 +1223,16 @@ router.post('/onboarding/discard-draft', authenticateDealerUser, async (req: Req
  */
 router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, res: Response) => {
   const dealerId = getDealerId(req);
+  const userId = (req as any).userId;
+  const userEmail = (req as any).userEmail;
+  const cleanEmail = (userEmail || '').trim().toLowerCase();
 
   let dealer = memoryDealers.get(dealerId);
   if (!dealer) {
     dealer = {
       id: dealerId,
-      userId: (req as any).userId || 'current-user',
+      userId: userId || 'current-user',
+      email: cleanEmail || undefined,
       businessName: 'After Brakes Partner',
       country: 'India',
       city: 'Chennai',
@@ -1180,9 +1249,31 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
   }
 
   dealer.applicationStatus = 'APPROVED';
+  dealer.identityStatus = 'APPROVED';
+  dealer.locationStatus = 'APPROVED';
+  if (cleanEmail && !dealer.email) {
+    dealer.email = cleanEmail;
+  }
   dealer.updatedAt = new Date().toISOString();
   memoryDealers.set(dealerId, dealer);
   saveStoreToDisk();
+
+  try {
+    const orConds: any[] = [{ id: dealerId }];
+    if (dealer.userId) orConds.push({ userId: dealer.userId });
+    if (userId) orConds.push({ userId });
+    if (cleanEmail) orConds.push({ email: cleanEmail });
+
+    await (prisma as any).dealer?.updateMany({
+      where: { OR: orConds },
+      data: {
+        applicationStatus: 'APPROVED',
+        identityStatus: 'APPROVED',
+        locationStatus: 'APPROVED',
+        ...(cleanEmail ? { email: cleanEmail } : {})
+      }
+    });
+  } catch (err) {}
 
   return res.json({
     success: true,
@@ -1950,12 +2041,14 @@ router.get(['/filter-options', '/public/filter-options'], async (req: Request, r
 router.post('/sync', authenticateDealerUser, async (req: Request, res: Response) => {
   const { profile, vehicles, branches } = req.body;
   const dealerId = getDealerId(req);
+  const cleanEmail = ((req as any).userEmail || profile?.email || '').trim().toLowerCase();
 
   if (profile) {
     const existing = memoryDealers.get(dealerId);
     memoryDealers.set(dealerId, {
       id: dealerId,
       userId: (req as any).userId || existing?.userId || 'current-user',
+      email: cleanEmail || existing?.email,
       businessName: profile.businessName || existing?.businessName || 'After Brakes Partner',
       country: profile.country || existing?.country || 'India',
       timingFrom: profile.timingFrom || existing?.timingFrom,
@@ -1988,6 +2081,7 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
         memoryDealers.set(b.id, {
           ...existingB,
           ...b,
+          email: cleanEmail || b.email || existingB?.email,
           rating: isDemoBranchRating ? 0 : (typeof b.rating === 'number' ? b.rating : (existingB?.rating ?? 0)),
           ratingCount: isDemoBranchRating ? 0 : (typeof b.ratingCount === 'number' ? b.ratingCount : (existingB?.ratingCount ?? 0)),
           userId: (req as any).userId || b.userId || 'current-user',

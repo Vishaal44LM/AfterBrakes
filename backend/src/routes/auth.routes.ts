@@ -4,6 +4,7 @@ import { requestOTP, verifyOTP, getVerifiedEmailForUser, getUserProfileForUser, 
 import passport from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
+import { findDealerForUser } from './dealer.routes';
 
 const router = Router();
 
@@ -118,6 +119,8 @@ router.get('/me', async (req, res) => {
     const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
     const email = decoded.email || getVerifiedEmailForUser(decoded.id);
 
+    const cleanEmail = (email || '').trim().toLowerCase();
+
     let name: string | undefined;
     try {
       const dbUser = await prisma.user.findUnique({ where: { email } }).catch(() => null);
@@ -129,7 +132,18 @@ router.get('/me', async (req, res) => {
       if (memUser?.name && memUser.name !== 'User') name = memUser.name;
     }
 
-    return res.json({ id: decoded.id, email, name });
+    const dealerCheck = await findDealerForUser(decoded.id, cleanEmail);
+    const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
+    const role = isDealer ? 'DEALER' : 'CUSTOMER';
+
+    return res.json({
+      id: decoded.id,
+      email,
+      name,
+      role,
+      isDealer,
+      dealer: isDealer ? dealerCheck.dealer : null
+    });
   } catch {
     return res.status(401).json({ message: 'Invalid token' });
   }

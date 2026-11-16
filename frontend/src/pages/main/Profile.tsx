@@ -54,7 +54,10 @@ export default function Profile() {
   const checkIsDealerLocally = (): boolean => {
     try {
       const userStr = localStorage.getItem('user');
-      if (userStr && JSON.parse(userStr)?.role === 'DEALER') return true;
+      if (userStr) {
+        const u = JSON.parse(userStr);
+        if (u?.role === 'DEALER' || u?.isDealer) return true;
+      }
 
       const cachedDealer = localStorage.getItem('ab_dealer_profile');
       if (cachedDealer) {
@@ -101,7 +104,7 @@ export default function Profile() {
     if (token) {
       axios.get(`${apiBase}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
-        timeout: 3000
+        timeout: 4000
       }).then((res) => {
         if (res.data?.name) {
           setUserName(res.data.name);
@@ -114,6 +117,26 @@ export default function Profile() {
             localStorage.setItem('user', JSON.stringify({ ...prevUser, name: res.data.name, email: res.data.email || prevUser.email }));
           } catch {}
         }
+        if (res.data?.isDealer || res.data?.role === 'DEALER') {
+          setIsDealer(true);
+          setHasCheckedDealer(true);
+          if (res.data.dealer) {
+            try {
+              localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
+              if (res.data.dealer.shopPhoto) {
+                localStorage.setItem('ab_dealer_shop_photo', res.data.dealer.shopPhoto);
+              }
+              if (res.data.dealer.id) {
+                localStorage.setItem('ab_active_branch_id', res.data.dealer.id);
+              }
+            } catch {}
+          }
+          try {
+            const userRaw = localStorage.getItem('user');
+            const prevUser = userRaw ? JSON.parse(userRaw) : {};
+            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true }));
+          } catch {}
+        }
       }).catch((e) => {
         console.warn('Profile fetch notice:', e?.message || e);
       });
@@ -121,8 +144,13 @@ export default function Profile() {
 
     getDealerProfile().then((res) => {
       setHasCheckedDealer(true);
-      if (res.isDealer && res.dealer && res.dealer.applicationStatus === 'APPROVED') {
+      if (res.isDealer && res.dealer && (res.dealer.applicationStatus === 'APPROVED' || res.dealer.businessName)) {
         setIsDealer(true);
+        try {
+          const userRaw = localStorage.getItem('user');
+          const prevUser = userRaw ? JSON.parse(userRaw) : {};
+          localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true }));
+        } catch {}
       } else if (!checkIsDealerLocally()) {
         setIsDealer(false);
       }
