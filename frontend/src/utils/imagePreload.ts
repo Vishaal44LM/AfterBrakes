@@ -70,6 +70,7 @@ export const preloadCoreAssets = (): void => {
     '/logo-cropped.png',
     '/logo-icon.png',
     '/logo.png',
+    '/assets/explore-hero.png',
     '/assets/car-select.png',
     '/assets/bike-select.png',
     '/assets/scooty-select.png'

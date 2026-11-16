@@ -241,19 +241,34 @@ export default function Explore() {
         style={!hasSearched ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 2rem)' } : undefined}
       >
         {!hasSearched ? (
-          <div className="flex flex-col items-center justify-center min-h-[65vh] text-center px-4">
-            <h1 className="text-3xl sm:text-4xl font-bold mb-6 text-white">
-              Find your ride<span className="text-[1.35em] font-black inline-block leading-none text-white ml-0.5">.</span>
+          <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4 select-none">
+            {/* 0% Platform Fee 4x4 Truck Illustration */}
+            <div className="w-full max-w-[280px] sm:max-w-[300px] flex items-center justify-center mb-6">
+              <img
+                src="/assets/explore-hero.png"
+                alt="0% platform fee - Find your ride"
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
+                className="w-full h-auto object-contain"
+              />
+            </div>
+
+            {/* Find your ride . Title */}
+            <h1 className="text-[32px] sm:text-4xl font-bold mb-7 text-white tracking-tight">
+              Find your ride <span className="inline-block">.</span>
             </h1>
+
+            {/* Pill Search Button */}
             <button 
               onClick={(e) => {
                 (e.currentTarget as HTMLButtonElement).blur();
                 setIsSearchOpen(true);
               }}
-              className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-14 min-w-[200px] cursor-pointer group"
+              className="bg-[#242424] hover:bg-[#2C2C2C] border border-white/10 rounded-full px-8 py-3.5 flex items-center justify-center gap-3 shadow-2xl active:scale-[0.985] transition-all duration-150 min-w-[210px] cursor-pointer group"
             >
-              <Search size={22} className="text-white shrink-0" />
-              <span className="text-gray-200 font-semibold text-base tracking-wide">
+              <Search size={20} className="text-white shrink-0" />
+              <span className="text-white font-medium text-base tracking-wide">
                 Search
               </span>
             </button>
