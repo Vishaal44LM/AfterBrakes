@@ -214,20 +214,20 @@ export default function SearchModal({
                   localStorage.setItem('ab_search_vehicle_type', 'cars');
                   sessionStorage.setItem('explore_vehicle_type', 'cars');
                 }}
-                className={`h-24 sm:h-28 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
+                className={`h-24 sm:h-28 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center overflow-hidden group ${
                   vehicleType === 'cars'
                     ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
                     : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
                 }`}
               >
-                <div className="w-full h-full flex items-center justify-center p-1">
+                <div className="w-full h-full flex items-center justify-center overflow-hidden">
                   <img
                     src="/assets/car-select.png"
                     alt="Cars"
                     loading="eager"
                     decoding="async"
                     fetchPriority="high"
-                    className="max-h-16 sm:max-h-20 max-w-[90%] object-contain filter drop-shadow-md"
+                    className="w-auto h-full max-h-[72px] sm:max-h-[84px] object-contain filter drop-shadow-md transform scale-[1.38] sm:scale-[1.42] transition-transform"
                   />
                 </div>
               </button>
