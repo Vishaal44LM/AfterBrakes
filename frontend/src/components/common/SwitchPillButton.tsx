@@ -1,5 +1,5 @@
 
-export function SwitchIcon({ className = "w-5 h-5 text-white" }: { className?: string }) {
+export function SwitchIcon({ className = "w-3.5 h-3.5 text-white" }: { className?: string }) {
   return (
     <svg 
       className={className} 
@@ -29,15 +29,15 @@ export default function SwitchPillButton({ label, onClick }: SwitchPillButtonPro
   return (
     <div 
       className="fixed left-0 right-0 z-50 flex justify-center px-4 pointer-events-none"
-      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)' }}
+      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.25rem)' }}
     >
       <button
         onClick={onClick}
         type="button"
-        className="pointer-events-auto flex items-center gap-3 px-6 py-3.5 bg-[#222222] hover:bg-[#2A2A2A] active:scale-[0.98] text-white text-[15px] font-medium rounded-full shadow-2xl shadow-black/80 border border-white/10 transition-all duration-200"
+        className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 bg-[#222222]/95 hover:bg-[#2A2A2A] active:scale-95 text-gray-200 hover:text-white text-xs font-semibold rounded-full shadow-lg shadow-black/70 border border-white/15 backdrop-blur-md transition-all duration-200"
       >
-        <SwitchIcon className="w-5 h-5 text-white shrink-0" />
-        <span>{label}</span>
+        <SwitchIcon className="w-3.5 h-3.5 text-white shrink-0" />
+        <span className="tracking-wide">{label}</span>
       </button>
     </div>
   );
