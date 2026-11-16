@@ -10,6 +10,7 @@ import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { computeAccurateBookingStatus } from '../../services/dealerService';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
+import RcPlateBadge from '../../components/common/RcPlateBadge';
 
 interface Booking {
   id: string;
@@ -430,10 +431,7 @@ export default function Bookings() {
                   </div>
                   <div className="flex justify-between items-center pt-1 border-t border-gray-800/60">
                     <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
-                    <div className="flex items-center gap-1.5 bg-[#242424] px-2 py-0.5 rounded border border-gray-700 shadow-sm">
-                      <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></div>
-                      <span className="text-xs text-white font-mono tracking-widest font-bold">{displayPlate}</span>
-                    </div>
+                    <RcPlateBadge plateNumber={displayPlate} size="sm" />
                   </div>
                 </div>
                 

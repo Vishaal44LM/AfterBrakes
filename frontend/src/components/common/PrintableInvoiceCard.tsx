@@ -3,6 +3,7 @@ import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
+import RcPlateBadge from './RcPlateBadge';
 
 export interface PrintableInvoiceProps {
   booking: any;
@@ -294,9 +295,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                   </div>
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-gray-500">Registration:</span>
-                    <span className="font-mono font-bold text-gray-900 tracking-wider text-xs">
-                      {plateNumber}
-                    </span>
+                    <RcPlateBadge plateNumber={plateNumber} size="sm" />
                   </div>
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-gray-500">Drivetrain:</span>

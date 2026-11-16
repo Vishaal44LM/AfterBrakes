@@ -42,6 +42,7 @@ import {
   type DealerBooking 
 } from '../../services/dealerService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
+import RcPlateBadge from '../../components/common/RcPlateBadge';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import { DealerListingSkeleton, BookingCardSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
@@ -252,9 +253,9 @@ function DealerVehicleCard({
                 {vehicle.manufacturer} {vehicle.model}
               </h3>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[10px] text-gray-400 font-mono tracking-wider">
-                  {vehicle.rcNumber}
-                </span>
+                {vehicle.rcNumber ? (
+                  <RcPlateBadge plateNumber={vehicle.rcNumber} size="sm" />
+                ) : null}
 
                 {/* 3-Dot Availability Button */}
                 <div className="relative">
@@ -1264,6 +1265,7 @@ export default function DealerDashboard() {
                   const isSameLoc = b.sameAsDelivery !== false || !b.pickupAddress || b.pickupAddress === b.deliveryAddress;
                   const deliveryMapUrl = getGmapsLocationUrl(b.deliveryLat, b.deliveryLng, b.deliveryAddress);
                   const pickupMapUrl = getGmapsLocationUrl(b.pickupLat, b.pickupLng, b.pickupAddress);
+                  const bookingPlate = b.vehicle?.rcNumber || vehicles.find(v => v.id === b.vehicleId)?.rcNumber || (b as any).rcNumber || (b as any).plateNumber || '';
 
                   return (
                     <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3">
@@ -1272,6 +1274,11 @@ export default function DealerDashboard() {
                           <h3 className="font-bold text-base text-white">
                             {b.vehicle?.manufacturer} {b.vehicle?.model}
                           </h3>
+                          {bookingPlate ? (
+                            <div className="mt-1.5">
+                              <RcPlateBadge plateNumber={bookingPlate} size="sm" />
+                            </div>
+                          ) : null}
                         </div>
                         <div className="flex items-center gap-2">
                           <button
@@ -1302,6 +1309,12 @@ export default function DealerDashboard() {
                           <span className="text-gray-500">Customer</span>
                           <span className="font-semibold text-white">{getResolvedCustomerName(b)}</span>
                         </div>
+                        {bookingPlate ? (
+                          <div className="flex justify-between items-center text-gray-300">
+                            <span className="text-gray-500">RC Plate</span>
+                            <RcPlateBadge plateNumber={bookingPlate} size="sm" />
+                          </div>
+                        ) : null}
                         <div className="flex justify-between text-gray-300">
                           <span className="text-gray-500">Contact</span>
                           <span className="font-mono text-gray-300">{formatDisplayPhoneNumber(b.customerPhone) || 'Direct App'}</span>
@@ -2043,7 +2056,7 @@ export default function DealerDashboard() {
             </div>
 
             <div className="bg-[#111111] p-3 rounded-xl border border-gray-800 space-y-2 text-xs">
-              <div className="flex justify-between"><span className="text-gray-500">RC Plate</span><span className="font-mono text-white font-bold">{selectedVehicleDetails.rcNumber}</span></div>
+              <div className="flex justify-between items-center"><span className="text-gray-500">RC Plate</span><RcPlateBadge plateNumber={selectedVehicleDetails.rcNumber} size="sm" /></div>
               <div className="flex justify-between"><span className="text-gray-500">Transmission</span><span className="text-white">{selectedVehicleDetails.transmission}</span></div>
               {selectedVehicleDetails.vehicleType !== 'bike' && (
                 <>

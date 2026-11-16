@@ -4,6 +4,7 @@ import type { Car } from './CarCard';
 import { useDelivery } from '../../context/DeliveryContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { preloadImages } from '../../utils/imagePreload';
+import RcPlateBadge from '../common/RcPlateBadge';
 
 export default function CarDetailModal({ 
   car, 
@@ -131,7 +132,7 @@ export default function CarDetailModal({
             {(car.rcNumber || car.plateNumber) && (
               <div className="flex justify-between items-center py-1 border-b border-gray-800/60">
                 <span className="text-gray-400">RC Plate</span>
-                <span className="font-mono text-white font-bold">{car.rcNumber || car.plateNumber}</span>
+                <RcPlateBadge plateNumber={car.rcNumber || car.plateNumber} size="sm" />
               </div>
             )}
             {car.year && (

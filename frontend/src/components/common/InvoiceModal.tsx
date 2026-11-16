@@ -3,6 +3,7 @@ import { Mail, Check } from 'lucide-react';
 import { downloadInvoicePdf, generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
+import RcPlateBadge from './RcPlateBadge';
 
 export interface InvoiceModalProps {
   isOpen: boolean;
@@ -387,10 +388,7 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
                 </div>
                 <div>
                   <span className="text-[10px] text-gray-400 block uppercase font-bold mb-1">Plate Number</span>
-                  <div className="inline-flex items-center gap-1.5 bg-[#242424] px-2 py-0.5 rounded border border-gray-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                    <span className="font-mono font-bold text-xs text-white tracking-widest">{plateNumber}</span>
-                  </div>
+                  <RcPlateBadge plateNumber={plateNumber} size="sm" />
                 </div>
                 <div>
                   <span className="text-[10px] text-gray-400 block uppercase font-bold mb-1">Transmission &amp; Fuel</span>
