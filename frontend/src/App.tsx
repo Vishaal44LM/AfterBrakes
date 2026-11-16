@@ -50,6 +50,8 @@ function App() {
     // If we are returning from Google OAuth, skip the preloader
     if (window.location.search.includes('token=') || window.location.search.includes('error=')) {
       setLoading(false);
+      document.documentElement.classList.add('app-loaded');
+      document.body.classList.add('app-loaded');
       document.documentElement.style.backgroundColor = '#1E1E1E';
       document.body.style.backgroundColor = '#1E1E1E';
       const metaThemeColor = document.querySelector('meta[name="theme-color"]');
@@ -64,20 +66,18 @@ function App() {
     fetch(`${apiUrl}/health`).catch(() => {});
 
     // Hold preloader for smooth entrance (700ms) and comfortable rest,
-    // then trigger smooth exit fade at 1650ms
+    // then trigger smooth exit fade at 1650ms.
+    // Background and theme-color stay blue during the fade so no black flash or border appears.
     const exitTimer = setTimeout(() => {
       setIsExiting(true);
-      document.documentElement.style.backgroundColor = '#1E1E1E';
-      document.body.style.backgroundColor = '#1E1E1E';
-      const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-      if (metaThemeColor) {
-        metaThemeColor.setAttribute('content', '#1E1E1E');
-      }
     }, 1650);
 
-    // Completely unmount after the 500ms exit fade completes
+    // Completely unmount after the 500ms exit fade completes (2150ms total),
+    // then seamlessly switch background and theme-color to app dark #1E1E1E
     const doneTimer = setTimeout(() => {
       setLoading(false);
+      document.documentElement.classList.add('app-loaded');
+      document.body.classList.add('app-loaded');
       document.documentElement.style.backgroundColor = '#1E1E1E';
       document.body.style.backgroundColor = '#1E1E1E';
       const metaThemeColor = document.querySelector('meta[name="theme-color"]');

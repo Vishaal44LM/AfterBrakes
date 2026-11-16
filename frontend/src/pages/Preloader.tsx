@@ -25,25 +25,8 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
 
     return () => {
       clearTimeout(timer);
-      document.documentElement.style.backgroundColor = '#1E1E1E';
-      document.body.style.backgroundColor = '#1E1E1E';
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) {
-        meta.setAttribute('content', '#1E1E1E');
-      }
     };
   }, []);
-
-  useEffect(() => {
-    if (isExiting) {
-      const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-      if (metaThemeColor) {
-        metaThemeColor.setAttribute('content', '#1E1E1E');
-      }
-      document.documentElement.style.backgroundColor = '#1E1E1E';
-      document.body.style.backgroundColor = '#1E1E1E';
-    }
-  }, [isExiting]);
 
   return (
     <div
@@ -55,10 +38,9 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
         top: 0,
         left: 0,
         right: 0,
-        bottom: '-120px',
-        paddingBottom: '120px',
+        bottom: 0,
         width: '100%',
-        minHeight: '100vh',
+        height: '100%',
         backgroundColor: '#2B5CE0',
       }}
     >
