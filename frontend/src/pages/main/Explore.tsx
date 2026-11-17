@@ -338,9 +338,7 @@ export default function Explore() {
                           {vehicleType === 'bikes' ? 'No bike rentals found' : 'No car dealers found'}
                         </h3>
                         <p className="text-sm text-gray-400 leading-relaxed">
-                          {vehicleType === 'bikes' 
-                            ? 'Bike rentals are coming soon in your area! Check back shortly or browse available cars.' 
-                            : 'Try changing your location, dates, or filters.'}
+                          Try changing your location, dates, or filters.
                         </p>
                       </div>
                     ) : (

@@ -134,15 +134,15 @@ export default function FilterModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 animate-in fade-in backdrop-blur-sm">
       <div 
-        className="w-full sm:max-w-[440px] bg-[#141414] rounded-t-3xl sm:rounded-2xl flex flex-col max-h-[90dvh] sm:max-h-[88dvh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 border border-gray-800 shadow-2xl"
+        className="w-full sm:max-w-[440px] bg-[#1E1E1E] rounded-t-3xl sm:rounded-2xl flex flex-col max-h-[90dvh] sm:max-h-[88dvh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 border border-gray-700 shadow-2xl"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         {/* Header */}
-        <div className="px-5 py-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#161616]">
+        <div className="px-5 py-3.5 flex items-center justify-between border-b border-gray-700 bg-[#2A2A2A]">
           <button 
             type="button"
             onClick={onClose} 
-            className="w-7 h-7 rounded-lg hover:bg-gray-800 text-gray-400 hover:text-white flex items-center justify-center transition-colors text-base font-bold cursor-pointer"
+            className="w-7 h-7 rounded-lg hover:bg-gray-700 text-gray-400 hover:text-white flex items-center justify-center transition-colors text-base font-bold cursor-pointer"
             aria-label="Close filters"
           >
             ✕
@@ -180,7 +180,7 @@ export default function FilterModal({
                     className={`py-2 px-2 rounded-xl border text-xs font-medium transition-all text-center cursor-pointer ${
                       (transmission === item.value || (item.value === '' && !transmission))
                         ? 'border-[#2B5CE0] bg-[#2B5CE0] text-white shadow-sm font-semibold'
-                        : 'border-gray-800/90 text-gray-300 hover:text-white hover:border-gray-700 bg-[#1A1A1A]'
+                        : 'border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 hover:bg-[#323232] bg-[#2A2A2A]'
                     }`}
                   >
                     {item.label}
@@ -197,7 +197,7 @@ export default function FilterModal({
                     className={`py-2 px-2 rounded-xl border text-xs font-medium transition-all text-center cursor-pointer ${
                       (transmission === type || (type === 'Any' && !transmission))
                         ? 'border-[#2B5CE0] bg-[#2B5CE0] text-white shadow-sm font-semibold' 
-                        : 'border-gray-800/90 text-gray-300 hover:text-white hover:border-gray-700 bg-[#1A1A1A]'
+                        : 'border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 hover:bg-[#323232] bg-[#2A2A2A]'
                     }`}
                   >
                     {type}
@@ -226,7 +226,7 @@ export default function FilterModal({
                     className={`py-2 px-2 rounded-xl border text-xs font-medium transition-all text-center cursor-pointer ${
                       seats === item.value
                         ? 'border-[#2B5CE0] bg-[#2B5CE0] text-white shadow-sm font-semibold' 
-                        : 'border-gray-800/90 text-gray-300 hover:text-white hover:border-gray-700 bg-[#1A1A1A]'
+                        : 'border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 hover:bg-[#323232] bg-[#2A2A2A]'
                     }`}
                   >
                     {item.label}
@@ -255,7 +255,7 @@ export default function FilterModal({
                     className={`py-2 px-2 rounded-xl border text-xs font-medium transition-all text-center cursor-pointer ${
                       deliveryType === item.value
                         ? 'border-[#2B5CE0] bg-[#2B5CE0] text-white shadow-sm font-semibold' 
-                        : 'border-gray-800/90 text-gray-300 hover:text-white hover:border-gray-700 bg-[#1A1A1A]'
+                        : 'border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 hover:bg-[#323232] bg-[#2A2A2A]'
                     }`}
                   >
                     {item.label}
@@ -271,7 +271,7 @@ export default function FilterModal({
               <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                 Distance Range
               </span>
-              <span className="text-xs font-bold text-white bg-[#1E1E1E] px-2.5 py-0.5 rounded-lg border border-gray-800 font-mono">
+              <span className="text-xs font-bold text-white bg-[#2A2A2A] px-2.5 py-0.5 rounded-lg border border-gray-700 font-mono">
                 {maxDistance === 0 ? 'Any distance' : `Within ${maxDistance} km`}
               </span>
             </div>
@@ -282,9 +282,9 @@ export default function FilterModal({
               step="1"
               value={maxDistance}
               onChange={(e) => setMaxDistance(Number(e.target.value))}
-              className="w-full accent-[#2B5CE0] h-1.5 bg-gray-800 rounded-lg appearance-none cursor-pointer"
+              className="w-full accent-[#2B5CE0] h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer"
             />
-            <div className="flex justify-between text-[11px] text-gray-500 font-medium font-mono px-0.5 mt-1.5">
+            <div className="flex justify-between text-[11px] text-gray-400 font-medium font-mono px-0.5 mt-1.5">
               <span>Any</span>
               <span>1 km</span>
               <span>2 km</span>
@@ -301,14 +301,14 @@ export default function FilterModal({
                 Manufacturer
               </span>
               {options.manufacturers.length > 0 && (
-                <span className="text-[11px] text-gray-500 font-medium">
+                <span className="text-[11px] text-gray-400 font-medium">
                   {options.manufacturers.length} available
                 </span>
               )}
             </div>
 
             {options.manufacturers.length === 0 ? (
-              <div className="p-3 bg-[#181818] rounded-xl border border-gray-800 text-xs text-gray-400 leading-relaxed">
+              <div className="p-3 bg-[#2A2A2A] rounded-xl border border-gray-700 text-xs text-gray-300 leading-relaxed">
                 No {isBike ? 'bike or scooter' : 'car'} dealers have listed vehicles in this category yet.
               </div>
             ) : (
@@ -318,13 +318,13 @@ export default function FilterModal({
                     key={brand}
                     type="button"
                     onClick={() => { 
-                      setManufacturer(manufacturer === brand ? '' : brand); 
-                      setSelectedModel(''); 
+                       setManufacturer(manufacturer === brand ? '' : brand); 
+                       setSelectedModel(''); 
                     }}
                     className={`py-1.5 px-3 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
                       manufacturer === brand
                         ? 'border-[#2B5CE0] bg-[#2B5CE0] text-white shadow-sm font-semibold' 
-                        : 'border-gray-800/90 text-gray-300 hover:border-gray-700 hover:text-white bg-[#1A1A1A]'
+                        : 'border-gray-700 text-gray-300 hover:border-gray-600 hover:text-white hover:bg-[#323232] bg-[#2A2A2A]'
                     }`}
                   >
                     {brand}
@@ -341,7 +341,7 @@ export default function FilterModal({
                 <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                   Model
                 </span>
-                <span className="text-[11px] text-gray-500 font-medium">
+                <span className="text-[11px] text-gray-400 font-medium">
                   {options.models[manufacturer].length} for {manufacturer}
                 </span>
               </div>
@@ -354,7 +354,7 @@ export default function FilterModal({
                     className={`py-1.5 px-3 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
                       selectedModel === modelName
                         ? 'border-[#2B5CE0] bg-[#2B5CE0] text-white shadow-sm font-semibold' 
-                        : 'border-gray-800/90 text-gray-300 hover:border-gray-700 hover:text-white bg-[#1A1A1A]'
+                        : 'border-gray-700 text-gray-300 hover:border-gray-600 hover:text-white hover:bg-[#323232] bg-[#2A2A2A]'
                     }`}
                   >
                     {modelName}
@@ -370,7 +370,7 @@ export default function FilterModal({
               <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                 Daily Budget
               </span>
-              <span className="text-xs font-bold text-white bg-[#1E1E1E] px-2.5 py-0.5 rounded-lg border border-gray-800 font-mono">
+              <span className="text-xs font-bold text-white bg-[#2A2A2A] px-2.5 py-0.5 rounded-lg border border-gray-700 font-mono">
                 Up to ₹{maxPrice.toLocaleString()}
               </span>
             </div>
@@ -381,9 +381,9 @@ export default function FilterModal({
               step={isBike ? "100" : "500"}
               value={maxPrice}
               onChange={(e) => setMaxPrice(Number(e.target.value))}
-              className="w-full accent-[#2B5CE0] h-1.5 bg-gray-800 rounded-lg appearance-none cursor-pointer"
+              className="w-full accent-[#2B5CE0] h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer"
             />
-            <div className="flex justify-between text-[11px] text-gray-500 font-medium font-mono px-0.5 mt-1.5">
+            <div className="flex justify-between text-[11px] text-gray-400 font-medium font-mono px-0.5 mt-1.5">
               <span>{isBike ? '₹300' : '₹1,000'}</span>
               <span>{isBike ? '₹5,000+' : '₹20,000+'}</span>
             </div>
@@ -392,7 +392,7 @@ export default function FilterModal({
         </div>
         
         {/* Footer */}
-        <div className="p-4 border-t border-gray-800/80 bg-[#161616]">
+        <div className="p-4 border-t border-gray-700 bg-[#2A2A2A]">
           <button 
             type="button"
             onClick={handleApply}
