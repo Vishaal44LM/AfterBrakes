@@ -3,6 +3,7 @@ import { Star, Heart } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
 import { preloadImages } from '../../utils/imagePreload';
+import DiscountTagBadge from '../common/DiscountTagBadge';
 
 export default function DealerCard({ 
   dealer, 
@@ -66,8 +67,8 @@ export default function DealerCard({
           );
         })()}
         {hasAnyDiscount && !hourlyActive && (
-          <div className="absolute bottom-2.5 left-2.5 bg-[#2B5CE0] text-white px-3 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase border border-white/25 shadow-lg shadow-black/60 backdrop-blur-sm">
-            Discounts Available
+          <div className="absolute bottom-2.5 left-2.5 z-10 flex items-center">
+            <DiscountTagBadge />
           </div>
         )}
         <button
