@@ -18,6 +18,7 @@ const path_1 = __importDefault(require("path"));
 const prisma_1 = require("../utils/prisma");
 const jwt_1 = require("../utils/jwt");
 const email_1 = require("../utils/email");
+const dealer_routes_1 = require("../routes/dealer.routes");
 const OTP_COOLDOWN_MS = 60 * 1000; // 1 minute
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 const DATA_DIR = path_1.default.resolve(__dirname, '../../data');
@@ -264,7 +265,22 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             if ((memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User')
                 name = memUser.name;
         }
-        res.status(200).json({ token, user: { id: userId, email, name: name || undefined } });
+        // Check if user is an existing registered dealer
+        const dealerCheck = yield (0, dealer_routes_1.findDealerForUser)(userId, cleanEmail);
+        const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
+        const role = isDealer ? 'DEALER' : 'CUSTOMER';
+        res.status(200).json({
+            token,
+            user: {
+                id: userId,
+                email: cleanEmail,
+                name: name || undefined,
+                role,
+                isDealer
+            },
+            isDealer,
+            dealer: isDealer ? dealerCheck.dealer : undefined
+        });
     }
     catch (error) {
         console.error(error);

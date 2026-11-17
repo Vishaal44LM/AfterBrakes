@@ -217,7 +217,7 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
           ${params.depositAmount && params.depositAmount > 0 ? `
           <tr style="border-top: 1px dashed #38383c;">
             <td style="padding: 10px 0 4px 0; font-size: 13px; font-weight: 600; color: #e4e4e7;">
-              Security Deposit (Pay Later)
+              Security Deposit
               <div style="font-size: 11px; color: #888888; font-weight: normal;">To be paid directly to host at delivery • Refundable</div>
             </td>
             <td style="padding: 10px 0 4px 0; text-align: right; font-size: 15px; font-weight: 700; color: #ffffff; font-family: ui-monospace, monospace;">₹${params.depositAmount.toLocaleString('en-IN')}</td>

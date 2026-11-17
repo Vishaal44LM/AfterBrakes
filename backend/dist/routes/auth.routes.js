@@ -17,6 +17,7 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importDefault(require("../utils/passport"));
 const prisma_1 = require("../utils/prisma");
+const dealer_routes_1 = require("./dealer.routes");
 const router = (0, express_1.Router)();
 function getFrontendUrl(req) {
     var _a;
@@ -113,6 +114,7 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
+        const cleanEmail = (email || '').trim().toLowerCase();
         let name;
         try {
             const dbUser = yield prisma_1.prisma.user.findUnique({ where: { email } }).catch(() => null);
@@ -125,7 +127,17 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             if ((memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User')
                 name = memUser.name;
         }
-        return res.json({ id: decoded.id, email, name });
+        const dealerCheck = yield (0, dealer_routes_1.findDealerForUser)(decoded.id, cleanEmail);
+        const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
+        const role = isDealer ? 'DEALER' : 'CUSTOMER';
+        return res.json({
+            id: decoded.id,
+            email,
+            name,
+            role,
+            isDealer,
+            dealer: isDealer ? dealerCheck.dealer : null
+        });
     }
     catch (_b) {
         return res.status(401).json({ message: 'Invalid token' });
