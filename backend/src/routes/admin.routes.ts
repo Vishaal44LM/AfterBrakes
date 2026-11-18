@@ -6,6 +6,7 @@ import {
   memoryVehicles, 
   memoryBookings, 
   saveStoreToDisk,
+  loadStoreFromDisk,
   InMemoryDealer,
   InMemoryBooking
 } from './dealer.routes';
@@ -58,6 +59,7 @@ router.get('/me', (req: Request, res: Response) => {
  */
 router.get('/stats', async (req: Request, res: Response) => {
   try {
+    loadStoreFromDisk();
     let totalDealers = 0;
     let pendingDealers = 0;
     let approvedDealers = 0;
@@ -120,6 +122,7 @@ router.get('/stats', async (req: Request, res: Response) => {
  */
 router.get('/dealers', async (req: Request, res: Response) => {
   try {
+    loadStoreFromDisk();
     const dealerMap = new Map<string, any>();
 
     // 1. Fetch from PostgreSQL Prisma
@@ -135,6 +138,13 @@ router.get('/dealers', async (req: Request, res: Response) => {
 
       if (Array.isArray(dbDealers)) {
         for (const d of dbDealers) {
+          const lat = d.latitude !== null && d.latitude !== undefined ? Number(d.latitude) : undefined;
+          const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : undefined;
+          const fullAddr = d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim();
+          const gmaps = (lat !== undefined && lng !== undefined)
+            ? `https://www.google.com/maps?q=${lat},${lng}`
+            : (fullAddr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr)}` : undefined);
+
           dealerMap.set(d.id, {
             id: d.id,
             userId: d.userId,
@@ -142,7 +152,10 @@ router.get('/dealers', async (req: Request, res: Response) => {
             ownerName: d.ownerName || d.identityDoc?.legalName || d.user?.name || '',
             businessName: d.businessName,
             phone: d.phone || d.identityDoc?.phone || '',
-            fullAddress: d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim(),
+            fullAddress: fullAddr,
+            latitude: lat,
+            longitude: lng,
+            googleMapsUrl: gmaps,
             shopTimings: (d as any).shopTimings || '',
             shopPhoto: d.shopPhoto || '',
             applicationStatus: d.applicationStatus,
@@ -188,6 +201,13 @@ router.get('/dealers', async (req: Request, res: Response) => {
         ocrStatus: d.identityStatus || 'PROCESSING'
       };
 
+      const lat = d.latitude !== null && d.latitude !== undefined ? Number(d.latitude) : existing?.latitude;
+      const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : existing?.longitude;
+      const fullAddr = d.fullAddress || existing?.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim();
+      const gmaps = (lat !== undefined && lng !== undefined)
+        ? `https://www.google.com/maps?q=${lat},${lng}`
+        : (fullAddr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr)}` : undefined);
+
       dealerMap.set(id, {
         id,
         userId: d.userId || existing?.userId || 'user',
@@ -195,7 +215,10 @@ router.get('/dealers', async (req: Request, res: Response) => {
         ownerName: d.ownerName || existing?.ownerName || (d as any).legalName || '',
         businessName: d.businessName,
         phone: d.phone || existing?.phone || '',
-        fullAddress: d.fullAddress || existing?.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim(),
+        fullAddress: fullAddr,
+        latitude: lat,
+        longitude: lng,
+        googleMapsUrl: gmaps,
         shopTimings: d.shopTimings || existing?.shopTimings || '',
         shopPhoto: d.shopPhoto || existing?.shopPhoto || '',
         applicationStatus: d.applicationStatus || existing?.applicationStatus || 'DRAFT',
@@ -340,6 +363,7 @@ router.post('/dealers/:dealerId/reject', async (req: Request, res: Response) => 
  */
 router.get('/customers', async (req: Request, res: Response) => {
   try {
+    loadStoreFromDisk();
     const customersMap = new Map<string, any>();
 
     // 1. Prisma DB Users
@@ -394,6 +418,7 @@ router.get('/customers', async (req: Request, res: Response) => {
  */
 router.get('/invoices', async (req: Request, res: Response) => {
   try {
+    loadStoreFromDisk();
     const invoicesMap = new Map<string, any>();
 
     // 1. Prisma DB Bookings

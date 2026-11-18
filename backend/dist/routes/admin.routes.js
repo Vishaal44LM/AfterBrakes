@@ -63,6 +63,7 @@ router.get('/me', (req, res) => {
 router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b, _c, _d, _e, _f, _g, _h;
     try {
+        (0, dealer_routes_1.loadStoreFromDisk)();
         let totalDealers = 0;
         let pendingDealers = 0;
         let approvedDealers = 0;
@@ -124,6 +125,7 @@ router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* (
 router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b, _c, _d, _e, _f;
     try {
+        (0, dealer_routes_1.loadStoreFromDisk)();
         const dealerMap = new Map();
         // 1. Fetch from PostgreSQL Prisma
         try {
@@ -137,6 +139,12 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
             });
             if (Array.isArray(dbDealers)) {
                 for (const d of dbDealers) {
+                    const lat = d.latitude !== null && d.latitude !== undefined ? Number(d.latitude) : undefined;
+                    const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : undefined;
+                    const fullAddr = d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim();
+                    const gmaps = (lat !== undefined && lng !== undefined)
+                        ? `https://www.google.com/maps?q=${lat},${lng}`
+                        : (fullAddr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr)}` : undefined);
                     dealerMap.set(d.id, {
                         id: d.id,
                         userId: d.userId,
@@ -144,7 +152,10 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
                         ownerName: d.ownerName || ((_c = d.identityDoc) === null || _c === void 0 ? void 0 : _c.legalName) || ((_d = d.user) === null || _d === void 0 ? void 0 : _d.name) || '',
                         businessName: d.businessName,
                         phone: d.phone || ((_e = d.identityDoc) === null || _e === void 0 ? void 0 : _e.phone) || '',
-                        fullAddress: d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim(),
+                        fullAddress: fullAddr,
+                        latitude: lat,
+                        longitude: lng,
+                        googleMapsUrl: gmaps,
                         shopTimings: d.shopTimings || '',
                         shopPhoto: d.shopPhoto || '',
                         applicationStatus: d.applicationStatus,
@@ -189,6 +200,12 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
                 consentGiven: true,
                 ocrStatus: d.identityStatus || 'PROCESSING'
             };
+            const lat = d.latitude !== null && d.latitude !== undefined ? Number(d.latitude) : existing === null || existing === void 0 ? void 0 : existing.latitude;
+            const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : existing === null || existing === void 0 ? void 0 : existing.longitude;
+            const fullAddr = d.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim();
+            const gmaps = (lat !== undefined && lng !== undefined)
+                ? `https://www.google.com/maps?q=${lat},${lng}`
+                : (fullAddr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr)}` : undefined);
             dealerMap.set(id, {
                 id,
                 userId: d.userId || (existing === null || existing === void 0 ? void 0 : existing.userId) || 'user',
@@ -196,7 +213,10 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
                 ownerName: d.ownerName || (existing === null || existing === void 0 ? void 0 : existing.ownerName) || d.legalName || '',
                 businessName: d.businessName,
                 phone: d.phone || (existing === null || existing === void 0 ? void 0 : existing.phone) || '',
-                fullAddress: d.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim(),
+                fullAddress: fullAddr,
+                latitude: lat,
+                longitude: lng,
+                googleMapsUrl: gmaps,
                 shopTimings: d.shopTimings || (existing === null || existing === void 0 ? void 0 : existing.shopTimings) || '',
                 shopPhoto: d.shopPhoto || (existing === null || existing === void 0 ? void 0 : existing.shopPhoto) || '',
                 applicationStatus: d.applicationStatus || (existing === null || existing === void 0 ? void 0 : existing.applicationStatus) || 'DRAFT',
@@ -337,6 +357,7 @@ router.post('/dealers/:dealerId/reject', (req, res) => __awaiter(void 0, void 0,
 router.get('/customers', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b;
     try {
+        (0, dealer_routes_1.loadStoreFromDisk)();
         const customersMap = new Map();
         // 1. Prisma DB Users
         try {
@@ -389,6 +410,7 @@ router.get('/customers', (req, res) => __awaiter(void 0, void 0, void 0, functio
 router.get('/invoices', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b, _c, _d, _e;
     try {
+        (0, dealer_routes_1.loadStoreFromDisk)();
         const invoicesMap = new Map();
         // 1. Prisma DB Bookings
         try {

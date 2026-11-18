@@ -95,12 +95,14 @@ export default function Auth() {
       localStorage.setItem('token', token);
 
       // Decode email and name from JWT payload if possible
+      let oauthUserEmail = '';
       try {
         if (token.includes('.')) {
           const payload = JSON.parse(atob(token.split('.')[1]));
           const paramName = params.get('name');
           const resolvedName = payload?.name || paramName || sessionStorage.getItem('pending_auth_name');
           if (payload?.email) {
+            oauthUserEmail = payload.email.trim().toLowerCase();
             localStorage.setItem('auth_email', payload.email);
             localStorage.setItem('user', JSON.stringify({ id: payload.id, email: payload.email, name: resolvedName }));
             try {
@@ -115,11 +117,20 @@ export default function Auth() {
         }
       } catch {}
 
+      if (oauthUserEmail === 'afterbrakes@gmail.com') {
+        window.location.replace('/admin');
+        return;
+      }
+
       // Resolve dealer status before redirect so new browser session knows role immediately
       axios.get(`${API_URL}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
         timeout: 2500
       }).then((res) => {
+        if (res.data?.email?.trim().toLowerCase() === 'afterbrakes@gmail.com') {
+          window.location.replace('/admin');
+          return;
+        }
         if (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') {
           const uStr = localStorage.getItem('user');
           const u = uStr ? JSON.parse(uStr) : {};
@@ -212,6 +223,10 @@ export default function Auth() {
         const existingProfile = profileRaw ? JSON.parse(profileRaw) : {};
         localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, name: verifiedName || existingProfile.name, email: verifiedEmail }));
       } catch {}
+      if (verifiedEmail.toLowerCase() === 'afterbrakes@gmail.com') {
+        window.location.href = '/admin';
+        return;
+      }
       window.location.href = '/explore';
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');

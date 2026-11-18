@@ -21,16 +21,44 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import ScrollToTop from './components/common/ScrollToTop';
 
-// Route guard: only allow authenticated users to access core customer app
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+// Admin check helper
+const isAdminUser = (): boolean => {
+  try {
+    const authEmail = localStorage.getItem('auth_email') || '';
+    const userStr = localStorage.getItem('user');
+    const u = userStr ? JSON.parse(userStr) : {};
+    const email = (authEmail || u?.email || '').trim().toLowerCase();
+    return email === 'afterbrakes@gmail.com';
+  } catch {
+    return false;
+  }
+};
+
+// Route guard: only allow authenticated users; strictly isolates admin account to /admin
+function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode; adminOnly?: boolean }) {
   const token = localStorage.getItem('token');
   if (!token) {
     return <Navigate to="/auth" replace />;
   }
+  const isAdmin = isAdminUser();
+  if (isAdmin && !adminOnly) {
+    return <Navigate to="/admin" replace />;
+  }
+  if (!isAdmin && adminOnly) {
+    return <Navigate to="/explore" replace />;
+  }
   return <>{children}</>;
 }
 
-// Public auth guard: logged-in users are redirected directly to /explore unless handling OAuth callback
+// Blocks admin account from customer/dealer pages
+function NonAdminRoute({ children }: { children: React.ReactNode }) {
+  if (isAdminUser()) {
+    return <Navigate to="/admin" replace />;
+  }
+  return <>{children}</>;
+}
+
+// Public auth guard: logged-in users are redirected directly to /admin (for admin) or /explore unless handling OAuth callback
 function PublicAuthRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('token');
   const isOAuthCallback =
@@ -38,7 +66,7 @@ function PublicAuthRoute({ children }: { children: React.ReactNode }) {
     window.location.search.includes('error=') ||
     window.location.search.includes('google_otp=');
   if (token && !isOAuthCallback) {
-    return <Navigate to="/explore" replace />;
+    return <Navigate to={isAdminUser() ? '/admin' : '/explore'} replace />;
   }
   return <>{children}</>;
 }
@@ -106,11 +134,11 @@ function App() {
             {!loading && <CookieBanner />}
             <Routes>
               <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
-              <Route path="/payment" element={<PaymentPlaceholder />} />
-              <Route path="/dealer/onboard" element={<DealerOnboarding />} />
-              <Route path="/dealer/dashboard" element={<DealerDashboard />} />
-              <Route path="/invoice-preview" element={<InvoicePreview />} />
-              <Route path="/admin" element={<ProtectedRoute><AdminPortal /></ProtectedRoute>} />
+              <Route path="/payment" element={<NonAdminRoute><PaymentPlaceholder /></NonAdminRoute>} />
+              <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
+              <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
+              <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
+              <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminPortal /></ProtectedRoute>} />
               {/* Legal pages */}
               <Route path="/legal" element={<LegalPage side="customer" />} />
               <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
@@ -120,7 +148,7 @@ function App() {
                 <Route path="/wishlists" element={<Wishlists />} />
                 <Route path="/profile" element={<Profile />} />
               </Route>
-              <Route path="/" element={<Navigate to={localStorage.getItem('token') ? '/explore' : '/auth'} replace />} />
+              <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : (isAdminUser() ? '/admin' : '/explore')} replace />} />
               <Route path="/404" element={<NotFound />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
