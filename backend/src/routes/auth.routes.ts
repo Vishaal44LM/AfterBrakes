@@ -4,7 +4,7 @@ import { requestOTP, verifyOTP, getVerifiedEmailForUser, getUserProfileForUser, 
 import passport from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
-import { findDealerForUser } from './dealer.routes';
+import { findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
 
 const router = Router();
 
@@ -196,9 +196,11 @@ router.delete('/me', async (req, res) => {
     const email = decoded.email;
 
     deleteUserFromStore(userId, email);
+    await purgeDealerAndUserData(userId, email, true);
 
     return res.json({ success: true, message: 'User account deleted successfully' });
-  } catch {
+  } catch (err) {
+    console.error('Error during account deletion:', err);
     return res.status(401).json({ message: 'Invalid token' });
   }
 });

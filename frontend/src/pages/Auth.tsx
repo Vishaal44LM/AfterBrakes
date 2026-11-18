@@ -151,6 +151,19 @@ export default function Auth() {
           if (res.data.dealer) {
             localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
           }
+        } else {
+          localStorage.removeItem('ab_dealer_profile');
+          localStorage.removeItem('ab_dealer_identity');
+          localStorage.removeItem('ab_dealer_shop_photo');
+          localStorage.removeItem('ab_active_branch_id');
+          localStorage.removeItem('ab_dealer_branches');
+          localStorage.removeItem('ab_has_completed_onboarding');
+          localStorage.removeItem('ab_dealer_vehicles');
+          localStorage.removeItem('ab_dealer_bookings');
+          localStorage.removeItem('ab_dealer_payout');
+          const uStr = localStorage.getItem('user');
+          const u = uStr ? JSON.parse(uStr) : {};
+          localStorage.setItem('user', JSON.stringify({ ...u, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
         }
         window.location.replace('/explore');
       }).catch(() => {
@@ -190,9 +203,14 @@ export default function Auth() {
       if (!isDealer && !isPendingReview) {
         // Clear prior dealer state for customer accounts
         localStorage.removeItem('ab_dealer_profile');
+        localStorage.removeItem('ab_dealer_identity');
         localStorage.removeItem('ab_dealer_shop_photo');
         localStorage.removeItem('ab_active_branch_id');
         localStorage.removeItem('ab_dealer_branches');
+        localStorage.removeItem('ab_has_completed_onboarding');
+        localStorage.removeItem('ab_dealer_vehicles');
+        localStorage.removeItem('ab_dealer_bookings');
+        localStorage.removeItem('ab_dealer_payout');
       } else if (dealerData) {
         // Persist dealer profile
         localStorage.setItem('ab_dealer_profile', JSON.stringify(dealerData));

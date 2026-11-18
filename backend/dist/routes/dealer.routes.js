@@ -12,7 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.findDealerForUser = exports.authenticateDealerUser = exports.getDealerId = exports.calculateHaversineKm = exports.saveStoreToDisk = exports.loadStoreFromDisk = exports.memoryBookings = exports.memoryVehicles = exports.memoryDealers = void 0;
+exports.purgeDealerAndUserData = exports.findDealerForUser = exports.authenticateDealerUser = exports.getDealerId = exports.calculateHaversineKm = exports.saveStoreToDisk = exports.loadStoreFromDisk = exports.memoryBookings = exports.memoryVehicles = exports.memoryDealers = void 0;
 const express_1 = require("express");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const fs_1 = __importDefault(require("fs"));
@@ -371,33 +371,189 @@ router.delete('/branches/:id', exports.authenticateDealerUser, (req, res) => __a
     });
 }));
 /**
+ * Permanently purges all data for a dealer and optionally the user account across:
+ * - PostgreSQL Prisma (User, Dealer, Vehicles, IdentityDocs, Reviews, Bookings, CashfreeBeneficiary, OTP)
+ * - In-Memory Stores (memoryDealers, memoryVehicles, memoryBookings)
+ * - store.json on disk
+ */
+const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(void 0, [userId_1, userEmail_1, ...args_1], void 0, function* (userId, userEmail, purgeUserRecord = true) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
+    const cleanEmail = (userEmail || '').trim().toLowerCase();
+    const dealerIds = new Set();
+    // 1. Gather all associated dealer IDs from memory
+    for (const [id, d] of exports.memoryDealers.entries()) {
+        if ((userId && d.userId === userId) ||
+            (cleanEmail && (d.email || '').trim().toLowerCase() === cleanEmail)) {
+            dealerIds.add(id);
+        }
+    }
+    // 2. Gather all associated dealer IDs from PostgreSQL Prisma
+    try {
+        const orConditions = [];
+        if (userId)
+            orConditions.push({ userId });
+        if (cleanEmail) {
+            orConditions.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+            orConditions.push({ user: { email: { equals: cleanEmail, mode: 'insensitive' } } });
+        }
+        if (orConditions.length > 0) {
+            const dbDealers = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findMany({
+                where: { OR: orConditions },
+                select: { id: true }
+            });
+            if (Array.isArray(dbDealers)) {
+                for (const d of dbDealers) {
+                    if (d.id)
+                        dealerIds.add(d.id);
+                }
+            }
+        }
+    }
+    catch (err) {
+        console.warn('Error fetching dealer IDs for purge:', err);
+    }
+    const allDealerIds = Array.from(dealerIds);
+    // 3. Purge from PostgreSQL Prisma
+    try {
+        if (allDealerIds.length > 0) {
+            yield (_b = prisma_1.prisma.cashfreeBeneficiary) === null || _b === void 0 ? void 0 : _b.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_c = prisma_1.prisma.review) === null || _c === void 0 ? void 0 : _c.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_d = prisma_1.prisma.vehicle) === null || _d === void 0 ? void 0 : _d.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_e = prisma_1.prisma.identityDoc) === null || _e === void 0 ? void 0 : _e.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_f = prisma_1.prisma.dealer) === null || _f === void 0 ? void 0 : _f.deleteMany({ where: { id: { in: allDealerIds } } }).catch(() => { });
+        }
+        if (userId || cleanEmail) {
+            yield (_g = prisma_1.prisma.dealer) === null || _g === void 0 ? void 0 : _g.deleteMany({
+                where: {
+                    OR: [
+                        ...(userId ? [{ userId }] : []),
+                        ...(cleanEmail ? [{ email: { equals: cleanEmail, mode: 'insensitive' } }] : [])
+                    ]
+                }
+            }).catch(() => { });
+        }
+        if (purgeUserRecord) {
+            // Delete user's bookings (as customer or dealer)
+            yield (_h = prisma_1.prisma.booking) === null || _h === void 0 ? void 0 : _h.deleteMany({
+                where: {
+                    OR: [
+                        ...(allDealerIds.length > 0 ? [{ dealerId: { in: allDealerIds } }] : []),
+                        ...(userId ? [{ userId }] : []),
+                        ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' } }] : [])
+                    ]
+                }
+            }).catch(() => { });
+            if (cleanEmail) {
+                yield (_j = prisma_1.prisma.oTP) === null || _j === void 0 ? void 0 : _j.deleteMany({ where: { email: cleanEmail } }).catch(() => { });
+            }
+            yield (_k = prisma_1.prisma.user) === null || _k === void 0 ? void 0 : _k.deleteMany({
+                where: {
+                    OR: [
+                        ...(userId ? [{ id: userId }] : []),
+                        ...(cleanEmail ? [{ email: { equals: cleanEmail, mode: 'insensitive' } }] : [])
+                    ]
+                }
+            }).catch(() => { });
+        }
+        else if (userId || cleanEmail) {
+            // Revert user role back to CUSTOMER
+            yield (_l = prisma_1.prisma.user) === null || _l === void 0 ? void 0 : _l.updateMany({
+                where: {
+                    OR: [
+                        ...(userId ? [{ id: userId }] : []),
+                        ...(cleanEmail ? [{ email: { equals: cleanEmail, mode: 'insensitive' } }] : [])
+                    ]
+                },
+                data: { role: 'CUSTOMER' }
+            }).catch(() => { });
+        }
+    }
+    catch (err) {
+        console.warn('Prisma purge error:', err);
+    }
+    // 4. Purge from In-Memory Maps
+    for (const id of allDealerIds) {
+        exports.memoryDealers.delete(id);
+    }
+    for (const [id, d] of exports.memoryDealers.entries()) {
+        if ((userId && d.userId === userId) ||
+            (cleanEmail && (d.email || '').trim().toLowerCase() === cleanEmail)) {
+            exports.memoryDealers.delete(id);
+        }
+    }
+    for (const [vId, v] of exports.memoryVehicles.entries()) {
+        if (allDealerIds.includes(v.dealerId) || (userId && v.dealerId === userId)) {
+            exports.memoryVehicles.delete(vId);
+        }
+    }
+    if (purgeUserRecord) {
+        for (const [bId, b] of exports.memoryBookings.entries()) {
+            if (allDealerIds.includes(b.dealerId) ||
+                (userId && (b.dealerId === userId || b.userId === userId)) ||
+                (cleanEmail && (b.customerEmail || '').trim().toLowerCase() === cleanEmail)) {
+                exports.memoryBookings.delete(bId);
+            }
+        }
+    }
+    else {
+        for (const [bId, b] of exports.memoryBookings.entries()) {
+            if (allDealerIds.includes(b.dealerId) || (userId && b.dealerId === userId)) {
+                exports.memoryBookings.delete(bId);
+            }
+        }
+    }
+    // 5. Purge from store.json file on disk
+    try {
+        if (fs_1.default.existsSync(STORE_FILE)) {
+            const raw = fs_1.default.readFileSync(STORE_FILE, 'utf-8');
+            const data = JSON.parse(raw);
+            if (Array.isArray(data.dealers)) {
+                data.dealers = data.dealers.filter((d) => !allDealerIds.includes(d.id) &&
+                    !(userId && d.userId === userId) &&
+                    !(cleanEmail && (d.email || '').trim().toLowerCase() === cleanEmail));
+            }
+            if (Array.isArray(data.vehicles)) {
+                data.vehicles = data.vehicles.filter((v) => !allDealerIds.includes(v.dealerId) &&
+                    !(userId && v.dealerId === userId));
+            }
+            if (purgeUserRecord) {
+                if (Array.isArray(data.bookings)) {
+                    data.bookings = data.bookings.filter((b) => !allDealerIds.includes(b.dealerId) &&
+                        !(userId && (b.dealerId === userId || b.userId === userId)) &&
+                        !(cleanEmail && (b.customerEmail || '').trim().toLowerCase() === cleanEmail));
+                }
+                if (Array.isArray(data.users)) {
+                    data.users = data.users.filter((u) => !(userId && u.id === userId) &&
+                        !(cleanEmail && (u.email || '').trim().toLowerCase() === cleanEmail));
+                }
+            }
+            else {
+                if (Array.isArray(data.bookings)) {
+                    data.bookings = data.bookings.filter((b) => !allDealerIds.includes(b.dealerId) &&
+                        !(userId && b.dealerId === userId));
+                }
+            }
+            fs_1.default.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
+        }
+    }
+    catch (err) {
+        console.warn('Error purging store.json on disk:', err);
+    }
+    (0, exports.saveStoreToDisk)();
+});
+exports.purgeDealerAndUserData = purgeDealerAndUserData;
+/**
  * DELETE /api/dealer/me
  * Permanently deletes the dealer account, associated vehicles, and data
  */
 router.delete('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const userId = req.userId;
+    const userEmail = req.userEmail;
     const dId = (0, exports.getDealerId)(req);
     try {
-        // Delete vehicles belonging to this dealer
-        for (const [vId, vehicle] of exports.memoryVehicles.entries()) {
-            if (vehicle.dealerId === dId || (userId && vehicle.dealerId === userId)) {
-                exports.memoryVehicles.delete(vId);
-            }
-        }
-        // Delete bookings belonging to this dealer
-        for (const [bId, booking] of exports.memoryBookings.entries()) {
-            if (booking.dealerId === dId || (userId && booking.dealerId === userId)) {
-                exports.memoryBookings.delete(bId);
-            }
-        }
-        // Delete dealer record
+        yield (0, exports.purgeDealerAndUserData)(userId, userEmail, false);
         if (dId && exports.memoryDealers.has(dId)) {
             exports.memoryDealers.delete(dId);
-        }
-        for (const [id, dealer] of exports.memoryDealers.entries()) {
-            if (dealer.userId === userId || dealer.id === dId) {
-                exports.memoryDealers.delete(id);
-            }
         }
         if (exports.memoryDealers.has('dealer-fallback_user_id')) {
             exports.memoryDealers.delete('dealer-fallback_user_id');

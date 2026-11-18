@@ -190,9 +190,11 @@ router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* (
         const userId = decoded.id;
         const email = decoded.email;
         (0, auth_controller_1.deleteUserFromStore)(userId, email);
+        yield (0, dealer_routes_1.purgeDealerAndUserData)(userId, email, true);
         return res.json({ success: true, message: 'User account deleted successfully' });
     }
-    catch (_a) {
+    catch (err) {
+        console.error('Error during account deletion:', err);
         return res.status(401).json({ message: 'Invalid token' });
     }
 }));

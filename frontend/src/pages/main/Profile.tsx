@@ -170,6 +170,20 @@ export default function Profile() {
         } else {
           setIsDealer(false);
           setIsPendingReview(false);
+          localStorage.removeItem('ab_dealer_profile');
+          localStorage.removeItem('ab_dealer_identity');
+          localStorage.removeItem('ab_dealer_shop_photo');
+          localStorage.removeItem('ab_dealer_vehicles');
+          localStorage.removeItem('ab_dealer_bookings');
+          localStorage.removeItem('ab_dealer_payout');
+          localStorage.removeItem('ab_active_branch_id');
+          localStorage.removeItem('ab_dealer_branches');
+          localStorage.removeItem('ab_has_completed_onboarding');
+          try {
+            const userRaw = localStorage.getItem('user');
+            const prevUser = userRaw ? JSON.parse(userRaw) : {};
+            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
+          } catch {}
         }
       }).catch((e) => {
         console.warn('Profile fetch notice:', e?.message || e);
@@ -188,9 +202,20 @@ export default function Profile() {
       } else if (res.isPendingReview) {
         setIsDealer(false);
         setIsPendingReview(true);
-      } else if (!checkIsDealerLocally()) {
+      } else if (!res.isDealer) {
         setIsDealer(false);
         setIsPendingReview(false);
+        localStorage.removeItem('ab_dealer_profile');
+        localStorage.removeItem('ab_dealer_identity');
+        localStorage.removeItem('ab_dealer_shop_photo');
+        localStorage.removeItem('ab_active_branch_id');
+        localStorage.removeItem('ab_dealer_branches');
+        localStorage.removeItem('ab_has_completed_onboarding');
+        try {
+          const userRaw = localStorage.getItem('user');
+          const prevUser = userRaw ? JSON.parse(userRaw) : {};
+          localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
+        } catch {}
       }
     }).catch(() => {
       if (!checkIsDealerLocally()) {

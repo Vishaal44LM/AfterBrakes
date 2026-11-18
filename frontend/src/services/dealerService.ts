@@ -232,12 +232,23 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; isPending
     }
 
     if (res.data?.isDealer === false || (res.data?.success && (!res.data?.dealer || res.data?.dealer?.applicationStatus !== 'APPROVED'))) {
-      if (cachedParsed && cachedParsed.applicationStatus !== 'APPROVED' && cachedParsed.applicationStatus !== 'PENDING_REVIEW') {
-        localStorage.removeItem('ab_dealer_profile');
-        localStorage.removeItem('ab_dealer_shop_photo');
-        localStorage.removeItem('ab_active_branch_id');
-        localStorage.removeItem('ab_dealer_branches');
-      }
+      localStorage.removeItem('ab_dealer_profile');
+      localStorage.removeItem('ab_dealer_shop_photo');
+      localStorage.removeItem('ab_active_branch_id');
+      localStorage.removeItem('ab_dealer_branches');
+      localStorage.removeItem('ab_dealer_identity');
+      localStorage.removeItem('ab_has_completed_onboarding');
+      try {
+        const uStr = localStorage.getItem('user');
+        if (uStr) {
+          const u = JSON.parse(uStr);
+          u.role = 'CUSTOMER';
+          u.isDealer = false;
+          u.isPendingReview = false;
+          u.applicationStatus = null;
+          localStorage.setItem('user', JSON.stringify(u));
+        }
+      } catch {}
       return { isDealer: false, isPendingReview: false };
     }
   } catch (e: any) {
@@ -1131,9 +1142,25 @@ export const deleteDealerAccount = async (): Promise<boolean> => {
     console.warn('API error deleting dealer account:', e);
   }
   localStorage.removeItem('ab_dealer_profile');
+  localStorage.removeItem('ab_dealer_identity');
+  localStorage.removeItem('ab_dealer_shop_photo');
   localStorage.removeItem('ab_dealer_vehicles');
   localStorage.removeItem('ab_dealer_bookings');
   localStorage.removeItem('ab_dealer_payout');
+  localStorage.removeItem('ab_active_branch_id');
+  localStorage.removeItem('ab_dealer_branches');
+  localStorage.removeItem('ab_has_completed_onboarding');
+  try {
+    const uStr = localStorage.getItem('user');
+    if (uStr) {
+      const u = JSON.parse(uStr);
+      u.role = 'CUSTOMER';
+      u.isDealer = false;
+      u.isPendingReview = false;
+      u.applicationStatus = null;
+      localStorage.setItem('user', JSON.stringify(u));
+    }
+  } catch {}
   return true;
 };
 
