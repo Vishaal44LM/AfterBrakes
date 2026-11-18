@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { MapPin, FileText, Image as ImageIcon } from 'lucide-react';
+import { MapPin, FileText, Image as ImageIcon, Phone } from 'lucide-react';
 import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { downloadInvoicePdf } from '../../utils/invoicePdf';
@@ -494,7 +494,25 @@ export default function AdminPortal() {
                       <div className="bg-[#18181C] rounded-xl p-3 text-xs space-y-1.5 border border-gray-800/60">
                         <div className="flex justify-between items-center text-white">
                           <span className="text-white font-medium">Contact</span>
-                          <span className="font-semibold text-white">{dealer.phone || 'N/A'} • {dealer.email || 'N/A'}</span>
+                          <div className="flex items-center gap-2">
+                            {dealer.phone && (
+                              <a
+                                href={`tel:${dealer.phone.replace(/\s+/g, '')}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 inline-flex items-center justify-center text-white transition-colors"
+                                title={`Call Dealer (${dealer.phone})`}
+                                aria-label="Call Dealer"
+                              >
+                                <Phone size={12} className="text-white" />
+                              </a>
+                            )}
+                            <span className="font-semibold text-white">
+                              {dealer.phone ? (
+                                <span className="hidden sm:inline font-mono mr-1.5">{dealer.phone} •</span>
+                              ) : null}
+                              {dealer.email || 'N/A'}
+                            </span>
+                          </div>
                         </div>
                         {dealer.shopTimings && (
                           <div className="flex justify-between items-center text-white">
@@ -653,13 +671,45 @@ export default function AdminPortal() {
                       </span>
                     </div>
 
-                    <div className="text-white space-y-0.5">
+                    <div className="text-white space-y-1">
                       <div className="font-semibold text-white">{inv.vehicleName} {inv.rcNumber ? `(${inv.rcNumber})` : ''}</div>
-                      <div className="text-white text-[11px]">
-                        Customer: <span className="font-semibold">{inv.customerName}</span> {inv.customerPhone ? `• ${inv.customerPhone}` : ''}
+                      <div className="text-white text-[11px] flex items-center justify-between">
+                        <div>
+                          Customer: <span className="font-semibold">{inv.customerName}</span>
+                          {inv.customerPhone && (
+                            <span className="hidden sm:inline font-mono ml-1.5 text-white/90">• {inv.customerPhone}</span>
+                          )}
+                        </div>
+                        {inv.customerPhone && (
+                          <a
+                            href={`tel:${inv.customerPhone.replace(/\s+/g, '')}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="sm:hidden w-6 h-6 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 inline-flex items-center justify-center text-white transition-colors"
+                            title={`Call Customer (${inv.customerPhone})`}
+                            aria-label="Call Customer"
+                          >
+                            <Phone size={11} className="text-white" />
+                          </a>
+                        )}
                       </div>
-                      <div className="text-white text-[11px]">
-                        Host: <span className="font-semibold">{inv.dealerName}</span>
+                      <div className="text-white text-[11px] flex items-center justify-between">
+                        <div>
+                          Host: <span className="font-semibold">{inv.dealerName}</span>
+                          {inv.dealerPhone && (
+                            <span className="hidden sm:inline font-mono ml-1.5 text-white/90">• {inv.dealerPhone}</span>
+                          )}
+                        </div>
+                        {inv.dealerPhone && (
+                          <a
+                            href={`tel:${inv.dealerPhone.replace(/\s+/g, '')}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="sm:hidden w-6 h-6 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 inline-flex items-center justify-center text-white transition-colors"
+                            title={`Call Host (${inv.dealerPhone})`}
+                            aria-label="Call Host"
+                          >
+                            <Phone size={11} className="text-white" />
+                          </a>
+                        )}
                       </div>
                     </div>
 

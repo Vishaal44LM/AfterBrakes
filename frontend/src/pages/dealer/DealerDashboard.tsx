@@ -18,7 +18,8 @@ import {
   MoreVertical, 
   Check, 
   Star,
-  Loader2
+  Loader2,
+  Phone
 } from 'lucide-react';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
@@ -1327,9 +1328,34 @@ export default function DealerDashboard() {
                             <RcPlateBadge plateNumber={bookingPlate} size="sm" />
                           </div>
                         ) : null}
-                        <div className="flex justify-between text-gray-300">
+                        <div className="flex justify-between items-center text-gray-300">
                           <span className="text-gray-500">Contact</span>
-                          <span className="font-mono text-gray-300">{formatDisplayPhoneNumber(b.customerPhone) || 'Direct App'}</span>
+                          {b.customerPhone ? (
+                            <div className="flex items-center gap-2">
+                              {/* Mobile UI Layout: visible compact phone Lucide icon button that triggers call */}
+                              <a
+                                href={`tel:${b.customerPhone.replace(/\s+/g, '')}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors shadow-sm"
+                                title={`Call Customer (${formatDisplayPhoneNumber(b.customerPhone)})`}
+                                aria-label="Call Customer"
+                              >
+                                <Phone size={12} className="text-white" />
+                              </a>
+                              {/* Laptop / PC Layout: phone number shown as text */}
+                              <a
+                                href={`tel:${b.customerPhone.replace(/\s+/g, '')}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="hidden sm:inline-flex items-center gap-1.5 font-mono text-gray-300 hover:text-white transition-colors"
+                                title="Call Customer"
+                              >
+                                <Phone size={11} className="text-white shrink-0" />
+                                <span>{formatDisplayPhoneNumber(b.customerPhone)}</span>
+                              </a>
+                            </div>
+                          ) : (
+                            <span className="font-mono text-gray-400 text-xs">Direct App</span>
+                          )}
                         </div>
                         <div className="flex justify-between text-gray-300">
                           <span className="text-gray-500">From (Pickup)</span>
@@ -2451,7 +2477,35 @@ export default function DealerDashboard() {
                 </div>
               )}
               <div className="flex justify-between"><span className="text-gray-500">Renter</span><span className="text-white font-semibold">{getResolvedCustomerName(selectedBookingSummary)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Contact</span><span className="text-white font-mono">{formatDisplayPhoneNumber(selectedBookingSummary.customerPhone) || 'Direct App'}</span></div>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500">Contact</span>
+                {selectedBookingSummary.customerPhone ? (
+                  <div className="flex items-center gap-2">
+                    {/* Mobile: compact phone button only */}
+                    <a
+                      href={`tel:${selectedBookingSummary.customerPhone.replace(/\s+/g, '')}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors shadow-sm"
+                      title={`Call Customer (${formatDisplayPhoneNumber(selectedBookingSummary.customerPhone)})`}
+                      aria-label="Call Customer"
+                    >
+                      <Phone size={12} className="text-white" />
+                    </a>
+                    {/* Laptop / PC: phone number as text */}
+                    <a
+                      href={`tel:${selectedBookingSummary.customerPhone.replace(/\s+/g, '')}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="hidden sm:inline-flex items-center gap-1.5 font-mono text-white hover:text-blue-400 transition-colors"
+                      title="Call Customer"
+                    >
+                      <Phone size={11} className="text-white shrink-0" />
+                      <span>{formatDisplayPhoneNumber(selectedBookingSummary.customerPhone)}</span>
+                    </a>
+                  </div>
+                ) : (
+                  <span className="text-white font-mono">Direct App</span>
+                )}
+              </div>
               <div className="flex justify-between"><span className="text-gray-500">From (Pickup)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.startDate)} &bull; {selectedBookingSummary.startTime || '9:00 AM'}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">To (Return)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.endDate)} &bull; {selectedBookingSummary.endTime || '6:00 PM'}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">Duration</span><span className="text-white">{selectedBookingSummary.durationDays} Days</span></div>

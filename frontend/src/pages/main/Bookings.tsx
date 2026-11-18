@@ -367,19 +367,33 @@ export default function Bookings() {
                       <p className="text-gray-400 text-xs flex items-center gap-1 truncate mt-0.5">
                         <MapPin size={10} className="text-white shrink-0" /> <span className="truncate">{b.car.dealerName}</span>
                       </p>
+                      {/* Laptop / PC layout: phone number shown as text */}
                       {cardDealerPhone && (
                         <a 
                           href={`tel:${cardDealerPhone.replace(/\s+/g, '')}`}
-                          className="text-gray-300 hover:text-white text-[11px] flex items-center gap-1.5 mt-1 truncate transition-colors group"
-                          title="Call Dealer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="hidden sm:inline-flex items-center gap-1.5 mt-1 text-white hover:text-[#608afa] text-[11px] font-mono tracking-tight transition-colors group"
+                          title={`Call Host (${formatDisplayPhoneNumber(cardDealerPhone)})`}
                         >
                           <Phone size={10} className="text-white group-hover:scale-110 transition-transform shrink-0" />
-                          <span className="font-mono tracking-tight text-gray-300 group-hover:text-white">{formatDisplayPhoneNumber(cardDealerPhone)}</span>
+                          <span className="font-mono tracking-tight text-white group-hover:text-[#608afa]">{formatDisplayPhoneNumber(cardDealerPhone)}</span>
                         </a>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {/* Mobile layout: visible compact phone Lucide icon button that triggers call */}
+                    {cardDealerPhone && (
+                      <a
+                        href={`tel:${cardDealerPhone.replace(/\s+/g, '')}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="sm:hidden w-7 h-7 rounded-lg bg-[#1C1C22] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors shadow-sm"
+                        title={`Call Host (${formatDisplayPhoneNumber(cardDealerPhone)})`}
+                        aria-label="Call Host"
+                      >
+                        <Phone size={12} className="text-white" />
+                      </a>
+                    )}
                     {(() => {
                       const status = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
                       return (
