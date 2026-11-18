@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { MapPin, FileText, Image as ImageIcon } from 'lucide-react';
 import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { downloadInvoicePdf } from '../../utils/invoicePdf';
@@ -134,11 +135,16 @@ export default function AdminPortal() {
     }
 
     try {
+      const config = {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 3500
+      };
+
       const [statsRes, dealersRes, customersRes, invoicesRes] = await Promise.all([
-        axios.get(`${apiBase}/admin/stats`, getHeaders()).catch(() => ({ data: { stats: null } })),
-        axios.get(`${apiBase}/admin/dealers`, getHeaders()).catch(() => ({ data: { dealers: [] } })),
-        axios.get(`${apiBase}/admin/customers`, getHeaders()).catch(() => ({ data: { customers: [] } })),
-        axios.get(`${apiBase}/admin/invoices`, getHeaders()).catch(() => ({ data: { invoices: [] } }))
+        axios.get(`${apiBase}/admin/stats`, config).catch(() => ({ data: { stats: null } })),
+        axios.get(`${apiBase}/admin/dealers`, config).catch(() => ({ data: { dealers: [] } })),
+        axios.get(`${apiBase}/admin/customers`, config).catch(() => ({ data: { customers: [] } })),
+        axios.get(`${apiBase}/admin/invoices`, config).catch(() => ({ data: { invoices: [] } }))
       ]);
 
       if (statsRes.data?.stats) setStats(statsRes.data.stats);
@@ -168,7 +174,7 @@ export default function AdminPortal() {
   const handleApproveDealer = async (dealerId: string) => {
     setActionLoadingId(dealerId);
     try {
-      const res = await axios.post(`${apiBase}/admin/dealers/${dealerId}/approve`, {}, getHeaders());
+      const res = await axios.post(`${apiBase}/admin/dealers/${dealerId}/approve`, {}, { ...getHeaders(), timeout: 4000 });
       if (res.data?.success) {
         setDealers(prev => prev.map(d => d.id === dealerId ? { ...d, applicationStatus: 'APPROVED' } : d));
         if (stats) {
@@ -192,7 +198,7 @@ export default function AdminPortal() {
 
     setActionLoadingId(dealerId);
     try {
-      const res = await axios.post(`${apiBase}/admin/dealers/${dealerId}/reject`, { reason }, getHeaders());
+      const res = await axios.post(`${apiBase}/admin/dealers/${dealerId}/reject`, { reason }, { ...getHeaders(), timeout: 4000 });
       if (res.data?.success) {
         setDealers(prev => prev.map(d => d.id === dealerId ? { ...d, applicationStatus: 'REJECTED', rejectionReason: reason } : d));
         if (stats) {
@@ -273,11 +279,11 @@ export default function AdminPortal() {
     return (
       <div className="min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center justify-center p-6 text-center font-sans">
         <div className="max-w-sm w-full bg-[#111111] border border-gray-800 rounded-3xl p-8 shadow-2xl space-y-4">
-          <div className="inline-block px-3 py-1 rounded-full bg-red-500/10 border border-red-500/30 text-xs font-semibold text-red-400 uppercase tracking-wider">
+          <div className="inline-block px-3 py-1 rounded-full bg-red-500/10 border border-red-500/30 text-xs font-semibold text-white uppercase tracking-wider">
             Access Restricted
           </div>
           <h2 className="text-xl font-bold text-white tracking-tight">Admin Portal Required</h2>
-          <p className="text-xs text-gray-400 leading-relaxed">
+          <p className="text-xs text-white leading-relaxed">
             The Admin Portal is strictly reserved for <span className="text-white font-medium">{ADMIN_EMAIL}</span>. Please sign in with the designated administrator account.
           </p>
           <div className="pt-2">
@@ -321,7 +327,7 @@ export default function AdminPortal() {
             <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
               Admin Portal
             </h1>
-            <span className="text-[11px] text-gray-400 block">{ADMIN_EMAIL}</span>
+            <span className="text-[11px] text-white block">{ADMIN_EMAIL}</span>
           </div>
         </div>
 
@@ -346,25 +352,25 @@ export default function AdminPortal() {
       {/* Summary KPI Strip */}
       <div className="w-full grid grid-cols-2 gap-2.5 mb-5">
         <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Pending Reviews</span>
-          <span className={`text-2xl font-bold mt-1 block ${(stats?.pendingDealers || 0) > 0 ? 'text-[#608afa]' : 'text-white'}`}>
+          <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Pending Reviews</span>
+          <span className="text-2xl font-bold mt-1 block text-white">
             {stats?.pendingDealers ?? 0}
           </span>
         </div>
         <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Active Dealers</span>
+          <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Active Dealers</span>
           <span className="text-2xl font-bold text-white mt-1 block">
             {stats?.approvedDealers ?? 0}
           </span>
         </div>
         <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Total Invoices</span>
+          <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Total Invoices</span>
           <span className="text-2xl font-bold text-white mt-1 block">
             {stats?.totalInvoices ?? 0}
           </span>
         </div>
         <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Customers</span>
+          <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Customers</span>
           <span className="text-2xl font-bold text-white mt-1 block">
             {stats?.totalCustomers ?? 0}
           </span>
@@ -376,7 +382,7 @@ export default function AdminPortal() {
         <button
           onClick={() => setActiveTab('dealers')}
           className={`flex-1 py-2 text-xs font-bold rounded-xl transition-colors ${
-            activeTab === 'dealers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-gray-400 hover:text-white'
+            activeTab === 'dealers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
           Dealers ({dealers.length})
@@ -384,7 +390,7 @@ export default function AdminPortal() {
         <button
           onClick={() => setActiveTab('invoices')}
           className={`flex-1 py-2 text-xs font-bold rounded-xl transition-colors ${
-            activeTab === 'invoices' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-gray-400 hover:text-white'
+            activeTab === 'invoices' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
           Invoices ({invoices.length})
@@ -392,7 +398,7 @@ export default function AdminPortal() {
         <button
           onClick={() => setActiveTab('customers')}
           className={`flex-1 py-2 text-xs font-bold rounded-xl transition-colors ${
-            activeTab === 'customers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-gray-400 hover:text-white'
+            activeTab === 'customers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
           Customers ({customers.length})
@@ -403,13 +409,13 @@ export default function AdminPortal() {
       {loading ? (
         <div className="w-full py-16 flex flex-col items-center justify-center text-center">
           <div className="w-6 h-6 border-2 border-white/20 border-t-white rounded-full animate-spin mb-3" />
-          <span className="text-xs text-gray-400">Loading admin records...</span>
+          <span className="text-xs text-white">Loading admin records...</span>
         </div>
       ) : (
         <>
           {/* TAB 1: DEALERS MANAGEMENT */}
           {activeTab === 'dealers' && (
-            <div className="w-full space-y-4">
+            <div className="w-full space-y-3.5">
               {/* Sub-filters */}
               <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full">
                 {(['ALL', 'PENDING_REVIEW', 'APPROVED', 'REJECTED'] as const).map(f => (
@@ -419,7 +425,7 @@ export default function AdminPortal() {
                     className={`px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider transition-colors shrink-0 ${
                       dealerFilter === f
                         ? 'bg-white text-black'
-                        : 'bg-[#111111] text-gray-400 border border-gray-800 hover:text-white'
+                        : 'bg-[#111111] text-white/70 border border-gray-800 hover:text-white'
                     }`}
                   >
                     {f.replace('_', ' ')}
@@ -428,7 +434,7 @@ export default function AdminPortal() {
               </div>
 
               {filteredDealers.length === 0 ? (
-                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-gray-400 text-xs">
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
                   No dealers found matching this status filter.
                 </div>
               ) : (
@@ -438,229 +444,185 @@ export default function AdminPortal() {
                   const isRejected = dealer.applicationStatus === 'REJECTED';
                   const doc = dealer.identityDoc;
 
-                  const hasCoordinates = typeof dealer.latitude === 'number' && typeof dealer.longitude === 'number' && !isNaN(dealer.latitude) && !isNaN(dealer.longitude);
-                  const gmapsUrl = dealer.googleMapsUrl || (hasCoordinates
-                    ? `https://www.google.com/maps?q=${dealer.latitude},${dealer.longitude}`
-                    : (dealer.fullAddress ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dealer.fullAddress)}` : null));
+                  // Real area location query for Google Maps so GMaps displays the actual named location
+                  const realAreaAddress = dealer.fullAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202';
+                  const gmapsQuery = dealer.businessName
+                    ? `${dealer.businessName}, ${realAreaAddress}`
+                    : realAreaAddress;
+                  const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
 
                   return (
                     <div
                       key={dealer.id}
-                      className={`w-full bg-[#111111] border rounded-2xl p-5 shadow-md space-y-4 transition-all ${
+                      className={`w-full bg-[#111111] border rounded-2xl p-4 shadow-sm space-y-3 transition-all ${
                         isPending ? 'border-[#2B5CE0]/60 ring-1 ring-[#2B5CE0]/30' : 'border-gray-800'
                       }`}
                     >
-                      {/* Dealer Header */}
+                      {/* Compact Dealer Header */}
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <h3 className="text-base font-bold text-white tracking-tight">{dealer.businessName}</h3>
-                          <p className="text-xs text-gray-400 mt-0.5">
+                          <p className="text-xs text-white mt-0.5 font-medium">
                             {dealer.ownerName ? `Owner: ${dealer.ownerName}` : 'Dealer Host'}
                           </p>
                         </div>
                         <div>
                           {isPending && (
-                            <span className="px-2.5 py-1 rounded-full bg-[#2B5CE0]/20 text-[#608afa] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase tracking-wider">
+                            <span className="px-2.5 py-1 rounded-full bg-[#2B5CE0]/20 text-white border border-[#2B5CE0]/40 text-[10px] font-bold uppercase tracking-wider">
                               Under Review
                             </span>
                           )}
                           {isApproved && (
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[10px] font-bold uppercase tracking-wider">
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-white border border-emerald-500/40 text-[10px] font-bold uppercase tracking-wider">
                               Active Host
                             </span>
                           )}
                           {isRejected && (
-                            <span className="px-2.5 py-1 rounded-full bg-red-500/20 text-red-400 border border-red-500/40 text-[10px] font-bold uppercase tracking-wider">
+                            <span className="px-2.5 py-1 rounded-full bg-red-500/20 text-white border border-red-500/40 text-[10px] font-bold uppercase tracking-wider">
                               Rejected
                             </span>
                           )}
                           {dealer.applicationStatus === 'DRAFT' && (
-                            <span className="px-2.5 py-1 rounded-full bg-gray-800 text-gray-400 text-[10px] font-bold uppercase tracking-wider">
+                            <span className="px-2.5 py-1 rounded-full bg-gray-800 text-white text-[10px] font-bold uppercase tracking-wider">
                               Draft
                             </span>
                           )}
                         </div>
                       </div>
 
-                      {/* Dealer Info Block */}
-                      <div className="bg-[#18181C] rounded-xl p-3 text-xs space-y-2 text-gray-300">
-                        <div className="flex justify-between">
-                          <span className="text-gray-500">Contact:</span>
-                          <span className="font-medium text-white">{dealer.phone || 'N/A'} • {dealer.email || 'N/A'}</span>
+                      {/* Minimalist Info Row */}
+                      <div className="bg-[#18181C] rounded-xl p-3 text-xs space-y-1.5 border border-gray-800/60">
+                        <div className="flex justify-between items-center text-white">
+                          <span className="text-white font-medium">Contact</span>
+                          <span className="font-semibold text-white">{dealer.phone || 'N/A'} • {dealer.email || 'N/A'}</span>
                         </div>
                         {dealer.shopTimings && (
-                          <div className="flex justify-between">
-                            <span className="text-gray-500">Timings:</span>
-                            <span className="font-medium text-white">{dealer.shopTimings}</span>
+                          <div className="flex justify-between items-center text-white">
+                            <span className="text-white font-medium">Timings</span>
+                            <span className="font-semibold text-white">{dealer.shopTimings}</span>
                           </div>
                         )}
-                        <div className="flex justify-between">
-                          <span className="text-gray-500">Fleet:</span>
-                          <span className="font-medium text-white">{dealer.vehicleCount || 0} vehicle(s)</span>
+                        <div className="flex justify-between items-center text-white">
+                          <span className="text-white font-medium">Fleet</span>
+                          <span className="font-semibold text-white">{dealer.vehicleCount || 0} vehicle(s)</span>
                         </div>
                         {dealer.rejectionReason && (
-                          <div className="pt-1 text-red-400 text-[11px]">
-                            Reason: {dealer.rejectionReason}
+                          <div className="pt-1 text-white text-[11px] font-medium">
+                            Rejection Reason: {dealer.rejectionReason}
                           </div>
                         )}
                       </div>
 
-                      {/* Google Maps Location Verification Card */}
-                      <div className="bg-[#18181C] border border-gray-800/80 rounded-xl p-3 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-gray-300 uppercase tracking-wider">
-                            Location &amp; Map Coordinates
-                          </span>
-                          {hasCoordinates && (
-                            <span className="px-2 py-0.5 rounded bg-blue-500/10 text-[#608afa] text-[10px] font-semibold border border-blue-500/20 font-mono">
-                              {dealer.latitude?.toFixed(4)}, {dealer.longitude?.toFixed(4)}
-                            </span>
+                      {/* Accessible Google Maps Button (No coordinates text, no address text, no arrows, Lucide MapPin icon) */}
+                      <a
+                        href={gmapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-2.5 px-3 bg-[#18181C] hover:bg-[#25252A] text-white text-xs font-semibold rounded-xl border border-gray-800 transition-colors flex items-center justify-center gap-2 shadow-sm"
+                      >
+                        <MapPin className="w-4 h-4 text-white shrink-0" />
+                        <span>Google Maps</span>
+                      </a>
+
+                      {/* Minimalist Documents Review Section (Lucide FileText & Image icons, accessible buttons) */}
+                      <div className="space-y-1.5 pt-0.5">
+                        <span className="text-[11px] font-bold text-white uppercase tracking-wider block">
+                          Documents &amp; Shop Photo
+                        </span>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          {dealer.shopPhoto && (
+                            <button
+                              type="button"
+                              onClick={() => openDocument(dealer.shopPhoto, `${dealer.businessName} - Shop Photo`)}
+                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5 text-white shrink-0" />
+                              <span>Shop Photo</span>
+                            </button>
+                          )}
+
+                          {doc?.aadhaarFrontUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocument(doc.aadhaarFrontUrl, `${dealer.ownerName || dealer.businessName} - Aadhaar Front`)}
+                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
+                              <span>Aadhaar Front</span>
+                            </button>
+                          )}
+
+                          {doc?.aadhaarBackUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocument(doc.aadhaarBackUrl, `${dealer.ownerName || dealer.businessName} - Aadhaar Back`)}
+                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
+                              <span>Aadhaar Back</span>
+                            </button>
+                          )}
+
+                          {doc?.dlFrontUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocument(doc.dlFrontUrl, `${dealer.ownerName || dealer.businessName} - DL Front`)}
+                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
+                              <span>DL Front</span>
+                            </button>
+                          )}
+
+                          {doc?.dlBackUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocument(doc.dlBackUrl, `${dealer.ownerName || dealer.businessName} - DL Back`)}
+                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
+                              <span>DL Back</span>
+                            </button>
+                          )}
+
+                          {!dealer.shopPhoto && !doc?.aadhaarFrontUrl && !doc?.aadhaarBackUrl && !doc?.dlFrontUrl && !doc?.dlBackUrl && (
+                            <div className="col-span-2 py-2.5 px-3 rounded-xl bg-[#18181C] border border-gray-800/60 text-center text-xs text-white">
+                              No documents uploaded
+                            </div>
                           )}
                         </div>
 
-                        <p className="text-xs text-white leading-relaxed">
-                          {dealer.fullAddress || 'Address not specified'}
-                        </p>
-
-                        {gmapsUrl ? (
-                          <a
-                            href={gmapsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center w-full py-2 bg-[#222226] hover:bg-[#2B5CE0] text-white text-xs font-semibold rounded-lg border border-gray-700/80 transition-colors shadow-sm"
-                          >
-                            Open in Google Maps ↗
-                          </a>
-                        ) : (
-                          <div className="text-[10px] text-gray-500 italic">
-                            Coordinates not submitted in onboarding
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Documents & Photos Review Section */}
-                      <div className="space-y-2 pt-1">
-                        <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">
-                          Verification Documents &amp; Photos
-                        </span>
-
-                        <div className="grid grid-cols-3 gap-2">
-                          {/* Shop Photo */}
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[10px] text-gray-400 truncate font-medium">Shop Photo</span>
-                            {dealer.shopPhoto ? (
-                              <button
-                                type="button"
-                                onClick={() => openDocument(dealer.shopPhoto, `${dealer.businessName} - Shop Photo`)}
-                                className="h-16 w-full rounded-lg bg-[#222222] border border-gray-800 overflow-hidden cursor-pointer relative group text-left p-0"
-                              >
-                                <img src={dealer.shopPhoto} alt="Shop" className="h-full w-full object-cover" />
-                                <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-[10px] font-bold text-white">
-                                  View
-                                </div>
-                              </button>
-                            ) : (
-                              <div className="h-16 w-full rounded-lg bg-[#18181C] border border-gray-800/60 flex items-center justify-center text-[10px] text-gray-600">
-                                None
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Aadhaar Card */}
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[10px] text-gray-400 truncate font-medium">Aadhaar Card</span>
-                            <div className="h-16 w-full flex flex-col gap-1">
-                              {doc?.aadhaarFrontUrl ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openDocument(doc.aadhaarFrontUrl, `${dealer.ownerName || dealer.businessName} - Aadhaar Front`)}
-                                  className="flex-1 rounded-md bg-[#222226] hover:bg-[#2B5CE0] border border-gray-800 text-[10px] font-semibold text-white transition-colors flex items-center justify-center px-1"
-                                >
-                                  Front ↗
-                                </button>
-                              ) : null}
-
-                              {doc?.aadhaarBackUrl ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openDocument(doc.aadhaarBackUrl, `${dealer.ownerName || dealer.businessName} - Aadhaar Back`)}
-                                  className="flex-1 rounded-md bg-[#222226] hover:bg-[#2B5CE0] border border-gray-800 text-[10px] font-semibold text-white transition-colors flex items-center justify-center px-1"
-                                >
-                                  Back ↗
-                                </button>
-                              ) : null}
-
-                              {!doc?.aadhaarFrontUrl && !doc?.aadhaarBackUrl && (
-                                <div className="h-full w-full rounded-lg bg-[#18181C] border border-gray-800/60 flex items-center justify-center text-[10px] text-gray-600">
-                                  None
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Driving Licence */}
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[10px] text-gray-400 truncate font-medium">Driving Licence</span>
-                            <div className="h-16 w-full flex flex-col gap-1">
-                              {doc?.dlFrontUrl ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openDocument(doc.dlFrontUrl, `${dealer.ownerName || dealer.businessName} - DL Front`)}
-                                  className="flex-1 rounded-md bg-[#222226] hover:bg-[#2B5CE0] border border-gray-800 text-[10px] font-semibold text-white transition-colors flex items-center justify-center px-1"
-                                >
-                                  Front ↗
-                                </button>
-                              ) : null}
-
-                              {doc?.dlBackUrl ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openDocument(doc.dlBackUrl, `${dealer.ownerName || dealer.businessName} - DL Back`)}
-                                  className="flex-1 rounded-md bg-[#222226] hover:bg-[#2B5CE0] border border-gray-800 text-[10px] font-semibold text-white transition-colors flex items-center justify-center px-1"
-                                >
-                                  Back ↗
-                                </button>
-                              ) : null}
-
-                              {!doc?.dlFrontUrl && !doc?.dlBackUrl && (
-                                <div className="h-full w-full rounded-lg bg-[#18181C] border border-gray-800/60 flex items-center justify-center text-[10px] text-gray-600">
-                                  None
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
                         {(doc?.aadhaarNumber || doc?.dlNumber) && (
-                          <div className="text-[10px] text-gray-400 flex gap-3 pt-1">
+                          <div className="text-[11px] text-white flex gap-3 pt-0.5 font-medium">
                             {doc.aadhaarNumber && <span>Aadhaar: •••• {doc.aadhaarNumber.slice(-4)}</span>}
                             {doc.dlNumber && <span>DL: {doc.dlNumber}</span>}
                           </div>
                         )}
                       </div>
 
-                      {/* Review Actions */}
-                      <div className="pt-2 flex gap-2">
+                      {/* Accessible Review Actions */}
+                      <div className="pt-1 flex gap-2">
                         {dealer.applicationStatus !== 'APPROVED' ? (
                           <>
                             <button
                               disabled={actionLoadingId === dealer.id}
                               onClick={() => handleApproveDealer(dealer.id)}
-                              className="flex-1 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] active:bg-[#1f44a8] text-white text-xs font-bold rounded-xl transition-colors shadow-md disabled:opacity-50"
+                              className="flex-1 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] active:bg-[#1f44a8] text-white text-xs font-bold rounded-xl transition-colors shadow-sm disabled:opacity-50"
                             >
                               {actionLoadingId === dealer.id ? 'Approving...' : 'Approve Dealer'}
                             </button>
                             <button
                               disabled={actionLoadingId === dealer.id}
                               onClick={() => handleRejectDealer(dealer.id)}
-                              className="px-4 py-2.5 bg-[#18181C] hover:bg-red-500/20 text-red-400 text-xs font-bold rounded-xl border border-gray-800 transition-colors disabled:opacity-50"
+                              className="px-4 py-2.5 bg-[#18181C] hover:bg-red-500/20 text-white text-xs font-bold rounded-xl border border-gray-800 transition-colors disabled:opacity-50"
                             >
                               Reject
                             </button>
                           </>
                         ) : (
-                          <div className="w-full py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center text-xs font-semibold text-emerald-400">
-                            Dealer Verified &amp; Active
+                          <div className="w-full py-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center text-xs font-semibold text-white">
+                            Verified &amp; Active Host
                           </div>
                         )}
                       </div>
@@ -675,7 +637,7 @@ export default function AdminPortal() {
           {activeTab === 'invoices' && (
             <div className="w-full space-y-3">
               {invoices.length === 0 ? (
-                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-gray-400 text-xs">
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
                   No platform invoices recorded yet.
                 </div>
               ) : (
@@ -686,28 +648,28 @@ export default function AdminPortal() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-white tracking-wide">{inv.bookingReference}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-blue-500/15 text-[#608afa] border border-blue-500/30 text-[10px] font-bold uppercase">
+                      <span className="px-2 py-0.5 rounded-full bg-blue-500/15 text-white border border-blue-500/30 text-[10px] font-bold uppercase">
                         {inv.status}
                       </span>
                     </div>
 
-                    <div className="text-gray-300">
+                    <div className="text-white space-y-0.5">
                       <div className="font-semibold text-white">{inv.vehicleName} {inv.rcNumber ? `(${inv.rcNumber})` : ''}</div>
-                      <div className="text-gray-400 text-[11px] mt-0.5">
-                        Customer: <span className="text-white">{inv.customerName}</span> {inv.customerPhone ? `• ${inv.customerPhone}` : ''}
+                      <div className="text-white text-[11px]">
+                        Customer: <span className="font-semibold">{inv.customerName}</span> {inv.customerPhone ? `• ${inv.customerPhone}` : ''}
                       </div>
-                      <div className="text-gray-400 text-[11px]">
-                        Host: <span className="text-white">{inv.dealerName}</span>
+                      <div className="text-white text-[11px]">
+                        Host: <span className="font-semibold">{inv.dealerName}</span>
                       </div>
                     </div>
 
-                    <div className="bg-[#18181C] rounded-xl p-2.5 flex items-center justify-between text-[11px] text-gray-300">
+                    <div className="bg-[#18181C] rounded-xl p-2.5 flex items-center justify-between text-[11px] text-white">
                       <div>
-                        <span className="text-gray-500 block">Dates:</span>
+                        <span className="text-white/80 block">Dates:</span>
                         <span className="text-white font-medium">{inv.startDate} - {inv.endDate}</span>
                       </div>
                       <div className="text-right">
-                        <span className="text-gray-500 block">Total:</span>
+                        <span className="text-white/80 block">Total:</span>
                         <span className="text-white font-bold text-xs">₹{Number(inv.estimatedTotal).toLocaleString('en-IN')}</span>
                       </div>
                     </div>
@@ -729,7 +691,7 @@ export default function AdminPortal() {
           {activeTab === 'customers' && (
             <div className="w-full space-y-3">
               {customers.length === 0 ? (
-                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-gray-400 text-xs">
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
                   No registered customers found.
                 </div>
               ) : (
@@ -740,13 +702,13 @@ export default function AdminPortal() {
                   >
                     <div>
                       <h4 className="font-bold text-white">{cust.name}</h4>
-                      <p className="text-[11px] text-gray-400 mt-0.5">{cust.email}</p>
-                      <span className="text-[10px] text-gray-500 uppercase tracking-wider block mt-1">
+                      <p className="text-[11px] text-white mt-0.5">{cust.email}</p>
+                      <span className="text-[10px] text-white/80 uppercase tracking-wider block mt-1">
                         Joined: {new Date(cust.createdAt).toLocaleDateString()}
                       </span>
                     </div>
                     <div className="text-right">
-                      <span className="px-2.5 py-1 rounded-full bg-[#18181C] text-gray-300 border border-gray-800 text-[11px] font-bold">
+                      <span className="px-2.5 py-1 rounded-full bg-[#18181C] text-white border border-gray-800 text-[11px] font-bold">
                         {cust.bookingCount} booking(s)
                       </span>
                     </div>
@@ -771,11 +733,11 @@ export default function AdminPortal() {
                   rel="noopener noreferrer"
                   className="text-xs px-2.5 py-1 bg-[#18181C] hover:bg-[#222226] text-white rounded-lg border border-gray-800 transition-colors font-medium"
                 >
-                  Open Original ↗
+                  Open Original
                 </a>
                 <button
                   onClick={() => setPreviewDoc(null)}
-                  className="text-gray-400 hover:text-white text-xs px-2 py-1 rounded bg-[#18181C]"
+                  className="text-white hover:text-white/80 text-xs px-2 py-1 rounded bg-[#18181C]"
                 >
                   ✕ Close
                 </button>
@@ -820,7 +782,7 @@ export default function AdminPortal() {
                 <span className="text-xs font-bold text-white block">
                   Invoice {selectedInvoice.bookingReference}
                 </span>
-                <span className="text-[11px] text-gray-400 block">
+                <span className="text-[11px] text-white block">
                   {selectedInvoice.customerName} • {selectedInvoice.vehicleName}
                 </span>
               </div>
@@ -836,7 +798,7 @@ export default function AdminPortal() {
                 <button
                   type="button"
                   onClick={() => setSelectedInvoice(null)}
-                  className="text-gray-400 hover:text-white text-xs px-2.5 py-1.5 rounded-lg bg-[#18181C] border border-gray-800"
+                  className="text-white hover:text-white/80 text-xs px-2.5 py-1.5 rounded-lg bg-[#18181C] border border-gray-800"
                 >
                   ✕ Close
                 </button>

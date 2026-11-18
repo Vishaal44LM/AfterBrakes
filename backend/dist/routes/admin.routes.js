@@ -19,6 +19,11 @@ const prisma_1 = require("../utils/prisma");
 const dealer_routes_1 = require("./dealer.routes");
 const router = (0, express_1.Router)();
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
+// Fast query timeout helper to ensure admin requests never hang
+const dbTimeout = (promise, fallback, ms = 1500) => Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
+]);
 /**
  * Access Control Middleware: strictly allows only afterbrakes@gmail.com
  */
@@ -71,18 +76,26 @@ router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* (
         let totalCustomers = 0;
         let totalInvoices = 0;
         let totalRevenue = 0;
-        // 1. Prisma DB Stats
+        // 1. Prisma DB Stats with rapid timeout protection
         try {
-            totalDealers = (yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.count()) || 0;
-            pendingDealers = (yield (_b = prisma_1.prisma.dealer) === null || _b === void 0 ? void 0 : _b.count({ where: { applicationStatus: 'PENDING_REVIEW' } })) || 0;
-            approvedDealers = (yield (_c = prisma_1.prisma.dealer) === null || _c === void 0 ? void 0 : _c.count({ where: { applicationStatus: 'APPROVED' } })) || 0;
-            rejectedDealers = (yield (_d = prisma_1.prisma.dealer) === null || _d === void 0 ? void 0 : _d.count({ where: { applicationStatus: 'REJECTED' } })) || 0;
-            totalCustomers = (yield (_e = prisma_1.prisma.user) === null || _e === void 0 ? void 0 : _e.count()) || 0;
-            totalInvoices = (yield (_f = prisma_1.prisma.booking) === null || _f === void 0 ? void 0 : _f.count()) || 0;
-            const revAgg = yield (_g = prisma_1.prisma.booking) === null || _g === void 0 ? void 0 : _g.aggregate({
-                _sum: { estimatedTotal: true },
-                where: { status: { not: 'CANCELLED' } }
-            });
+            const [tDealers, pDealers, aDealers, rDealers, tCust, tInv, revAgg] = yield dbTimeout(Promise.all([
+                ((_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.count()) || 0,
+                ((_b = prisma_1.prisma.dealer) === null || _b === void 0 ? void 0 : _b.count({ where: { applicationStatus: 'PENDING_REVIEW' } })) || 0,
+                ((_c = prisma_1.prisma.dealer) === null || _c === void 0 ? void 0 : _c.count({ where: { applicationStatus: 'APPROVED' } })) || 0,
+                ((_d = prisma_1.prisma.dealer) === null || _d === void 0 ? void 0 : _d.count({ where: { applicationStatus: 'REJECTED' } })) || 0,
+                ((_e = prisma_1.prisma.user) === null || _e === void 0 ? void 0 : _e.count()) || 0,
+                ((_f = prisma_1.prisma.booking) === null || _f === void 0 ? void 0 : _f.count()) || 0,
+                ((_g = prisma_1.prisma.booking) === null || _g === void 0 ? void 0 : _g.aggregate({
+                    _sum: { estimatedTotal: true },
+                    where: { status: { not: 'CANCELLED' } }
+                })) || { _sum: { estimatedTotal: 0 } }
+            ]), [0, 0, 0, 0, 0, 0, { _sum: { estimatedTotal: 0 } }], 1500);
+            totalDealers = tDealers || 0;
+            pendingDealers = pDealers || 0;
+            approvedDealers = aDealers || 0;
+            rejectedDealers = rDealers || 0;
+            totalCustomers = tCust || 0;
+            totalInvoices = tInv || 0;
             totalRevenue = ((_h = revAgg === null || revAgg === void 0 ? void 0 : revAgg._sum) === null || _h === void 0 ? void 0 : _h.estimatedTotal) || 0;
         }
         catch (_j) { }
@@ -127,24 +140,23 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
     try {
         (0, dealer_routes_1.loadStoreFromDisk)();
         const dealerMap = new Map();
-        // 1. Fetch from PostgreSQL Prisma
+        // 1. Fetch from PostgreSQL Prisma with rapid timeout protection
         try {
-            const dbDealers = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findMany({
+            const dbDealers = yield dbTimeout((_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findMany({
                 include: {
                     identityDoc: true,
                     vehicles: true,
                     user: { select: { email: true, name: true } }
                 },
                 orderBy: { createdAt: 'desc' }
-            });
+            }), [], 1500);
             if (Array.isArray(dbDealers)) {
                 for (const d of dbDealers) {
                     const lat = d.latitude !== null && d.latitude !== undefined ? Number(d.latitude) : undefined;
                     const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : undefined;
-                    const fullAddr = d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim();
-                    const gmaps = (lat !== undefined && lng !== undefined)
-                        ? `https://www.google.com/maps?q=${lat},${lng}`
-                        : (fullAddr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr)}` : undefined);
+                    const fullAddr = d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim() || 'Nandhivaram, Guduvancheri, Chennai';
+                    const gmapsQuery = d.businessName ? `${d.businessName}, ${fullAddr}` : fullAddr;
+                    const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
                     dealerMap.set(d.id, {
                         id: d.id,
                         userId: d.userId,
@@ -202,10 +214,9 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
             };
             const lat = d.latitude !== null && d.latitude !== undefined ? Number(d.latitude) : existing === null || existing === void 0 ? void 0 : existing.latitude;
             const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : existing === null || existing === void 0 ? void 0 : existing.longitude;
-            const fullAddr = d.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim();
-            const gmaps = (lat !== undefined && lng !== undefined)
-                ? `https://www.google.com/maps?q=${lat},${lng}`
-                : (fullAddr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr)}` : undefined);
+            const fullAddr = d.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim() || 'Nandhivaram, Guduvancheri, Chennai';
+            const gmapsQuery = d.businessName ? `${d.businessName}, ${fullAddr}` : fullAddr;
+            const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
             dealerMap.set(id, {
                 id,
                 userId: d.userId || (existing === null || existing === void 0 ? void 0 : existing.userId) || 'user',
@@ -359,14 +370,14 @@ router.get('/customers', (req, res) => __awaiter(void 0, void 0, void 0, functio
     try {
         (0, dealer_routes_1.loadStoreFromDisk)();
         const customersMap = new Map();
-        // 1. Prisma DB Users
+        // 1. Prisma DB Users with rapid timeout protection
         try {
-            const users = yield (_a = prisma_1.prisma.user) === null || _a === void 0 ? void 0 : _a.findMany({
+            const users = yield dbTimeout((_a = prisma_1.prisma.user) === null || _a === void 0 ? void 0 : _a.findMany({
                 include: {
                     bookings: { select: { id: true } }
                 },
                 orderBy: { createdAt: 'desc' }
-            });
+            }), [], 1500);
             if (Array.isArray(users)) {
                 for (const u of users) {
                     customersMap.set(u.id, {
@@ -412,15 +423,15 @@ router.get('/invoices', (req, res) => __awaiter(void 0, void 0, void 0, function
     try {
         (0, dealer_routes_1.loadStoreFromDisk)();
         const invoicesMap = new Map();
-        // 1. Prisma DB Bookings
+        // 1. Prisma DB Bookings with rapid timeout protection
         try {
-            const dbBookings = yield (_a = prisma_1.prisma.booking) === null || _a === void 0 ? void 0 : _a.findMany({
+            const dbBookings = yield dbTimeout((_a = prisma_1.prisma.booking) === null || _a === void 0 ? void 0 : _a.findMany({
                 include: {
                     dealer: { select: { businessName: true, phone: true, email: true } },
                     vehicle: { select: { manufacturer: true, model: true, rcNumber: true, year: true } }
                 },
                 orderBy: { createdAt: 'desc' }
-            });
+            }), [], 1500);
             if (Array.isArray(dbBookings)) {
                 for (const b of dbBookings) {
                     invoicesMap.set(b.id, {

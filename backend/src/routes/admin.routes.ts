@@ -14,6 +14,13 @@ import {
 const router = Router();
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
 
+// Fast query timeout helper to ensure admin requests never hang
+const dbTimeout = <T>(promise: Promise<T>, fallback: T, ms = 1500): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))
+  ]);
+
 /**
  * Access Control Middleware: strictly allows only afterbrakes@gmail.com
  */
@@ -68,18 +75,35 @@ router.get('/stats', async (req: Request, res: Response) => {
     let totalInvoices = 0;
     let totalRevenue = 0;
 
-    // 1. Prisma DB Stats
+    // 1. Prisma DB Stats with rapid timeout protection
     try {
-      totalDealers = await (prisma as any).dealer?.count() || 0;
-      pendingDealers = await (prisma as any).dealer?.count({ where: { applicationStatus: 'PENDING_REVIEW' } }) || 0;
-      approvedDealers = await (prisma as any).dealer?.count({ where: { applicationStatus: 'APPROVED' } }) || 0;
-      rejectedDealers = await (prisma as any).dealer?.count({ where: { applicationStatus: 'REJECTED' } }) || 0;
-      totalCustomers = await (prisma as any).user?.count() || 0;
-      totalInvoices = await (prisma as any).booking?.count() || 0;
-      const revAgg = await (prisma as any).booking?.aggregate({
-        _sum: { estimatedTotal: true },
-        where: { status: { not: 'CANCELLED' } }
-      });
+      const [
+        tDealers,
+        pDealers,
+        aDealers,
+        rDealers,
+        tCust,
+        tInv,
+        revAgg
+      ] = await dbTimeout<any>(Promise.all([
+        (prisma as any).dealer?.count() || 0,
+        (prisma as any).dealer?.count({ where: { applicationStatus: 'PENDING_REVIEW' } }) || 0,
+        (prisma as any).dealer?.count({ where: { applicationStatus: 'APPROVED' } }) || 0,
+        (prisma as any).dealer?.count({ where: { applicationStatus: 'REJECTED' } }) || 0,
+        (prisma as any).user?.count() || 0,
+        (prisma as any).booking?.count() || 0,
+        (prisma as any).booking?.aggregate({
+          _sum: { estimatedTotal: true },
+          where: { status: { not: 'CANCELLED' } }
+        }) || { _sum: { estimatedTotal: 0 } }
+      ]), [0, 0, 0, 0, 0, 0, { _sum: { estimatedTotal: 0 } }], 1500);
+
+      totalDealers = tDealers || 0;
+      pendingDealers = pDealers || 0;
+      approvedDealers = aDealers || 0;
+      rejectedDealers = rDealers || 0;
+      totalCustomers = tCust || 0;
+      totalInvoices = tInv || 0;
       totalRevenue = revAgg?._sum?.estimatedTotal || 0;
     } catch {}
 
@@ -125,25 +149,28 @@ router.get('/dealers', async (req: Request, res: Response) => {
     loadStoreFromDisk();
     const dealerMap = new Map<string, any>();
 
-    // 1. Fetch from PostgreSQL Prisma
+    // 1. Fetch from PostgreSQL Prisma with rapid timeout protection
     try {
-      const dbDealers = await (prisma as any).dealer?.findMany({
-        include: {
-          identityDoc: true,
-          vehicles: true,
-          user: { select: { email: true, name: true } }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
+      const dbDealers: any[] = await dbTimeout<any[]>(
+        (prisma as any).dealer?.findMany({
+          include: {
+            identityDoc: true,
+            vehicles: true,
+            user: { select: { email: true, name: true } }
+          },
+          orderBy: { createdAt: 'desc' }
+        }),
+        [],
+        1500
+      );
 
       if (Array.isArray(dbDealers)) {
         for (const d of dbDealers) {
           const lat = d.latitude !== null && d.latitude !== undefined ? Number(d.latitude) : undefined;
           const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : undefined;
-          const fullAddr = d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim();
-          const gmaps = (lat !== undefined && lng !== undefined)
-            ? `https://www.google.com/maps?q=${lat},${lng}`
-            : (fullAddr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr)}` : undefined);
+          const fullAddr = d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim() || 'Nandhivaram, Guduvancheri, Chennai';
+          const gmapsQuery = d.businessName ? `${d.businessName}, ${fullAddr}` : fullAddr;
+          const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
 
           dealerMap.set(d.id, {
             id: d.id,
@@ -203,10 +230,9 @@ router.get('/dealers', async (req: Request, res: Response) => {
 
       const lat = d.latitude !== null && d.latitude !== undefined ? Number(d.latitude) : existing?.latitude;
       const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : existing?.longitude;
-      const fullAddr = d.fullAddress || existing?.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim();
-      const gmaps = (lat !== undefined && lng !== undefined)
-        ? `https://www.google.com/maps?q=${lat},${lng}`
-        : (fullAddr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddr)}` : undefined);
+      const fullAddr = d.fullAddress || existing?.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim() || 'Nandhivaram, Guduvancheri, Chennai';
+      const gmapsQuery = d.businessName ? `${d.businessName}, ${fullAddr}` : fullAddr;
+      const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
 
       dealerMap.set(id, {
         id,
@@ -366,14 +392,18 @@ router.get('/customers', async (req: Request, res: Response) => {
     loadStoreFromDisk();
     const customersMap = new Map<string, any>();
 
-    // 1. Prisma DB Users
+    // 1. Prisma DB Users with rapid timeout protection
     try {
-      const users = await (prisma as any).user?.findMany({
-        include: {
-          bookings: { select: { id: true } }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
+      const users: any[] = await dbTimeout<any[]>(
+        (prisma as any).user?.findMany({
+          include: {
+            bookings: { select: { id: true } }
+          },
+          orderBy: { createdAt: 'desc' }
+        }),
+        [],
+        1500
+      );
 
       if (Array.isArray(users)) {
         for (const u of users) {
@@ -421,15 +451,19 @@ router.get('/invoices', async (req: Request, res: Response) => {
     loadStoreFromDisk();
     const invoicesMap = new Map<string, any>();
 
-    // 1. Prisma DB Bookings
+    // 1. Prisma DB Bookings with rapid timeout protection
     try {
-      const dbBookings = await (prisma as any).booking?.findMany({
-        include: {
-          dealer: { select: { businessName: true, phone: true, email: true } },
-          vehicle: { select: { manufacturer: true, model: true, rcNumber: true, year: true } }
-        },
-        orderBy: { createdAt: 'desc' }
-      });
+      const dbBookings: any[] = await dbTimeout<any[]>(
+        (prisma as any).booking?.findMany({
+          include: {
+            dealer: { select: { businessName: true, phone: true, email: true } },
+            vehicle: { select: { manufacturer: true, model: true, rcNumber: true, year: true } }
+          },
+          orderBy: { createdAt: 'desc' }
+        }),
+        [],
+        1500
+      );
 
       if (Array.isArray(dbBookings)) {
         for (const b of dbBookings) {
