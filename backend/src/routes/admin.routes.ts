@@ -170,7 +170,9 @@ router.get('/dealers', async (req: Request, res: Response) => {
           const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : undefined;
           const fullAddr = d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim() || 'Nandhivaram, Guduvancheri, Chennai';
           const gmapsQuery = d.businessName ? `${d.businessName}, ${fullAddr}` : fullAddr;
-          const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
+          const gmaps = (lat !== undefined && lng !== undefined && !isNaN(lat) && !isNaN(lng) && lat !== 0)
+            ? `https://www.google.com/maps?q=${lat},${lng}`
+            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
 
           dealerMap.set(d.id, {
             id: d.id,
@@ -232,7 +234,9 @@ router.get('/dealers', async (req: Request, res: Response) => {
       const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : existing?.longitude;
       const fullAddr = d.fullAddress || existing?.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim() || 'Nandhivaram, Guduvancheri, Chennai';
       const gmapsQuery = d.businessName ? `${d.businessName}, ${fullAddr}` : fullAddr;
-      const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
+      const gmaps = (lat !== undefined && lng !== undefined && !isNaN(lat) && !isNaN(lng) && lat !== 0)
+        ? `https://www.google.com/maps?q=${lat},${lng}`
+        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
 
       dealerMap.set(id, {
         id,

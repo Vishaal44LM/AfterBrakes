@@ -156,7 +156,9 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
                     const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : undefined;
                     const fullAddr = d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim() || 'Nandhivaram, Guduvancheri, Chennai';
                     const gmapsQuery = d.businessName ? `${d.businessName}, ${fullAddr}` : fullAddr;
-                    const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
+                    const gmaps = (lat !== undefined && lng !== undefined && !isNaN(lat) && !isNaN(lng) && lat !== 0)
+                        ? `https://www.google.com/maps?q=${lat},${lng}`
+                        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
                     dealerMap.set(d.id, {
                         id: d.id,
                         userId: d.userId,
@@ -216,7 +218,9 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
             const lng = d.longitude !== null && d.longitude !== undefined ? Number(d.longitude) : existing === null || existing === void 0 ? void 0 : existing.longitude;
             const fullAddr = d.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim() || 'Nandhivaram, Guduvancheri, Chennai';
             const gmapsQuery = d.businessName ? `${d.businessName}, ${fullAddr}` : fullAddr;
-            const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
+            const gmaps = (lat !== undefined && lng !== undefined && !isNaN(lat) && !isNaN(lng) && lat !== 0)
+                ? `https://www.google.com/maps?q=${lat},${lng}`
+                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
             dealerMap.set(id, {
                 id,
                 userId: d.userId || (existing === null || existing === void 0 ? void 0 : existing.userId) || 'user',

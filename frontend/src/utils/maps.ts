@@ -19,15 +19,33 @@ export const DEFAULT_DEALER_COORDS: LatLng = {
 export const DEFAULT_DEALER_ADDRESS = 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202';
 
 /**
+ * Helper: parse lat/lng to numbers and validate coordinates.
+ */
+function parseCoords(
+  lat?: number | string | null,
+  lng?: number | string | null
+): { numLat: number; numLng: number; hasCoords: boolean } {
+  const numLat = typeof lat === 'string' ? parseFloat(lat) : (lat ?? NaN);
+  const numLng = typeof lng === 'string' ? parseFloat(lng) : (lng ?? NaN);
+  const hasCoords =
+    !isNaN(numLat) && !isNaN(numLng) && numLat !== 0 && numLng !== 0;
+  return { numLat, numLng, hasCoords };
+}
+
+/**
  * Returns a Google Maps Directions URL.
- * Uses the real destination area location name so Google Maps displays the actual
- * named place and area instead of raw coordinate numbers.
+ * When coordinates are present, routes directly to the exact pin location.
  */
 export function getGmapsDirectionsUrl(
-  _lat?: number | string | null,
-  _lng?: number | string | null,
+  lat?: number | string | null,
+  lng?: number | string | null,
   fallbackAddress?: string
 ): string {
+  const { numLat, numLng, hasCoords } = parseCoords(lat, lng);
+  if (hasCoords) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${numLat},${numLng}`;
+  }
+
   let address = fallbackAddress && fallbackAddress.trim() ? fallbackAddress.trim() : DEFAULT_DEALER_ADDRESS;
   if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(address)) {
     address = DEFAULT_DEALER_ADDRESS;
@@ -36,15 +54,19 @@ export function getGmapsDirectionsUrl(
 }
 
 /**
- * Returns a Google Maps Search/Place URL using the real area location name.
- * Resolves to the named place/area so Google Maps shows the real location title instead of raw coordinates.
+ * Returns a Google Maps Search/Place URL that drops an exact pin pointer marker at the location.
  */
 export function getGmapsLocationUrl(
-  _lat?: number | string | null,
-  _lng?: number | string | null,
+  lat?: number | string | null,
+  lng?: number | string | null,
   address?: string | null,
   label?: string | null
 ): string {
+  const { numLat, numLng, hasCoords } = parseCoords(lat, lng);
+  if (hasCoords) {
+    return `https://www.google.com/maps?q=${numLat},${numLng}`;
+  }
+
   let placeName = address && typeof address === 'string' && address.trim() ? address.trim() : '';
   if (!placeName || /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(placeName)) {
     placeName = DEFAULT_DEALER_ADDRESS;
@@ -59,15 +81,19 @@ export function getGmapsLocationUrl(
 }
 
 /**
- * Returns a Google Maps URL for the dealer shop using real shop and area location names.
- * Ensures Google Maps shows the real location area name instead of numeric coordinates.
+ * Returns a Google Maps URL for the dealer shop that points to the exact accurate pointer location.
  */
 export function getDealerShopMapUrl(
-  _lat?: number | string | null,
-  _lng?: number | string | null,
+  lat?: number | string | null,
+  lng?: number | string | null,
   shopName?: string,
   fullAddress?: string
 ): string {
+  const { numLat, numLng, hasCoords } = parseCoords(lat, lng);
+  if (hasCoords) {
+    return `https://www.google.com/maps?q=${numLat},${numLng}`;
+  }
+
   const name = shopName && shopName.trim() ? shopName.trim() : 'After Brakes';
   let address = fullAddress && fullAddress.trim() ? fullAddress.trim() : DEFAULT_DEALER_ADDRESS;
   if (!address || /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(address)) {

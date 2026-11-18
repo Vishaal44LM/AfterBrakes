@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { MapPin, FileText, Image as ImageIcon, Phone } from 'lucide-react';
 import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
@@ -88,6 +89,8 @@ interface AdminStats {
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
 
 export default function AdminPortal() {
+  const navigate = useNavigate();
+
   // Authentication & Access Control check
   const token = localStorage.getItem('token');
   const userStr = localStorage.getItem('user');
@@ -166,9 +169,11 @@ export default function AdminPortal() {
   }, [isAuthorized]);
 
   const handleLogout = () => {
-    localStorage.clear();
-    sessionStorage.clear();
-    window.location.href = '/auth';
+    try {
+      localStorage.clear();
+      sessionStorage.clear();
+    } catch {}
+    navigate('/auth', { replace: true });
   };
 
   const handleApproveDealer = async (dealerId: string) => {
@@ -313,22 +318,19 @@ export default function AdminPortal() {
       }}
     >
       {/* Top Header */}
-      <div className="w-full flex items-center justify-between mb-4">
+      <div className="w-full flex items-center justify-between mb-5">
         <div className="flex items-center gap-2.5">
           <img
             src={AFTER_BRAKES_LOGO_DATA_URI}
             alt="After Brakes"
-            className="h-7 w-auto object-contain inline-block"
+            className="h-7 w-auto object-contain shrink-0"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).src = '/logo-icon.png';
             }}
           />
-          <div>
-            <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-              Admin Portal
-            </h1>
-            <span className="text-[11px] text-white block">{ADMIN_EMAIL}</span>
-          </div>
+          <h1 className="text-xl font-bold text-white tracking-tight">
+            Admin Portal
+          </h1>
         </div>
 
         <div className="flex items-center gap-2">
@@ -444,12 +446,11 @@ export default function AdminPortal() {
                   const isRejected = dealer.applicationStatus === 'REJECTED';
                   const doc = dealer.identityDoc;
 
-                  // Real area location query for Google Maps so GMaps displays the actual named location
-                  const realAreaAddress = dealer.fullAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202';
-                  const gmapsQuery = dealer.businessName
-                    ? `${dealer.businessName}, ${realAreaAddress}`
-                    : realAreaAddress;
-                  const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(gmapsQuery)}`;
+                  // Accurate Google Maps link pointing directly to the exact pointer location
+                  const hasCoords = typeof dealer.latitude === 'number' && typeof dealer.longitude === 'number' && !isNaN(dealer.latitude) && !isNaN(dealer.longitude) && dealer.latitude !== 0;
+                  const gmapsUrl = hasCoords
+                    ? `https://www.google.com/maps?q=${dealer.latitude},${dealer.longitude}`
+                    : (dealer.googleMapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dealer.fullAddress || 'Nandhivaram, Guduvancheri, Chennai')}`);
 
                   return (
                     <div
