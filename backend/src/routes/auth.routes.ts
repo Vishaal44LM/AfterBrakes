@@ -134,7 +134,9 @@ router.get('/me', async (req, res) => {
 
     const dealerCheck = await findDealerForUser(decoded.id, cleanEmail);
     const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
+    const isPendingReview = Boolean(dealerCheck.isPendingReview);
     const role = isDealer ? 'DEALER' : 'CUSTOMER';
+    const isAdmin = cleanEmail === 'afterbrakes@gmail.com';
 
     return res.json({
       id: decoded.id,
@@ -142,7 +144,10 @@ router.get('/me', async (req, res) => {
       name,
       role,
       isDealer,
-      dealer: isDealer ? dealerCheck.dealer : null
+      isPendingReview,
+      isAdmin,
+      applicationStatus: dealerCheck.dealer?.applicationStatus || (isDealer ? 'APPROVED' : null),
+      dealer: dealerCheck.dealer || null
     });
   } catch {
     return res.status(401).json({ message: 'Invalid token' });

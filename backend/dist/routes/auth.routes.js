@@ -106,6 +106,7 @@ router.get('/google/callback', (req, res, next) => {
 }));
 // Authenticated user profile endpoint
 router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const authHeader = req.headers.authorization;
     if (!authHeader) {
         return res.status(401).json({ message: 'Unauthorized' });
@@ -121,7 +122,7 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             if (dbUser === null || dbUser === void 0 ? void 0 : dbUser.name)
                 name = dbUser.name;
         }
-        catch (_a) { }
+        catch (_b) { }
         if (!name) {
             const memUser = (0, auth_controller_1.getUserProfileForUser)(decoded.id, email);
             if ((memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User')
@@ -129,17 +130,22 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         }
         const dealerCheck = yield (0, dealer_routes_1.findDealerForUser)(decoded.id, cleanEmail);
         const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
+        const isPendingReview = Boolean(dealerCheck.isPendingReview);
         const role = isDealer ? 'DEALER' : 'CUSTOMER';
+        const isAdmin = cleanEmail === 'afterbrakes@gmail.com';
         return res.json({
             id: decoded.id,
             email,
             name,
             role,
             isDealer,
-            dealer: isDealer ? dealerCheck.dealer : null
+            isPendingReview,
+            isAdmin,
+            applicationStatus: ((_a = dealerCheck.dealer) === null || _a === void 0 ? void 0 : _a.applicationStatus) || (isDealer ? 'APPROVED' : null),
+            dealer: dealerCheck.dealer || null
         });
     }
-    catch (_b) {
+    catch (_c) {
         return res.status(401).json({ message: 'Invalid token' });
     }
 }));

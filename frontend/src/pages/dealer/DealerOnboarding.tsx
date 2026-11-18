@@ -13,6 +13,7 @@ import {
   uploadShopPhoto,
   saveVehicleListing,
   submitDealerApplication,
+  submitDealerForReview,
   getDealerProfile,
   discardBranchDraft,
   discardOnboardingDraft
@@ -202,6 +203,7 @@ export default function DealerOnboarding() {
     setErrorMessage('');
   }, [currentStep]);
   const [showQuestionsModal, setShowQuestionsModal] = useState<boolean>(false);
+  const [isUnderReviewSubmitted, setIsUnderReviewSubmitted] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
 
@@ -834,7 +836,7 @@ export default function DealerOnboarding() {
     }
   };
 
-  // Handle Step 4 Next (Shop Photo)
+  // Handle Step 4 Next (Shop Photo & Submission for Review)
   const handleStep4Next = async () => {
     if (!shopPhoto) {
       setInvalidFields(new Set(['shopPhoto']));
@@ -846,6 +848,24 @@ export default function DealerOnboarding() {
     setIsSubmitting(true);
     try {
       await uploadShopPhoto(shopPhoto, isBranchMode ? branchIdRef.current : undefined);
+      if (!isBranchMode && !isEditMode && !isAddingCarMode) {
+        // Dealer has completed all steps till shop photo -> submitted for review!
+        await submitDealerForReview();
+        try {
+          const userRaw = localStorage.getItem('user');
+          if (userRaw) {
+            const u = JSON.parse(userRaw);
+            u.isDealer = false;
+            u.isPendingReview = true;
+            u.dealerStatus = 'PENDING_REVIEW';
+            u.applicationStatus = 'PENDING_REVIEW';
+            localStorage.setItem('user', JSON.stringify(u));
+          }
+        } catch {}
+        setIsUnderReviewSubmitted(true);
+        setCurrentStep(6);
+        return;
+      }
       setCurrentStep(5);
       setIsFleetSelected(false);
     } catch (e: any) {
@@ -2784,8 +2804,39 @@ export default function DealerOnboarding() {
       </div>
         )}
 
+      {/* STEP 6: UNDER REVIEW CONFIRMATION or SUCCESS */}
+      {currentStep === 6 && isUnderReviewSubmitted && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1E1E] p-6 text-center animate-in fade-in">
+          <div className="max-w-sm w-full bg-[#111111] border border-gray-800 rounded-3xl p-7 shadow-2xl space-y-4">
+            <div className="inline-block px-3.5 py-1 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/30 text-xs font-semibold text-white uppercase tracking-wider">
+              Under Review
+            </div>
+            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
+              Currently under review, will let you know once its reviewed
+            </h2>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              Your business information, identity documents, and shop photo have been submitted for verification. Once approved by our team, you will be able to list your fleet.
+            </p>
+            <div className="pt-2 flex flex-col gap-2.5">
+              <button
+                onClick={() => navigate('/profile')}
+                className="w-full py-3 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shadow-md"
+              >
+                Back to Profile
+              </button>
+              <button
+                onClick={() => navigate('/explore')}
+                className="w-full py-2.5 bg-[#18181C] hover:bg-[#222226] text-gray-300 text-xs font-semibold rounded-xl transition-colors border border-gray-800"
+              >
+                Explore Rides
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* STEP 6: MINIMALISTIC BLUE TICK ANIMATION & AUTO-REDIRECT */}
-      {currentStep === 6 && (
+      {currentStep === 6 && !isUnderReviewSubmitted && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1E1E]">
           <style>{`
               @keyframes popTick {
@@ -2958,7 +3009,7 @@ export default function DealerOnboarding() {
                 onClick={isEditMode ? handleSaveEdits : handleStep4Next}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >
-                {isSubmitting ? (isEditMode ? 'Saving...' : 'Saving...') : (isEditMode ? 'Save' : 'Next')}
+                {isSubmitting ? (isEditMode ? 'Saving...' : 'Submitting...') : (isEditMode ? 'Save' : 'Submit for Review')}
               </button>
             )}
 

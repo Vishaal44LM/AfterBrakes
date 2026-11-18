@@ -202,6 +202,7 @@ const requestOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () 
 });
 exports.requestOTP = requestOTP;
 const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     try {
         const { email, otp } = req.body;
         const cleanEmail = String(email || '').trim().toLowerCase();
@@ -249,7 +250,7 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             if (dbUser)
                 userId = dbUser.id;
         }
-        catch (_a) { }
+        catch (_b) { }
         (0, exports.saveUserToStore)(userId, cleanEmail);
         const token = (0, jwt_1.generateToken)(userId, cleanEmail);
         // Fetch profile name if available
@@ -259,7 +260,7 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             if (dbUser === null || dbUser === void 0 ? void 0 : dbUser.name)
                 name = dbUser.name;
         }
-        catch (_b) { }
+        catch (_c) { }
         if (!name) {
             const memUser = (0, exports.getUserProfileForUser)(userId, email);
             if ((memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User')
@@ -268,7 +269,9 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         // Check if user is an existing registered dealer
         const dealerCheck = yield (0, dealer_routes_1.findDealerForUser)(userId, cleanEmail);
         const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
+        const isPendingReview = Boolean(dealerCheck.isPendingReview);
         const role = isDealer ? 'DEALER' : 'CUSTOMER';
+        const isAdmin = cleanEmail === 'afterbrakes@gmail.com';
         res.status(200).json({
             token,
             user: {
@@ -276,10 +279,15 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
                 email: cleanEmail,
                 name: name || undefined,
                 role,
-                isDealer
+                isDealer,
+                isPendingReview,
+                isAdmin,
+                applicationStatus: ((_a = dealerCheck.dealer) === null || _a === void 0 ? void 0 : _a.applicationStatus) || (isDealer ? 'APPROVED' : null)
             },
             isDealer,
-            dealer: isDealer ? dealerCheck.dealer : undefined
+            isPendingReview,
+            isAdmin,
+            dealer: dealerCheck.dealer || undefined
         });
     }
     catch (error) {

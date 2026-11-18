@@ -1170,7 +1170,7 @@ export default function DealerDashboard() {
               <div>
                 <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Listings</h1>
               </div>
-              {vehicles.length > 0 && (
+              {profile?.applicationStatus === 'APPROVED' && vehicles.length > 0 && (
                 <button
                   onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0 shadow-sm"
@@ -1181,7 +1181,19 @@ export default function DealerDashboard() {
               )}
             </div>
 
-            {showVehiclesSkeleton ? (
+            {profile?.applicationStatus !== 'APPROVED' ? (
+              <div className="bg-[#111111] rounded-2xl p-6 border border-gray-800 text-center space-y-2.5 mt-4 shadow-md">
+                <div className="inline-block px-3 py-1 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/30 text-[11px] font-semibold text-white uppercase tracking-wider mb-1">
+                  Under Review
+                </div>
+                <h3 className="text-sm font-semibold text-white tracking-wide">
+                  Currently under review, will let you know once its reviewed
+                </h3>
+                <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
+                  Your dealer account is currently undergoing verification by our team. You can list your vehicles as soon as verification is approved.
+                </p>
+              </div>
+            ) : showVehiclesSkeleton ? (
               <div className="space-y-3 mt-4">
                 <DealerListingSkeleton />
                 <DealerListingSkeleton />

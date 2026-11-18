@@ -56,27 +56,20 @@ export default function Profile() {
       const userStr = localStorage.getItem('user');
       if (userStr) {
         const u = JSON.parse(userStr);
-        if (u?.role === 'DEALER' || u?.isDealer) return true;
+        if ((u?.role === 'DEALER' || u?.isDealer) && u?.applicationStatus === 'APPROVED') return true;
       }
 
       const cachedDealer = localStorage.getItem('ab_dealer_profile');
       if (cachedDealer) {
         const parsed = JSON.parse(cachedDealer);
-        if (parsed.applicationStatus === 'APPROVED' || parsed.businessName || parsed.id) {
+        if (parsed.applicationStatus === 'APPROVED') {
           return true;
         }
       }
       const rawBranches = localStorage.getItem('ab_dealer_branches');
       if (rawBranches) {
         const branches = JSON.parse(rawBranches);
-        if (Array.isArray(branches) && branches.length > 0 && branches.some((b: any) => b.applicationStatus === 'APPROVED' || b.businessName)) {
-          return true;
-        }
-      }
-      const rawVehicles = localStorage.getItem('ab_dealer_vehicles');
-      if (rawVehicles) {
-        const vehicles = JSON.parse(rawVehicles);
-        if (Array.isArray(vehicles) && vehicles.length > 0) {
+        if (Array.isArray(branches) && branches.length > 0 && branches.some((b: any) => b.applicationStatus === 'APPROVED')) {
           return true;
         }
       }
@@ -84,8 +77,35 @@ export default function Profile() {
     return false;
   };
 
+  const checkIsPendingLocally = (): boolean => {
+    try {
+      const userStr = localStorage.getItem('user');
+      if (userStr) {
+        const u = JSON.parse(userStr);
+        if (u?.isPendingReview || u?.dealerStatus === 'PENDING_REVIEW' || u?.applicationStatus === 'PENDING_REVIEW') return true;
+      }
+      const cachedDealer = localStorage.getItem('ab_dealer_profile');
+      if (cachedDealer) {
+        const parsed = JSON.parse(cachedDealer);
+        if (parsed.applicationStatus === 'PENDING_REVIEW') return true;
+      }
+    } catch {}
+    return false;
+  };
+
+  const checkIsAdminLocally = (): boolean => {
+    try {
+      const userStr = localStorage.getItem('user');
+      const email = (userStr ? JSON.parse(userStr)?.email : '') || localStorage.getItem('auth_email') || '';
+      return email.trim().toLowerCase() === 'afterbrakes@gmail.com';
+    } catch {
+      return false;
+    }
+  };
+
   const [isDealer, setIsDealer] = useState<boolean>(() => checkIsDealerLocally());
-  const [hasCheckedDealer, setHasCheckedDealer] = useState<boolean>(() => checkIsDealerLocally());
+  const [isPendingReview, setIsPendingReview] = useState<boolean>(() => checkIsPendingLocally());
+  const [isAdmin, setIsAdmin] = useState<boolean>(() => checkIsAdminLocally());
 
   useEffect(() => {
     const savedProfile = localStorage.getItem('ab_user_profile');
@@ -117,9 +137,12 @@ export default function Profile() {
             localStorage.setItem('user', JSON.stringify({ ...prevUser, name: res.data.name, email: res.data.email || prevUser.email }));
           } catch {}
         }
-        if (res.data?.isDealer || res.data?.role === 'DEALER') {
+        if (res.data?.email?.trim().toLowerCase() === 'afterbrakes@gmail.com') {
+          setIsAdmin(true);
+        }
+        if (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') {
           setIsDealer(true);
-          setHasCheckedDealer(true);
+          setIsPendingReview(false);
           if (res.data.dealer) {
             try {
               localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
@@ -134,8 +157,19 @@ export default function Profile() {
           try {
             const userRaw = localStorage.getItem('user');
             const prevUser = userRaw ? JSON.parse(userRaw) : {};
-            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true }));
+            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
           } catch {}
+        } else if (res.data?.isPendingReview || res.data?.applicationStatus === 'PENDING_REVIEW') {
+          setIsDealer(false);
+          setIsPendingReview(true);
+          try {
+            const userRaw = localStorage.getItem('user');
+            const prevUser = userRaw ? JSON.parse(userRaw) : {};
+            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: true, applicationStatus: 'PENDING_REVIEW' }));
+          } catch {}
+        } else {
+          setIsDealer(false);
+          setIsPendingReview(false);
         }
       }).catch((e) => {
         console.warn('Profile fetch notice:', e?.message || e);
@@ -143,19 +177,22 @@ export default function Profile() {
     }
 
     getDealerProfile().then((res) => {
-      setHasCheckedDealer(true);
-      if (res.isDealer && res.dealer && (res.dealer.applicationStatus === 'APPROVED' || res.dealer.businessName)) {
+      if (res.isDealer && res.dealer && res.dealer.applicationStatus === 'APPROVED') {
         setIsDealer(true);
+        setIsPendingReview(false);
         try {
           const userRaw = localStorage.getItem('user');
           const prevUser = userRaw ? JSON.parse(userRaw) : {};
-          localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true }));
+          localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
         } catch {}
+      } else if (res.isPendingReview) {
+        setIsDealer(false);
+        setIsPendingReview(true);
       } else if (!checkIsDealerLocally()) {
         setIsDealer(false);
+        setIsPendingReview(false);
       }
     }).catch(() => {
-      setHasCheckedDealer(true);
       if (!checkIsDealerLocally()) {
         setIsDealer(false);
       }
@@ -213,8 +250,8 @@ export default function Profile() {
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
 
-        {/* Partner with After Brakes — only if confirmed non-dealer */}
-        {!isDealer && hasCheckedDealer && (
+        {/* Partner with After Brakes — instant zero-delay render for customers */}
+        {!isDealer && !isPendingReview && (
           <>
             <button
               onClick={(e) => {
@@ -235,6 +272,43 @@ export default function Profile() {
                   }}
                 />
               </span>
+              <span className="text-xs text-white">→</span>
+            </button>
+            <div className="h-px bg-gray-800 mx-5" />
+          </>
+        )}
+
+        {/* Minimalistic Under Review notice if dealer finished all steps till shop photos */}
+        {!isDealer && isPendingReview && (
+          <>
+            <div className="w-full px-5 py-4 bg-[#18181C] text-left">
+              <span className="text-xs font-medium text-white tracking-wide block">
+                Currently under review, will let you know once its reviewed
+              </span>
+            </div>
+            <div className="h-px bg-gray-800 mx-5" />
+          </>
+        )}
+
+        {/* Admin Portal entry — strictly for afterbrakes@gmail.com */}
+        {isAdmin && (
+          <>
+            <button
+              onClick={(e) => {
+                (e.currentTarget as HTMLButtonElement).blur();
+                navigate('/admin');
+              }}
+              className="w-full flex items-center justify-between px-5 py-4 bg-[#141414] hover:bg-[#1c1c1f] transition-colors text-left"
+            >
+              <div>
+                <span className="text-sm font-semibold text-white flex items-center gap-2">
+                  Admin Portal
+                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#2b5ce0]/20 text-[#608afa] border border-[#2b5ce0]/40">
+                    Host Admin
+                  </span>
+                </span>
+                <span className="text-[11px] text-gray-400">Manage dealers, customers &amp; invoices</span>
+              </div>
               <span className="text-xs text-white">→</span>
             </button>
             <div className="h-px bg-gray-800 mx-5" />

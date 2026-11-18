@@ -9,6 +9,7 @@ const cors_1 = __importDefault(require("cors"));
 const auth_routes_1 = __importDefault(require("./routes/auth.routes"));
 const delivery_routes_1 = __importDefault(require("./routes/delivery.routes"));
 const dealer_routes_1 = __importDefault(require("./routes/dealer.routes"));
+const admin_routes_1 = __importDefault(require("./routes/admin.routes"));
 const passport_1 = __importDefault(require("./utils/passport"));
 const rateLimiter_1 = __importDefault(require("./rateLimiter"));
 const app = (0, express_1.default)();
@@ -75,6 +76,7 @@ app.use('/api/delivery', delivery_routes_1.default);
 app.use('/api/dealer', dealer_routes_1.default);
 app.use('/api/dealers', dealer_routes_1.default);
 app.use('/api/bookings', dealer_routes_1.default);
+app.use('/api/admin', admin_routes_1.default);
 const PORT = Number(process.env.PORT) || 5001;
 const HOST = '0.0.0.0';
 process.on('uncaughtException', (err) => {

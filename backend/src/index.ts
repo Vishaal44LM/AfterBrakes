@@ -4,6 +4,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.routes';
 import deliveryRoutes from './routes/delivery.routes';
 import dealerRoutes from './routes/dealer.routes';
+import adminRoutes from './routes/admin.routes';
 import passport from './utils/passport';
 import rateLimiter from './rateLimiter';
 
@@ -81,6 +82,7 @@ app.use('/api/delivery', deliveryRoutes);
 app.use('/api/dealer', dealerRoutes);
 app.use('/api/dealers', dealerRoutes);
 app.use('/api/bookings', dealerRoutes);
+app.use('/api/admin', adminRoutes);
 
 const PORT = Number(process.env.PORT) || 5001;
 const HOST = '0.0.0.0';

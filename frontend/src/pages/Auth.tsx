@@ -120,10 +120,10 @@ export default function Auth() {
         headers: { Authorization: `Bearer ${token}` },
         timeout: 2500
       }).then((res) => {
-        if (res.data?.isDealer || res.data?.role === 'DEALER') {
+        if (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') {
           const uStr = localStorage.getItem('user');
           const u = uStr ? JSON.parse(uStr) : {};
-          localStorage.setItem('user', JSON.stringify({ ...u, role: 'DEALER', isDealer: true }));
+          localStorage.setItem('user', JSON.stringify({ ...u, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
           if (res.data.dealer) {
             localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
             if (res.data.dealer.shopPhoto) {
@@ -132,6 +132,13 @@ export default function Auth() {
             if (res.data.dealer.id) {
               localStorage.setItem('ab_active_branch_id', res.data.dealer.id);
             }
+          }
+        } else if (res.data?.isPendingReview || res.data?.applicationStatus === 'PENDING_REVIEW') {
+          const uStr = localStorage.getItem('user');
+          const u = uStr ? JSON.parse(uStr) : {};
+          localStorage.setItem('user', JSON.stringify({ ...u, role: 'CUSTOMER', isDealer: false, isPendingReview: true, applicationStatus: 'PENDING_REVIEW' }));
+          if (res.data.dealer) {
+            localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
           }
         }
         window.location.replace('/explore');
@@ -165,17 +172,18 @@ export default function Auth() {
       const token = res.data.token;
       const verifiedEmail = res.data.user?.email || email.trim();
       const verifiedName = res.data.user?.name || sessionStorage.getItem('pending_auth_name');
-      const isDealer = Boolean(res.data.isDealer || res.data.user?.role === 'DEALER' || res.data.user?.isDealer);
+      const isDealer = Boolean(res.data.isDealer && (res.data.applicationStatus === 'APPROVED' || res.data.dealer?.applicationStatus === 'APPROVED'));
+      const isPendingReview = Boolean(res.data.isPendingReview || res.data.applicationStatus === 'PENDING_REVIEW' || res.data.dealer?.applicationStatus === 'PENDING_REVIEW');
       const dealerData = res.data.dealer;
 
-      if (!isDealer) {
+      if (!isDealer && !isPendingReview) {
         // Clear prior dealer state for customer accounts
         localStorage.removeItem('ab_dealer_profile');
         localStorage.removeItem('ab_dealer_shop_photo');
         localStorage.removeItem('ab_active_branch_id');
         localStorage.removeItem('ab_dealer_branches');
       } else if (dealerData) {
-        // Immediately persist dealer profile for existing dealer
+        // Persist dealer profile
         localStorage.setItem('ab_dealer_profile', JSON.stringify(dealerData));
         if (dealerData.shopPhoto) {
           localStorage.setItem('ab_dealer_shop_photo', dealerData.shopPhoto);
@@ -194,7 +202,9 @@ export default function Auth() {
           email: verifiedEmail,
           name: verifiedName,
           role: isDealer ? 'DEALER' : 'CUSTOMER',
-          isDealer
+          isDealer,
+          isPendingReview,
+          applicationStatus: isDealer ? 'APPROVED' : (isPendingReview ? 'PENDING_REVIEW' : null)
         })
       );
       try {

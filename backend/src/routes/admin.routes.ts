@@ -1,0 +1,483 @@
+import { Router, Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import { prisma } from '../utils/prisma';
+import { 
+  memoryDealers, 
+  memoryVehicles, 
+  memoryBookings, 
+  saveStoreToDisk,
+  InMemoryDealer,
+  InMemoryBooking
+} from './dealer.routes';
+
+const router = Router();
+const ADMIN_EMAIL = 'afterbrakes@gmail.com';
+
+/**
+ * Access Control Middleware: strictly allows only afterbrakes@gmail.com
+ */
+export const authenticateAdmin = (req: Request, res: Response, next: NextFunction) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    return res.status(401).json({ success: false, message: 'Authorization token required.' });
+  }
+
+  const token = authHeader.split(' ')[1];
+  try {
+    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const email = (decoded.email || '').trim().toLowerCase();
+    if (email !== ADMIN_EMAIL) {
+      return res.status(403).json({ success: false, message: 'Access denied: Admin credentials required.' });
+    }
+    (req as any).adminEmail = email;
+    (req as any).adminId = decoded.id;
+    next();
+  } catch (err) {
+    return res.status(401).json({ success: false, message: 'Invalid or expired authentication token.' });
+  }
+};
+
+// Apply admin access check to all admin routes
+router.use(authenticateAdmin);
+
+/**
+ * GET /api/admin/me
+ * Verifies admin credentials
+ */
+router.get('/me', (req: Request, res: Response) => {
+  return res.json({
+    success: true,
+    isAdmin: true,
+    email: (req as any).adminEmail || ADMIN_EMAIL
+  });
+});
+
+/**
+ * GET /api/admin/stats
+ * Overview dashboard stats for Admin Portal
+ */
+router.get('/stats', async (req: Request, res: Response) => {
+  try {
+    let totalDealers = 0;
+    let pendingDealers = 0;
+    let approvedDealers = 0;
+    let rejectedDealers = 0;
+    let totalCustomers = 0;
+    let totalInvoices = 0;
+    let totalRevenue = 0;
+
+    // 1. Prisma DB Stats
+    try {
+      totalDealers = await (prisma as any).dealer?.count() || 0;
+      pendingDealers = await (prisma as any).dealer?.count({ where: { applicationStatus: 'PENDING_REVIEW' } }) || 0;
+      approvedDealers = await (prisma as any).dealer?.count({ where: { applicationStatus: 'APPROVED' } }) || 0;
+      rejectedDealers = await (prisma as any).dealer?.count({ where: { applicationStatus: 'REJECTED' } }) || 0;
+      totalCustomers = await (prisma as any).user?.count() || 0;
+      totalInvoices = await (prisma as any).booking?.count() || 0;
+      const revAgg = await (prisma as any).booking?.aggregate({
+        _sum: { estimatedTotal: true },
+        where: { status: { not: 'CANCELLED' } }
+      });
+      totalRevenue = revAgg?._sum?.estimatedTotal || 0;
+    } catch {}
+
+    // 2. Fallback / Merge with Memory Store if Prisma returns 0 or offline
+    if (totalDealers === 0 && memoryDealers.size > 0) {
+      totalDealers = memoryDealers.size;
+      pendingDealers = Array.from(memoryDealers.values()).filter(d => d.applicationStatus === 'PENDING_REVIEW').length;
+      approvedDealers = Array.from(memoryDealers.values()).filter(d => d.applicationStatus === 'APPROVED').length;
+      rejectedDealers = Array.from(memoryDealers.values()).filter(d => d.applicationStatus === 'REJECTED').length;
+    }
+    if (totalInvoices === 0 && memoryBookings.size > 0) {
+      totalInvoices = memoryBookings.size;
+      for (const b of memoryBookings.values()) {
+        if (b.status !== 'CANCELLED') {
+          totalRevenue += (b.estimatedTotal || 0);
+        }
+      }
+    }
+
+    return res.json({
+      success: true,
+      stats: {
+        totalDealers,
+        pendingDealers,
+        approvedDealers,
+        rejectedDealers,
+        totalCustomers,
+        totalInvoices,
+        totalRevenue
+      }
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error fetching stats' });
+  }
+});
+
+/**
+ * GET /api/admin/dealers
+ * List all dealers with their KYC documents (Aadhaar & DL), shop photo, address, and status
+ */
+router.get('/dealers', async (req: Request, res: Response) => {
+  try {
+    const dealerMap = new Map<string, any>();
+
+    // 1. Fetch from PostgreSQL Prisma
+    try {
+      const dbDealers = await (prisma as any).dealer?.findMany({
+        include: {
+          identityDoc: true,
+          vehicles: true,
+          user: { select: { email: true, name: true } }
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+
+      if (Array.isArray(dbDealers)) {
+        for (const d of dbDealers) {
+          dealerMap.set(d.id, {
+            id: d.id,
+            userId: d.userId,
+            email: d.email || d.user?.email || '',
+            ownerName: d.ownerName || d.identityDoc?.legalName || d.user?.name || '',
+            businessName: d.businessName,
+            phone: d.phone || d.identityDoc?.phone || '',
+            fullAddress: d.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim(),
+            shopTimings: (d as any).shopTimings || '',
+            shopPhoto: d.shopPhoto || '',
+            applicationStatus: d.applicationStatus,
+            identityStatus: d.identityStatus,
+            locationStatus: d.locationStatus,
+            rejectionReason: d.rejectionReason,
+            createdAt: d.createdAt,
+            identityDoc: d.identityDoc ? {
+              legalName: d.identityDoc.legalName,
+              phone: d.identityDoc.phone,
+              dlNumber: d.identityDoc.dlNumber,
+              dlFrontUrl: d.identityDoc.dlFrontUrl,
+              dlBackUrl: d.identityDoc.dlBackUrl,
+              aadhaarNumber: d.identityDoc.aadhaarNumber,
+              aadhaarFrontUrl: d.identityDoc.aadhaarFrontUrl,
+              aadhaarBackUrl: d.identityDoc.aadhaarBackUrl,
+              consentGiven: d.identityDoc.consentGiven,
+              ocrStatus: d.identityDoc.ocrStatus
+            } : null,
+            vehicles: d.vehicles || [],
+            vehicleCount: d.vehicles?.length || 0
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('Prisma dealers fetch error in admin:', e);
+    }
+
+    // 2. Overlay / Merge from memoryDealers
+    for (const [id, d] of memoryDealers.entries()) {
+      const existing = dealerMap.get(id);
+      const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === id);
+      const identityDoc = (d as any).identityDoc || {
+        legalName: (d as any).legalName || d.ownerName || '',
+        phone: (d as any).phone || d.phone || '',
+        dlNumber: (d as any).dlNumber || '',
+        dlFrontUrl: (d as any).dlFrontUrl || '',
+        dlBackUrl: (d as any).dlBackUrl || '',
+        aadhaarNumber: (d as any).aadhaarNumber || '',
+        aadhaarFrontUrl: (d as any).aadhaarFrontUrl || '',
+        aadhaarBackUrl: (d as any).aadhaarBackUrl || '',
+        consentGiven: true,
+        ocrStatus: d.identityStatus || 'PROCESSING'
+      };
+
+      dealerMap.set(id, {
+        id,
+        userId: d.userId || existing?.userId || 'user',
+        email: d.email || existing?.email || '',
+        ownerName: d.ownerName || existing?.ownerName || (d as any).legalName || '',
+        businessName: d.businessName,
+        phone: d.phone || existing?.phone || '',
+        fullAddress: d.fullAddress || existing?.fullAddress || `${d.street || ''}, ${d.city || ''}, ${d.state || ''} ${d.pincode || ''}`.trim(),
+        shopTimings: d.shopTimings || existing?.shopTimings || '',
+        shopPhoto: d.shopPhoto || existing?.shopPhoto || '',
+        applicationStatus: d.applicationStatus || existing?.applicationStatus || 'DRAFT',
+        identityStatus: d.identityStatus || existing?.identityStatus || 'NOT_SUBMITTED',
+        locationStatus: d.locationStatus || existing?.locationStatus || 'NOT_SUBMITTED',
+        rejectionReason: d.rejectionReason || existing?.rejectionReason || '',
+        createdAt: d.createdAt || existing?.createdAt || new Date().toISOString(),
+        identityDoc: identityDoc.dlFrontUrl || identityDoc.aadhaarFrontUrl ? identityDoc : existing?.identityDoc,
+        vehicles: vehicles.length > 0 ? vehicles : (existing?.vehicles || []),
+        vehicleCount: vehicles.length > 0 ? vehicles.length : (existing?.vehicleCount || 0)
+      });
+    }
+
+    const dealers = Array.from(dealerMap.values()).sort((a, b) => {
+      // Pending review first, then by date descending
+      if (a.applicationStatus === 'PENDING_REVIEW' && b.applicationStatus !== 'PENDING_REVIEW') return -1;
+      if (b.applicationStatus === 'PENDING_REVIEW' && a.applicationStatus !== 'PENDING_REVIEW') return 1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
+    return res.json({ success: true, dealers });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error fetching dealers' });
+  }
+});
+
+/**
+ * POST /api/admin/dealers/:dealerId/approve
+ * Manually review and approve a dealer so they go ACTIVE and can list vehicles
+ */
+router.post('/dealers/:dealerId/approve', async (req: Request, res: Response) => {
+  const dealerId = String(req.params.dealerId);
+  try {
+    let updated = false;
+
+    // 1. Update In-Memory
+    const d = memoryDealers.get(dealerId);
+    if (d) {
+      d.applicationStatus = 'APPROVED';
+      d.identityStatus = 'APPROVED';
+      d.locationStatus = 'APPROVED';
+      d.rejectionReason = undefined;
+      d.updatedAt = new Date().toISOString();
+      memoryDealers.set(dealerId, d);
+      saveStoreToDisk();
+      updated = true;
+    }
+
+    // 2. Update PostgreSQL Prisma
+    try {
+      const dbDealer = await (prisma as any).dealer?.findFirst({
+        where: { OR: [{ id: dealerId }, { userId: d?.userId }] }
+      });
+      if (dbDealer) {
+        await (prisma as any).dealer?.update({
+          where: { id: dbDealer.id },
+          data: {
+            applicationStatus: 'APPROVED',
+            identityStatus: 'APPROVED',
+            locationStatus: 'APPROVED',
+            rejectionReason: null
+          }
+        });
+        updated = true;
+      }
+    } catch (e) {
+      console.warn('Prisma dealer approve error:', e);
+    }
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Dealer record not found.' });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Dealer successfully verified and approved. Dealer is now active and can list vehicles.',
+      status: 'APPROVED'
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error approving dealer' });
+  }
+});
+
+/**
+ * POST /api/admin/dealers/:dealerId/reject
+ * Reject a dealer application with an optional reason
+ */
+router.post('/dealers/:dealerId/reject', async (req: Request, res: Response) => {
+  const dealerId = String(req.params.dealerId);
+  const { reason = 'Information or documents did not meet verification standards.' } = req.body || {};
+
+  try {
+    let updated = false;
+
+    // 1. Update In-Memory
+    const d = memoryDealers.get(dealerId);
+    if (d) {
+      d.applicationStatus = 'REJECTED';
+      d.rejectionReason = reason;
+      d.updatedAt = new Date().toISOString();
+      memoryDealers.set(dealerId, d);
+      saveStoreToDisk();
+      updated = true;
+    }
+
+    // 2. Update PostgreSQL Prisma
+    try {
+      const dbDealer = await (prisma as any).dealer?.findFirst({
+        where: { OR: [{ id: dealerId }, { userId: d?.userId }] }
+      });
+      if (dbDealer) {
+        await (prisma as any).dealer?.update({
+          where: { id: dbDealer.id },
+          data: {
+            applicationStatus: 'REJECTED',
+            rejectionReason: reason
+          }
+        });
+        updated = true;
+      }
+    } catch (e) {
+      console.warn('Prisma dealer reject error:', e);
+    }
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Dealer record not found.' });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Dealer application marked as rejected.',
+      status: 'REJECTED'
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error rejecting dealer' });
+  }
+});
+
+/**
+ * GET /api/admin/customers
+ * List registered customers/users
+ */
+router.get('/customers', async (req: Request, res: Response) => {
+  try {
+    const customersMap = new Map<string, any>();
+
+    // 1. Prisma DB Users
+    try {
+      const users = await (prisma as any).user?.findMany({
+        include: {
+          bookings: { select: { id: true } }
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+
+      if (Array.isArray(users)) {
+        for (const u of users) {
+          customersMap.set(u.id, {
+            id: u.id,
+            email: u.email,
+            name: u.name || 'User',
+            provider: u.provider || 'email',
+            bookingCount: u.bookings?.length || 0,
+            createdAt: u.createdAt
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('Prisma users fetch error in admin:', e);
+    }
+
+    // 2. Fallback to unique customer names/emails found in memoryBookings
+    for (const b of memoryBookings.values()) {
+      if (b.customerEmail && !customersMap.has(b.customerEmail)) {
+        customersMap.set(b.customerEmail, {
+          id: b.userId || `cust-${b.customerEmail}`,
+          email: b.customerEmail,
+          name: b.customerName || 'Customer',
+          provider: 'email',
+          bookingCount: Array.from(memoryBookings.values()).filter(x => x.customerEmail === b.customerEmail).length,
+          createdAt: b.createdAt || new Date().toISOString()
+        });
+      }
+    }
+
+    const customers = Array.from(customersMap.values());
+    return res.json({ success: true, customers });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error fetching customers' });
+  }
+});
+
+/**
+ * GET /api/admin/invoices
+ * List all bookings / invoices across the entire platform
+ */
+router.get('/invoices', async (req: Request, res: Response) => {
+  try {
+    const invoicesMap = new Map<string, any>();
+
+    // 1. Prisma DB Bookings
+    try {
+      const dbBookings = await (prisma as any).booking?.findMany({
+        include: {
+          dealer: { select: { businessName: true, phone: true, email: true } },
+          vehicle: { select: { manufacturer: true, model: true, rcNumber: true, year: true } }
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+
+      if (Array.isArray(dbBookings)) {
+        for (const b of dbBookings) {
+          invoicesMap.set(b.id, {
+            id: b.id,
+            bookingReference: b.bookingReference,
+            customerName: b.customerName,
+            customerEmail: b.customerEmail || '',
+            customerPhone: b.customerPhone || '',
+            dealerName: b.dealer?.businessName || 'Host',
+            dealerPhone: b.dealer?.phone || '',
+            dealerEmail: b.dealer?.email || '',
+            vehicleName: b.vehicle ? `${b.vehicle.manufacturer} ${b.vehicle.model}` : 'Vehicle',
+            rcNumber: b.vehicle?.rcNumber || '',
+            startDate: b.startDate,
+            endDate: b.endDate,
+            startTime: b.startTime || '9:00 AM',
+            endTime: b.endTime || '9:00 PM',
+            durationDays: b.durationDays || 1,
+            rentalPrice: b.rentalPrice || 0,
+            deliveryFee: b.deliveryFee || 0,
+            estimatedTotal: b.estimatedTotal || 0,
+            hasDelivery: b.hasDelivery || false,
+            deliveryAddress: b.deliveryAddress || '',
+            status: b.status,
+            createdAt: b.createdAt
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('Prisma bookings fetch error in admin:', e);
+    }
+
+    // 2. Overlay / Merge from memoryBookings
+    for (const [id, b] of memoryBookings.entries()) {
+      const dealer = memoryDealers.get(b.dealerId);
+      const vehicle = memoryVehicles.get(b.vehicleId);
+
+      invoicesMap.set(id, {
+        id,
+        bookingReference: b.bookingReference || `AB-${id.slice(-6).toUpperCase()}`,
+        customerName: b.customerName,
+        customerEmail: b.customerEmail || '',
+        customerPhone: b.customerPhone || '',
+        dealerName: dealer?.businessName || b.dealerName || 'Host',
+        dealerPhone: dealer?.phone || '',
+        dealerEmail: dealer?.email || '',
+        vehicleName: vehicle ? `${(vehicle as any).brand || (vehicle as any).manufacturer || ''} ${vehicle.model}`.trim() : ((b as any).vehicleName || 'Vehicle'),
+        rcNumber: vehicle?.rcNumber || '',
+        startDate: b.startDate,
+        endDate: b.endDate,
+        startTime: b.startTime || '9:00 AM',
+        endTime: b.endTime || '9:00 PM',
+        durationDays: b.durationDays || 1,
+        rentalPrice: b.rentalPrice || 0,
+        deliveryFee: b.deliveryFee || 0,
+        estimatedTotal: b.estimatedTotal || 0,
+        depositAmount: b.depositAmount || 0,
+        hasDelivery: Boolean(b.deliveryAddress),
+        deliveryAddress: b.deliveryAddress || '',
+        status: b.status || 'UPCOMING',
+        createdAt: b.createdAt || new Date().toISOString()
+      });
+    }
+
+    const invoices = Array.from(invoicesMap.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    return res.json({ success: true, invoices });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error fetching invoices' });
+  }
+});
+
+export default router;

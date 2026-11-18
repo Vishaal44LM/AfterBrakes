@@ -133,9 +133,9 @@ export interface InMemoryBooking {
   cashfreeBeneficiaryId?: string;
 }
 
-const memoryDealers = new Map<string, InMemoryDealer>();
-const memoryVehicles = new Map<string, InMemoryVehicle>();
-const memoryBookings = new Map<string, InMemoryBooking>();
+export const memoryDealers = new Map<string, InMemoryDealer>();
+export const memoryVehicles = new Map<string, InMemoryVehicle>();
+export const memoryBookings = new Map<string, InMemoryBooking>();
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
@@ -286,7 +286,7 @@ export const authenticateDealerUser = (req: Request, res: Response, next: Functi
 export const findDealerForUser = async (
   userId?: string,
   userEmail?: string
-): Promise<{ isDealer: boolean; dealer?: any }> => {
+): Promise<{ isDealer: boolean; isPendingReview?: boolean; dealer?: any }> => {
   const cleanEmail = (userEmail || '').trim().toLowerCase();
   if (!userId && !cleanEmail) {
     return { isDealer: false };
@@ -313,27 +313,25 @@ export const findDealerForUser = async (
       });
 
       if (dbDealer) {
-        const hasVehicles = Array.isArray(dbDealer.vehicles) && dbDealer.vehicles.length > 0;
-        const isApproved =
-          dbDealer.applicationStatus === 'APPROVED' ||
-          hasVehicles ||
-          dbDealer.locationStatus === 'APPROVED' ||
-          Boolean(dbDealer.businessName && dbDealer.shopPhoto);
-
-        if (isApproved) {
-          if (dbDealer.applicationStatus !== 'APPROVED') {
-            (prisma as any).dealer?.update({
-              where: { id: dbDealer.id },
-              data: { applicationStatus: 'APPROVED' }
-            }).catch(() => {});
-          }
-
+        if (dbDealer.applicationStatus === 'APPROVED') {
           return {
             isDealer: true,
+            isPendingReview: false,
             dealer: {
               ...dbDealer,
               email: dbDealer.email || cleanEmail,
               applicationStatus: 'APPROVED',
+              vehicleCount: dbDealer.vehicles?.length || 0
+            }
+          };
+        } else if (dbDealer.applicationStatus === 'PENDING_REVIEW') {
+          return {
+            isDealer: false,
+            isPendingReview: true,
+            dealer: {
+              ...dbDealer,
+              email: dbDealer.email || cleanEmail,
+              applicationStatus: 'PENDING_REVIEW',
               vehicleCount: dbDealer.vehicles?.length || 0
             }
           };
@@ -350,22 +348,30 @@ export const findDealerForUser = async (
     const isOwner = (userId && dealer.userId === userId) || (cleanEmail && dEmail === cleanEmail);
     if (isOwner) {
       const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
-      const isApproved =
-        dealer.applicationStatus === 'APPROVED' ||
-        vehicles.length > 0 ||
-        Boolean(dealer.businessName && dealer.shopPhoto);
-
-      if (isApproved) {
-        dealer.applicationStatus = 'APPROVED';
-        if (!dealer.email && cleanEmail) dealer.email = cleanEmail;
+      if (dealer.applicationStatus === 'APPROVED') {
         return {
           isDealer: true,
+          isPendingReview: false,
           dealer: {
             ...dealer,
             email: dealer.email || cleanEmail,
             rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
             ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
             applicationStatus: 'APPROVED',
+            vehicles,
+            vehicleCount: vehicles.length
+          }
+        };
+      } else if (dealer.applicationStatus === 'PENDING_REVIEW') {
+        return {
+          isDealer: false,
+          isPendingReview: true,
+          dealer: {
+            ...dealer,
+            email: dealer.email || cleanEmail,
+            rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+            ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+            applicationStatus: 'PENDING_REVIEW',
             vehicles,
             vehicleCount: vehicles.length
           }
@@ -784,11 +790,55 @@ router.post('/onboarding/identity', authenticateDealerUser, async (req: Request,
     dealer.ownerName = legalName;
     dealer.phone = phone;
     dealer.identityStatus = overallIdentityStatus;
+    (dealer as any).legalName = legalName;
+    (dealer as any).dlNumber = dlNumber;
     (dealer as any).dlFrontUrl = dlFrontUrl;
+    (dealer as any).dlBackUrl = dlBackUrl;
+    (dealer as any).aadhaarNumber = aadhaarNumber;
     (dealer as any).aadhaarFrontUrl = aadhaarFrontUrl;
+    (dealer as any).aadhaarBackUrl = aadhaarBackUrl;
     dealer.updatedAt = new Date().toISOString();
     memoryDealers.set(dealerId, dealer);
     saveStoreToDisk();
+  }
+
+  // Also persist to PostgreSQL Prisma
+  try {
+    const dbDealer = await (prisma as any).dealer?.findFirst({
+      where: { OR: [{ id: dealerId }, ...(userId ? [{ userId }] : [])] }
+    });
+    if (dbDealer) {
+      await (prisma as any).dealerIdentityDoc?.upsert({
+        where: { dealerId: dbDealer.id },
+        update: {
+          legalName,
+          phone,
+          dlNumber: dlNumber || null,
+          dlFrontUrl,
+          dlBackUrl: dlBackUrl || null,
+          aadhaarNumber: aadhaarNumber || null,
+          aadhaarFrontUrl,
+          aadhaarBackUrl: aadhaarBackUrl || null,
+          consentGiven: true,
+          ocrStatus: overallIdentityStatus
+        },
+        create: {
+          dealerId: dbDealer.id,
+          legalName,
+          phone,
+          dlNumber: dlNumber || null,
+          dlFrontUrl,
+          dlBackUrl: dlBackUrl || null,
+          aadhaarNumber: aadhaarNumber || null,
+          aadhaarFrontUrl,
+          aadhaarBackUrl: aadhaarBackUrl || null,
+          consentGiven: true,
+          ocrStatus: overallIdentityStatus
+        }
+      });
+    }
+  } catch (err) {
+    console.warn('Prisma identity doc save notice:', err);
   }
 
   return res.json({
@@ -804,10 +854,11 @@ router.post('/onboarding/identity', authenticateDealerUser, async (req: Request,
 
 /**
  * POST /api/dealer/onboarding/shop-photo
- * Step 4: Add shop photo
+ * Step 4: Add shop photo & submit for review
  */
 router.post('/onboarding/shop-photo', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
+  const userEmail = (req as any).userEmail ? String((req as any).userEmail).trim().toLowerCase() : undefined;
   const { shopPhoto } = req.body;
 
   if (!shopPhoto) {
@@ -820,20 +871,22 @@ router.post('/onboarding/shop-photo', authenticateDealerUser, async (req: Reques
   const dealerId = getDealerId(req);
   let dealer = memoryDealers.get(dealerId);
   const isAlreadyApproved = dealer?.applicationStatus === 'APPROVED';
-  const resolvedStatus = isAlreadyApproved ? 'APPROVED' : 'DRAFT';
+  // Completing all steps till shop photo puts dealer into PENDING_REVIEW for admin verification
+  const resolvedStatus = isAlreadyApproved ? 'APPROVED' : 'PENDING_REVIEW';
 
   if (!dealer) {
     dealer = {
       id: dealerId,
       userId: userId || 'current-user',
-      businessName: 'After Brakes',
+      email: userEmail,
+      businessName: 'After Brakes Partner',
       country: 'India',
       latitude: 12.8534106,
       longitude: 80.0680474,
       fullAddress: 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
       shopPhoto,
       applicationStatus: resolvedStatus,
-      identityStatus: 'NOT_SUBMITTED',
+      identityStatus: 'PROCESSING',
       locationStatus: 'APPROVED',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -841,24 +894,88 @@ router.post('/onboarding/shop-photo', authenticateDealerUser, async (req: Reques
   } else {
     dealer.shopPhoto = shopPhoto;
     dealer.applicationStatus = resolvedStatus;
+    if (userEmail && !dealer.email) dealer.email = userEmail;
     dealer.updatedAt = new Date().toISOString();
   }
   memoryDealers.set(dealerId, dealer);
   saveStoreToDisk();
 
+  // Persist to PostgreSQL Prisma
+  try {
+    const orConds: any[] = [{ id: dealerId }];
+    if (userId) orConds.push({ userId });
+    if (userEmail) orConds.push({ email: userEmail });
+    await (prisma as any).dealer?.updateMany({
+      where: { OR: orConds },
+      data: {
+        shopPhoto,
+        applicationStatus: resolvedStatus,
+        ...(userEmail ? { email: userEmail } : {})
+      }
+    });
+  } catch (err) {
+    console.warn('Prisma shop photo update notice:', err);
+  }
+
   return res.json({
     success: true,
-    message: 'Shop photo saved successfully',
+    message: isAlreadyApproved ? 'Shop photo updated successfully.' : 'Currently under review, will let you know once its reviewed',
+    applicationStatus: resolvedStatus,
     shopPhoto
   });
 });
 
 /**
+ * POST /api/dealer/onboarding/submit-review
+ * Explicitly marks dealer application as under review
+ */
+router.post('/onboarding/submit-review', authenticateDealerUser, async (req: Request, res: Response) => {
+  const dealerId = getDealerId(req);
+  const userId = (req as any).userId;
+  const userEmail = (req as any).userEmail ? String((req as any).userEmail).trim().toLowerCase() : undefined;
+
+  let dealer = memoryDealers.get(dealerId);
+  if (dealer) {
+    if (dealer.applicationStatus !== 'APPROVED') {
+      dealer.applicationStatus = 'PENDING_REVIEW';
+      dealer.updatedAt = new Date().toISOString();
+      memoryDealers.set(dealerId, dealer);
+      saveStoreToDisk();
+    }
+  }
+
+  try {
+    const orConds: any[] = [{ id: dealerId }];
+    if (userId) orConds.push({ userId });
+    if (userEmail) orConds.push({ email: userEmail });
+    await (prisma as any).dealer?.updateMany({
+      where: { OR: orConds },
+      data: { applicationStatus: 'PENDING_REVIEW' }
+    });
+  } catch {}
+
+  return res.json({
+    success: true,
+    message: 'Currently under review, will let you know once its reviewed',
+    applicationStatus: 'PENDING_REVIEW'
+  });
+});
+
+/**
  * POST /api/dealer/vehicles
- * Step 5: Add a new vehicle listing
+ * Step 5: Add a new vehicle listing (Strictly requires APPROVED dealer status)
  */
 router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Response) => {
   const dealerId = getDealerId(req);
+  const dealer = memoryDealers.get(dealerId);
+
+  // Strictly enforce admin verification before allowing vehicle listings
+  if (!dealer || dealer.applicationStatus !== 'APPROVED') {
+    return res.status(403).json({
+      success: false,
+      message: 'Currently under review, will let you know once its reviewed'
+    });
+  }
 
   const {
     vehicleType = 'car',
@@ -1202,10 +1319,11 @@ router.get('/onboarding/payout', async (req: Request, res: Response) => {
 router.post('/onboarding/discard-draft', authenticateDealerUser, async (req: Request, res: Response) => {
   const dealerId = getDealerId(req);
   const userId = (req as any).userId;
-  const userEmail = (req as any).userEmail;
+  const userEmail = (req as any).userEmail ? String((req as any).userEmail).trim().toLowerCase() : undefined;
 
+  // 1. Purge from in-memory store
   for (const [id, d] of Array.from(memoryDealers.entries())) {
-    const matches = (id === dealerId) || (userId && d.userId === userId) || (userEmail && d.email === userEmail);
+    const matches = (id === dealerId) || (userId && d.userId === userId) || (userEmail && d.email?.trim().toLowerCase() === userEmail);
     if (matches && d.applicationStatus !== 'APPROVED') {
       memoryDealers.delete(id);
       for (const [vId, v] of Array.from(memoryVehicles.entries())) {
@@ -1214,12 +1332,34 @@ router.post('/onboarding/discard-draft', authenticateDealerUser, async (req: Req
     }
   }
   saveStoreToDisk();
+
+  // 2. Purge from PostgreSQL Prisma
+  try {
+    const orConds: any[] = [];
+    if (dealerId) orConds.push({ id: dealerId });
+    if (userId) orConds.push({ userId });
+    if (userEmail) orConds.push({ email: userEmail });
+
+    if (orConds.length > 0) {
+      const existing = await (prisma as any).dealer?.findFirst({
+        where: { OR: orConds }
+      });
+      if (existing && existing.applicationStatus !== 'APPROVED') {
+        await (prisma as any).dealerIdentityDoc?.deleteMany({ where: { dealerId: existing.id } }).catch(() => {});
+        await (prisma as any).vehicle?.deleteMany({ where: { dealerId: existing.id } }).catch(() => {});
+        await (prisma as any).dealer?.delete({ where: { id: existing.id } }).catch(() => {});
+      }
+    }
+  } catch (err) {
+    console.warn('Error discarding draft dealer in prisma:', err);
+  }
+
   return res.json({ success: true, message: 'Draft discarded successfully' });
 });
 
 /**
  * POST /api/dealer/onboarding/submit
- * Final application submission
+ * Final application submission: Transitions status to PENDING_REVIEW for admin manual review
  */
 router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, res: Response) => {
   const dealerId = getDealerId(req);
@@ -1228,6 +1368,9 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
   const cleanEmail = (userEmail || '').trim().toLowerCase();
 
   let dealer = memoryDealers.get(dealerId);
+  const isAlreadyApproved = dealer?.applicationStatus === 'APPROVED';
+  const resolvedStatus = isAlreadyApproved ? 'APPROVED' : 'PENDING_REVIEW';
+
   if (!dealer) {
     dealer = {
       id: dealerId,
@@ -1240,21 +1383,19 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
       fullAddress: 'Grand Southern Trunk Road, Nandhivaram, Chennai',
       latitude: 12.834,
       longitude: 80.065,
-      applicationStatus: 'APPROVED',
-      identityStatus: 'APPROVED',
+      applicationStatus: resolvedStatus,
+      identityStatus: 'PROCESSING',
       locationStatus: 'APPROVED',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
+  } else {
+    dealer.applicationStatus = resolvedStatus;
+    if (cleanEmail && !dealer.email) {
+      dealer.email = cleanEmail;
+    }
+    dealer.updatedAt = new Date().toISOString();
   }
-
-  dealer.applicationStatus = 'APPROVED';
-  dealer.identityStatus = 'APPROVED';
-  dealer.locationStatus = 'APPROVED';
-  if (cleanEmail && !dealer.email) {
-    dealer.email = cleanEmail;
-  }
-  dealer.updatedAt = new Date().toISOString();
   memoryDealers.set(dealerId, dealer);
   saveStoreToDisk();
 
@@ -1267,8 +1408,7 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
     await (prisma as any).dealer?.updateMany({
       where: { OR: orConds },
       data: {
-        applicationStatus: 'APPROVED',
-        identityStatus: 'APPROVED',
+        applicationStatus: resolvedStatus,
         locationStatus: 'APPROVED',
         ...(cleanEmail ? { email: cleanEmail } : {})
       }
@@ -1277,8 +1417,8 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
 
   return res.json({
     success: true,
-    message: 'Your dealer application has been submitted and approved!',
-    applicationStatus: 'APPROVED',
+    message: isAlreadyApproved ? 'Dealer profile updated.' : 'Currently under review, will let you know once its reviewed',
+    applicationStatus: resolvedStatus,
     dealer
   });
 });

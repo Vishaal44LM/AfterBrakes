@@ -268,7 +268,9 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
     // Check if user is an existing registered dealer
     const dealerCheck = await findDealerForUser(userId, cleanEmail);
     const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
+    const isPendingReview = Boolean(dealerCheck.isPendingReview);
     const role = isDealer ? 'DEALER' : 'CUSTOMER';
+    const isAdmin = cleanEmail === 'afterbrakes@gmail.com';
 
     res.status(200).json({
       token,
@@ -277,10 +279,15 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
         email: cleanEmail,
         name: name || undefined,
         role,
-        isDealer
+        isDealer,
+        isPendingReview,
+        isAdmin,
+        applicationStatus: dealerCheck.dealer?.applicationStatus || (isDealer ? 'APPROVED' : null)
       },
       isDealer,
-      dealer: isDealer ? dealerCheck.dealer : undefined
+      isPendingReview,
+      isAdmin,
+      dealer: dealerCheck.dealer || undefined
     });
   } catch (error) {
     console.error(error);
