@@ -151,7 +151,25 @@ export default function AdminPortal() {
       ]);
 
       if (statsRes.data?.stats) setStats(statsRes.data.stats);
-      if (dealersRes.data?.dealers) setDealers(dealersRes.data.dealers);
+      if (dealersRes.data?.dealers) {
+        setDealers(dealersRes.data.dealers);
+        // Preload all document images immediately into browser cache for 0ms instant preview
+        dealersRes.data.dealers.forEach((d: AdminDealer) => {
+          const urls = [
+            d.shopPhoto,
+            d.identityDoc?.aadhaarFrontUrl,
+            d.identityDoc?.aadhaarBackUrl,
+            d.identityDoc?.dlFrontUrl,
+            d.identityDoc?.dlBackUrl
+          ].filter(Boolean) as string[];
+          urls.forEach((u) => {
+            if (!u.toLowerCase().endsWith('.pdf') && !u.includes('application/pdf')) {
+              const img = new Image();
+              img.src = u;
+            }
+          });
+        });
+      }
       if (customersRes.data?.customers) setCustomers(customersRes.data.customers);
       if (invoicesRes.data?.invoices) setInvoices(invoicesRes.data.invoices);
     } catch (err) {
@@ -455,21 +473,29 @@ export default function AdminPortal() {
                   return (
                     <div
                       key={dealer.id}
-                      className={`w-full bg-[#111111] border rounded-2xl p-4 shadow-sm space-y-3 transition-all ${
+                      className={`w-full bg-[#111111] border rounded-2xl p-3.5 shadow-sm space-y-2.5 transition-all ${
                         isPending ? 'border-[#2B5CE0]/60 ring-1 ring-[#2B5CE0]/30' : 'border-gray-800'
                       }`}
                     >
-                      {/* Compact Dealer Header */}
+                      {/* Compact Dealer Header: Shop Name & Dealer Name */}
                       <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <h3 className="text-base font-bold text-white tracking-tight">{dealer.businessName}</h3>
-                          <p className="text-xs text-white mt-0.5 font-medium">
-                            {dealer.ownerName ? `Owner: ${dealer.ownerName}` : 'Dealer Host'}
-                          </p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-bold text-white/50 uppercase tracking-wider">Shop:</span>
+                            <h3 className="text-sm sm:text-base font-bold text-white tracking-tight truncate">
+                              {dealer.businessName || 'After Brakes Partner'}
+                            </h3>
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-xs">
+                            <span className="text-[11px] font-bold text-white/50 uppercase tracking-wider">Dealer:</span>
+                            <span className="font-semibold text-white truncate">
+                              {dealer.ownerName || doc?.legalName || 'Partner Host'}
+                            </span>
+                          </div>
                         </div>
-                        <div>
+                        <div className="shrink-0 pt-0.5">
                           {isPending && (
-                            <span className="px-2.5 py-1 rounded-full bg-[#2B5CE0]/20 text-white border border-[#2B5CE0]/40 text-[10px] font-bold uppercase tracking-wider">
+                            <span className="px-2.5 py-1 rounded-full bg-[#2B5CE0] text-white text-[10px] font-bold uppercase tracking-wider shadow-sm">
                               Under Review
                             </span>
                           )}
@@ -491,70 +517,74 @@ export default function AdminPortal() {
                         </div>
                       </div>
 
-                      {/* Minimalist Info Row */}
-                      <div className="bg-[#18181C] rounded-xl p-3 text-xs space-y-1.5 border border-gray-800/60">
+                      {/* Compact Info Row */}
+                      <div className="bg-[#161619] rounded-xl px-3 py-2 text-xs space-y-1 border border-gray-800/60">
                         <div className="flex justify-between items-center text-white">
-                          <span className="text-white font-medium">Contact</span>
-                          <div className="flex items-center gap-2">
+                          <span className="text-white/60 text-[11px] font-medium">Contact</span>
+                          <div className="flex items-center gap-1.5">
                             {dealer.phone && (
                               <a
                                 href={`tel:${dealer.phone.replace(/\s+/g, '')}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 inline-flex items-center justify-center text-white transition-colors"
+                                className="sm:hidden w-6 h-6 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 inline-flex items-center justify-center text-white transition-colors"
                                 title={`Call Dealer (${dealer.phone})`}
                                 aria-label="Call Dealer"
                               >
-                                <Phone size={12} className="text-white" />
+                                <Phone size={11} className="text-white" />
                               </a>
                             )}
-                            <span className="font-semibold text-white">
+                            <span className="font-semibold text-white text-[11px] sm:text-xs">
                               {dealer.phone ? (
-                                <span className="hidden sm:inline font-mono mr-1.5">{dealer.phone} •</span>
+                                <span className="hidden sm:inline font-mono mr-1">{dealer.phone} •</span>
                               ) : null}
                               {dealer.email || 'N/A'}
                             </span>
                           </div>
                         </div>
-                        {dealer.shopTimings && (
-                          <div className="flex justify-between items-center text-white">
-                            <span className="text-white font-medium">Timings</span>
-                            <span className="font-semibold text-white">{dealer.shopTimings}</span>
-                          </div>
-                        )}
-                        <div className="flex justify-between items-center text-white">
-                          <span className="text-white font-medium">Fleet</span>
-                          <span className="font-semibold text-white">{dealer.vehicleCount || 0} vehicle(s)</span>
+                        <div className="flex justify-between items-center text-white text-[11px] sm:text-xs">
+                          <span className="text-white/60 font-medium">Fleet &amp; Timings</span>
+                          <span className="font-semibold text-white">
+                            {dealer.vehicleCount || 0} vehicle(s){dealer.shopTimings ? ` • ${dealer.shopTimings}` : ''}
+                          </span>
                         </div>
                         {dealer.rejectionReason && (
-                          <div className="pt-1 text-white text-[11px] font-medium">
+                          <div className="pt-0.5 text-red-300 text-[11px] font-medium">
                             Rejection Reason: {dealer.rejectionReason}
                           </div>
                         )}
                       </div>
 
-                      {/* Accessible Google Maps Button (No coordinates text, no address text, no arrows, Lucide MapPin icon) */}
-                      <a
-                        href={gmapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-2.5 px-3 bg-[#18181C] hover:bg-[#25252A] text-white text-xs font-semibold rounded-xl border border-gray-800 transition-colors flex items-center justify-center gap-2 shadow-sm"
-                      >
-                        <MapPin className="w-4 h-4 text-white shrink-0" />
-                        <span>Google Maps</span>
-                      </a>
-
-                      {/* Minimalist Documents Review Section (Lucide FileText & Image icons, accessible buttons) */}
+                      {/* Compact Documents & Location Section */}
                       <div className="space-y-1.5 pt-0.5">
-                        <span className="text-[11px] font-bold text-white uppercase tracking-wider block">
-                          Documents &amp; Shop Photo
-                        </span>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-white/70 uppercase tracking-wider">
+                            Documents &amp; Location
+                          </span>
+                          {(doc?.aadhaarNumber || doc?.dlNumber) && (
+                            <span className="text-[10px] text-white/70 font-mono">
+                              {doc.aadhaarNumber && `Aadhaar: ••••${doc.aadhaarNumber.slice(-4)}`}
+                              {doc.aadhaarNumber && doc.dlNumber && ' • '}
+                              {doc.dlNumber && `DL: ${doc.dlNumber}`}
+                            </span>
+                          )}
+                        </div>
 
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                          <a
+                            href={gmapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="py-2 px-2.5 bg-[#18181C] hover:bg-[#25252A] text-white text-xs font-semibold rounded-xl border border-gray-800 transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                          >
+                            <MapPin className="w-3.5 h-3.5 text-white shrink-0" />
+                            <span>Google Maps</span>
+                          </a>
+
                           {dealer.shopPhoto && (
                             <button
                               type="button"
                               onClick={() => openDocument(dealer.shopPhoto, `${dealer.businessName} - Shop Photo`)}
-                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
                             >
                               <ImageIcon className="w-3.5 h-3.5 text-white shrink-0" />
                               <span>Shop Photo</span>
@@ -565,7 +595,7 @@ export default function AdminPortal() {
                             <button
                               type="button"
                               onClick={() => openDocument(doc.aadhaarFrontUrl, `${dealer.ownerName || dealer.businessName} - Aadhaar Front`)}
-                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
                             >
                               <FileText className="w-3.5 h-3.5 text-white shrink-0" />
                               <span>Aadhaar Front</span>
@@ -576,7 +606,7 @@ export default function AdminPortal() {
                             <button
                               type="button"
                               onClick={() => openDocument(doc.aadhaarBackUrl, `${dealer.ownerName || dealer.businessName} - Aadhaar Back`)}
-                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
                             >
                               <FileText className="w-3.5 h-3.5 text-white shrink-0" />
                               <span>Aadhaar Back</span>
@@ -587,7 +617,7 @@ export default function AdminPortal() {
                             <button
                               type="button"
                               onClick={() => openDocument(doc.dlFrontUrl, `${dealer.ownerName || dealer.businessName} - DL Front`)}
-                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
                             >
                               <FileText className="w-3.5 h-3.5 text-white shrink-0" />
                               <span>DL Front</span>
@@ -598,49 +628,36 @@ export default function AdminPortal() {
                             <button
                               type="button"
                               onClick={() => openDocument(doc.dlBackUrl, `${dealer.ownerName || dealer.businessName} - DL Back`)}
-                              className="py-2.5 px-3 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-2 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
                             >
                               <FileText className="w-3.5 h-3.5 text-white shrink-0" />
                               <span>DL Back</span>
                             </button>
                           )}
-
-                          {!dealer.shopPhoto && !doc?.aadhaarFrontUrl && !doc?.aadhaarBackUrl && !doc?.dlFrontUrl && !doc?.dlBackUrl && (
-                            <div className="col-span-2 py-2.5 px-3 rounded-xl bg-[#18181C] border border-gray-800/60 text-center text-xs text-white">
-                              No documents uploaded
-                            </div>
-                          )}
                         </div>
-
-                        {(doc?.aadhaarNumber || doc?.dlNumber) && (
-                          <div className="text-[11px] text-white flex gap-3 pt-0.5 font-medium">
-                            {doc.aadhaarNumber && <span>Aadhaar: •••• {doc.aadhaarNumber.slice(-4)}</span>}
-                            {doc.dlNumber && <span>DL: {doc.dlNumber}</span>}
-                          </div>
-                        )}
                       </div>
 
                       {/* Accessible Review Actions */}
-                      <div className="pt-1 flex gap-2">
+                      <div className="pt-0.5 flex gap-2">
                         {dealer.applicationStatus !== 'APPROVED' ? (
                           <>
                             <button
                               disabled={actionLoadingId === dealer.id}
                               onClick={() => handleApproveDealer(dealer.id)}
-                              className="flex-1 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] active:bg-[#1f44a8] text-white text-xs font-bold rounded-xl transition-colors shadow-sm disabled:opacity-50"
+                              className="flex-1 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] active:bg-[#1f44a8] text-white text-xs font-bold rounded-xl transition-colors shadow-sm disabled:opacity-50"
                             >
                               {actionLoadingId === dealer.id ? 'Approving...' : 'Approve Dealer'}
                             </button>
                             <button
                               disabled={actionLoadingId === dealer.id}
                               onClick={() => handleRejectDealer(dealer.id)}
-                              className="px-4 py-2.5 bg-[#18181C] hover:bg-red-500/20 text-white text-xs font-bold rounded-xl border border-gray-800 transition-colors disabled:opacity-50"
+                              className="px-4 py-2 bg-[#18181C] hover:bg-red-500/20 text-white text-xs font-bold rounded-xl border border-gray-800 transition-colors disabled:opacity-50"
                             >
                               Reject
                             </button>
                           </>
                         ) : (
-                          <div className="w-full py-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center text-xs font-semibold text-white">
+                          <div className="w-full py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center text-xs font-semibold text-white">
                             Verified &amp; Active Host
                           </div>
                         )}
@@ -771,9 +788,9 @@ export default function AdminPortal() {
         </>
       )}
 
-      {/* High-Resolution Document / Photo Inspection Modal */}
+      {/* High-Resolution Document / Photo Inspection Modal with 0ms Instant Preview */}
       {previewDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90 backdrop-blur-sm animate-in fade-in duration-75">
           <div className="bg-[#111111] border border-gray-800 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl space-y-3">
             <div className="px-4 pt-4 flex items-center justify-between border-b border-gray-800 pb-3">
               <span className="text-xs font-bold text-white truncate max-w-[220px]">{previewDoc.title}</span>
@@ -788,14 +805,14 @@ export default function AdminPortal() {
                 </a>
                 <button
                   onClick={() => setPreviewDoc(null)}
-                  className="text-white hover:text-white/80 text-xs px-2 py-1 rounded bg-[#18181C]"
+                  className="text-white hover:text-white/80 text-xs px-2.5 py-1 rounded bg-[#18181C] font-semibold"
                 >
                   ✕ Close
                 </button>
               </div>
             </div>
 
-            <div className="p-4 flex items-center justify-center max-h-[70vh] overflow-y-auto">
+            <div className="p-3 sm:p-4 flex items-center justify-center max-h-[72vh] overflow-y-auto">
               {previewDoc.isPdf ? (
                 <iframe
                   src={previewDoc.url}
@@ -805,8 +822,11 @@ export default function AdminPortal() {
               ) : (
                 <img
                   src={previewDoc.url}
-                  alt="Document Preview"
-                  className="max-h-[60vh] w-auto object-contain rounded-xl border border-gray-800"
+                  alt={previewDoc.title}
+                  loading="eager"
+                  decoding="sync"
+                  fetchPriority="high"
+                  className="max-h-[62vh] max-w-full w-auto object-contain rounded-xl border border-gray-800"
                 />
               )}
             </div>
@@ -814,7 +834,7 @@ export default function AdminPortal() {
             <div className="px-4 pb-4">
               <button
                 onClick={() => setPreviewDoc(null)}
-                className="w-full py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl"
+                className="w-full py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors"
               >
                 Close Preview
               </button>
