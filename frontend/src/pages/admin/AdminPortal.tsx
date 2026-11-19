@@ -794,22 +794,14 @@ export default function AdminPortal() {
           <div className="bg-[#111111] border border-gray-800 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl space-y-3">
             <div className="px-4 pt-4 flex items-center justify-between border-b border-gray-800 pb-3">
               <span className="text-xs font-bold text-white truncate max-w-[220px]">{previewDoc.title}</span>
-              <div className="flex items-center gap-2">
-                <a
-                  href={previewDoc.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs px-2.5 py-1 bg-[#18181C] hover:bg-[#222226] text-white rounded-lg border border-gray-800 transition-colors font-medium"
-                >
-                  Open Original
-                </a>
-                <button
-                  onClick={() => setPreviewDoc(null)}
-                  className="text-white hover:text-white/80 text-xs px-2.5 py-1 rounded bg-[#18181C] font-semibold"
-                >
-                  ✕ Close
-                </button>
-              </div>
+              <a
+                href={previewDoc.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs px-2.5 py-1 bg-[#18181C] hover:bg-[#222226] text-white rounded-lg border border-gray-800 transition-colors font-medium"
+              >
+                Open Original
+              </a>
             </div>
 
             <div className="p-3 sm:p-4 flex items-center justify-center max-h-[72vh] overflow-y-auto">
