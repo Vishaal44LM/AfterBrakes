@@ -35,10 +35,10 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
       }`}
       style={{
         position: 'fixed',
-        inset: '-50px -50px -150px -50px',
-        width: 'calc(100vw + 100px)',
-        height: 'calc(100dvh + 200px)',
-        minHeight: '-webkit-fill-available',
+        inset: 0,
+        width: '100%',
+        height: '100dvh',
+        minHeight: '100vh',
         backgroundColor: '#2B5CE0',
         zIndex: 99999,
       }}
