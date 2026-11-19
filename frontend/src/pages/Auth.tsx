@@ -399,7 +399,22 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen min-h-[100dvh] w-full flex flex-col justify-center items-center bg-[#1E1E1E] px-5 py-6 font-sans">
+    <div className="min-h-screen min-h-[100dvh] w-full flex flex-col justify-center items-center bg-[#1E1E1E] px-5 py-6 font-sans relative">
+      {/* Top back button for OTP step — cleanly lifted up to top navigation region */}
+      {step === 'OTP' && (
+        <button
+          onClick={() => {
+            setStep('EMAIL');
+            setError('');
+          }}
+          className="fixed sm:absolute left-4 sm:left-6 z-20 text-white hover:text-gray-300 p-2.5 rounded-full hover:bg-white/5 active:scale-95 transition-all cursor-pointer"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
+          aria-label="Back"
+        >
+          <ArrowLeft size={24} />
+        </button>
+      )}
+
       <div className="w-full max-w-sm animate-in fade-in zoom-in-95 duration-300">
         <div className="px-2">
           
@@ -420,18 +435,8 @@ export default function Auth() {
           )}
 
           {step === 'OTP' && (
-            <div className="mb-6 relative flex flex-col items-center justify-center text-center">
-              <button 
-                onClick={() => {
-                  setStep('EMAIL');
-                  setError('');
-                }} 
-                className="absolute left-0 -top-1 text-white hover:text-gray-300 p-2 transition-colors cursor-pointer"
-                aria-label="Back"
-              >
-                <ArrowLeft size={24} />
-              </button>
-              <h2 className="text-[30px] sm:text-[32px] leading-tight font-bold text-center text-white mb-3 pt-1">
+            <div className="mb-6 flex flex-col items-center justify-center text-center">
+              <h2 className="text-[30px] sm:text-[32px] leading-tight font-bold text-center text-white mb-3">
                 Confirm it's you
               </h2>
               <p className="text-[16px] sm:text-[17px] text-gray-400 text-center leading-relaxed mb-2 max-w-xs mx-auto">
