@@ -103,9 +103,44 @@ export default function Profile() {
     }
   };
 
+  const checkHasVerifiedStatus = (): boolean => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return true;
+      const userStr = localStorage.getItem('user');
+      if (!userStr) return false;
+      const u = JSON.parse(userStr);
+      return u?.applicationStatus !== undefined;
+    } catch {
+      return false;
+    }
+  };
+
   const [isDealer, setIsDealer] = useState<boolean>(() => checkIsDealerLocally());
   const [isPendingReview, setIsPendingReview] = useState<boolean>(() => checkIsPendingLocally());
   const [isAdmin, setIsAdmin] = useState<boolean>(() => checkIsAdminLocally());
+  const [hasVerifiedStatus, setHasVerifiedStatus] = useState<boolean>(() => checkHasVerifiedStatus());
+
+  useEffect(() => {
+    const handleAuthSync = () => {
+      setIsDealer(checkIsDealerLocally());
+      setIsPendingReview(checkIsPendingLocally());
+      setIsAdmin(checkIsAdminLocally());
+      setHasVerifiedStatus(true);
+      try {
+        const u = localStorage.getItem('user');
+        if (u) {
+          const parsed = JSON.parse(u);
+          if (parsed.name) setUserName(parsed.name);
+        }
+      } catch {}
+    };
+
+    window.addEventListener('ab_auth_sync', handleAuthSync);
+    return () => {
+      window.removeEventListener('ab_auth_sync', handleAuthSync);
+    };
+  }, []);
 
   useEffect(() => {
     const savedProfile = localStorage.getItem('ab_user_profile');
@@ -185,8 +220,10 @@ export default function Profile() {
             localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
           } catch {}
         }
+        setHasVerifiedStatus(true);
       }).catch((e) => {
         console.warn('Profile fetch notice:', e?.message || e);
+        setHasVerifiedStatus(true);
       });
     }
 
@@ -217,7 +254,9 @@ export default function Profile() {
           localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
         } catch {}
       }
+      setHasVerifiedStatus(true);
     }).catch(() => {
+      setHasVerifiedStatus(true);
       if (!checkIsDealerLocally()) {
         setIsDealer(false);
       }
@@ -277,8 +316,19 @@ export default function Profile() {
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
 
-        {/* Partner with After Brakes — instant zero-delay render for customers */}
-        {!isDealer && !isPendingReview && (
+        {/* Loading placeholder while eagerly verifying dealer/review status */}
+        {!isDealer && !isPendingReview && !hasVerifiedStatus && (
+          <>
+            <div className="w-full px-5 py-4 bg-[#141414] animate-pulse flex items-center justify-between">
+              <div className="h-5 w-36 bg-gray-800/80 rounded"></div>
+              <div className="h-4 w-4 bg-gray-800/80 rounded"></div>
+            </div>
+            <div className="h-px bg-gray-800 mx-5" />
+          </>
+        )}
+
+        {/* Partner with After Brakes — verified customer render */}
+        {!isDealer && !isPendingReview && hasVerifiedStatus && (
           <>
             <button
               onClick={(e) => {

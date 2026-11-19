@@ -15,8 +15,13 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
     }
 
     // Set document root and body background to #2B5CE0 so no black borders or gaps appear on mobile
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+
     document.documentElement.style.backgroundColor = '#2B5CE0';
     document.body.style.backgroundColor = '#2B5CE0';
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
 
     // Smoothly trigger the entrance zoom & fade in
     const timer = setTimeout(() => {
@@ -25,25 +30,41 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
 
     return () => {
       clearTimeout(timer);
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
     };
   }, []);
 
   return (
     <div
-      className={`fixed z-[99999] flex items-center justify-center bg-[#2B5CE0] transition-opacity duration-500 ease-in-out select-none ${
+      className={`fixed inset-0 z-[99999] bg-[#2B5CE0] transition-opacity duration-500 ease-in-out select-none overflow-hidden ${
         isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{
         position: 'fixed',
-        inset: 0,
-        width: '100%',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
         height: '100dvh',
-        minHeight: '100vh',
         backgroundColor: '#2B5CE0',
         zIndex: 99999,
+        overflow: 'hidden',
       }}
     >
-      <div className="flex items-center justify-center p-4">
+      <div
+        style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          pointerEvents: 'none',
+        }}
+      >
         <img
           src="/logo-preloader.png"
           alt="After Brakes"

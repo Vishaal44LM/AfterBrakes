@@ -186,8 +186,7 @@ const findDealerForUser = (userId, userEmail) => __awaiter(void 0, void 0, void 
             const dbDealer = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findFirst({
                 where: { OR: orConditions },
                 include: {
-                    vehicles: true,
-                    identityDoc: true
+                    vehicles: { select: { id: true } }
                 }
             });
             if (dbDealer) {

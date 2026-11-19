@@ -94,6 +94,74 @@ function App() {
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
     fetch(`${apiUrl}/health`).catch(() => {});
 
+    // Eagerly prefetch and synchronize user + dealer status in background during preloader
+    const token = localStorage.getItem('token');
+    if (token) {
+      Promise.allSettled([
+        fetch(`${apiUrl}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).then(r => r.ok ? r.json() : null),
+        fetch(`${apiUrl}/dealer/me`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).then(r => r.ok ? r.json() : null)
+      ]).then(([authRes, dealerRes]) => {
+        const authData = authRes.status === 'fulfilled' ? authRes.value : null;
+        const dealerData = dealerRes.status === 'fulfilled' ? dealerRes.value : null;
+
+        if (authData) {
+          const isApproved = Boolean(authData.isDealer && authData.applicationStatus === 'APPROVED');
+          const isPending = Boolean(
+            authData.isPendingReview ||
+            authData.applicationStatus === 'PENDING_REVIEW' ||
+            dealerData?.isPendingReview ||
+            dealerData?.dealer?.applicationStatus === 'PENDING_REVIEW'
+          );
+
+          const userRaw = localStorage.getItem('user');
+          const prevUser = userRaw ? JSON.parse(userRaw) : {};
+
+          const updatedUser = {
+            ...prevUser,
+            id: authData.id || prevUser.id,
+            email: authData.email || prevUser.email,
+            name: authData.name || prevUser.name,
+            role: isApproved ? 'DEALER' : 'CUSTOMER',
+            isDealer: isApproved,
+            isPendingReview: isPending,
+            applicationStatus: isApproved ? 'APPROVED' : (isPending ? 'PENDING_REVIEW' : null),
+          };
+          localStorage.setItem('user', JSON.stringify(updatedUser));
+
+          if (authData.name) {
+            try {
+              const rawProfile = localStorage.getItem('ab_user_profile');
+              const prevProfile = rawProfile ? JSON.parse(rawProfile) : {};
+              localStorage.setItem('ab_user_profile', JSON.stringify({ ...prevProfile, name: authData.name, email: authData.email }));
+            } catch {}
+          }
+
+          if (isApproved && (authData.dealer || dealerData?.dealer)) {
+            const d = dealerData?.dealer || authData.dealer;
+            localStorage.setItem('ab_dealer_profile', JSON.stringify(d));
+            if (d.shopPhoto) localStorage.setItem('ab_dealer_shop_photo', d.shopPhoto);
+            if (d.id) localStorage.setItem('ab_active_branch_id', d.id);
+          } else if (isPending && (dealerData?.dealer || authData.dealer)) {
+            const d = dealerData?.dealer || authData.dealer;
+            localStorage.setItem('ab_dealer_profile', JSON.stringify({ ...d, applicationStatus: 'PENDING_REVIEW' }));
+          } else if (!isApproved && !isPending) {
+            localStorage.removeItem('ab_dealer_profile');
+            localStorage.removeItem('ab_dealer_identity');
+            localStorage.removeItem('ab_dealer_shop_photo');
+            localStorage.removeItem('ab_active_branch_id');
+            localStorage.removeItem('ab_dealer_branches');
+            localStorage.removeItem('ab_has_completed_onboarding');
+          }
+
+          window.dispatchEvent(new CustomEvent('ab_auth_sync', { detail: { updatedUser, authData, dealerData } }));
+        }
+      }).catch(() => {});
+    }
+
     // Hold preloader for smooth entrance (700ms) and comfortable rest,
     // then trigger smooth exit fade at 1650ms.
     // Background and theme-color stay blue during the fade so no black flash or border appears.

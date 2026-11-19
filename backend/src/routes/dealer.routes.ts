@@ -307,8 +307,7 @@ export const findDealerForUser = async (
       const dbDealer = await (prisma as any).dealer?.findFirst({
         where: { OR: orConditions },
         include: {
-          vehicles: true,
-          identityDoc: true
+          vehicles: { select: { id: true } }
         }
       });
 
