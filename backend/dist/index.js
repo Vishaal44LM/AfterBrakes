@@ -2,8 +2,16 @@
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
+var _a, _b;
 Object.defineProperty(exports, "__esModule", { value: true });
 require("dotenv/config");
+if ((_a = process.stdout._handle) === null || _a === void 0 ? void 0 : _a.setBlocking) {
+    process.stdout._handle.setBlocking(true);
+}
+if ((_b = process.stderr._handle) === null || _b === void 0 ? void 0 : _b.setBlocking) {
+    process.stderr._handle.setBlocking(true);
+}
+console.log(`[BOOT] Backend starting up on Node ${process.version} (PID: ${process.pid}, PORT: ${process.env.PORT || 5001})`);
 const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
 const auth_routes_1 = __importDefault(require("./routes/auth.routes"));
@@ -77,14 +85,20 @@ app.use('/api/dealer', dealer_routes_1.default);
 app.use('/api/dealers', dealer_routes_1.default);
 app.use('/api/bookings', dealer_routes_1.default);
 app.use('/api/admin', admin_routes_1.default);
-const PORT = Number(process.env.PORT) || 5001;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 5001;
 const HOST = '0.0.0.0';
 process.on('uncaughtException', (err) => {
     console.error('[Process] Uncaught Exception:', err);
+    process.exit(1);
 });
 process.on('unhandledRejection', (reason, promise) => {
     console.error('[Process] Unhandled Rejection at:', promise, 'reason:', reason);
 });
-app.listen(PORT, HOST, () => {
+console.log(`[BOOT] Attempting to bind server to ${HOST}:${PORT}...`);
+const server = app.listen(PORT, HOST, () => {
     console.log(`[Server] After Brakes API successfully bound to http://${HOST}:${PORT}`);
+});
+server.on('error', (err) => {
+    console.error('[Server] Fatal server error during listen:', err);
+    process.exit(1);
 });

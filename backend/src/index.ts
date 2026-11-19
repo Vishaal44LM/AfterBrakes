@@ -1,4 +1,13 @@
 import 'dotenv/config';
+
+if ((process.stdout as any)._handle?.setBlocking) {
+  (process.stdout as any)._handle.setBlocking(true);
+}
+if ((process.stderr as any)._handle?.setBlocking) {
+  (process.stderr as any)._handle.setBlocking(true);
+}
+console.log(`[BOOT] Backend starting up on Node ${process.version} (PID: ${process.pid}, PORT: ${process.env.PORT || 5001})`);
+
 import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/auth.routes';
@@ -84,18 +93,26 @@ app.use('/api/dealers', dealerRoutes);
 app.use('/api/bookings', dealerRoutes);
 app.use('/api/admin', adminRoutes);
 
-const PORT = Number(process.env.PORT) || 5001;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 5001;
 const HOST = '0.0.0.0';
 
 process.on('uncaughtException', (err) => {
   console.error('[Process] Uncaught Exception:', err);
+  process.exit(1);
 });
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('[Process] Unhandled Rejection at:', promise, 'reason:', reason);
 });
 
-app.listen(PORT, HOST, () => {
+console.log(`[BOOT] Attempting to bind server to ${HOST}:${PORT}...`);
+
+const server = app.listen(PORT, HOST, () => {
   console.log(`[Server] After Brakes API successfully bound to http://${HOST}:${PORT}`);
+});
+
+server.on('error', (err: any) => {
+  console.error('[Server] Fatal server error during listen:', err);
+  process.exit(1);
 });
 

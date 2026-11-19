@@ -37,7 +37,7 @@ if (REDIS_CONNECTION_URL) {
         enableOfflineQueue: false,
         maxRetriesPerRequest: 1,
         connectTimeout: 2000,
-        lazyConnect: false,
+        lazyConnect: true,
         retryStrategy(times) {
             // Exponential backoff capped at 3 seconds
             return Math.min(times * 200, 3000);
