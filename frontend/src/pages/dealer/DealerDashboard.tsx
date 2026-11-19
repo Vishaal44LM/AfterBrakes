@@ -1184,7 +1184,7 @@ export default function DealerDashboard() {
 
             {profile?.applicationStatus !== 'APPROVED' ? (
               <div className="bg-[#111111] rounded-2xl p-6 border border-gray-800 text-center space-y-2.5 mt-4 shadow-md">
-                <div className="inline-block px-3 py-1 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/30 text-[11px] font-semibold text-white uppercase tracking-wider mb-1">
+                <div className="inline-block px-3.5 py-1 rounded-full bg-[#2B5CE0] text-white text-[11px] font-bold uppercase tracking-wider shadow-sm mb-1">
                   Under Review
                 </div>
                 <h3 className="text-sm font-semibold text-white tracking-wide">

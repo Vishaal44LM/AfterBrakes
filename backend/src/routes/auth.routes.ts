@@ -193,7 +193,7 @@ router.delete('/me', async (req, res) => {
   try {
     const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
     const userId = decoded.id;
-    const email = decoded.email;
+    const email = decoded.email || getVerifiedEmailForUser(decoded.id) || getUserProfileForUser(decoded.id)?.email;
 
     deleteUserFromStore(userId, email);
     await purgeDealerAndUserData(userId, email, true);

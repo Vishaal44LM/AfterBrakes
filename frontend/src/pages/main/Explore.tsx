@@ -243,7 +243,7 @@ export default function Explore() {
         {!hasSearched ? (
           <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4 select-none">
             {/* 0% Platform Fee 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
-            <div className="relative w-full max-w-[280px] sm:max-w-[310px] aspect-[280/152] flex items-center justify-center mb-6 select-none">
+            <div className="relative w-full max-w-[290px] sm:max-w-[320px] aspect-[700/430] flex items-center justify-center mb-6 select-none">
               <img
                 src="/assets/explore-truck.png"
                 alt="Find your ride"
@@ -253,33 +253,29 @@ export default function Explore() {
                 className="absolute inset-0 w-full h-full object-contain pointer-events-none"
               />
               <svg
-                viewBox="0 0 280 152"
+                viewBox="0 0 700 430"
                 className="absolute inset-0 w-full h-full pointer-events-none"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
               >
-                {/* Left spark rays */}
-                <line x1="43" y1="20" x2="55" y2="30" stroke="white" strokeWidth="3" strokeLinecap="round" />
-                <line x1="38" y1="36" x2="52" y2="36" stroke="white" strokeWidth="3" strokeLinecap="round" />
+                {/* Left spark quotes - perfectly symmetric */}
+                <line x1="106" y1="48" x2="132" y2="68" stroke="white" strokeWidth="7" strokeLinecap="round" />
+                <line x1="102" y1="86" x2="132" y2="86" stroke="white" strokeWidth="7" strokeLinecap="round" />
 
-                {/* Right spark rays */}
-                <line x1="237" y1="30" x2="249" y2="20" stroke="white" strokeWidth="3" strokeLinecap="round" />
-                <line x1="240" y1="36" x2="254" y2="36" stroke="white" strokeWidth="3" strokeLinecap="round" />
+                {/* Right spark quotes - perfectly symmetric */}
+                <line x1="610" y1="48" x2="584" y2="68" stroke="white" strokeWidth="7" strokeLinecap="round" />
+                <line x1="614" y1="86" x2="584" y2="86" stroke="white" strokeWidth="7" strokeLinecap="round" />
 
-                {/* Support poles */}
-                <line x1="73" y1="46" x2="73" y2="88" stroke="#8E97A6" strokeWidth="2.2" strokeLinecap="round" />
-                <line x1="212" y1="46" x2="212" y2="88" stroke="#8E97A6" strokeWidth="2.2" strokeLinecap="round" />
-
-                {/* Vibrant Blue Pill Sign */}
-                <rect x="64" y="17" width="160" height="39" rx="11" fill="#2B5CE0" />
+                {/* Vibrant Blue Card with Smooth Rounded Edges */}
+                <rect x="148" y="22" width="420" height="104" rx="26" fill="#2B5CE0" />
 
                 {/* Razor-Sharp Vector Text */}
                 <text
-                  x="144"
-                  y="42"
+                  x="358"
+                  y="86"
                   fill="white"
                   fontFamily="Manrope, sans-serif"
-                  fontSize="15"
+                  fontSize="38"
                   fontWeight="800"
                   textAnchor="middle"
                   letterSpacing="-0.01em"

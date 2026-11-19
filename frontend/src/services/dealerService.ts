@@ -228,6 +228,17 @@ export const getDealerProfile = async (): Promise<{ isDealer: boolean; isPending
       if (pendingDealer) {
         localStorage.setItem('ab_dealer_profile', JSON.stringify({ ...pendingDealer, applicationStatus: 'PENDING_REVIEW' }));
       }
+      try {
+        const uStr = localStorage.getItem('user');
+        if (uStr) {
+          const u = JSON.parse(uStr);
+          u.role = 'CUSTOMER';
+          u.isDealer = false;
+          u.isPendingReview = true;
+          u.applicationStatus = 'PENDING_REVIEW';
+          localStorage.setItem('user', JSON.stringify(u));
+        }
+      } catch {}
       return { isDealer: false, isPendingReview: true, dealer: pendingDealer };
     }
 

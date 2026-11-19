@@ -420,25 +420,23 @@ export default function Auth() {
           )}
 
           {step === 'OTP' && (
-            <div className="mb-6">
-              <div className="flex items-center mb-8">
-                <button 
-                  onClick={() => {
-                    setStep('EMAIL');
-                    setError('');
-                  }} 
-                  className="text-white hover:text-gray-300 p-2 -ml-2 transition-colors cursor-pointer"
-                  aria-label="Back"
-                >
-                  <ArrowLeft size={24} />
-                </button>
-              </div>
-              <h2 className="text-[32px] leading-tight font-bold text-center text-white mb-3">
+            <div className="mb-6 relative flex flex-col items-center justify-center text-center">
+              <button 
+                onClick={() => {
+                  setStep('EMAIL');
+                  setError('');
+                }} 
+                className="absolute left-0 -top-1 text-white hover:text-gray-300 p-2 transition-colors cursor-pointer"
+                aria-label="Back"
+              >
+                <ArrowLeft size={24} />
+              </button>
+              <h2 className="text-[30px] sm:text-[32px] leading-tight font-bold text-center text-white mb-3 pt-1">
                 Confirm it's you
               </h2>
-              <p className="text-[17px] text-gray-400 text-center leading-relaxed mb-2">
+              <p className="text-[16px] sm:text-[17px] text-gray-400 text-center leading-relaxed mb-2 max-w-xs mx-auto">
                 We sent a code to <br />
-                <span className="text-gray-300">{email}</span>.
+                <span className="text-gray-300 font-medium">{email}</span>.
               </p>
             </div>
           )}

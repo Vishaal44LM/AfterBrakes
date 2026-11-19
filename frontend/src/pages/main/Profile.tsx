@@ -202,7 +202,7 @@ export default function Profile() {
       } else if (res.isPendingReview) {
         setIsDealer(false);
         setIsPendingReview(true);
-      } else if (!res.isDealer) {
+      } else if (!res.isDealer && !res.isPendingReview) {
         setIsDealer(false);
         setIsPendingReview(false);
         localStorage.removeItem('ab_dealer_profile');
@@ -250,6 +250,8 @@ export default function Profile() {
     }
     localStorage.clear();
     sessionStorage.clear();
+    setIsDealer(false);
+    setIsPendingReview(false);
     window.location.href = '/auth';
   };
 

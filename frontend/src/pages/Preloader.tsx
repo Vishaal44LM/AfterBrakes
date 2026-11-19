@@ -35,13 +35,12 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
       }`}
       style={{
         position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        width: '100%',
-        height: '100%',
+        inset: '-50px -50px -150px -50px',
+        width: 'calc(100vw + 100px)',
+        height: 'calc(100dvh + 200px)',
+        minHeight: '-webkit-fill-available',
         backgroundColor: '#2B5CE0',
+        zIndex: 99999,
       }}
     >
       <div className="flex items-center justify-center p-4">

@@ -405,6 +405,16 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
     return res.json({
       success: true,
       isDealer: true,
+      isPendingReview: false,
+      dealer: result.dealer
+    });
+  }
+
+  if (result.isPendingReview && result.dealer) {
+    return res.json({
+      success: true,
+      isDealer: false,
+      isPendingReview: true,
       dealer: result.dealer
     });
   }
@@ -413,6 +423,7 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
   return res.json({
     success: true,
     isDealer: false,
+    isPendingReview: false,
     dealer: null,
     message: 'User is not currently registered as a dealer'
   });
@@ -587,12 +598,37 @@ export const purgeDealerAndUserData = async (
     if (allDealerIds.length > 0) {
       await (prisma as any).cashfreeBeneficiary?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
       await (prisma as any).review?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
+      await (prisma as any).booking?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
       await (prisma as any).vehicle?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
+      await (prisma as any).dealerIdentityDoc?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
       await (prisma as any).identityDoc?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
       await (prisma as any).dealer?.deleteMany({ where: { id: { in: allDealerIds } } }).catch(() => {});
     }
 
     if (userId || cleanEmail) {
+      const moreDealers = await (prisma as any).dealer?.findMany({
+        where: {
+          OR: [
+            ...(userId ? [{ userId }] : []),
+            ...(cleanEmail ? [
+              { email: { equals: cleanEmail, mode: 'insensitive' } },
+              { user: { email: { equals: cleanEmail, mode: 'insensitive' } } }
+            ] : [])
+          ]
+        },
+        select: { id: true }
+      }).catch(() => []);
+
+      const moreIds = Array.isArray(moreDealers) ? moreDealers.map((d: any) => d.id).filter(Boolean) : [];
+      if (moreIds.length > 0) {
+        await (prisma as any).cashfreeBeneficiary?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
+        await (prisma as any).review?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
+        await (prisma as any).booking?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
+        await (prisma as any).vehicle?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
+        await (prisma as any).dealerIdentityDoc?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
+        await (prisma as any).dealer?.deleteMany({ where: { id: { in: moreIds } } }).catch(() => {});
+      }
+
       await (prisma as any).dealer?.deleteMany({
         where: {
           OR: [
@@ -615,8 +651,15 @@ export const purgeDealerAndUserData = async (
         }
       }).catch(() => {});
 
-      if (cleanEmail) {
-        await (prisma as any).oTP?.deleteMany({ where: { email: cleanEmail } }).catch(() => {});
+      if (userId || cleanEmail) {
+        await (prisma as any).oTP?.deleteMany({
+          where: {
+            OR: [
+              ...(userId ? [{ userId }] : []),
+              ...(cleanEmail ? [{ email: cleanEmail }] : [])
+            ]
+          }
+        }).catch(() => {});
       }
 
       await (prisma as any).user?.deleteMany({
@@ -649,7 +692,7 @@ export const purgeDealerAndUserData = async (
   }
   for (const [id, d] of memoryDealers.entries()) {
     if (
-      (userId && d.userId === userId) ||
+      (userId && (d.userId === userId || id === `dealer-${userId}` || id.includes(userId))) ||
       (cleanEmail && (d.email || '').trim().toLowerCase() === cleanEmail)
     ) {
       memoryDealers.delete(id);

@@ -180,6 +180,7 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
 }));
 // Delete user account endpoint
 router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const authHeader = req.headers.authorization;
     if (!authHeader) {
         return res.status(401).json({ message: 'Unauthorized' });
@@ -188,7 +189,7 @@ router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* (
     try {
         const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         const userId = decoded.id;
-        const email = decoded.email;
+        const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id) || ((_a = (0, auth_controller_1.getUserProfileForUser)(decoded.id)) === null || _a === void 0 ? void 0 : _a.email);
         (0, auth_controller_1.deleteUserFromStore)(userId, email);
         yield (0, dealer_routes_1.purgeDealerAndUserData)(userId, email, true);
         return res.json({ success: true, message: 'User account deleted successfully' });

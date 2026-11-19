@@ -256,6 +256,15 @@ router.get('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0
         return res.json({
             success: true,
             isDealer: true,
+            isPendingReview: false,
+            dealer: result.dealer
+        });
+    }
+    if (result.isPendingReview && result.dealer) {
+        return res.json({
+            success: true,
+            isDealer: false,
+            isPendingReview: true,
             dealer: result.dealer
         });
     }
@@ -263,6 +272,7 @@ router.get('/me', exports.authenticateDealerUser, (req, res) => __awaiter(void 0
     return res.json({
         success: true,
         isDealer: false,
+        isPendingReview: false,
         dealer: null,
         message: 'User is not currently registered as a dealer'
     });
@@ -377,7 +387,7 @@ router.delete('/branches/:id', exports.authenticateDealerUser, (req, res) => __a
  * - store.json on disk
  */
 const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(void 0, [userId_1, userEmail_1, ...args_1], void 0, function* (userId, userEmail, purgeUserRecord = true) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v;
     const cleanEmail = (userEmail || '').trim().toLowerCase();
     const dealerIds = new Set();
     // 1. Gather all associated dealer IDs from memory
@@ -418,12 +428,35 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
         if (allDealerIds.length > 0) {
             yield (_b = prisma_1.prisma.cashfreeBeneficiary) === null || _b === void 0 ? void 0 : _b.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
             yield (_c = prisma_1.prisma.review) === null || _c === void 0 ? void 0 : _c.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_d = prisma_1.prisma.vehicle) === null || _d === void 0 ? void 0 : _d.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_e = prisma_1.prisma.identityDoc) === null || _e === void 0 ? void 0 : _e.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_f = prisma_1.prisma.dealer) === null || _f === void 0 ? void 0 : _f.deleteMany({ where: { id: { in: allDealerIds } } }).catch(() => { });
+            yield (_d = prisma_1.prisma.booking) === null || _d === void 0 ? void 0 : _d.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_e = prisma_1.prisma.vehicle) === null || _e === void 0 ? void 0 : _e.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_f = prisma_1.prisma.dealerIdentityDoc) === null || _f === void 0 ? void 0 : _f.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_g = prisma_1.prisma.identityDoc) === null || _g === void 0 ? void 0 : _g.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_h = prisma_1.prisma.dealer) === null || _h === void 0 ? void 0 : _h.deleteMany({ where: { id: { in: allDealerIds } } }).catch(() => { });
         }
         if (userId || cleanEmail) {
-            yield (_g = prisma_1.prisma.dealer) === null || _g === void 0 ? void 0 : _g.deleteMany({
+            const moreDealers = yield (_j = prisma_1.prisma.dealer) === null || _j === void 0 ? void 0 : _j.findMany({
+                where: {
+                    OR: [
+                        ...(userId ? [{ userId }] : []),
+                        ...(cleanEmail ? [
+                            { email: { equals: cleanEmail, mode: 'insensitive' } },
+                            { user: { email: { equals: cleanEmail, mode: 'insensitive' } } }
+                        ] : [])
+                    ]
+                },
+                select: { id: true }
+            }).catch(() => []);
+            const moreIds = Array.isArray(moreDealers) ? moreDealers.map((d) => d.id).filter(Boolean) : [];
+            if (moreIds.length > 0) {
+                yield (_k = prisma_1.prisma.cashfreeBeneficiary) === null || _k === void 0 ? void 0 : _k.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_l = prisma_1.prisma.review) === null || _l === void 0 ? void 0 : _l.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_m = prisma_1.prisma.booking) === null || _m === void 0 ? void 0 : _m.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_o = prisma_1.prisma.vehicle) === null || _o === void 0 ? void 0 : _o.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_p = prisma_1.prisma.dealerIdentityDoc) === null || _p === void 0 ? void 0 : _p.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_q = prisma_1.prisma.dealer) === null || _q === void 0 ? void 0 : _q.deleteMany({ where: { id: { in: moreIds } } }).catch(() => { });
+            }
+            yield (_r = prisma_1.prisma.dealer) === null || _r === void 0 ? void 0 : _r.deleteMany({
                 where: {
                     OR: [
                         ...(userId ? [{ userId }] : []),
@@ -434,7 +467,7 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
         }
         if (purgeUserRecord) {
             // Delete user's bookings (as customer or dealer)
-            yield (_h = prisma_1.prisma.booking) === null || _h === void 0 ? void 0 : _h.deleteMany({
+            yield (_s = prisma_1.prisma.booking) === null || _s === void 0 ? void 0 : _s.deleteMany({
                 where: {
                     OR: [
                         ...(allDealerIds.length > 0 ? [{ dealerId: { in: allDealerIds } }] : []),
@@ -443,10 +476,17 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
                     ]
                 }
             }).catch(() => { });
-            if (cleanEmail) {
-                yield (_j = prisma_1.prisma.oTP) === null || _j === void 0 ? void 0 : _j.deleteMany({ where: { email: cleanEmail } }).catch(() => { });
+            if (userId || cleanEmail) {
+                yield (_t = prisma_1.prisma.oTP) === null || _t === void 0 ? void 0 : _t.deleteMany({
+                    where: {
+                        OR: [
+                            ...(userId ? [{ userId }] : []),
+                            ...(cleanEmail ? [{ email: cleanEmail }] : [])
+                        ]
+                    }
+                }).catch(() => { });
             }
-            yield (_k = prisma_1.prisma.user) === null || _k === void 0 ? void 0 : _k.deleteMany({
+            yield (_u = prisma_1.prisma.user) === null || _u === void 0 ? void 0 : _u.deleteMany({
                 where: {
                     OR: [
                         ...(userId ? [{ id: userId }] : []),
@@ -457,7 +497,7 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
         }
         else if (userId || cleanEmail) {
             // Revert user role back to CUSTOMER
-            yield (_l = prisma_1.prisma.user) === null || _l === void 0 ? void 0 : _l.updateMany({
+            yield (_v = prisma_1.prisma.user) === null || _v === void 0 ? void 0 : _v.updateMany({
                 where: {
                     OR: [
                         ...(userId ? [{ id: userId }] : []),
@@ -476,7 +516,7 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
         exports.memoryDealers.delete(id);
     }
     for (const [id, d] of exports.memoryDealers.entries()) {
-        if ((userId && d.userId === userId) ||
+        if ((userId && (d.userId === userId || id === `dealer-${userId}` || id.includes(userId))) ||
             (cleanEmail && (d.email || '').trim().toLowerCase() === cleanEmail)) {
             exports.memoryDealers.delete(id);
         }

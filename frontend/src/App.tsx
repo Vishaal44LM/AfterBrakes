@@ -124,37 +124,45 @@ function App() {
   return (
     <ErrorBoundary>
       {loading && <Preloader isExiting={isExiting} />}
-      <WishlistProvider>
-        <DeliveryProvider>
-          <DeliveryMapModal />
-          <BrowserRouter>
-            {/* Global scroll-to-top handler on route changes */}
-            <ScrollToTop />
-            {/* Global one-time cookie consent banner (only renders after preloader finishes) */}
-            {!loading && <CookieBanner />}
-            <Routes>
-              <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
-              <Route path="/payment" element={<NonAdminRoute><PaymentPlaceholder /></NonAdminRoute>} />
-              <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
-              <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
-              <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
-              <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminPortal /></ProtectedRoute>} />
-              {/* Legal pages */}
-              <Route path="/legal" element={<LegalPage side="customer" />} />
-              <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
-              <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-                <Route path="/explore" element={<Explore />} />
-                <Route path="/bookings" element={<Bookings />} />
-                <Route path="/wishlists" element={<Wishlists />} />
-                <Route path="/profile" element={<Profile />} />
-              </Route>
-              <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : (isAdminUser() ? '/admin' : '/explore')} replace />} />
-              <Route path="/404" element={<NotFound />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </BrowserRouter>
-        </DeliveryProvider>
-      </WishlistProvider>
+      <div
+        style={{
+          opacity: loading && !isExiting ? 0 : 1,
+          transition: 'opacity 400ms ease-in-out',
+          backgroundColor: loading ? '#2B5CE0' : undefined
+        }}
+      >
+        <WishlistProvider>
+          <DeliveryProvider>
+            <DeliveryMapModal />
+            <BrowserRouter>
+              {/* Global scroll-to-top handler on route changes */}
+              <ScrollToTop />
+              {/* Global one-time cookie consent banner (only renders after preloader finishes) */}
+              {!loading && <CookieBanner />}
+              <Routes>
+                <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
+                <Route path="/payment" element={<NonAdminRoute><PaymentPlaceholder /></NonAdminRoute>} />
+                <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
+                <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
+                <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
+                <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminPortal /></ProtectedRoute>} />
+                {/* Legal pages */}
+                <Route path="/legal" element={<LegalPage side="customer" />} />
+                <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
+                <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
+                  <Route path="/explore" element={<Explore />} />
+                  <Route path="/bookings" element={<Bookings />} />
+                  <Route path="/wishlists" element={<Wishlists />} />
+                  <Route path="/profile" element={<Profile />} />
+                </Route>
+                <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : (isAdminUser() ? '/admin' : '/explore')} replace />} />
+                <Route path="/404" element={<NotFound />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </BrowserRouter>
+          </DeliveryProvider>
+        </WishlistProvider>
+      </div>
     </ErrorBoundary>
   );
 }

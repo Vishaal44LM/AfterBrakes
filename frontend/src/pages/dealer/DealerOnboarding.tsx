@@ -1491,7 +1491,7 @@ export default function DealerOnboarding() {
                   <h3 className="text-sm font-bold text-white">Driving Licence</h3>
                   <p className="text-[11px] text-gray-400">Front document of your original driving licence</p>
                 </div>
-                <span className="text-[10px] bg-blue-900/40 text-blue-300 px-2 py-0.5 rounded-full font-semibold">Required</span>
+                <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">Required</span>
               </div>
 
               {isDlVerifying ? (
@@ -1566,7 +1566,7 @@ export default function DealerOnboarding() {
                   <h3 className="text-sm font-bold text-white">Aadhaar Card</h3>
                   <p className="text-[11px] text-gray-400">Front document of your Aadhaar card</p>
                 </div>
-                <span className="text-[10px] bg-blue-900/40 text-blue-300 px-2 py-0.5 rounded-full font-semibold">Required</span>
+                <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">Required</span>
               </div>
 
               {isAadhaarVerifying ? (
@@ -2808,7 +2808,7 @@ export default function DealerOnboarding() {
       {currentStep === 6 && isUnderReviewSubmitted && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1E1E] p-6 text-center animate-in fade-in">
           <div className="max-w-sm w-full bg-[#111111] border border-gray-800 rounded-3xl p-7 shadow-2xl space-y-4">
-            <div className="inline-block px-3.5 py-1 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/30 text-xs font-semibold text-white uppercase tracking-wider">
+            <div className="inline-block px-3.5 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-bold uppercase tracking-wider shadow-sm">
               Under Review
             </div>
             <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
