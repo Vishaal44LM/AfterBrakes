@@ -313,7 +313,27 @@ export default function Auth() {
   };
 
   const handleGoogleLogin = () => {
-    window.location.href = `${API_URL}/auth/google`;
+    // Warm up backend instance in the background while user is selecting account on Google
+    fetch(`${API_URL}/health`).catch(() => {});
+
+    const clientId =
+      import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+      '155126022511-vc064lgujul63fvrrivim3c5rmh407ju.apps.googleusercontent.com';
+    const redirectUri = `${API_URL}/auth/google/callback`;
+    const state = window.location.origin;
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'profile email',
+      prompt: 'select_account',
+      state: state,
+    });
+
+    // Straightaway redirect directly to Google's Choose an account page with 0ms latency,
+    // completely bypassing Render's intermediate loading screen.
+    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   };
 
   const handleOtpChange = (index: number, value: string) => {
