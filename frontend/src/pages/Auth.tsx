@@ -24,7 +24,7 @@ export default function Auth() {
   const google = useRef<GoogleOAuthClient | null>(null);
   const googleAttempt = useRef<AbortController | null>(null);
   const [googleLoading, setGoogleLoading] = useState(true);
-  const [googleProgress, setGoogleProgress] = useState('');
+  const [googleProgress, setGoogleProgress] = useState<'' | 'choosing' | 'connecting'>('');
 
   useEffect(() => {
     let active = true;
@@ -339,7 +339,7 @@ export default function Auth() {
     const attempt = new AbortController();
     googleAttempt.current = attempt;
     setError('');
-    setGoogleProgress('Choose your Google account');
+    setGoogleProgress('choosing');
     const backendReady = checkAuthBackend(API_URL, attempt.signal);
 
     const finish = (message = '') => {
@@ -368,7 +368,7 @@ export default function Auth() {
             return;
           }
 
-          setGoogleProgress('Connecting to After Brakes…');
+          setGoogleProgress('connecting');
           try {
             const ready = await backendReady || await waitForAuthBackend(API_URL, attempt.signal);
             if (!ready) {
@@ -582,8 +582,8 @@ export default function Auth() {
                     <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                   </svg>
                 </button>
-                {googleProgress && (
-                  <p role="status" className="text-sm text-gray-300">{googleProgress}</p>
+                {googleProgress === 'choosing' && (
+                  <p role="status" className="text-sm text-gray-300">Choose your Google account</p>
                 )}
               </div>
             </form>
