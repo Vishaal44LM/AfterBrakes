@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { requestOTP, verifyOTP, getVerifiedEmailForUser, getUserProfileForUser, deleteUserFromStore, saveUserToStore, generateAndSendOTP } from '../controllers/auth.controller';
-import passport from '../utils/passport';
+import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
@@ -46,6 +46,31 @@ function getFrontendUrl(req?: any): string {
 
 router.post('/send-otp', requestOTP);
 router.post('/verify-otp', verifyOTP);
+
+router.post('/google/exchange', async (req, res) => {
+  const origin = req.get('origin');
+  // The CORS middleware validates the origin. The custom header prevents cross-site form posts.
+  if (!origin || req.get('X-Requested-With') !== 'XmlHttpRequest') {
+    return res.status(403).json({ message: 'Invalid Google sign-in request.' });
+  }
+  const code = req.body?.code;
+  if (typeof code !== 'string' || !code || code.length > 4096) {
+    return res.status(400).json({ message: 'A Google authorization code is required.' });
+  }
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    return res.status(503).json({ message: 'Google sign-in is unavailable.' });
+  }
+
+  try {
+    const user = await exchangeGooglePopupCode(code, origin);
+    saveUserToStore(user.id, user.email, user.name ?? undefined);
+    await generateAndSendOTP(user.email, user.id, true, true);
+    return res.json({ email: user.email, name: user.name });
+  } catch {
+    console.warn('[Google OAuth] Popup code exchange failed');
+    return res.status(401).json({ message: 'Google verification failed. Please try again.' });
+  }
+});
 
 // Google OAuth routes
 router.get(
