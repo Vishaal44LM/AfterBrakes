@@ -1,6 +1,7 @@
-import { useRef, useEffect, useState } from 'react';
+import { Suspense, useRef, useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { Search, CalendarCheck, Heart, User } from 'lucide-react';
+import { loadCustomerBookings } from '../services/customerBookings';
 import TripRatingModal, { isBookingTripEnded, deduplicateBookings, type RatingBooking } from '../components/customer/TripRatingModal';
 
 export default function MainLayout() {
@@ -57,6 +58,15 @@ export default function MainLayout() {
     return () => window.removeEventListener('ab_check_ratings', checkPendingRatings);
   }, [location.pathname]);
 
+  useEffect(() => {
+    const warmBookings = () => {
+      void import('../pages/main/Bookings').catch(() => {});
+      void loadCustomerBookings().catch(() => {});
+    };
+    const warmup = setTimeout(warmBookings, 150);
+    return () => clearTimeout(warmup);
+  }, []);
+
   const navItems = [
     { to: '/explore', label: 'Explore', icon: Search },
     { to: '/bookings', label: 'Bookings', icon: CalendarCheck },
@@ -67,7 +77,9 @@ export default function MainLayout() {
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[#1E1E1E] text-white font-sans flex flex-col">
       <main ref={mainRef} className="flex-1 pb-24 md:pb-28 overflow-y-auto">
-        <Outlet />
+        <Suspense fallback={<div role="status" className="mx-auto max-w-md px-5 py-6 text-sm text-gray-400">Loading…</div>}>
+          <Outlet />
+        </Suspense>
       </main>
 
       {/* Floating Bottom Navigation */}

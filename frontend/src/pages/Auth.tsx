@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import CookieBanner from '../components/common/CookieBanner';
 import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
 import type { GoogleOAuthClient } from '../utils/googleSignIn';
 
@@ -10,6 +12,7 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   '155126022511-vc064lgujul63fvrrivim3c5rmh407ju.apps.googleusercontent.com';
 
 export default function Auth() {
+  const navigate = useNavigate();
   const [step, setStep] = useState<'EMAIL' | 'OTP'>('EMAIL');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
@@ -55,21 +58,27 @@ export default function Auth() {
   // Instantly focus the first OTP digit on step transition for frictionless input
   useEffect(() => {
     if (step === 'OTP') {
-      setTimeout(() => {
+      const focusTimer = setTimeout(() => {
         document.getElementById('otp-0')?.focus();
       }, 50);
+      return () => clearTimeout(focusTimer);
     }
   }, [step]);
 
   useEffect(() => {
-    // Ensure dark grey theme-color and body background on Auth page
-    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', '#1E1E1E');
+    if (step !== 'OTP') return;
+    if (email.trim().toLowerCase() === 'afterbrakes@gmail.com') {
+      void import('./admin/AdminPortal').catch(() => {});
+    } else {
+      void Promise.all([
+        import('../layouts/MarketplaceLayout'),
+        import('../layouts/MainLayout'),
+        import('./main/Explore'),
+      ]).catch(() => {});
     }
-    document.body.style.backgroundColor = '#1E1E1E';
-    document.documentElement.style.backgroundColor = '#1E1E1E';
+  }, [step, email]);
 
+  useEffect(() => {
     const existingToken = localStorage.getItem('token');
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
@@ -79,13 +88,13 @@ export default function Auth() {
 
     // If user is already authenticated and not in an OAuth callback, go straight to explore
     if (existingToken && !token && !urlError && !googleOtp) {
-      window.location.replace('/explore');
+      navigate('/explore', { replace: true });
       return;
     }
 
     // Clean URL immediately regardless of outcome
     if (token || urlError || googleOtp) {
-      window.history.replaceState({}, document.title, window.location.pathname);
+      window.history.replaceState(window.history.state, document.title, window.location.pathname);
     }
 
     if (googleOtp === 'true' && paramEmail) {
@@ -133,7 +142,7 @@ export default function Auth() {
       } catch {}
 
       if (oauthUserEmail === 'afterbrakes@gmail.com') {
-        window.location.replace('/admin');
+        navigate('/admin', { replace: true });
         return;
       }
 
@@ -143,7 +152,7 @@ export default function Auth() {
         timeout: 2500
       }).then((res) => {
         if (res.data?.email?.trim().toLowerCase() === 'afterbrakes@gmail.com') {
-          window.location.replace('/admin');
+          navigate('/admin', { replace: true });
           return;
         }
         if (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') {
@@ -180,9 +189,9 @@ export default function Auth() {
           const u = uStr ? JSON.parse(uStr) : {};
           localStorage.setItem('user', JSON.stringify({ ...u, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
         }
-        window.location.replace('/explore');
+        navigate('/explore', { replace: true });
       }).catch(() => {
-        window.location.replace('/explore');
+        navigate('/explore', { replace: true });
       });
       return;
     }
@@ -256,10 +265,10 @@ export default function Auth() {
         localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, name: verifiedName || existingProfile.name, email: verifiedEmail }));
       } catch {}
       if (verifiedEmail.toLowerCase() === 'afterbrakes@gmail.com') {
-        window.location.href = '/admin';
+        navigate('/admin', { replace: true });
         return;
       }
-      window.location.href = '/explore';
+      navigate('/explore', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');
       setHasOtpError(true);
@@ -656,6 +665,7 @@ export default function Auth() {
           )}
 
         </div>
+        {step === 'EMAIL' && <CookieBanner inline />}
       </div>
     </div>
   );

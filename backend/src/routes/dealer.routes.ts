@@ -306,6 +306,10 @@ router.use(async (_req, _res, next) => {
   next();
 });
 
+function marketplaceAvailable() {
+  return !usesMarketplaceDatabase || lastRefresh > 0;
+}
+
 function canListVehicle(vehicle: InMemoryVehicle) {
   return (!vehicle.listingStatus || vehicle.listingStatus === 'APPROVED')
     && !['MAINTENANCE', 'NOT_AVAILABLE', 'UNLISTED'].includes(String(vehicle.availabilityStatus || '').toUpperCase());
@@ -1300,6 +1304,8 @@ router.post('/onboarding/submit-review', authenticateDealerUser, async (req: Req
  * Step 5: Add a new vehicle listing (Strictly requires APPROVED dealer status)
  */
 router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Response) => {
+  if (!(req as any).userId) return res.status(401).json({ message: 'Sign in to list a vehicle.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'Listings are temporarily unavailable.' });
   const dealerId = getDealerId(req);
   const dealer = memoryDealers.get(dealerId);
 
@@ -1403,7 +1409,12 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
   };
 
   memoryVehicles.set(vehicleId, vehicleRecord);
-  await saveStoreToDisk();
+  try {
+    await saveStoreToDisk();
+  } catch {
+    memoryVehicles.delete(vehicleId);
+    return res.status(503).json({ message: 'Could not save this listing. Please try again.' });
+  }
 
   return res.json({
     success: true,
@@ -1420,12 +1431,88 @@ router.get('/vehicles', authenticateDealerUser, async (req: Request, res: Respon
   const dealerId = getDealerId(req);
 
   if (!(req as any).userId) return res.status(401).json({ message: 'Sign in to view listings.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'Listings are temporarily unavailable.' });
   const dealerVehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealerId && !DEMO_VEHICLE_IDS.has(v.id));
 
   return res.json({
     success: true,
     vehicles: dealerVehicles
   });
+});
+
+router.post('/vehicles/recover', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = req as Request & { userId?: string; userEmail?: string };
+  if (!userId) return res.status(401).json({ message: 'Sign in to restore your listings.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'Listings are temporarily unavailable.' });
+  const dealerId = getDealerId(req);
+  const dealer = memoryDealers.get(dealerId);
+  const ownsBranch = dealer?.userId === userId || (userEmail && dealer?.email?.trim().toLowerCase() === userEmail.trim().toLowerCase());
+  if (!ownsBranch || dealer?.applicationStatus !== 'APPROVED') {
+    return res.status(403).json({ message: 'Select a verified branch to restore listings.' });
+  }
+  const candidates: Partial<InMemoryVehicle>[] = req.body?.vehicles;
+  if (!Array.isArray(candidates) || !candidates.length || candidates.length > 25) {
+    return res.status(400).json({ message: 'Select up to 25 saved listings to restore.' });
+  }
+
+  const existing = Array.from(memoryVehicles.values()).filter(vehicle => vehicle.dealerId === dealerId);
+  const plates = new Set(existing.map(vehicle => String(vehicle.rcNumber || '').replace(/\s/g, '').toUpperCase()).filter(Boolean));
+  const restored: InMemoryVehicle[] = [];
+  const now = new Date().toISOString();
+  for (const item of candidates) {
+    if (!item || item.dealerId !== dealerId || typeof item.id !== 'string' || !/^veh-[\w-]{1,100}$/.test(item.id)
+      || memoryVehicles.has(item.id) || DEMO_VEHICLE_IDS.has(item.id)
+      || (item.listingStatus && item.listingStatus !== 'APPROVED')
+      || typeof item.manufacturer !== 'string' || !item.manufacturer.trim() || typeof item.model !== 'string' || !item.model.trim()
+      || typeof item.fuelType !== 'string' || typeof item.transmission !== 'string'
+      || !Number.isFinite(Number(item.year)) || Number(item.year) < 1900
+      || !Number.isFinite(Number(item.pricePerDay)) || Number(item.pricePerDay) <= 0) continue;
+    const rcNumber = String(item.rcNumber || '').replace(/\s/g, '').toUpperCase();
+    if (rcNumber && plates.has(rcNumber)) continue;
+    const bike = item.vehicleType === 'bike';
+    const vehicle: InMemoryVehicle = {
+      id: item.id,
+      dealerId,
+      vehicleType: bike ? 'bike' : 'car',
+      cc: typeof item.cc === 'string' || typeof item.cc === 'number' ? item.cc : undefined,
+      manufacturer: item.manufacturer.trim(),
+      model: item.model.trim(),
+      variant: typeof item.variant === 'string' ? item.variant : '',
+      year: Number(item.year),
+      fuelType: item.fuelType,
+      transmission: item.transmission,
+      seats: bike ? 2 : Number(item.seats) || 5,
+      rcNumber,
+      isSanitized: item.isSanitized ?? true,
+      mileagePolicy: item.mileagePolicy === 'limited' ? 'limited' : 'unlimited',
+      includedKmPerDay: Number(item.includedKmPerDay) || undefined,
+      extraKmCharge: Number(item.extraKmCharge) || undefined,
+      pricePerDay: Number(item.pricePerDay),
+      discountedPrice: Number(item.discountedPrice) > 0 && Number(item.discountedPrice) < Number(item.pricePerDay) ? Number(item.discountedPrice) : undefined,
+      depositAmount: Math.max(0, Number(item.depositAmount) || 0),
+      hourlyRates: item.hourlyRates && typeof item.hourlyRates === 'object' ? item.hourlyRates : undefined,
+      photos: Array.isArray(item.photos) ? item.photos.filter(photo => typeof photo === 'string'
+        && (/^https:\/\//.test(photo) || /^data:image\/(jpeg|png|webp);base64,/.test(photo))).slice(0, 10) : [],
+      listingStatus: 'APPROVED',
+      availabilityStatus: item.availabilityStatus === 'MAINTENANCE' || item.availabilityStatus === 'NOT_AVAILABLE' ? item.availabilityStatus : 'AVAILABLE',
+      deliveryOption: item.deliveryOption === 'self_pickup' ? 'self_pickup' : 'delivery_and_pickup',
+      hasAc: item.hasAc !== false && item.airConditioning !== 'No',
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (rcNumber) plates.add(rcNumber);
+    restored.push(vehicle);
+    memoryVehicles.set(vehicle.id, vehicle);
+  }
+
+  if (!restored.length) return res.status(409).json({ message: 'There are no eligible saved listings to restore for this branch.' });
+  try {
+    await saveStoreToDisk();
+    return res.json({ success: true, vehicles: [...existing, ...restored] });
+  } catch {
+    for (const vehicle of restored) memoryVehicles.delete(vehicle.id);
+    return res.status(503).json({ message: 'Could not restore the listings. Please try again.' });
+  }
 });
 
 /**
@@ -1474,33 +1561,23 @@ router.put('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Re
  * DELETE /api/dealer/vehicles/:id
  * Delete a vehicle listing owned by the dealer
  */
-router.delete('/vehicles/:id', async (req: Request, res: Response) => {
+router.delete('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Response) => {
+  if (!(req as any).userId) return res.status(401).json({ message: 'Sign in to remove a listing.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'Listings are temporarily unavailable.' });
   const vehicleId = String(req.params.id);
+  const vehicle = memoryVehicles.get(vehicleId);
+  if (!vehicle || vehicle.dealerId !== getDealerId(req)) {
+    return res.status(404).json({ success: false, message: 'Vehicle not found.' });
+  }
 
-  if (memoryVehicles.has(vehicleId)) {
-    memoryVehicles.delete(vehicleId);
+  memoryVehicles.delete(vehicleId);
+  try {
     await saveStoreToDisk();
-    return res.json({
-      success: true,
-      message: 'Vehicle listing deleted successfully.'
-    });
+  } catch {
+    memoryVehicles.set(vehicleId, vehicle);
+    return res.status(503).json({ message: 'Could not remove this listing. Please try again.' });
   }
-
-  for (const [id, v] of memoryVehicles.entries()) {
-    if (id === vehicleId || v.id === vehicleId) {
-      memoryVehicles.delete(id);
-      await saveStoreToDisk();
-      return res.json({
-        success: true,
-        message: 'Vehicle listing deleted successfully.'
-      });
-    }
-  }
-
-  return res.status(404).json({
-    success: false,
-    message: 'Vehicle not found.'
-  });
+  return res.json({ success: true, message: 'Vehicle listing deleted successfully.' });
 });
 
 /**
@@ -1762,6 +1839,7 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
   const dealerId = getDealerId(req);
   const { status } = req.query;
   if (!(req as any).userId) return res.status(401).json({ message: 'Sign in to view fleet bookings.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'Bookings are temporarily unavailable.' });
   const dealerBookings = Array.from(memoryBookings.values()).filter(b => b.dealerId === dealerId);
 
   const now = new Date();
@@ -1916,6 +1994,7 @@ router.patch('/customer/wishlist', authenticateDealerUser, async (req, res) => {
 router.get('/customer/bookings', authenticateDealerUser, (req, res) => {
   const { userId, userEmail } = req as Request & { userId?: string; userEmail?: string };
   if (!userId || !userEmail) return res.status(401).json({ message: 'Sign in to view bookings.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'Bookings are temporarily unavailable.' });
   const bookings = Array.from(memoryBookings.values())
     .filter(booking => isCustomerBooking(booking, userId, userEmail))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -2337,6 +2416,7 @@ router.post('/:id/rate', handleRateDealer);
  * Dynamic customer exploration endpoint querying all real registered dealers and approved cars
  */
 router.get('/search', async (req: Request, res: Response) => {
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'The catalog is temporarily unavailable.' });
   const {
     location = '',
     startDate = '',
@@ -2683,6 +2763,7 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
  * Returns list of approved dealers & approved vehicles for Explore page integration
  */
 router.get('/public/approved-dealers', async (req: Request, res: Response) => {
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'The catalog is temporarily unavailable.' });
   const { startDate = '', endDate = '', startTime, endTime, vehicleType } = req.query;
   const dates = {
     startDate: String(startDate),

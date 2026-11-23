@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { reverseGeocodeLocation, getUserLiveCoordinates } from '../../services/deliveryService';
 import { HIGH_ACCURACY_GEO_OPTIONS } from '../../utils/maps';
+import { useLeaflet } from '../../utils/leaflet';
 
 interface DealerLocationMapProps {
   initialLat: number;
@@ -16,6 +17,7 @@ export default function DealerLocationMap({
   onLocationChange
 }: DealerLocationMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapStatus = useLeaflet();
   const mapInstanceRef = useRef<any>(null);
   const businessMarkerRef = useRef<any>(null);
   const groundCircleRef = useRef<any>(null);
@@ -55,7 +57,7 @@ export default function DealerLocationMap({
   };
 
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    if (mapStatus !== 'ready' || !mapContainerRef.current) return;
 
     const L = (window as any).L;
     if (!L) {
@@ -158,10 +160,12 @@ export default function DealerLocationMap({
       }
     }
 
-    return () => {
-      // Cleanup
-    };
-  }, [initialLat, initialLng]);
+  }, [initialLat, initialLng, mapStatus]);
+
+  useEffect(() => () => {
+    mapInstanceRef.current?.remove();
+    mapInstanceRef.current = null;
+  }, []);
 
   // Zoom controls
   const handleZoomIn = () => {
@@ -208,6 +212,11 @@ export default function DealerLocationMap({
     <div className="relative w-full h-[340px] rounded-2xl overflow-hidden border border-gray-700/80 shadow-lg bg-[#181818]">
       {/* Map Canvas */}
       <div ref={mapContainerRef} className="w-full h-full z-0" />
+      {mapStatus !== 'ready' && (
+        <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-gray-300">
+          {mapStatus === 'error' ? 'Map unavailable. Reopen to try again.' : 'Loading map…'}
+        </div>
+      )}
 
       {/* Floating Address Pill matching reference */}
       <div className="absolute top-3 left-3 right-3 z-10 pointer-events-none">

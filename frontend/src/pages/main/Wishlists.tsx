@@ -1,25 +1,17 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useWishlist } from '../../context/WishlistContext';
 import DealerCard from '../../components/explore/DealerCard';
 import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
-import BookingModal from '../../components/explore/BookingModal';
 import type { Dealer } from '../../services/exploreService';
 import type { Car } from '../../components/explore/CarCard';
 import { Heart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { preloadImages } from '../../utils/imagePreload';
+const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
 
 export default function Wishlists() {
   const { wishlistCars, wishlistDealers, toggleWishlistCar } = useWishlist();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (wishlistCars.length > 0) {
-      const photos = wishlistCars.flatMap(c => c.photos || []);
-      preloadImages(photos);
-    }
-  }, [wishlistCars]);
 
   const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
   const [detailCar, setDetailCar] = useState<Car | null>(null);
@@ -83,7 +75,7 @@ export default function Wishlists() {
                       <img 
                         src={car.photos[0]} 
                         alt={car.model} 
-                        loading="eager"
+                        loading="lazy"
                         decoding="async"
                         className="w-full h-full object-cover transition-opacity duration-150" 
                       />
@@ -139,12 +131,9 @@ export default function Wishlists() {
       )}
 
       {bookingCar && (
-        <BookingModal 
-          car={bookingCar}
-          startDate={startDate}
-          endDate={endDate}
-          onClose={() => setBookingCar(null)}
-        />
+        <Suspense fallback={<div role="status" className="fixed inset-x-0 bottom-0 z-50 bg-[#242424] p-4 text-center text-sm text-gray-200">Loading booking…</div>}>
+          <BookingModal car={bookingCar} startDate={startDate} endDate={endDate} onClose={() => setBookingCar(null)} />
+        </Suspense>
       )}
     </div>
   );

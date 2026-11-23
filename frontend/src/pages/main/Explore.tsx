@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
@@ -7,10 +7,11 @@ import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
 import type { Car } from '../../components/explore/CarCard';
 import type { Dealer } from '../../services/exploreService';
-import BookingModal from '../../components/explore/BookingModal';
 import { searchDealers } from '../../services/exploreService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
+
+const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
 
 export default function Explore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -50,7 +51,8 @@ export default function Explore() {
     }
   });
   const [loading, setLoading] = useState(false);
-  const searchRequest = useRef(0);
+  const searchRequest = useRef<AbortController | null>(null);
+  const [searchError, setSearchError] = useState(false);
   const showSkeleton = useDelayedLoading(loading, 300);
   const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
 
@@ -64,14 +66,34 @@ export default function Explore() {
     }
   }, [isSearchOpen, isFilterOpen]);
 
-  // On mount: if user had already searched, refresh silently in background without flickering skeleton
+  async function loadResults(
+    loc: string,
+    start: string,
+    end: string,
+    activeFilters: Record<string, unknown>,
+    coords?: { lat: number; lng: number },
+    background = false,
+  ) {
+    searchRequest.current?.abort();
+    const request = new AbortController();
+    searchRequest.current = request;
+    if (!background) setLoading(true);
+    setSearchError(false);
+    try {
+      const results = await searchDealers(loc, start, end, activeFilters, coords, request.signal);
+      if (!request.signal.aborted) setDealers(results);
+    } catch {
+      if (!request.signal.aborted) setSearchError(true);
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (location && startDate && endDate && hasSearched) {
-      const request = ++searchRequest.current;
-      searchDealers(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }).then(results => {
-        if (request === searchRequest.current) setDealers(results);
-      }).catch(console.error);
+      void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, dealers.length > 0);
     }
+    return () => searchRequest.current?.abort();
   }, []);
 
   useEffect(() => {
@@ -101,6 +123,11 @@ export default function Explore() {
   ) => {
     setLocation(loc);
     if (loc) {
+      const previousLocation = localStorage.getItem('ab_search_location');
+      if (previousLocation?.trim().toLowerCase() !== loc.trim().toLowerCase()) {
+        localStorage.removeItem('ab_search_lat');
+        localStorage.removeItem('ab_search_lng');
+      }
       localStorage.setItem('ab_search_location', loc);
       localStorage.setItem('userLocation', loc);
     }
@@ -120,16 +147,7 @@ export default function Explore() {
       return; // Wait for full criteria
     }
 
-    setLoading(true);
-    const request = ++searchRequest.current;
-    try {
-      const results = await searchDealers(loc, start, end, { ...activeFilters, vehicleType: vType, startTime: sTime, endTime: eTime }, userCoords);
-      if (request === searchRequest.current) setDealers(results);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      if (request === searchRequest.current) setLoading(false);
-    }
+    await loadResults(loc, start, end, { ...activeFilters, vehicleType: vType, startTime: sTime, endTime: eTime }, userCoords);
   };
 
   const handleApplyFilters = (newFilters: any) => {
@@ -327,7 +345,15 @@ export default function Explore() {
                       <h2 className="text-base sm:text-lg font-bold text-white leading-snug">{location}</h2>
                     </div>
                     
-                    {dealers.length === 0 ? (
+                    {searchError && (
+                      <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-gray-700 px-3 py-2 text-sm text-gray-300">
+                        Could not load search results.
+                        <button type="button" onClick={() => void performSearch(location, startDate, endDate)} className="font-semibold text-blue-400">
+                          Retry
+                        </button>
+                      </div>
+                    )}
+                    {dealers.length === 0 && (searchError || loading) ? null : dealers.length === 0 ? (
                       <div className="text-center bg-[#2A2A2A] rounded-2xl py-8 px-6 border border-gray-700 max-w-md mx-auto">
                         <h3 className="text-xl font-bold mb-2 text-white">
                           {vehicleType === 'bikes' ? 'No bike rentals found' : 'No car dealers found'}
@@ -405,14 +431,9 @@ export default function Explore() {
       )}
 
       {bookingCar && (
-        <BookingModal 
-          car={bookingCar}
-          startDate={startDate}
-          endDate={endDate}
-          startTime={startTime}
-          endTime={endTime}
-          onClose={() => setBookingCar(null)}
-        />
+        <Suspense fallback={<div role="status" className="fixed inset-x-0 bottom-0 z-50 bg-[#242424] p-4 text-center text-sm text-gray-200">Loading booking…</div>}>
+          <BookingModal car={bookingCar} startDate={startDate} endDate={endDate} startTime={startTime} endTime={endTime} onClose={() => setBookingCar(null)} />
+        </Suspense>
       )}
     </div>
   );

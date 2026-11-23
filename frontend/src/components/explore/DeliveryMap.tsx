@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDelivery } from '../../context/DeliveryContext';
+import { findAreas, type AreaSuggestion } from '../../services/areaSearch';
 import { 
-  searchDeliveryLocations, 
   reverseGeocodeLocation, 
   calculateHaversineDistanceKm,
   getUserLiveCoordinates 
 } from '../../services/deliveryService';
 import { DEFAULT_DEALER_COORDS, HIGH_ACCURACY_GEO_OPTIONS } from '../../utils/maps';
+import { useLeaflet } from '../../utils/leaflet';
 
 interface DeliveryMapProps {
   dealerCoords?: { lat: number; lng: number };
@@ -22,6 +23,7 @@ export default function DeliveryMap({
   onToggleExpand
 }: DeliveryMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapStatus = useLeaflet();
   const mapInstanceRef = useRef<any>(null);
   const deliveryMarkerRef = useRef<any>(null);
   const pickupMarkerRef = useRef<any>(null);
@@ -43,8 +45,9 @@ export default function DeliveryMap({
   } = useDelivery();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [suggestions, setSuggestions] = useState<Array<{ display_name: string; lat: number; lon: number }>>([]);
+  const [suggestions, setSuggestions] = useState<AreaSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
 
@@ -203,7 +206,7 @@ export default function DeliveryMap({
   // Initialize or update Leaflet map
   useEffect(() => {
     const L = (window as any).L;
-    if (!L || !mapContainerRef.current) return;
+    if (mapStatus !== 'ready' || !L || !mapContainerRef.current) return;
 
     if (!mapInstanceRef.current) {
       const map = L.map(mapContainerRef.current, {
@@ -340,7 +343,9 @@ export default function DeliveryMap({
       // Ensure deliveryLocation is initialized
       if (!deliveryLocation || (deliveryLocation.lat !== defaultLat && !hasCustomPushedPinRef.current)) {
         reverseGeocodeLocation(defaultLat, defaultLng).then(address => {
-          setDeliveryLocation({ address, lat: defaultLat, lng: defaultLng }, effectiveDealerCoords);
+          if (mapInstanceRef.current === map && !hasCustomPushedPinRef.current) {
+            setDeliveryLocation({ address, lat: defaultLat, lng: defaultLng }, effectiveDealerCoords);
+          }
         });
       }
     } else {
@@ -360,7 +365,7 @@ export default function DeliveryMap({
         radiusCircleRef.current = null;
       }
     };
-  }, [dealerCoords, isExpanded]);
+  }, [dealerCoords, isExpanded, mapStatus]);
 
   // Update markers when locations or sameAsDelivery change
   useEffect(() => {
@@ -435,7 +440,7 @@ export default function DeliveryMap({
         mapInstanceRef.current.panTo([clampedTarget.lat, clampedTarget.lng]);
       }
     }
-  }, [deliveryLocation, pickupLocation, sameAsDelivery, activeMapTab, effectiveDealerCoords]);
+  }, [deliveryLocation, pickupLocation, sameAsDelivery, activeMapTab, effectiveDealerCoords.lat, effectiveDealerCoords.lng, mapStatus]);
 
   // Synchronize Google Maps style live location pointer and accuracy halo on map
   useEffect(() => {
@@ -568,49 +573,54 @@ export default function DeliveryMap({
 
   // Debounced search for manual address entry
   useEffect(() => {
-    if (!searchQuery || searchQuery.trim().length < 3) {
+    const query = searchQuery.trim();
+    if (!showSuggestions || query.length < 3) {
       setSuggestions([]);
+      setIsSearching(false);
       return;
     }
 
+    const request = new AbortController();
+    setIsSearching(true);
+    setSearchFailed(false);
     const timer = setTimeout(async () => {
-      setIsSearching(true);
-      const results = await searchDeliveryLocations(searchQuery);
-      setSuggestions(results);
-      setIsSearching(false);
-    }, 450);
+      try {
+        const results = await findAreas(query, request.signal);
+        if (!request.signal.aborted) setSuggestions(results);
+      } catch {
+        if (!request.signal.aborted) setSearchFailed(true);
+      } finally {
+        if (!request.signal.aborted) setIsSearching(false);
+      }
+    }, 300);
 
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+    return () => {
+      clearTimeout(timer);
+      request.abort();
+    };
+  }, [searchQuery, showSuggestions]);
 
-  const handleSelectSuggestion = (item: { display_name: string; lat: number; lon: number }) => {
+  const handleSelectSuggestion = (item: AreaSuggestion) => {
+    const { lat, lng } = item;
+    if (calculateHaversineDistanceKm(lat, lng, effectiveDealerCoords.lat, effectiveDealerCoords.lng) > 5) return;
     setShowSuggestions(false);
     setSearchQuery('');
     hasCustomPushedPinRef.current = true;
-    const shortAddress = item.display_name.split(',').slice(0, 3).join(',').trim();
-    const clamped = clampToDealerRadius(item.lat, item.lon);
+    const location = { address: item.address || item.name, lat, lng };
 
     if (activeMapTab === 'delivery') {
-      setDeliveryLocation({
-        address: shortAddress,
-        lat: clamped.lat,
-        lng: clamped.lng
-      }, effectiveDealerCoords);
+      setDeliveryLocation(location, effectiveDealerCoords);
 
       if (mapInstanceRef.current && deliveryMarkerRef.current) {
-        mapInstanceRef.current.flyTo([clamped.lat, clamped.lng], 15);
-        deliveryMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+        mapInstanceRef.current.flyTo([lat, lng], 15);
+        deliveryMarkerRef.current.setLatLng([lat, lng]);
       }
     } else {
-      setPickupLocation({
-        address: shortAddress,
-        lat: clamped.lat,
-        lng: clamped.lng
-      }, effectiveDealerCoords);
+      setPickupLocation(location, effectiveDealerCoords);
 
       if (mapInstanceRef.current && pickupMarkerRef.current) {
-        mapInstanceRef.current.flyTo([clamped.lat, clamped.lng], 15);
-        pickupMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+        mapInstanceRef.current.flyTo([lat, lng], 15);
+        pickupMarkerRef.current.setLatLng([lat, lng]);
       }
     }
   };
@@ -702,6 +712,11 @@ export default function DeliveryMap({
       {/* Map Box */}
       <div className={`relative w-full ${isExpanded ? 'h-[420px]' : 'h-64 sm:h-72'} rounded-3xl overflow-hidden border border-gray-700/80 shadow-xl bg-[#1A1A1A]`}>
         <div ref={mapContainerRef} className="w-full h-full z-0" />
+        {mapStatus !== 'ready' && (
+          <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-gray-300">
+            {mapStatus === 'error' ? 'Map unavailable. Reopen to try again.' : 'Loading map…'}
+          </div>
+        )}
 
         {/* Floating Search Pill at top */}
         <div className="absolute top-3 left-3 right-14 z-20">
@@ -713,16 +728,23 @@ export default function DeliveryMap({
               </svg>
               <input
                 type="text"
+                aria-label="Search delivery or pickup address"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
+                  setSuggestions([]);
+                  setSearchFailed(false);
+                  setIsSearching(e.target.value.trim().length >= 3);
                   setShowSuggestions(true);
                 }}
                 onFocus={() => setShowSuggestions(true)}
+                onKeyDown={event => { if (event.key === 'Escape') setShowSuggestions(false); }}
                 className="bg-transparent text-xs sm:text-sm text-white placeholder-gray-400 focus:outline-none w-full font-medium"
               />
               {searchQuery && (
                 <button
+                  type="button"
+                  aria-label="Clear address search"
                   onClick={() => setSearchQuery('')}
                   className="text-gray-400 hover:text-white text-xs px-1"
                 >
@@ -732,25 +754,28 @@ export default function DeliveryMap({
             </div>
 
             {/* Suggestions Dropdown — shows all Indian locations with Range exceeded condition */}
-            {showSuggestions && searchQuery.trim().length >= 2 && (
+            {showSuggestions && searchQuery.trim().length >= 3 && (
               <div className="absolute left-0 right-0 mt-1 bg-[#1E1E1E] border border-gray-700 rounded-2xl shadow-2xl max-h-56 overflow-y-auto z-30">
                 {isSearching ? (
-                  <div className="px-4 py-2.5 text-xs text-gray-400">Searching locations in India...</div>
+                  <div role="status" className="px-4 py-2.5 text-xs text-gray-400">Searching addresses…</div>
+                ) : searchFailed ? (
+                  <div role="status" className="px-4 py-2.5 text-xs text-gray-400">Address search is unavailable. Set the pin on the map.</div>
                 ) : suggestions.length > 0 ? (
-                  suggestions.map((item, idx) => {
+                  suggestions.map(item => {
                     const distToDealer = effectiveDealerCoords
-                      ? calculateHaversineDistanceKm(item.lat, item.lon, effectiveDealerCoords.lat, effectiveDealerCoords.lng)
+                      ? calculateHaversineDistanceKm(item.lat, item.lng, effectiveDealerCoords.lat, effectiveDealerCoords.lng)
                       : null;
                     const isExceeded = distToDealer !== null && distToDealer > 5.0;
 
                     return (
                       <button
-                        key={idx}
+                        key={item.address || item.name}
                         type="button"
+                        disabled={isExceeded}
                         onClick={() => handleSelectSuggestion(item)}
-                        className="w-full text-left px-4 py-2.5 hover:bg-gray-800 border-b border-gray-800 last:border-0 text-xs text-gray-200 flex items-center justify-between gap-2"
+                        className="w-full text-left px-4 py-2.5 enabled:hover:bg-gray-800 disabled:cursor-not-allowed border-b border-gray-800 last:border-0 text-xs text-gray-200 flex items-center justify-between gap-2"
                       >
-                        <span className="truncate">{item.display_name}</span>
+                        <span className="truncate">{item.address || item.name}</span>
                         {distToDealer !== null && (
                           <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${isExceeded ? 'text-amber-400 bg-amber-500/10' : 'text-emerald-400 bg-emerald-500/10'}`}>
                             {isExceeded ? `Range exceeded (${distToDealer} km)` : `${distToDealer} km`}
@@ -760,14 +785,7 @@ export default function DeliveryMap({
                     );
                   })
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSuggestion({ display_name: `${searchQuery}, India`, lat: defaultLat, lon: defaultLng })}
-                    className="w-full text-left px-4 py-2.5 hover:bg-gray-800 text-xs text-blue-400 flex items-center justify-between"
-                  >
-                    <span>Use address: "{searchQuery}"</span>
-                    <span className="text-[10px] text-gray-400">Set pin</span>
-                  </button>
+                  <div role="status" className="px-4 py-2.5 text-xs text-gray-400">No addresses found. Try another search or set the pin on the map.</div>
                 )}
               </div>
             )}

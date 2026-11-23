@@ -2,7 +2,7 @@ import { rentalBoundary, rentalDatesOverlap } from '../utils/dateUtils';
 import axios from 'axios';
 import type { Car } from '../components/explore/CarCard';
 import { calculateHaversineDistanceKm } from './deliveryService';
-import { preloadDealerImages } from '../utils/imagePreload';
+import { findAreas } from './areaSearch';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -33,29 +33,31 @@ export const searchDealers = async (
   startDate: string, 
   endDate: string,
   filters: any = {},
-  userCoords?: { lat: number; lng: number }
+  userCoords?: { lat: number; lng: number },
+  signal?: AbortSignal,
 ): Promise<Dealer[]> => {
-  // Determine reference user coordinates accurately
   let coords = userCoords;
-  // 1. If coordinates were saved from location search, use them
-  if (!coords) {
-    const sLat = parseFloat(localStorage.getItem('ab_search_lat') || '');
-    const sLng = parseFloat(localStorage.getItem('ab_search_lng') || '');
-    if (!isNaN(sLat) && !isNaN(sLng) && sLat !== 0 && sLng !== 0) {
-      coords = { lat: sLat, lng: sLng };
+  const savedLocation = localStorage.getItem('ab_search_location');
+  if (!coords && savedLocation?.trim().toLowerCase() === location.trim().toLowerCase()) {
+    const lat = parseFloat(localStorage.getItem('ab_search_lat') || '');
+    const lng = parseFloat(localStorage.getItem('ab_search_lng') || '');
+    if (Number.isFinite(lat) && Number.isFinite(lng)) coords = { lat, lng };
+  }
+  if (!coords && location.trim().length >= 2) {
+    const nearby = await findAreas(location, signal).catch(() => []);
+    if (signal?.aborted) return [];
+    if (nearby[0]) {
+      coords = { lat: nearby[0].lat, lng: nearby[0].lng };
+      if (localStorage.getItem('ab_search_location') === location) {
+        localStorage.setItem('ab_search_lat', String(coords.lat));
+        localStorage.setItem('ab_search_lng', String(coords.lng));
+      }
     }
   }
-  // 2. Otherwise fall back to user's real live device GPS coordinates
   if (!coords) {
-    const uLat = parseFloat(localStorage.getItem('userLat') || '');
-    const uLng = parseFloat(localStorage.getItem('userLng') || '');
-    if (!isNaN(uLat) && !isNaN(uLng) && uLat !== 0 && uLng !== 0) {
-      coords = { lat: uLat, lng: uLng };
-    }
-  }
-  // 3. Geocode fallback for area name if coordinates were not stored
-  if (!coords && location && (location.toLowerCase().includes('nandhivaram') || location.toLowerCase().includes('guduvancheri'))) {
-    coords = { lat: 12.837529, lng: 80.0680905 };
+    const lat = parseFloat(localStorage.getItem('userLat') || '');
+    const lng = parseFloat(localStorage.getItem('userLng') || '');
+    if (Number.isFinite(lat) && Number.isFinite(lng)) coords = { lat, lng };
   }
 
   // Purge any legacy demo vehicles and demo ratings from client storage
@@ -108,8 +110,10 @@ export const searchDealers = async (
         userLat: coords?.lat,
         userLng: coords?.lng,
         vehicleType: vType,
-        ...filters 
-      }
+        ...filters
+      },
+      signal,
+      timeout: 20_000,
     });
 
     if (!Array.isArray(response.data)) throw new Error('Invalid dealer list');
@@ -124,12 +128,12 @@ export const searchDealers = async (
       results.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
     }
 
-    preloadDealerImages(results);
     return results;
   } catch (error) {
+    if (signal?.aborted) return [];
     const fallback = getLocalDealersFallback(coords, startDate, endDate, filters.startTime, filters.endTime);
-    preloadDealerImages(fallback);
-    return fallback;
+    if (fallback.length) return fallback;
+    throw error;
   }
 };
 
@@ -287,7 +291,6 @@ function getLocalDealersFallback(
     }
   } catch {}
 
-  preloadDealerImages(localResults);
   return localResults;
 }
 

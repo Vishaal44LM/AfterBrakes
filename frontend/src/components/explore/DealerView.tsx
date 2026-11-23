@@ -128,7 +128,7 @@ export default function DealerView({
                    <img 
                      src={car.photos[0]} 
                      alt={car.model} 
-                     loading="eager"
+                     loading="lazy"
                      decoding="async"
                      className="w-full h-full object-cover transition-opacity duration-150" 
                    />

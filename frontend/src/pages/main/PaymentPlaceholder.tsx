@@ -6,6 +6,7 @@ import { reverseGeocodeLocation, getClosestLocalityName } from '../../services/d
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import { getVehicleHourlyPrice } from '../../utils/pricing';
+import { notifyBookingChange } from '../../services/customerBookings';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -137,6 +138,7 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
 
     // Initial festive burst from top center
     confetti({
+      disableForReducedMotion: true,
       particleCount: 70,
       spread: 90,
       origin: { y: 0.15 },
@@ -154,6 +156,7 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
       }
 
       confetti({
+        disableForReducedMotion: true,
         particleCount: 20,
         angle: 60,
         spread: 60,
@@ -165,6 +168,7 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
       });
 
       confetti({
+        disableForReducedMotion: true,
         particleCount: 20,
         angle: 120,
         spread: 60,
@@ -242,6 +246,7 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
       }
 
       setShowSuccess(true);
+      notifyBookingChange();
       try {
         const saved = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
         const booking = {

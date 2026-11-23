@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import type { Car } from '../../components/explore/CarCard';
+import { knownCustomerBookings, loadCustomerBookings, notifyBookingChange, readCachedBookings, sameReservation, subscribeToBookings, type Booking } from '../../services/customerBookings';
 import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
 import axios from 'axios';
 import { getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
@@ -11,31 +11,6 @@ import { computeAccurateBookingStatus } from '../../services/dealerService';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
-
-interface Booking {
-  id: string;
-  bookingReference?: string;
-  car: Car;
-  startDate: string;
-  endDate: string;
-  startTime?: string;
-  endTime?: string;
-  durationDays: number;
-  estimatedTotal: number;
-  status: string;
-  paymentStatus?: 'PAID' | 'PENDING' | 'FAILED';
-  bookingDate: string;
-  customerName?: string;
-  customerEmail?: string;
-  renterName?: string;
-  renterEmail?: string;
-  rated?: boolean;
-  rating?: number;
-  dealerPhone?: string;
-  dealerEmail?: string;
-  dealerName?: string;
-  dealerAddress?: string;
-}
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -88,28 +63,11 @@ function formatCrispAddress(raw?: string): string {
   return uniqueParts.slice(0, 2).join(', ');
 }
 
-function readCachedBookings(): Booking[] {
-  try {
-    const email = localStorage.getItem('auth_email')?.trim().toLowerCase();
-    if (!email) return [];
-    const saved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
-    return deduplicateBookings(saved.filter(booking => (booking.customerEmail || booking.renterEmail)?.trim().toLowerCase() === email));
-  } catch {
-    return [];
-  }
-}
-
-function sameReservation(left: Booking, right: Booking) {
-  return left.id === right.id || Boolean(left.bookingReference && left.bookingReference === right.bookingReference)
-    || (left.car?.id === right.car?.id && left.startDate === right.startDate && left.endDate === right.endDate
-      && left.startTime === right.startTime && left.endTime === right.endTime);
-}
-
 export default function Bookings() {
   const [bookings, setBookings] = useState(readCachedBookings);
-  const [loadingBookings, setLoadingBookings] = useState(true);
+  const [loadingBookings, setLoadingBookings] = useState(() => !knownCustomerBookings());
   const [syncError, setSyncError] = useState('');
-  const syncing = useRef<AbortController | null>(null);
+  const active = useRef(false);
   const [selectedRatingBooking, setSelectedRatingBooking] = useState<Booking | null>(null);
   
   // 1-Click Send Invoice via Email states (No modals inside app)
@@ -122,42 +80,16 @@ export default function Bookings() {
   const [activeOffscreenBooking, setActiveOffscreenBooking] = useState<Booking | null>(null);
   const offscreenInvoiceRef = useRef<HTMLDivElement>(null);
 
-  const refreshBookings = async () => {
-    syncing.current?.abort();
-    const request = new AbortController();
-    syncing.current = request;
-    const token = localStorage.getItem('token');
-    if (!token) {
-      setLoadingBookings(false);
-      return;
-    }
+  const refreshBookings = async (force = false) => {
     setSyncError('');
+    if (!knownCustomerBookings()) setLoadingBookings(true);
     try {
-      const { data } = await axios.get(`${API_URL}/dealer/customer/bookings`, {
-        headers: { Authorization: `Bearer ${token}` },
-        timeout: 75_000,
-        signal: request.signal,
-      });
-      if (request.signal.aborted) return;
-      if (!Array.isArray(data?.bookings)) throw new Error('Invalid booking response');
-      const server: Booking[] = data.bookings;
-      const cached = readCachedBookings();
-      const visible = server.filter(booking => String(booking.status).toUpperCase() !== 'CANCELLED').map(booking => {
-        const local = cached.find(item => sameReservation(item, booking));
-        return local ? { ...local, ...booking, car: { ...local.car, ...booking.car }, rated: booking.rated || local.rated } : booking;
-      });
-      const merged = deduplicateBookings([...visible, ...cached.filter(item => !server.some(booking => sameReservation(item, booking)))]);
-      setBookings(merged);
-      try {
-        const email = localStorage.getItem('auth_email')?.trim().toLowerCase();
-        const all: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
-        const otherAccounts = all.filter(item => (item.customerEmail || item.renterEmail)?.trim().toLowerCase() !== email);
-        localStorage.setItem('ab_bookings', JSON.stringify([...merged, ...otherAccounts]));
-      } catch {}
+      await loadCustomerBookings(force);
+      if (active.current) setBookings(readCachedBookings());
     } catch {
-      if (!request.signal.aborted) setSyncError('Could not load the latest bookings.');
+      if (active.current) setSyncError('Could not load the latest bookings.');
     } finally {
-      if (!request.signal.aborted) setLoadingBookings(false);
+      if (active.current) setLoadingBookings(false);
     }
   };
 
@@ -175,6 +107,7 @@ export default function Bookings() {
         const saved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
         localStorage.setItem('ab_bookings', JSON.stringify(saved.filter(booking => !sameReservation(booking, bookingToDelete))));
       } catch {}
+      notifyBookingChange();
       setToastMessage('Booking cancelled successfully');
     } catch {
       setToastMessage('Could not cancel the booking. Please try again.');
@@ -186,15 +119,21 @@ export default function Bookings() {
   };
 
   useEffect(() => {
+    active.current = true;
     void refreshBookings();
     const refreshOnFocus = () => { if (document.visibilityState === 'visible') void refreshBookings(); };
-    const handleRatedEvent = () => setBookings(readCachedBookings());
+    const update = () => {
+      setBookings(readCachedBookings());
+      setLoadingBookings(!knownCustomerBookings());
+    };
+    const unsubscribe = subscribeToBookings(update);
     document.addEventListener('visibilitychange', refreshOnFocus);
-    window.addEventListener('ab_dealer_rated', handleRatedEvent);
+    window.addEventListener('ab_dealer_rated', update);
     return () => {
-      syncing.current?.abort();
+      active.current = false;
+      unsubscribe();
       document.removeEventListener('visibilitychange', refreshOnFocus);
-      window.removeEventListener('ab_dealer_rated', handleRatedEvent);
+      window.removeEventListener('ab_dealer_rated', update);
     };
   }, []);
 
@@ -266,7 +205,7 @@ export default function Bookings() {
       {syncError && (
         <div role="alert" className="mb-4 flex items-center justify-between gap-2 text-xs text-gray-300">
           {syncError}
-          <button type="button" onClick={() => void refreshBookings()} className="font-semibold text-blue-400">Retry</button>
+          <button type="button" onClick={() => void refreshBookings(true)} className="font-semibold text-blue-400">Retry</button>
         </div>
       )}
       {loadingBookings && bookings.length === 0 ? (

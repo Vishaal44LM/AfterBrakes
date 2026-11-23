@@ -1,8 +1,6 @@
-import { useEffect } from 'react';
 import { Star, Heart } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
-import { preloadImages } from '../../utils/imagePreload';
 import DiscountTagBadge from '../common/DiscountTagBadge';
 
 export default function DealerCard({ 
@@ -17,13 +15,6 @@ export default function DealerCard({
 }) {
   const { isDealerInWishlist, toggleWishlistDealer } = useWishlist();
   const isWishlisted = isDealerInWishlist(dealer.id);
-
-  useEffect(() => {
-    if (dealer.cars && dealer.cars.length > 0) {
-      const photos = dealer.cars.flatMap(c => c.photos || []);
-      preloadImages(photos);
-    }
-  }, [dealer.id]);
 
   const hourlyActive = isHourly ?? (sessionStorage.getItem('explore_is_hourly') === 'true');
   const computedHourlyRate = dealer.cars && dealer.cars.length > 0
@@ -48,7 +39,7 @@ export default function DealerCard({
         <img 
           src={dealer.image} 
           alt={dealer.name} 
-          loading="eager"
+          loading="lazy"
           decoding="async"
           className="w-full h-full object-cover transition-opacity duration-150"
         />

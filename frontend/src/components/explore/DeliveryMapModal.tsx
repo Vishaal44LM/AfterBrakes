@@ -1,5 +1,6 @@
-import DeliveryMap from './DeliveryMap';
+import { lazy, Suspense } from 'react';
 import { useDelivery } from '../../context/DeliveryContext';
+const DeliveryMap = lazy(() => import('./DeliveryMap'));
 
 export default function DeliveryMapModal() {
   const {
@@ -35,11 +36,13 @@ export default function DeliveryMapModal() {
 
         {/* Content */}
         <div className="p-4 sm:p-5 overflow-y-auto flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-          <DeliveryMap
-            dealerCoords={activeDealerCoords || undefined}
-            dealerName={activeDealerName || undefined}
-            isExpanded={true}
-          />
+          <Suspense fallback={<div role="status" className="grid h-64 place-items-center text-sm text-gray-300">Loading map…</div>}>
+            <DeliveryMap
+              dealerCoords={activeDealerCoords || undefined}
+              dealerName={activeDealerName || undefined}
+              isExpanded
+            />
+          </Suspense>
         </div>
 
         {/* Footer */}
