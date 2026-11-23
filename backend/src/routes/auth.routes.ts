@@ -4,7 +4,7 @@ import { requestOTP, verifyOTP, getVerifiedEmailForUser, getUserProfileForUser, 
 import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
-import { findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
+import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
 
 const router = Router();
 
@@ -222,6 +222,7 @@ router.delete('/me', async (req, res) => {
 
     deleteUserFromStore(userId, email);
     await purgeDealerAndUserData(userId, email, true);
+    if (email) await clearCustomerWishlist(email);
 
     return res.json({ success: true, message: 'User account deleted successfully' });
   } catch (err) {

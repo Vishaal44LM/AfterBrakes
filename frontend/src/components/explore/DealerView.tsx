@@ -4,6 +4,7 @@ import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
 import { useWishlist } from '../../context/WishlistContext';
 import { getDealerShopMapUrl } from '../../utils/maps';
+import BookedDates from './BookedDates';
 
 export default function DealerView({ 
   dealer, 
@@ -155,16 +156,7 @@ export default function DealerView({
                     <p className="text-[11px] text-gray-400 mb-1">
                       {car.year} • {car.fuelType} • {car.transmission}{car.vehicleType !== 'bike' ? ` • ${(car.hasAc !== false && car.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}
                     </p>
-                    {car.isBooked && (
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 shrink-0">
-                          Booked
-                        </span>
-                        <span className="text-[10px] text-gray-400 truncate">
-                          Available on {car.availableFromText || car.availableFromDate}
-                        </span>
-                      </div>
-                    )}
+                    <BookedDates car={car} />
                   </div>
 
                   <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">

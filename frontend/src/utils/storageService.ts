@@ -13,6 +13,7 @@ const BUCKET_NAME = 'afterbrakes-media';
 export interface CompressionOptions {
   maxDimension?: number;
   quality?: number;
+  allowLocalFallback?: boolean;
 }
 
 /**
@@ -139,6 +140,10 @@ export async function uploadMediaToSupabase(
     } else {
       // Compress and convert to high-efficiency WebP
       uploadBlob = await compressImageToWebP(input, options);
+      if (uploadBlob.type === 'image/jpeg') {
+        fileExtension = 'jpg';
+        contentType = 'image/jpeg';
+      }
     }
 
     const uniqueId = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -166,6 +171,7 @@ export async function uploadMediaToSupabase(
     const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}/${filePath}`;
     return publicUrl;
   } catch (error) {
+    if (options.allowLocalFallback === false) throw error;
     console.warn('[Storage] Supabase upload notice, falling back to local representation:', error);
 
     // Fallback: If network issue occurs, keep user experience uninterrupted

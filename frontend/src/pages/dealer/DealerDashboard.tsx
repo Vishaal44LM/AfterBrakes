@@ -35,7 +35,6 @@ import {
   computeAccurateBookingStatus,
   getDealerBranches,
   switchActiveBranch,
-  syncDealerBranch,
   deleteDealerBranch,
   updateDealerClosedDates,
   type DealerProfile, 
@@ -169,7 +168,7 @@ function DealerVehicleCard({
   onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
-  onUpdateAvailability: (v: VehicleListing, status: 'AVAILABLE' | 'MAINTENANCE') => void;
+  onUpdateAvailability: (v: VehicleListing, status: VehicleListing['availabilityStatus']) => void;
   onUpdateDeliveryOption: (v: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => void;
 }) {
   const [photoIdx, setPhotoIdx] = useState(0);
@@ -291,7 +290,7 @@ function DealerVehicleCard({
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-white cursor-pointer"
                       >
                         <span>Available</span>
-                        {vehicle.availabilityStatus !== 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
+                        {vehicle.availabilityStatus === 'AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                       <button
                         type="button"
@@ -305,6 +304,19 @@ function DealerVehicleCard({
                       >
                         <span>Under Maintenance</span>
                         {vehicle.availabilityStatus === 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUpdateAvailability(vehicle, 'NOT_AVAILABLE');
+                          setShowMenu(false);
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] text-gray-300 hover:text-white"
+                      >
+                        <span>Not Available</span>
+                        {vehicle.availabilityStatus === 'NOT_AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                     </div>
                   )}
@@ -336,9 +348,9 @@ function DealerVehicleCard({
             </div>
 
             {/* Availability Status Badge */}
-            {vehicle.availabilityStatus === 'MAINTENANCE' ? (
+            {vehicle.availabilityStatus !== 'AVAILABLE' ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-800 text-gray-300 border border-gray-700 shrink-0">
-                Maintenance
+                {vehicle.availabilityStatus === 'MAINTENANCE' ? 'Maintenance' : vehicle.availabilityStatus === 'BOOKED' ? 'Booked' : 'Not Available'}
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
@@ -556,7 +568,7 @@ export default function DealerDashboard() {
   const [editPrice, setEditPrice] = useState<number>(0);
   const [editDiscountedPrice, setEditDiscountedPrice] = useState<number>(0);
   const [editDepositAmount, setEditDepositAmount] = useState<number>(0);
-  const [editAvailability, setEditAvailability] = useState<'AVAILABLE' | 'BOOKED' | 'MAINTENANCE'>('AVAILABLE');
+  const [editAvailability, setEditAvailability] = useState<VehicleListing['availabilityStatus']>('AVAILABLE');
   const [editListingStatus, setEditListingStatus] = useState<string>('APPROVED');
   const [editIsSanitized, setEditIsSanitized] = useState<boolean>(true);
   const [editMileagePolicy, setEditMileagePolicy] = useState<'unlimited' | 'limited'>('unlimited');
@@ -604,7 +616,11 @@ export default function DealerDashboard() {
         localStorage.removeItem('ab_active_branch_id');
       }
 
-      const pRes = await getDealerProfile();
+      const [pRes, vList, bList] = await Promise.all([
+        getDealerProfile(),
+        getDealerVehicles(),
+        getDealerBookings(),
+      ]);
       if (pRes.dealer) {
         setProfile(pRes.dealer);
         if (Array.isArray(pRes.dealer.closedDates)) {
@@ -624,11 +640,9 @@ export default function DealerDashboard() {
           } catch {}
         }
       }
-      const vList = await getDealerVehicles();
       setVehicles(vList);
       localStorage.setItem('ab_dealer_vehicles', JSON.stringify(vList));
 
-      const bList = await getDealerBookings();
       // Deduplicate bookings strictly by booking ID/reference so trips never vanish
       const seenBookings = new Set<string>();
       const deduplicatedBookings = bList.filter(b => {
@@ -640,7 +654,7 @@ export default function DealerDashboard() {
       }).map(b => {
         const accurateStatus = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
         if (!b.vehicle) {
-          const match = vList.find(v => v.id === b.vehicleId) || vList[0];
+          const match = vList.find(v => v.id === b.vehicleId);
           if (match) return { ...b, status: accurateStatus, vehicle: match };
         }
         return { ...b, status: accurateStatus };
@@ -659,7 +673,6 @@ export default function DealerDashboard() {
     switchActiveBranch(branch);
     setActiveBranchId(branch.id);
     setProfile(branch);
-    syncDealerBranch(branch);
     loadDashboardData();
   };
 
@@ -760,10 +773,11 @@ export default function DealerDashboard() {
       setEditingVehicle(null);
     } catch (e) {
       console.error('Save vehicle edit error', e);
+      alert('Could not save the listing. Please try again.');
     }
   };
 
-  const handleUpdateAvailability = async (vehicle: VehicleListing, newStatus: 'AVAILABLE' | 'MAINTENANCE') => {
+  const handleUpdateAvailability = async (vehicle: VehicleListing, newStatus: VehicleListing['availabilityStatus']) => {
     try {
       await updateDealerVehicle(vehicle.id, { availabilityStatus: newStatus });
       setVehicles(prev => {
@@ -773,11 +787,7 @@ export default function DealerDashboard() {
       });
     } catch (err) {
       console.error('Failed to update availability status', err);
-      setVehicles(prev => {
-        const next = prev.map(v => v.id === vehicle.id ? { ...v, availabilityStatus: newStatus } : v);
-        localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
-        return next;
-      });
+      alert('Could not update availability. Please try again.');
     }
   };
 
@@ -1282,16 +1292,11 @@ export default function DealerDashboard() {
 
                   return (
                     <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3">
-                      <div className="flex justify-between items-start">
+                      <div className="flex justify-between items-center gap-2">
                         <div>
                           <h3 className="font-bold text-base text-white">
                             {b.vehicle?.manufacturer} {b.vehicle?.model}
                           </h3>
-                          {bookingPlate ? (
-                            <div className="mt-1.5">
-                              <RcPlateBadge plateNumber={bookingPlate} size="sm" />
-                            </div>
-                          ) : null}
                         </div>
                         <div className="flex items-center gap-2">
                           <button
@@ -2118,17 +2123,17 @@ export default function DealerDashboard() {
 
       {/* MODAL: EDIT VEHICLE (SHOWING ALL EDITABLE FIELDS) */}
       {editingVehicle && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-4 animate-in fade-in">
-          <div className="bg-[#1E1E1E] border border-gray-700 rounded-3xl p-5 max-w-sm w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto font-sans [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            <div className="flex justify-between items-center border-b border-gray-800 pb-3">
+        <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/85 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="edit-listing-title" className="bg-[#1E1E1E] border border-gray-700 rounded-2xl max-w-sm w-full max-h-full min-h-0 flex flex-col overflow-hidden shadow-2xl font-sans">
+            <div className="flex shrink-0 justify-between items-center border-b border-gray-800 px-3 py-2.5 sm:px-5">
               <div>
-                <h2 className="text-base font-bold text-white">Edit Listing</h2>
+                <h2 id="edit-listing-title" className="text-base font-bold text-white">Edit Listing</h2>
                 <span className="text-[11px] text-gray-400">Update vehicle specs, rates & status</span>
               </div>
-              <button onClick={() => setEditingVehicle(null)} className="text-gray-400 text-xs px-2 py-1 bg-gray-800 rounded-full hover:text-white">✕</button>
+              <button onClick={() => setEditingVehicle(null)} aria-label="Close Edit Listing" className="text-gray-400 text-xs px-3 py-2 bg-gray-800 rounded-full hover:text-white">✕</button>
             </div>
 
-            <div className="space-y-3">
+            <div className="min-h-0 overflow-y-auto overscroll-contain space-y-3 p-3 sm:p-5">
               {/* Manufacturer & Model */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -2400,6 +2405,20 @@ export default function DealerDashboard() {
                 );
               })()}
 
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                Vehicle Availability
+                <select
+                  value={editAvailability}
+                  onChange={event => setEditAvailability(event.target.value as VehicleListing['availabilityStatus'])}
+                  className="mt-1 w-full rounded-xl border border-gray-700 bg-[#111111] px-3 py-2 text-xs font-normal normal-case text-white"
+                >
+                  <option value="AVAILABLE">Available</option>
+                  <option value="MAINTENANCE">Under Maintenance</option>
+                  <option value="NOT_AVAILABLE">Not Available</option>
+                  {editAvailability === 'BOOKED' && <option value="BOOKED">Booked</option>}
+                </select>
+              </label>
+
               {/* Mileage Policy */}
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mileage Policy</label>
@@ -2440,7 +2459,7 @@ export default function DealerDashboard() {
               )}
             </div>
 
-            <div className="flex gap-2 pt-2 border-t border-gray-800">
+            <div className="flex shrink-0 gap-2 border-t border-gray-800 px-3 py-2.5 sm:px-5">
               <button
                 onClick={() => setEditingVehicle(null)}
                 className="flex-1 py-2.5 bg-[#2A2A2A] text-gray-300 text-xs font-semibold rounded-xl hover:bg-[#333333] transition-colors"

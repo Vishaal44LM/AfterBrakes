@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useWishlist } from '../../context/WishlistContext';
 import { preloadImages } from '../../utils/imagePreload';
+import BookedDates from './BookedDates';
 
 export interface Car {
   id: string;
@@ -34,7 +35,8 @@ export interface Car {
   isSanitized?: boolean;
   sanitizationPolicy?: string;
   isBooked?: boolean;
-  availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  bookedDates?: { startDate: string; endDate: string; startTime?: string; endTime?: string }[];
+  availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;
@@ -90,7 +92,7 @@ export default function CarCard({
     setCurrentImage(prev => (prev === photos.length - 1 ? 0 : prev + 1));
   };
 
-  if (car.availabilityStatus === 'MAINTENANCE') {
+  if (car.availabilityStatus === 'MAINTENANCE' || car.availabilityStatus === 'NOT_AVAILABLE') {
     return null;
   }
 
@@ -184,16 +186,7 @@ export default function CarCard({
           <p className="text-xs text-gray-500 mt-0.5">
             {car.year} • {car.fuelType} • {car.transmission}{car.vehicleType !== 'bike' ? ` • ${(car.hasAc !== false && car.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}
           </p>
-          {car.isBooked && (
-            <div className="flex items-center gap-1.5 mt-1.5">
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 border border-amber-500/30 shrink-0">
-                Booked
-              </span>
-              <span className="text-[11px] text-gray-500 font-medium truncate">
-                Available on {car.availableFromText || car.availableFromDate}
-              </span>
-            </div>
-          )}
+          <BookedDates car={car} />
         </div>
       </div>
 

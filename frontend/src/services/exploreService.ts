@@ -1,4 +1,4 @@
-import { formatDateDDMMYYYY } from '../utils/dateUtils';
+import { rentalBoundary, rentalDatesOverlap } from '../utils/dateUtils';
 import axios from 'axios';
 import type { Car } from '../components/explore/CarCard';
 import { calculateHaversineDistanceKm } from './deliveryService';
@@ -98,32 +98,6 @@ export const searchDealers = async (
     }
   } catch {}
 
-  // Two-way sync: Push any local dealer listings to backend store in background
-  try {
-    const cachedProfile = localStorage.getItem('ab_dealer_profile');
-    const cachedVehicles = localStorage.getItem('ab_dealer_vehicles');
-    if (cachedProfile) {
-      const profile = JSON.parse(cachedProfile);
-      if (profile && (profile.rating === 4.3 || profile.ratingCount === 3)) {
-        profile.rating = 0;
-        profile.ratingCount = 0;
-      }
-      let vehicles = cachedVehicles ? JSON.parse(cachedVehicles) : undefined;
-      if (Array.isArray(vehicles)) {
-        vehicles = vehicles.filter((v: any) => !DEMO_VEHICLE_IDS.has(v.id));
-      }
-      if (profile && (profile.applicationStatus === 'APPROVED' || profile.businessName || profile.id)) {
-        const token = localStorage.getItem('token');
-        axios.post(`${API_URL}/dealer/sync`, { profile, vehicles }, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            ...(profile?.id ? { 'x-dealer-id': profile.id } : {})
-          }
-        }).catch(() => {});
-      }
-    }
-  } catch {}
-
   try {
     const vType = filters?.vehicleType || sessionStorage.getItem('explore_vehicle_type') || localStorage.getItem('ab_search_vehicle_type') || 'cars';
     const response = await axios.get(`${API_URL}/dealers/search`, {
@@ -138,102 +112,8 @@ export const searchDealers = async (
       }
     });
 
-    let results: Dealer[] = Array.isArray(response.data) ? response.data : [];
-
-    // Fallback: If search endpoint returned empty, check public approved dealers
-    if (results.length === 0) {
-      try {
-        const approvedRes = await axios.get(`${API_URL}/dealer/public/approved-dealers`, {
-          params: { startDate, endDate, vehicleType: vType }
-        });
-        if (approvedRes.data?.success && Array.isArray(approvedRes.data.dealers) && approvedRes.data.dealers.length > 0) {
-          results = approvedRes.data.dealers;
-        }
-      } catch {}
-    }
-
-    // Fallback: If still empty, check local dealer storage
-    if (results.length === 0) {
-      const localDealers = getLocalDealersFallback(coords, startDate, endDate);
-      if (localDealers.length > 0) {
-        results = localDealers;
-      }
-    }
-
-    // Comprehensive client-side date collision check:
-    // If startDate and endDate are chosen, cars with overlapping bookings must NOT be shown!
-    if (startDate && endDate) {
-      const sStart = startDate.slice(0, 10);
-      const sEnd = endDate.slice(0, 10);
-
-      // Load client-side active bookings
-      const clientBookings: any[] = [];
-      try {
-        const b1 = localStorage.getItem('ab_bookings');
-        if (b1) clientBookings.push(...JSON.parse(b1));
-        const b2 = localStorage.getItem('ab_dealer_bookings');
-        if (b2) clientBookings.push(...JSON.parse(b2));
-      } catch {}
-
-      results = results
-        .map(dealer => {
-          const availableCars = dealer.cars.map(car => {
-            if (String(car.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return null;
-
-            const conflictBooking = clientBookings.find(b => {
-              if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
-              const matchesCar = b.vehicleId === car.id || b.car?.id === car.id || dealer.cars.length === 1;
-              if (!matchesCar) return false;
-              const bStart = (b.startDate || '').slice(0, 10);
-              const bEnd = (b.endDate || '').slice(0, 10);
-              if (!bStart || !bEnd) return false;
-              return (sStart <= bEnd && sEnd >= bStart);
-            });
-
-            if (conflictBooking) {
-              const formattedAvail = `${formatDateDDMMYYYY(conflictBooking.endDate)}${conflictBooking.endTime ? ` (${conflictBooking.endTime})` : ''}`;
-              return {
-                ...car,
-                isBooked: true,
-                availableFromDate: conflictBooking.endDate,
-                availableFromTime: conflictBooking.endTime || '9:00 PM',
-                availableFromText: formattedAvail
-              };
-            }
-
-            return car;
-          }).filter(Boolean) as Car[];
-
-          return {
-            ...dealer,
-            cars: availableCars,
-            startingPrice: availableCars.length > 0 ? Math.min(...availableCars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay)) : dealer.startingPrice
-          };
-        })
-        .filter(dealer => dealer.cars.length > 0);
-
-      // Filter out dealers who are closed / on leave on any of the selected search dates
-      results = results.filter(dealer => {
-        if (Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
-          const isClosed = dealer.closedDates.some((cd: string) => cd >= sStart && cd <= sEnd);
-          if (isClosed) return false;
-        }
-        return true;
-      });
-    } else {
-      // Even if dates are not chosen, exclude cars under maintenance
-      results = results
-        .map(dealer => {
-          const availableCars = dealer.cars.filter(car => String(car.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE');
-          return {
-            ...dealer,
-            cars: availableCars,
-            startingPrice: availableCars.length > 0 ? Math.min(...availableCars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay)) : dealer.startingPrice
-          };
-        })
-        .filter(dealer => dealer.cars.length > 0);
-    }
-
+    if (!Array.isArray(response.data)) throw new Error('Invalid dealer list');
+    let results: Dealer[] = response.data;
     if (coords && results.length > 0) {
       results = results.map(d => ({
         ...d,
@@ -247,7 +127,7 @@ export const searchDealers = async (
     preloadDealerImages(results);
     return results;
   } catch (error) {
-    const fallback = getLocalDealersFallback(coords, startDate, endDate);
+    const fallback = getLocalDealersFallback(coords, startDate, endDate, filters.startTime, filters.endTime);
     preloadDealerImages(fallback);
     return fallback;
   }
@@ -256,7 +136,9 @@ export const searchDealers = async (
 function getLocalDealersFallback(
   coords?: { lat: number; lng: number },
   startDate?: string,
-  endDate?: string
+  endDate?: string,
+  startTime?: string,
+  endTime?: string
 ): Dealer[] {
   let localResults: Dealer[] = [];
   try {
@@ -325,7 +207,7 @@ function getLocalDealersFallback(
         }
 
         const approvedCars = branchVehicles
-          .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
+          .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && !['MAINTENANCE', 'UNLISTED', 'NOT_AVAILABLE'].includes(String(v.availabilityStatus || '').toUpperCase()))
           .filter(v => {
             const itemType = v.vehicleType || 'car';
             if (vType === 'bikes') return itemType === 'bike';
@@ -333,22 +215,12 @@ function getLocalDealersFallback(
             return true;
           })
           .map(v => {
-            let isBooked = false;
-            let conflictBooking: any = undefined;
-            if (startDate && endDate) {
-              const sStart = startDate.slice(0, 10);
-              const sEnd = endDate.slice(0, 10);
-              conflictBooking = clientBookings.find(b => {
-                if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
-                const matchesCar = b.vehicleId === v.id || branchVehicles.length === 1;
-                if (!matchesCar) return false;
-                const bStart = (b.startDate || '').slice(0, 10);
-                const bEnd = (b.endDate || '').slice(0, 10);
-                if (!bStart || !bEnd) return false;
-                return (sStart <= bEnd && sEnd >= bStart);
-              });
-              isBooked = Boolean(conflictBooking);
-            }
+            const bookedDates = clientBookings
+              .filter(b => !['CANCELLED', 'COMPLETED'].includes(String(b.status).toUpperCase())
+                && (b.vehicleId || b.car?.id) === v.id && b.startDate && b.endDate
+                && rentalBoundary(b.endDate, b.endTime, true) > Date.now())
+              .map(({ startDate, endDate, startTime, endTime }) => ({ startDate, endDate, startTime, endTime }));
+            const isBooked = Boolean(startDate && endDate && bookedDates.some(booking => rentalDatesOverlap({ startDate, endDate, startTime, endTime }, booking)));
             return {
             id: v.id,
             vehicleType: v.vehicleType || 'car',
@@ -378,9 +250,7 @@ function getLocalDealersFallback(
             dealerTimingTo: profile.timingTo || '9:00 PM',
             dealerShopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
             isBooked,
-            availableFromDate: conflictBooking ? conflictBooking.endDate : undefined,
-            availableFromTime: conflictBooking ? (conflictBooking.endTime || '9:00 PM') : undefined,
-            availableFromText: conflictBooking ? `${formatDateDDMMYYYY(conflictBooking.endDate)}${conflictBooking.endTime ? ` (${conflictBooking.endTime})` : ''}` : undefined,
+            bookedDates,
             dealerClosedDates: profile.closedDates || [],
             dealerPhone: profile.phone || profile.identityData?.phone || '',
             dealerEmail: profile.email || profile.officialEmail || '',

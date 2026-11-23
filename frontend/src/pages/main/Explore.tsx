@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
@@ -31,8 +31,6 @@ export default function Explore() {
   const [dealers, setDealers] = useState<Dealer[]>(() => {
     try {
       const raw = sessionStorage.getItem('explore_dealers');
-      const sStart = sessionStorage.getItem('explore_startDate');
-      const sEnd = sessionStorage.getItem('explore_endDate');
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
@@ -42,9 +40,7 @@ export default function Explore() {
       list = list.map((d: any) => ({
         ...d,
         cars: Array.isArray(d.cars) ? d.cars.filter((c: any) => {
-          if (String(c.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return false;
-          if (sStart && sEnd && c.isBooked) return false;
-          return true;
+          return !['MAINTENANCE', 'NOT_AVAILABLE', 'UNLISTED'].includes(String(c.availabilityStatus || '').toUpperCase());
         }) : []
       })).filter((d: any) => d.cars.length > 0);
 
@@ -54,6 +50,7 @@ export default function Explore() {
     }
   });
   const [loading, setLoading] = useState(false);
+  const searchRequest = useRef(0);
   const showSkeleton = useDelayedLoading(loading, 300);
   const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
 
@@ -70,8 +67,9 @@ export default function Explore() {
   // On mount: if user had already searched, refresh silently in background without flickering skeleton
   useEffect(() => {
     if (location && startDate && endDate && hasSearched) {
-      searchDealers(location, startDate, endDate, { ...filters, vehicleType }).then(results => {
-        setDealers(results);
+      const request = ++searchRequest.current;
+      searchDealers(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }).then(results => {
+        if (request === searchRequest.current) setDealers(results);
       }).catch(console.error);
     }
   }, []);
@@ -123,13 +121,14 @@ export default function Explore() {
     }
 
     setLoading(true);
+    const request = ++searchRequest.current;
     try {
-      const results = await searchDealers(loc, start, end, { ...activeFilters, vehicleType: vType }, userCoords);
-      setDealers(results);
+      const results = await searchDealers(loc, start, end, { ...activeFilters, vehicleType: vType, startTime: sTime, endTime: eTime }, userCoords);
+      if (request === searchRequest.current) setDealers(results);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (request === searchRequest.current) setLoading(false);
     }
   };
 
@@ -389,7 +388,7 @@ export default function Explore() {
 
       {selectedDealer && (
         <DealerView 
-          dealer={selectedDealer}
+          dealer={dealers.find(dealer => dealer.id === selectedDealer.id) || selectedDealer}
           onBack={() => setSelectedDealer(null)}
           onCarClick={(car) => setDetailCar(car)}
         />

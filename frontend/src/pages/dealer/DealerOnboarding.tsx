@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import DealerLocationMap from '../../components/dealer/DealerLocationMap';
+import VehiclePhotoPicker from '../../components/dealer/VehiclePhotoPicker';
 import {
   searchDeliveryLocations,
   reverseGeocodeDetails,
@@ -276,6 +277,7 @@ export default function DealerOnboarding() {
 
   // Cars state
   const [totalCarsCount, setTotalCarsCount] = useState<number>(1);
+  const [uploadingVehiclePhotos, setUploadingVehiclePhotos] = useState(false);
   const [currentCarIndex, setCurrentCarIndex] = useState<number>(0);
   const [carsList, setCarsList] = useState<VehicleFormData[]>([{ ...DEFAULT_CAR }]);
 
@@ -565,42 +567,6 @@ export default function DealerOnboarding() {
       // Synchronously purge storage and fire background cleanup, then instantly navigate
       discardOnboardingDraft();
       navigate('/profile');
-    }
-  };
-
-  // Upload vehicle photo or RC document (auto-resizes to WebP or uploads native PDF directly to Supabase)
-  const handleFileUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-    callback: (url: string) => void,
-    folder: 'vehicles' | 'shops' | 'documents' = 'vehicles'
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 25 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 25MB limit. Please choose a smaller file.');
-      return;
-    }
-
-    const validTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-    if (!validTypes.includes(file.type) && !file.name.match(/\.(pdf|png|jpe?g|webp)$/i)) {
-      setErrorMessage('Please upload a valid image or PDF document.');
-      return;
-    }
-
-    try {
-      setErrorMessage('');
-      const publicUrl = await uploadMediaToSupabase(file, folder);
-      callback(publicUrl);
-    } catch (err) {
-      console.warn('Upload error, fallback:', err);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) callback(event.target.result as string);
-      };
-      reader.readAsDataURL(file);
-    } finally {
-      e.target.value = '';
     }
   };
 
@@ -929,6 +895,7 @@ export default function DealerOnboarding() {
 
   // Handle Step 5: Submit / List Vehicle (Car or Bike)
   const handleListVehicle = async () => {
+    if (uploadingVehiclePhotos) return;
     const isBike = activeFleetTab === 'bike' || fleetCategory === 'bikes';
 
     if (isBike) {
@@ -1877,48 +1844,19 @@ export default function DealerOnboarding() {
                       <h1 className="text-2xl font-bold text-white tracking-tight">Vehicle details & photos</h1>
                     </div>
 
-                    {/* Bike Photos Carousel */}
-                    <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('bikePhotos') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'}`}>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-white">Vehicle Photos * ({currentBike.photos.length}/10)</span>
-                        <span className="text-[10px] text-gray-400">4+ recommended</span>
-                      </div>
-
-                      <div className="flex gap-2 overflow-x-auto pb-2">
-                        {currentBike.photos.map((p, idx) => (
-                          <div key={idx} className="relative w-24 h-20 rounded-xl overflow-hidden shrink-0 border border-gray-700">
-                            <img src={p} alt="Bike" className="w-full h-full object-cover" />
-                            <button
-                              type="button"
-                              onClick={() => updateCurrentBike({ photos: currentBike.photos.filter((_, i) => i !== idx) })}
-                              className="absolute top-1 right-1 bg-black/80 hover:bg-black rounded-full w-5 h-5 flex items-center justify-center text-[10px] text-white"
-                              title="Remove photo"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))}
-
-                        {currentBike.photos.length < 10 && (
-                          <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
-                            <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <line x1="12" y1="5" x2="12" y2="19" />
-                              <line x1="5" y1="12" x2="19" y2="12" />
-                            </svg>
-                            <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => handleFileUpload(e, (url) => {
-                                updateCurrentBike({ photos: [...currentBike.photos, url] });
-                                clearInvalidField('bikePhotos');
-                              })}
-                              className="hidden"
-                            />
-                          </label>
-                        )}
-                      </div>
-                    </div>
+                    <VehiclePhotoPicker
+                      key={`bike-${currentBikeIndex}`}
+                      photos={currentBike.photos}
+                      invalid={invalidFields.has('bikePhotos')}
+                      onBusyChange={setUploadingVehiclePhotos}
+                      onRemove={index => updateCurrentBike({ photos: currentBike.photos.filter((_, photoIndex) => photoIndex !== index) })}
+                      onUpload={urls => {
+                        setBikesList(previous => previous.map((item, index) => index === currentBikeIndex
+                          ? { ...item, photos: [...item.photos, ...urls].slice(0, 10) }
+                          : item));
+                        clearInvalidField('bikePhotos');
+                      }}
+                    />
 
                     {/* Bike Specifications */}
                     <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
@@ -2319,48 +2257,19 @@ export default function DealerOnboarding() {
                       <h1 className="text-2xl font-bold text-white tracking-tight">Vehicle details & photos</h1>
                     </div>
 
-                    {/* Photos Upload Carousel / List */}
-                    <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('carPhotos') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'}`}>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-white">Vehicle Photos * ({currentCar.photos.length}/10)</span>
-                        <span className="text-[10px] text-gray-400">4+ recommended</span>
-                      </div>
-
-                      <div className="flex gap-2 overflow-x-auto pb-2">
-                        {currentCar.photos.map((p, idx) => (
-                          <div key={idx} className="relative w-24 h-20 rounded-xl overflow-hidden shrink-0 border border-gray-700">
-                            <img src={p} alt="Car" className="w-full h-full object-cover" />
-                            <button
-                              type="button"
-                              onClick={() => updateCurrentCar({ photos: currentCar.photos.filter((_, i) => i !== idx) })}
-                              className="absolute top-1 right-1 bg-black/80 hover:bg-black rounded-full w-5 h-5 flex items-center justify-center text-[10px] text-white"
-                              title="Remove photo"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))}
-
-                        {currentCar.photos.length < 10 && (
-                          <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
-                            <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <line x1="12" y1="5" x2="12" y2="19" />
-                              <line x1="5" y1="12" x2="19" y2="12" />
-                            </svg>
-                            <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => handleFileUpload(e, (url) => {
-                                updateCurrentCar({ photos: [...currentCar.photos, url] });
-                                clearInvalidField('carPhotos');
-                              })}
-                              className="hidden"
-                            />
-                          </label>
-                        )}
-                      </div>
-                    </div>
+                    <VehiclePhotoPicker
+                      key={`car-${currentCarIndex}`}
+                      photos={currentCar.photos}
+                      invalid={invalidFields.has('carPhotos')}
+                      onBusyChange={setUploadingVehiclePhotos}
+                      onRemove={index => updateCurrentCar({ photos: currentCar.photos.filter((_, photoIndex) => photoIndex !== index) })}
+                      onUpload={urls => {
+                        setCarsList(previous => previous.map((item, index) => index === currentCarIndex
+                          ? { ...item, photos: [...item.photos, ...urls].slice(0, 10) }
+                          : item));
+                        clearInvalidField('carPhotos');
+                      }}
+                    />
 
                     {/* Car Vehicle Specifications */}
                     <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
@@ -3016,7 +2925,7 @@ export default function DealerOnboarding() {
             {currentStep === 5 && !isEditMode && (
               <button
                 type="button"
-                disabled={isSubmitting || (!isFleetSelected && !fleetCategory)}
+                disabled={isSubmitting || uploadingVehiclePhotos || (!isFleetSelected && !fleetCategory)}
                 onClick={() => {
                   if (!isFleetSelected) {
                     if (!fleetCategory) return;
@@ -3031,7 +2940,9 @@ export default function DealerOnboarding() {
                 }}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >
-                {isSubmitting
+                {uploadingVehiclePhotos
+                  ? 'Uploading photos…'
+                  : isSubmitting
                   ? 'Listing...'
                   : !isFleetSelected
                     ? 'Continue'

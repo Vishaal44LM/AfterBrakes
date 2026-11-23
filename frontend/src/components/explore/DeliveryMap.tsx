@@ -634,12 +634,12 @@ export default function DeliveryMap({
     <div className="w-full flex flex-col font-sans">
       {/* Tab Switcher: Delivery vs Return Pickup */}
       <div className="mb-3">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex bg-[#2A2A2A] p-1 rounded-xl border border-gray-700/80">
+        <div className="mb-3 flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex w-full bg-[#2A2A2A] p-1 rounded-xl border border-gray-700/80 sm:w-auto">
             <button
               type="button"
               onClick={() => setActiveMapTab('delivery')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`flex-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all sm:px-3.5 ${
                 activeMapTab === 'delivery'
                   ? 'bg-[#2B5CE0] text-white'
                   : 'text-gray-400 hover:text-white'
@@ -655,7 +655,7 @@ export default function DeliveryMap({
                 }
                 setActiveMapTab('pickup');
               }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`flex-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all sm:px-3.5 ${
                 activeMapTab === 'pickup'
                   ? 'bg-[#2B5CE0] text-white'
                   : 'text-gray-400 hover:text-white'
@@ -666,7 +666,7 @@ export default function DeliveryMap({
           </div>
 
           {/* Same as Delivery Checkbox */}
-          <label className="flex items-center gap-1.5 cursor-pointer text-xs text-gray-300 select-none">
+          <label className="flex min-h-8 items-center gap-2 px-1 cursor-pointer text-xs text-gray-300 select-none">
             <input
               type="checkbox"
               checked={sameAsDelivery}
@@ -676,7 +676,7 @@ export default function DeliveryMap({
                   setActiveMapTab('delivery');
                 }
               }}
-              className="w-3.5 h-3.5 rounded border-gray-600 bg-gray-800 text-[#2B5CE0] focus:ring-[#2B5CE0]"
+              className="h-4 w-4 shrink-0 accent-[#2B5CE0]"
             />
             <span className="text-[11px] font-medium text-gray-300">Same for pickup</span>
           </label>

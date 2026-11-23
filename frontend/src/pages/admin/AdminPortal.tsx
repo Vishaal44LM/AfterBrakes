@@ -73,6 +73,7 @@ interface AdminInvoice {
   hasDelivery: boolean;
   deliveryAddress?: string;
   status: string;
+  paymentStatus?: 'PAID' | 'PENDING' | 'FAILED';
   createdAt: string;
 }
 
@@ -293,7 +294,8 @@ export default function AdminPortal() {
       hasDelivery: inv.hasDelivery,
       deliveryLocation: { address: inv.deliveryAddress || '' },
       pickupLocation: { address: '' },
-      status: inv.status
+      status: inv.status,
+      paymentStatus: inv.paymentStatus
     };
   };
 

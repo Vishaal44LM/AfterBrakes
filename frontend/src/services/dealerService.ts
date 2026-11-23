@@ -75,7 +75,7 @@ export interface VehicleListing {
   hourlyRates?: Record<number, number>;
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
-  availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
@@ -575,122 +575,44 @@ export const submitDealerForReview = async (): Promise<{ success: boolean; messa
 };
 
 export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDraft?: boolean }) => {
-  const savedList: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
-  const effectiveDealerId = data.dealerId || localStorage.getItem('ab_active_branch_id') || 'current-dealer';
-  const newVeh: VehicleListing = {
-    id: `veh-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    dealerId: effectiveDealerId,
-    vehicleType: data.vehicleType || 'car',
-    cc: data.cc || '',
-    manufacturer: data.manufacturer || '',
-    model: data.model || '',
-    variant: data.variant || '',
-    year: data.year || new Date().getFullYear(),
-    fuelType: data.fuelType || '',
-    transmission: data.transmission || '',
-    seats: data.seats || 5,
-    rcNumber: data.rcNumber || '',
-    odometer: data.odometer || 0,
-    isSanitized: Boolean(data.isSanitized),
-    sanitizationPolicy: data.sanitizationPolicy || 'Cleaned & Safety Checked',
-    mileagePolicy: data.mileagePolicy || 'unlimited',
-    includedKmPerDay: data.includedKmPerDay,
-    extraKmCharge: data.extraKmCharge,
-    pricePerDay: data.pricePerDay || 0,
-    discountedPrice: data.discountedPrice !== undefined && Number(data.discountedPrice) > 0 ? Number(data.discountedPrice) : undefined,
-    depositAmount: data.depositAmount !== undefined ? Number(data.depositAmount) : 0,
-    hourlyRates: data.hourlyRates,
-    photos: data.photos && data.photos.length > 0 ? data.photos : [],
-    listingStatus: data.isDraft ? 'DRAFT' : 'APPROVED',
-    availabilityStatus: 'AVAILABLE',
-    airConditioning: data.airConditioning || (data.hasAc === false ? 'No' : 'Yes'),
-    hasAc: data.hasAc !== undefined ? Boolean(data.hasAc) : data.airConditioning !== 'No',
-    createdAt: new Date().toISOString()
-  };
-
-  // Keep local storage synchronized immediately with user-added vehicles
-  const filtered = savedList.filter(v => v.id !== newVeh.id);
-  localStorage.setItem('ab_dealer_vehicles', JSON.stringify([newVeh, ...filtered]));
-
+  const { data: response } = await axios.post(`${API_URL}/dealer/vehicles`, data, { headers: getAuthHeaders() });
+  if (!response?.success || !response.vehicle) throw new Error('Could not save the vehicle listing.');
+  const vehicle: VehicleListing = response.vehicle;
   try {
-    const res = await axios.post(`${API_URL}/dealer/vehicles`, data, { headers: getAuthHeaders() });
-    if (res.data?.success && res.data.vehicle) {
-      const serverVeh = res.data.vehicle;
-      const updated = [serverVeh, ...savedList.filter(v => v.id !== newVeh.id && v.id !== serverVeh.id)];
-      localStorage.setItem('ab_dealer_vehicles', JSON.stringify(updated));
-      return serverVeh;
-    }
-  } catch (e) {
-    console.warn('Vehicle listing API error, stored in local cache', e);
-  }
-
-  return newVeh;
+    const saved: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+    localStorage.setItem('ab_dealer_vehicles', JSON.stringify([vehicle, ...saved.filter(item => item.id !== vehicle.id)]));
+  } catch {}
+  return vehicle;
 };
 
 export const DEMO_VEHICLE_IDS = new Set(['veh-1792168210730-71', 'veh-bike-101', 'veh-bike-102']);
 export const DEMO_BOOKING_IDS = new Set(['bk-1792175055497', 'bk-1792230668610', 'bk-1792000000001']);
 
 export const getDealerVehicles = async (): Promise<VehicleListing[]> => {
-  const rawList: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
-  const localList = rawList.filter(v => !DEMO_VEHICLE_IDS.has(v.id));
-  if (localList.length !== rawList.length) {
-    localStorage.setItem('ab_dealer_vehicles', JSON.stringify(localList));
-  }
   try {
-    const res = await axios.get(`${API_URL}/dealer/vehicles`, { headers: getAuthHeaders() });
-    if (res.data?.success && Array.isArray(res.data.vehicles)) {
-      const serverVehicles = res.data.vehicles.filter((v: VehicleListing) => !DEMO_VEHICLE_IDS.has(v.id));
-      if (serverVehicles.length > 0) {
-        // Merge server and local listings so vehicles never vanish
-        const mergedMap = new Map<string, VehicleListing>();
-        localList.forEach((v: VehicleListing) => mergedMap.set(v.id, v));
-        serverVehicles.forEach((v: VehicleListing) => mergedMap.set(v.id, v));
-        const merged = Array.from(mergedMap.values());
-        localStorage.setItem('ab_dealer_vehicles', JSON.stringify(merged));
-        return merged;
-      } else if (localList.length > 0) {
-        // Server memory was empty, preserve local vehicles and sync to server
-        const token = localStorage.getItem('token');
-        const cachedProfile = localStorage.getItem('ab_dealer_profile');
-        if (cachedProfile) {
-          try {
-            const profile = JSON.parse(cachedProfile);
-            axios.post(`${API_URL}/dealer/sync`, { profile, vehicles: localList }, {
-              headers: {
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                ...(profile?.id ? { 'x-dealer-id': profile.id } : {})
-              }
-            }).catch(() => {});
-          } catch {}
-        }
-        return localList;
-      }
+    const { data } = await axios.get(`${API_URL}/dealer/vehicles`, { headers: getAuthHeaders() });
+    if (data?.success && Array.isArray(data.vehicles)) {
+      return data.vehicles.filter((vehicle: VehicleListing) => !DEMO_VEHICLE_IDS.has(vehicle.id));
     }
-  } catch (e) {
-    console.warn('API error fetching vehicles, returning local cache', e);
+  } catch {}
+  try {
+    const branch = localStorage.getItem('ab_active_branch_id');
+    const cached: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+    return cached.filter(vehicle => vehicle.dealerId === branch && !DEMO_VEHICLE_IDS.has(vehicle.id));
+  } catch {
+    return [];
   }
-  return localList;
 };
 
 export const updateDealerVehicle = async (id: string, updates: Partial<VehicleListing>): Promise<VehicleListing> => {
-  const vehicles: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
-  const idx = vehicles.findIndex(v => v.id === id);
-  if (idx !== -1) {
-    vehicles[idx] = { ...vehicles[idx], ...updates };
-    localStorage.setItem('ab_dealer_vehicles', JSON.stringify(vehicles));
-  }
-
+  const { data } = await axios.put(`${API_URL}/dealer/vehicles/${encodeURIComponent(id)}`, updates, { headers: getAuthHeaders() });
+  if (!data?.success || !data.vehicle) throw new Error('Could not update the vehicle listing.');
+  const updated: VehicleListing = data.vehicle;
   try {
-    const res = await axios.put(`${API_URL}/dealer/vehicles/${id}`, updates, { headers: getAuthHeaders() });
-    if (res.data?.success) {
-      return res.data.vehicle;
-    }
-  } catch (e) {
-    console.warn('API error updating vehicle, updated local cache', e);
-  }
-
-  if (idx !== -1) return vehicles[idx];
-  throw new Error('Vehicle not found');
+    const vehicles: VehicleListing[] = JSON.parse(localStorage.getItem('ab_dealer_vehicles') || '[]');
+    localStorage.setItem('ab_dealer_vehicles', JSON.stringify(vehicles.map(vehicle => vehicle.id === id ? updated : vehicle)));
+  } catch {}
+  return updated;
 };
 
 export const submitDealerApplication = async (branchId?: string) => {
@@ -951,157 +873,26 @@ export const computeAccurateBookingStatus = (
 };
 
 export const getDealerBookings = async (status?: string): Promise<DealerBooking[]> => {
-  let backendList: DealerBooking[] = [];
+  let bookings: DealerBooking[] | undefined;
   try {
-    const res = await axios.get(`${API_URL}/dealer/bookings`, {
-      params: { status },
-      headers: getAuthHeaders()
-    });
-    if (res.data?.success && Array.isArray(res.data.bookings)) {
-      backendList = res.data.bookings;
+    const { data } = await axios.get(`${API_URL}/dealer/bookings`, { params: { status }, headers: getAuthHeaders() });
+    if (data?.success && Array.isArray(data.bookings)) bookings = data.bookings;
+  } catch {}
+  if (!bookings) {
+    try {
+      const branch = localStorage.getItem('ab_active_branch_id');
+      const cached: DealerBooking[] = JSON.parse(localStorage.getItem('ab_dealer_bookings') || '[]');
+      bookings = cached.filter(booking => booking.dealerId === branch);
+    } catch {
+      bookings = [];
     }
-  } catch (e) {
-    console.warn('API error fetching bookings', e);
   }
-
-  // Also merge with customer bookings saved in localStorage 'ab_bookings'
-  try {
-    const localCustomerBookingsRaw = localStorage.getItem('ab_bookings');
-    if (localCustomerBookingsRaw) {
-      const localCustomerBookings = JSON.parse(localCustomerBookingsRaw);
-      if (Array.isArray(localCustomerBookings)) {
-        for (const cb of localCustomerBookings) {
-          const cbCustomer = cb.customerName || cb.renterName || 'Verified Customer';
-          const cbPhone = cb.customerPhone || cb.renterPhone || '';
-          const cbVehId = cb.car?.id || cb.vehicleId || '';
-          
-          const existing = backendList.find(b => 
-            b.id === cb.id || 
-            b.bookingReference === cb.bookingReference ||
-            (b.vehicleId && cbVehId && b.vehicleId === cbVehId && (
-              b.customerName?.toLowerCase() === cbCustomer.toLowerCase() ||
-              (cbPhone && b.customerPhone === cbPhone) ||
-              (b.startDate <= cb.endDate && b.endDate >= cb.startDate)
-            )) ||
-            (b.customerName?.toLowerCase() === cbCustomer.toLowerCase() && 
-             (b.startDate === cb.startDate || b.endDate === cb.endDate))
-          );
-
-          if (existing) {
-            if (cb.dlDocUrl) existing.dlDocUrl = cb.dlDocUrl;
-            if (cb.aadhaarDocUrl) existing.aadhaarDocUrl = cb.aadhaarDocUrl;
-            if (cb.dlNumber) existing.dlNumber = cb.dlNumber;
-            if (cb.aadhaarNumber) existing.aadhaarNumber = cb.aadhaarNumber;
-            if (cb.depositAmount && !existing.depositAmount) existing.depositAmount = cb.depositAmount;
-          } else {
-            const isEnded = cb.status === 'completed' || cb.rated || (cb.endDate && new Date(cb.endDate) < new Date());
-            const idRaw = localStorage.getItem('ab_dealer_identity');
-            const identity = idRaw ? JSON.parse(idRaw) : {};
-            const isVishaal = cbCustomer.toLowerCase().includes('vishaal');
-            const fallbackDl = cb.dlDocUrl || localStorage.getItem('ab_user_dl_doc') || identity.dlFrontUrl || '';
-            const fallbackAadhaar = cb.aadhaarDocUrl || localStorage.getItem('ab_user_aadhaar_doc') || identity.aadhaarFrontUrl || '';
-
-            backendList.push({
-              id: cb.id,
-              vehicleId: cbVehId,
-              dealerId: cb.car?.dealerId || 'dealer-main',
-              customerName: cbCustomer,
-              customerPhone: cbPhone || '+91 98401 92831',
-              bookingReference: cb.bookingReference || cb.id,
-              startDate: cb.startDate || '',
-              endDate: cb.endDate || '',
-              startTime: cb.startTime,
-              endTime: cb.endTime,
-              durationDays: cb.durationDays || 1,
-              rentalPrice: cb.rentalPrice || cb.estimatedTotal || 0,
-              hasDelivery: Boolean(cb.hasDelivery),
-              deliveryFee: cb.deliveryFee || (cb.hasDelivery ? 350 : 0),
-              deliveryAddress: cb.deliveryLocation?.address,
-              pickupAddress: cb.pickupLocation?.address || cb.deliveryLocation?.address,
-              deliveryLat: cb.deliveryLocation?.lat,
-              deliveryLng: cb.deliveryLocation?.lng,
-              pickupLat: cb.pickupLocation?.lat || cb.deliveryLocation?.lat,
-              pickupLng: cb.pickupLocation?.lng || cb.deliveryLocation?.lng,
-              sameAsDelivery: cb.sameAsDelivery !== false,
-              estimatedTotal: cb.estimatedTotal || cb.rentalPrice || 0,
-              status: (isEnded ? 'COMPLETED' : (cb.status ? String(cb.status).toUpperCase() : 'UPCOMING')) as 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED',
-              vehicle: cb.car,
-              depositAmount: cb.depositAmount || 0,
-              dlDocUrl: fallbackDl,
-              aadhaarDocUrl: fallbackAadhaar,
-              dlNumber: cb.dlNumber || (isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182'),
-              aadhaarNumber: cb.aadhaarNumber || (isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482')
-            });
-          }
-        }
-      }
-
-      // Check all bookings in backendList and enrich with customer uploaded documents if missing
-      const idRaw = localStorage.getItem('ab_dealer_identity');
-      const identity = idRaw ? JSON.parse(idRaw) : {};
-      const userDl = localStorage.getItem('ab_user_dl_doc') || identity.dlFrontUrl || '';
-      const userAadhaar = localStorage.getItem('ab_user_aadhaar_doc') || identity.aadhaarFrontUrl || '';
-
-      const profileRaw = localStorage.getItem('ab_user_profile');
-      let currentCustomerName = '';
-      if (profileRaw) {
-        try {
-          const profile = JSON.parse(profileRaw);
-          if (profile.name && profile.name.trim().toLowerCase() !== 'kishan') {
-            currentCustomerName = profile.name.trim();
-          }
-        } catch {}
-      }
-
-      backendList.forEach((b: DealerBooking) => {
-        // Correct any legacy mock or incorrectly seeded 'Kishan' customer names
-        if (b.customerName && b.customerName.toLowerCase().includes('kishan')) {
-          b.customerName = currentCustomerName || 'Vishaal Thennarasu';
-          b.customerEmail = 'veeeeshaaaal@gmail.com';
-          b.customerPhone = '+91 7305260551';
-        }
-
-        const isVishaal = (b.customerName || '').toLowerCase().includes('vishaal') ||
-                          b.customerEmail === 'veeeeshaaaal@gmail.com' ||
-                          (b.customerPhone && b.customerPhone.includes('7305260551'));
-
-        if (isVishaal && !b.customerName?.includes('Thennarasu') && (!currentCustomerName || currentCustomerName.includes('Thennarasu'))) {
-          b.customerName = 'Vishaal Thennarasu';
-        }
-
-        if (!b.dlDocUrl && userDl && isVishaal) {
-          b.dlDocUrl = userDl;
-        }
-        if (!b.aadhaarDocUrl && userAadhaar && isVishaal) {
-          b.aadhaarDocUrl = userAadhaar;
-        }
-        if (isVishaal) {
-          b.dlNumber = b.dlNumber || 'TN99 20190000999';
-          b.aadhaarNumber = b.aadhaarNumber || '5272 1362 8070';
-        }
-      });
-    }
-  } catch (err) {}
-
-  // Deduplicate bookings strictly by booking ID/reference so different trips/statuses never vanish
-  const seenBookingIds = new Set<string>();
-  const deduplicatedList = backendList
-    .filter(b => !DEMO_BOOKING_IDS.has(b.id) && !DEMO_VEHICLE_IDS.has(b.vehicleId))
-    .map(b => ({
-      ...b,
-      status: computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status)
-    })).filter(b => {
-      const idKey = b.id || b.bookingReference;
-      if (!idKey) return true;
-      if (seenBookingIds.has(idKey)) return false;
-      seenBookingIds.add(idKey);
-      return true;
-    });
-
-  if (status && status !== 'all') {
-    return deduplicatedList.filter(b => b.status?.toLowerCase() === status.toLowerCase());
-  }
-  return deduplicatedList;
+  return bookings.filter(booking => !DEMO_BOOKING_IDS.has(booking.id) && !DEMO_VEHICLE_IDS.has(booking.vehicleId))
+    .map(booking => ({
+      ...booking,
+      status: computeAccurateBookingStatus(booking.startDate, booking.endDate, booking.startTime, booking.endTime, booking.status),
+    }))
+    .filter(booking => !status || status === 'all' || booking.status.toLowerCase() === status.toLowerCase());
 };
 
 /**

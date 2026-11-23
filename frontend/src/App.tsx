@@ -144,7 +144,7 @@ function App() {
             const d = dealerData?.dealer || authData.dealer;
             localStorage.setItem('ab_dealer_profile', JSON.stringify(d));
             if (d.shopPhoto) localStorage.setItem('ab_dealer_shop_photo', d.shopPhoto);
-            if (d.id) localStorage.setItem('ab_active_branch_id', d.id);
+            if (d.id && !localStorage.getItem('ab_active_branch_id')) localStorage.setItem('ab_active_branch_id', d.id);
           } else if (isPending && (dealerData?.dealer || authData.dealer)) {
             const d = dealerData?.dealer || authData.dealer;
             localStorage.setItem('ab_dealer_profile', JSON.stringify({ ...d, applicationStatus: 'PENDING_REVIEW' }));

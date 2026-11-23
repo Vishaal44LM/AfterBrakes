@@ -6,7 +6,7 @@ import {
   memoryVehicles, 
   memoryBookings, 
   saveStoreToDisk,
-  loadStoreFromDisk,
+  refreshMarketplace,
   InMemoryDealer,
   InMemoryBooking
 } from './dealer.routes';
@@ -66,7 +66,7 @@ router.get('/me', (req: Request, res: Response) => {
  */
 router.get('/stats', async (req: Request, res: Response) => {
   try {
-    loadStoreFromDisk();
+    await refreshMarketplace();
     let totalDealers = 0;
     let pendingDealers = 0;
     let approvedDealers = 0;
@@ -146,7 +146,7 @@ router.get('/stats', async (req: Request, res: Response) => {
  */
 router.get('/dealers', async (req: Request, res: Response) => {
   try {
-    loadStoreFromDisk();
+    await refreshMarketplace();
     const dealerMap = new Map<string, any>();
 
     // 1. Fetch from PostgreSQL Prisma with rapid timeout protection
@@ -293,7 +293,7 @@ router.post('/dealers/:dealerId/approve', async (req: Request, res: Response) =>
       d.rejectionReason = undefined;
       d.updatedAt = new Date().toISOString();
       memoryDealers.set(dealerId, d);
-      saveStoreToDisk();
+      await saveStoreToDisk();
       updated = true;
     }
 
@@ -350,7 +350,7 @@ router.post('/dealers/:dealerId/reject', async (req: Request, res: Response) => 
       d.rejectionReason = reason;
       d.updatedAt = new Date().toISOString();
       memoryDealers.set(dealerId, d);
-      saveStoreToDisk();
+      await saveStoreToDisk();
       updated = true;
     }
 
@@ -393,7 +393,7 @@ router.post('/dealers/:dealerId/reject', async (req: Request, res: Response) => 
  */
 router.get('/customers', async (req: Request, res: Response) => {
   try {
-    loadStoreFromDisk();
+    await refreshMarketplace();
     const customersMap = new Map<string, any>();
 
     // 1. Prisma DB Users with rapid timeout protection
@@ -452,7 +452,7 @@ router.get('/customers', async (req: Request, res: Response) => {
  */
 router.get('/invoices', async (req: Request, res: Response) => {
   try {
-    loadStoreFromDisk();
+    await refreshMarketplace();
     const invoicesMap = new Map<string, any>();
 
     // 1. Prisma DB Bookings with rapid timeout protection
@@ -529,6 +529,7 @@ router.get('/invoices', async (req: Request, res: Response) => {
         hasDelivery: Boolean(b.deliveryAddress),
         deliveryAddress: b.deliveryAddress || '',
         status: b.status || 'UPCOMING',
+        paymentStatus: b.paymentStatus,
         createdAt: b.createdAt || new Date().toISOString()
       });
     }

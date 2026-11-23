@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import fs from 'fs';
 import path from 'path';
@@ -7,6 +8,10 @@ import { processDocumentOCR, validateDLNumber, validateAadhaarNumber } from '../
 import { sendInvoiceEmail } from '../utils/email';
 import { addCashfreeBeneficiary } from '../services/cashfreePayout.service';
 import { createCashfreePGOrder } from '../services/cashfreePG.service';
+import { deleteWishlistRecords, readLegacyMarketplaceRecords, readMarketplaceRecords, readWishlistRecords, reserveMarketplaceVehicle, seedMarketplaceRecords, usesMarketplaceDatabase, writeMarketplaceChanges } from '../utils/marketplaceRecords';
+import type { MarketplaceChange, MarketplaceRecord } from '../utils/marketplaceRecords';
+import { rentalBoundary, rentalDatesOverlap } from '../utils/rentalDates';
+import type { RentalDates } from '../utils/rentalDates';
 
 const router = Router();
 
@@ -83,7 +88,7 @@ export interface InMemoryVehicle {
   hourlyRates?: Record<number, number>;
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
-  availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
@@ -131,6 +136,9 @@ export interface InMemoryBooking {
   paymentStatus?: 'PAID' | 'PENDING' | 'FAILED';
   paymentId?: string;
   cashfreeBeneficiaryId?: string;
+  vehicleSnapshot?: object;
+  isHourly?: boolean;
+  hoursCount?: number;
 }
 
 export const memoryDealers = new Map<string, InMemoryDealer>();
@@ -182,7 +190,7 @@ export const loadStoreFromDisk = () => {
   }
 };
 
-export const saveStoreToDisk = () => {
+const writeLocalStore = () => {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -214,6 +222,106 @@ export const saveStoreToDisk = () => {
 
 // Initialize from disk
 loadStoreFromDisk();
+
+function currentMarketplaceRecords(): MarketplaceRecord[] {
+  return [
+    ...Array.from(memoryDealers, ([id, data]) => ({ scope: 'dealer' as const, id, data })),
+    ...Array.from(memoryVehicles, ([id, data]) => ({ scope: 'vehicle' as const, id, data })),
+    ...Array.from(memoryBookings, ([id, data]) => ({ scope: 'booking' as const, id, data })),
+  ];
+}
+
+const recordKey = ({ scope, id }: { scope: string; id: string }) => `${scope}:${id}`;
+let persisted = new Map<string, { record: MarketplaceRecord; json: string }>();
+let lastRefresh = 0;
+let version = 0;
+let refresh: Promise<void> | undefined;
+let writeQueue = Promise.resolve();
+
+export async function refreshMarketplace() {
+  if (!usesMarketplaceDatabase || Date.now() - lastRefresh < 2000) return;
+  refresh ??= (async () => {
+    await writeQueue;
+    const revision = version;
+    let records = await readMarketplaceRecords();
+    if (lastRefresh === 0 && records.length === 0) {
+      const legacy = await readLegacyMarketplaceRecords();
+      const initial = new Map([...legacy, ...currentMarketplaceRecords()].map(record => [recordKey(record), record]));
+      await seedMarketplaceRecords(Array.from(initial.values()));
+      records = await readMarketplaceRecords();
+    }
+    if (revision !== version) return;
+    memoryDealers.clear();
+    memoryVehicles.clear();
+    memoryBookings.clear();
+    for (const { scope, id, data } of records) {
+      if (scope === 'dealer') memoryDealers.set(id, data as InMemoryDealer);
+      if (scope === 'vehicle') memoryVehicles.set(id, data as InMemoryVehicle);
+      if (scope === 'booking') memoryBookings.set(id, data as InMemoryBooking);
+    }
+    persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
+    lastRefresh = Date.now();
+  })().catch(error => {
+    console.warn('[Marketplace] Could not refresh PostgreSQL state:', error?.message);
+  }).finally(() => {
+    refresh = undefined;
+  });
+  // Warm requests use the current state while the snapshot refreshes.
+  if (!lastRefresh) await refresh;
+}
+
+export function saveStoreToDisk() {
+  if (!usesMarketplaceDatabase) {
+    writeLocalStore();
+    return Promise.resolve();
+  }
+  version++;
+  const write = writeQueue.then(async () => {
+    const records = currentMarketplaceRecords();
+    const next = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
+    const changes: MarketplaceChange[] = [];
+    for (const [key, entry] of next) {
+      if (persisted.get(key)?.json !== entry.json) changes.push(entry.record);
+    }
+    for (const [key, { record }] of persisted) {
+      if (!next.has(key)) changes.push({ scope: record.scope, id: record.id, data: null });
+    }
+    await writeMarketplaceChanges(changes);
+    for (const change of changes) {
+      const key = recordKey(change);
+      const saved = next.get(key);
+      if (saved) persisted.set(key, saved);
+      else persisted.delete(key);
+    }
+    setImmediate(writeLocalStore);
+  });
+  writeQueue = write.catch(error => {
+    console.warn('[Marketplace] Could not save PostgreSQL state:', error?.message);
+  });
+  return write;
+}
+
+router.use(async (_req, _res, next) => {
+  await refreshMarketplace();
+  next();
+});
+
+function canListVehicle(vehicle: InMemoryVehicle) {
+  return (!vehicle.listingStatus || vehicle.listingStatus === 'APPROVED')
+    && !['MAINTENANCE', 'NOT_AVAILABLE', 'UNLISTED'].includes(String(vehicle.availabilityStatus || '').toUpperCase());
+}
+
+function vehicleAvailability(vehicleId: string, dates: RentalDates) {
+  const bookedDates = Array.from(memoryBookings.values())
+    .filter(booking => booking.vehicleId === vehicleId && !['CANCELLED', 'COMPLETED'].includes(booking.status)
+      && rentalBoundary(booking.endDate, booking.endTime, true) > Date.now())
+    .map(({ startDate, endDate, startTime, endTime }) => ({ startDate, endDate, startTime, endTime }))
+    .sort((left, right) => rentalBoundary(left.startDate, left.startTime) - rentalBoundary(right.startDate, right.startTime));
+  return {
+    bookedDates,
+    isBooked: Boolean(dates.startDate && dates.endDate && bookedDates.some(booking => rentalDatesOverlap(dates, booking))),
+  };
+}
 
 export const calculateHaversineKm = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
   const R = 6371; // km
@@ -292,7 +400,46 @@ export const findDealerForUser = async (
     return { isDealer: false };
   }
 
-  // 1. Check PostgreSQL Prisma Database
+  await refreshMarketplace();
+  // The marketplace records include branch-specific data and status.
+  for (const dealer of memoryDealers.values()) {
+    const dEmail = (dealer.email || '').trim().toLowerCase();
+    const isOwner = (userId && dealer.userId === userId) || (cleanEmail && dEmail === cleanEmail);
+    if (isOwner) {
+      const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+      if (dealer.applicationStatus === 'APPROVED') {
+        return {
+          isDealer: true,
+          isPendingReview: false,
+          dealer: {
+            ...dealer,
+            email: dealer.email || cleanEmail,
+            rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+            ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+            applicationStatus: 'APPROVED',
+            vehicles,
+            vehicleCount: vehicles.length
+          }
+        };
+      } else if (dealer.applicationStatus === 'PENDING_REVIEW') {
+        return {
+          isDealer: false,
+          isPendingReview: true,
+          dealer: {
+            ...dealer,
+            email: dealer.email || cleanEmail,
+            rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+            ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+            applicationStatus: 'PENDING_REVIEW',
+            vehicles,
+            vehicleCount: vehicles.length
+          }
+        };
+      }
+    }
+  }
+
+  // Fall back to the original relational records for older dealers.
   try {
     const orConditions: any[] = [];
     if (userId) {
@@ -338,45 +485,7 @@ export const findDealerForUser = async (
       }
     }
   } catch (e) {
-    // Database fallback to in-memory
-  }
-
-  // 2. Check In-Memory Store
-  for (const dealer of memoryDealers.values()) {
-    const dEmail = (dealer.email || '').trim().toLowerCase();
-    const isOwner = (userId && dealer.userId === userId) || (cleanEmail && dEmail === cleanEmail);
-    if (isOwner) {
-      const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
-      if (dealer.applicationStatus === 'APPROVED') {
-        return {
-          isDealer: true,
-          isPendingReview: false,
-          dealer: {
-            ...dealer,
-            email: dealer.email || cleanEmail,
-            rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
-            ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
-            applicationStatus: 'APPROVED',
-            vehicles,
-            vehicleCount: vehicles.length
-          }
-        };
-      } else if (dealer.applicationStatus === 'PENDING_REVIEW') {
-        return {
-          isDealer: false,
-          isPendingReview: true,
-          dealer: {
-            ...dealer,
-            email: dealer.email || cleanEmail,
-            rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
-            ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
-            applicationStatus: 'PENDING_REVIEW',
-            vehicles,
-            vehicleCount: vehicles.length
-          }
-        };
-      }
-    }
+    // No usable legacy record.
   }
 
   return { isDealer: false };
@@ -503,7 +612,7 @@ router.post('/branches/discard-draft', authenticateDealerUser, async (req: Reque
           memoryVehicles.delete(vId);
         }
       }
-      saveStoreToDisk();
+      await saveStoreToDisk();
     }
   }
   return res.json({ success: true, message: 'Draft branch discarded' });
@@ -535,7 +644,7 @@ router.delete('/branches/:id', authenticateDealerUser, async (req: Request, res:
     }
   }
 
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   return res.json({
     success: true,
@@ -772,7 +881,7 @@ export const purgeDealerAndUserData = async (
     console.warn('Error purging store.json on disk:', err);
   }
 
-  saveStoreToDisk();
+  await saveStoreToDisk();
 };
 
 /**
@@ -794,7 +903,7 @@ router.delete('/me', authenticateDealerUser, async (req: Request, res: Response)
       memoryDealers.delete('dealer-fallback_user_id');
     }
 
-    saveStoreToDisk();
+    await saveStoreToDisk();
 
     return res.json({
       success: true,
@@ -891,7 +1000,7 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
   };
 
   memoryDealers.set(dealerId, dealerRecord);
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   try {
     if (userId) {
@@ -960,7 +1069,7 @@ router.post(['/closed-dates', '/calendar/closed-dates'], authenticateDealerUser,
     dealer.closedDates = closedDates;
     dealer.updatedAt = new Date().toISOString();
     memoryDealers.set(dealerId, dealer);
-    saveStoreToDisk();
+    await saveStoreToDisk();
   }
 
   return res.json({
@@ -1024,7 +1133,7 @@ router.post('/onboarding/identity', authenticateDealerUser, async (req: Request,
     (dealer as any).aadhaarBackUrl = aadhaarBackUrl;
     dealer.updatedAt = new Date().toISOString();
     memoryDealers.set(dealerId, dealer);
-    saveStoreToDisk();
+    await saveStoreToDisk();
   }
 
   // Also persist to PostgreSQL Prisma
@@ -1123,7 +1232,7 @@ router.post('/onboarding/shop-photo', authenticateDealerUser, async (req: Reques
     dealer.updatedAt = new Date().toISOString();
   }
   memoryDealers.set(dealerId, dealer);
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   // Persist to PostgreSQL Prisma
   try {
@@ -1165,7 +1274,7 @@ router.post('/onboarding/submit-review', authenticateDealerUser, async (req: Req
       dealer.applicationStatus = 'PENDING_REVIEW';
       dealer.updatedAt = new Date().toISOString();
       memoryDealers.set(dealerId, dealer);
-      saveStoreToDisk();
+      await saveStoreToDisk();
     }
   }
 
@@ -1294,7 +1403,7 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
   };
 
   memoryVehicles.set(vehicleId, vehicleRecord);
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   return res.json({
     success: true,
@@ -1310,11 +1419,8 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
 router.get('/vehicles', authenticateDealerUser, async (req: Request, res: Response) => {
   const dealerId = getDealerId(req);
 
-  // Find vehicles for this specific dealer or fallback to all registered dealer vehicles if single dealer
-  let dealerVehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealerId && !DEMO_VEHICLE_IDS.has(v.id));
-  if (dealerVehicles.length === 0 && memoryVehicles.size > 0) {
-    dealerVehicles = Array.from(memoryVehicles.values()).filter(v => !DEMO_VEHICLE_IDS.has(v.id));
-  }
+  if (!(req as any).userId) return res.status(401).json({ message: 'Sign in to view listings.' });
+  const dealerVehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealerId && !DEMO_VEHICLE_IDS.has(v.id));
 
   return res.json({
     success: true,
@@ -1330,7 +1436,7 @@ router.put('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Re
   const vehicleId = String(req.params.id);
   const vehicle = memoryVehicles.get(vehicleId);
 
-  if (!vehicle) {
+  if (!(req as any).userId || !vehicle || vehicle.dealerId !== getDealerId(req)) {
     return res.status(404).json({
       success: false,
       message: 'Vehicle not found.'
@@ -1355,7 +1461,7 @@ router.put('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Re
   };
 
   memoryVehicles.set(vehicleId, updated);
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   return res.json({
     success: true,
@@ -1373,7 +1479,7 @@ router.delete('/vehicles/:id', async (req: Request, res: Response) => {
 
   if (memoryVehicles.has(vehicleId)) {
     memoryVehicles.delete(vehicleId);
-    saveStoreToDisk();
+    await saveStoreToDisk();
     return res.json({
       success: true,
       message: 'Vehicle listing deleted successfully.'
@@ -1383,7 +1489,7 @@ router.delete('/vehicles/:id', async (req: Request, res: Response) => {
   for (const [id, v] of memoryVehicles.entries()) {
     if (id === vehicleId || v.id === vehicleId) {
       memoryVehicles.delete(id);
-      saveStoreToDisk();
+      await saveStoreToDisk();
       return res.json({
         success: true,
         message: 'Vehicle listing deleted successfully.'
@@ -1468,7 +1574,7 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
   dealer.updatedAt = new Date().toISOString();
 
   memoryDealers.set(dealer.id, dealer);
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   try {
     await (prisma as any).dealer?.updateMany({
@@ -1556,7 +1662,7 @@ router.post('/onboarding/discard-draft', authenticateDealerUser, async (req: Req
       }
     }
   }
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   // 2. Purge from PostgreSQL Prisma
   try {
@@ -1622,7 +1728,7 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
     dealer.updatedAt = new Date().toISOString();
   }
   memoryDealers.set(dealerId, dealer);
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   try {
     const orConds: any[] = [{ id: dealerId }];
@@ -1653,13 +1759,10 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
  * Bookings for this dealer's fleet
  */
 router.get('/bookings', authenticateDealerUser, async (req: Request, res: Response) => {
-  loadStoreFromDisk();
   const dealerId = getDealerId(req);
   const { status } = req.query;
-  let dealerBookings = Array.from(memoryBookings.values()).filter(b => b.dealerId === dealerId);
-  if (dealerBookings.length === 0 && memoryBookings.size > 0 && memoryDealers.size <= 1) {
-    dealerBookings = Array.from(memoryBookings.values());
-  }
+  if (!(req as any).userId) return res.status(401).json({ message: 'Sign in to view fleet bookings.' });
+  const dealerBookings = Array.from(memoryBookings.values()).filter(b => b.dealerId === dealerId);
 
   const now = new Date();
   const enriched = dealerBookings.map(b => {
@@ -1745,17 +1848,113 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
   });
 });
 
+function isCustomerBooking(booking: InMemoryBooking, userId: string, userEmail: string) {
+  return booking.customerEmail
+    ? booking.customerEmail.trim().toLowerCase() === userEmail.trim().toLowerCase()
+    : booking.userId === userId;
+}
+
+const localWishlists = new Map<string, Map<string, object>>();
+
+export async function clearCustomerWishlist(email: string) {
+  const scope = `wishlist:${email.trim().toLowerCase()}` as const;
+  if (usesMarketplaceDatabase) await deleteWishlistRecords(scope);
+  localWishlists.delete(scope);
+}
+
+router.get('/customer/wishlist', authenticateDealerUser, async (req, res) => {
+  const email = (req as Request & { userEmail?: string }).userEmail?.trim().toLowerCase();
+  if (!email) return res.status(401).json({ message: 'Sign in to view your wishlist.' });
+  const scope = `wishlist:${email}` as const;
+  try {
+    const records = usesMarketplaceDatabase
+      ? (await readWishlistRecords(scope)).map(({ id, data }) => [id, data] as const)
+      : Array.from(localWishlists.get(scope) || []);
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({
+      cars: records.filter(([id]) => id.startsWith('car:')).map(([, item]) => item),
+      dealers: records.filter(([id]) => id.startsWith('dealer:')).map(([, item]) => item),
+    });
+  } catch {
+    return res.status(503).json({ message: 'Could not load your wishlist.' });
+  }
+});
+
+router.patch('/customer/wishlist', authenticateDealerUser, async (req, res) => {
+  const email = (req as Request & { userEmail?: string }).userEmail?.trim().toLowerCase();
+  if (!email) return res.status(401).json({ message: 'Sign in to update your wishlist.' });
+  if (!Array.isArray(req.body?.changes) || req.body.changes.length > 100) {
+    return res.status(400).json({ message: 'Invalid wishlist update.' });
+  }
+  const scope = `wishlist:${email}` as const;
+  const updates = new Map<string, MarketplaceChange>();
+  for (const change of req.body.changes) {
+    if (!change || !['car', 'dealer'].includes(change.kind) || typeof change.id !== 'string'
+      || !change.id || change.id.length > 120
+      || (change.item !== null && (typeof change.item !== 'object' || change.item?.id !== change.id))) {
+      return res.status(400).json({ message: 'Invalid wishlist item.' });
+    }
+    const id = `${change.kind}:${change.id}`;
+    updates.set(id, { scope, id, data: change.item });
+  }
+  try {
+    if (usesMarketplaceDatabase) await writeMarketplaceChanges(Array.from(updates.values()));
+    else {
+      const records = localWishlists.get(scope) || new Map();
+      for (const { id, data } of updates.values()) {
+        if (data) records.set(id, data);
+        else records.delete(id);
+      }
+      localWishlists.set(scope, records);
+    }
+    return res.json({ success: true });
+  } catch {
+    return res.status(503).json({ message: 'Could not update your wishlist.' });
+  }
+});
+
+router.get('/customer/bookings', authenticateDealerUser, (req, res) => {
+  const { userId, userEmail } = req as Request & { userId?: string; userEmail?: string };
+  if (!userId || !userEmail) return res.status(401).json({ message: 'Sign in to view bookings.' });
+  const bookings = Array.from(memoryBookings.values())
+    .filter(booking => isCustomerBooking(booking, userId, userEmail))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(({ dlDocUrl, aadhaarDocUrl, dlNumber, aadhaarNumber, vehicleSnapshot, ...booking }) => {
+      const vehicle = memoryVehicles.get(booking.vehicleId);
+      const dealer = memoryDealers.get(booking.dealerId);
+      const car = vehicle ? {
+        id: vehicle.id, manufacturer: vehicle.manufacturer, model: vehicle.model, year: vehicle.year,
+        fuelType: vehicle.fuelType, transmission: vehicle.transmission, seats: vehicle.seats,
+        pricePerDay: vehicle.pricePerDay, discountedPrice: vehicle.discountedPrice, photos: vehicle.photos.slice(0, 1),
+        rcNumber: vehicle.rcNumber, vehicleType: vehicle.vehicleType, dealerId: booking.dealerId,
+        dealerName: dealer?.businessName || booking.dealerName, dealerAddress: dealer?.fullAddress || booking.dealerAddress,
+        dealerPhone: dealer?.phone || booking.dealerPhone, dealerEmail: dealer?.email || booking.dealerEmail,
+        dealerCoordinates: dealer ? { lat: dealer.latitude, lng: dealer.longitude } : undefined,
+      } : vehicleSnapshot || { id: booking.vehicleId, manufacturer: 'Rental', dealerId: booking.dealerId, dealerName: booking.dealerName, photos: [] };
+      return {
+        ...booking,
+        car,
+        bookingDate: booking.createdAt,
+        deliveryLocation: booking.deliveryAddress ? { address: booking.deliveryAddress, lat: booking.deliveryLat, lng: booking.deliveryLng } : null,
+        pickupLocation: booking.pickupAddress ? { address: booking.pickupAddress, lat: booking.pickupLat, lng: booking.pickupLng } : null,
+      };
+    });
+  res.set('Cache-Control', 'private, no-store');
+  return res.json({ success: true, bookings });
+});
+
 /**
  * POST /api/dealer/bookings
  * Record a booking made by a customer for a dealer vehicle
  */
-router.post('/bookings', async (req: Request, res: Response) => {
+router.post('/bookings', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = req as Request & { userId?: string; userEmail?: string };
+  if (!userId || !userEmail) return res.status(401).json({ message: 'Sign in to make a booking.' });
   const {
     vehicleId,
     dealerId,
     customerName,
     customerPhone,
-    customerEmail,
     startDate,
     endDate,
     startTime,
@@ -1763,74 +1962,47 @@ router.post('/bookings', async (req: Request, res: Response) => {
     durationDays,
     rentalPrice,
     hasDelivery,
-    deliveryFee,
     deliveryAddress,
     pickupAddress,
     deliveryLat,
     deliveryLng,
     pickupLat,
     pickupLng,
-    sameAsDelivery,
-    estimatedTotal
+    sameAsDelivery
   } = req.body;
 
-  const id = req.body.id || `bk-${Date.now()}`;
-  const bookingReference = req.body.bookingReference || `AB-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
-
-  // Prevent duplicate bookings
-  const existingDup = Array.from(memoryBookings.values()).find(b =>
-    (b.id === id || (
-      b.vehicleId === vehicleId &&
-      b.startDate === startDate &&
-      b.endDate === endDate &&
-      (b.customerName === customerName || b.customerPhone === customerPhone)
-    )) && b.status !== 'CANCELLED'
-  );
-
-  if (existingDup) {
-    return res.json({
-      success: true,
-      message: 'Booking already registered',
-      booking: existingDup
-    });
+  const id = typeof req.body.id === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(req.body.id) ? req.body.id : randomUUID();
+  const bookingReference = `AB-${new Date().getFullYear()}-${id.replace(/-/g, '').slice(-8).toUpperCase()}`;
+  if (typeof vehicleId !== 'string' || typeof startDate !== 'string' || typeof endDate !== 'string'
+      || (startTime != null && typeof startTime !== 'string') || (endTime != null && typeof endTime !== 'string')
+      || !(rentalBoundary(startDate, startTime) < rentalBoundary(endDate, endTime, true))) {
+    return res.status(400).json({ message: 'Select a valid rental date and time.' });
   }
-
-  // Prevent conflicting bookings on overlapping dates for the same car
-  const reqStart = String(startDate || '').slice(0, 10);
-  const reqEnd = String(endDate || '').slice(0, 10);
-  if (reqStart && reqEnd) {
-    const hasConflict = Array.from(memoryBookings.values()).some(b => {
-      if (b.status === 'CANCELLED') return false;
-      const sameVehicle = b.vehicleId === vehicleId || (memoryVehicles.size <= 1 && (!b.vehicleId || b.dealerId === dealerId));
-      if (!sameVehicle) return false;
-      const bStart = String(b.startDate || '').slice(0, 10);
-      const bEnd = String(b.endDate || '').slice(0, 10);
-      if (!bStart || !bEnd) return false;
-      return (reqStart <= bEnd && reqEnd >= bStart);
-    });
-
-    if (hasConflict) {
-      return res.status(409).json({
-        success: false,
-        message: 'This vehicle is already booked for the selected dates.'
-      });
-    }
+  const days = Number(durationDays);
+  const price = Number(rentalPrice);
+  if (!Number.isInteger(days) || days < 1 || !Number.isFinite(price) || price < 0) {
+    return res.status(400).json({ message: 'This rental quote is invalid. Reopen the booking to refresh it.' });
   }
+  const dates = { startDate, endDate, startTime, endTime };
+  const email = userEmail.trim().toLowerCase();
+  const dealer = memoryDealers.get(dealerId);
+  const vehicle = memoryVehicles.get(vehicleId);
 
   const newBooking: InMemoryBooking = {
     id,
-    vehicleId: vehicleId || '',
-    dealerId: dealerId || 'dealer-main',
+    vehicleId,
+    dealerId,
+    userId,
     customerName: customerName || 'Customer',
     customerPhone: customerPhone || '',
-    customerEmail,
+    customerEmail: email,
     bookingReference,
     startDate: startDate || new Date().toISOString().split('T')[0],
     endDate: endDate || new Date().toISOString().split('T')[0],
     startTime,
     endTime,
-    durationDays: durationDays || 1,
-    rentalPrice: rentalPrice || 2500,
+    durationDays: days,
+    rentalPrice: price,
     depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
     hasDelivery: Boolean(hasDelivery),
     deliveryFee: hasDelivery ? 350 : 0,
@@ -1841,59 +2013,103 @@ router.post('/bookings', async (req: Request, res: Response) => {
     pickupLat: pickupLat ? Number(pickupLat) : undefined,
     pickupLng: pickupLng ? Number(pickupLng) : undefined,
     sameAsDelivery: Boolean(sameAsDelivery),
-    estimatedTotal: estimatedTotal || (rentalPrice + (hasDelivery ? 350 : 0)),
+    estimatedTotal: price + (hasDelivery ? 350 : 0),
     status: 'UPCOMING',
     createdAt: new Date().toISOString(),
     dlDocUrl: req.body.dlDocUrl || undefined,
     aadhaarDocUrl: req.body.aadhaarDocUrl || undefined,
     dlNumber: req.body.dlNumber || undefined,
     aadhaarNumber: req.body.aadhaarNumber || undefined,
-    dealerPhone: req.body.dealerPhone || (dealerId ? memoryDealers.get(dealerId)?.phone : undefined) || Array.from(memoryDealers.values())[0]?.phone || undefined,
-    dealerEmail: req.body.dealerEmail || (dealerId ? memoryDealers.get(dealerId)?.email : undefined) || Array.from(memoryDealers.values())[0]?.email || undefined,
-    dealerName: req.body.dealerName || (dealerId ? memoryDealers.get(dealerId)?.businessName : undefined) || Array.from(memoryDealers.values())[0]?.businessName || undefined,
-    dealerAddress: req.body.dealerAddress || (dealerId ? memoryDealers.get(dealerId)?.fullAddress : undefined) || Array.from(memoryDealers.values())[0]?.fullAddress || undefined,
-    paymentMethod: req.body.paymentMethod || 'CASHFREE',
-    paymentStatus: req.body.paymentStatus || 'PAID',
-    paymentId: req.body.paymentId || `CF_TXN_${Date.now()}`,
-    cashfreeBeneficiaryId: req.body.cashfreeBeneficiaryId || undefined
+    dealerPhone: dealer?.phone,
+    dealerEmail: dealer?.email,
+    dealerName: dealer?.businessName,
+    dealerAddress: dealer?.fullAddress,
+    paymentMethod: 'AT_HANDOVER',
+    paymentStatus: 'PENDING',
+    isHourly: Boolean(req.body.isHourly),
+    hoursCount: req.body.isHourly ? Number(req.body.hoursCount) || 1 : undefined,
+    vehicleSnapshot: vehicle ? {
+      id: vehicle.id,
+      manufacturer: vehicle.manufacturer,
+      model: vehicle.model,
+      year: vehicle.year,
+      fuelType: vehicle.fuelType,
+      transmission: vehicle.transmission,
+      seats: vehicle.seats,
+      pricePerDay: vehicle.pricePerDay,
+      discountedPrice: vehicle.discountedPrice,
+      photos: vehicle.photos.slice(0, 1),
+      vehicleType: vehicle.vehicleType,
+      rcNumber: vehicle.rcNumber,
+      plateNumber: vehicle.rcNumber,
+      dealerName: dealer?.businessName,
+      dealerId: vehicle.dealerId,
+      dealerPhone: dealer?.phone,
+      dealerEmail: dealer?.email,
+      dealerAddress: dealer?.fullAddress,
+      dealerCoordinates: dealer ? { lat: dealer.latitude, lng: dealer.longitude } : undefined,
+    } : undefined,
   };
 
-  memoryBookings.set(id, newBooking);
-  saveStoreToDisk();
+  const decide = (bookings: InMemoryBooking[], currentVehicle: InMemoryVehicle | undefined) => {
+    const existing = bookings.find(booking => booking.id === id);
+    if (existing) return existing.vehicleId === vehicleId && isCustomerBooking(existing, userId, email) ? { booking: existing } : { error: 'Booking reference already exists.' };
+    if (!currentVehicle || currentVehicle.dealerId !== dealerId || dealer?.applicationStatus !== 'APPROVED' || !canListVehicle(currentVehicle)) {
+      return { error: 'This vehicle is no longer available.' };
+    }
+    const closedDates = dealer?.closedDates ?? [];
+    if (closedDates.some(day => day.slice(0, 10) >= startDate.slice(0, 10) && day.slice(0, 10) <= endDate.slice(0, 10))) {
+      return { error: 'The dealer is closed during the selected dates.' };
+    }
+    if (bookings.some(booking => booking.status !== 'CANCELLED' && rentalDatesOverlap(dates, booking))) {
+      return { error: 'This vehicle is already booked for the selected dates or time.' };
+    }
+    return { booking: newBooking };
+  };
 
-  return res.json({
-    success: true,
-    booking: newBooking
-  });
+  try {
+    const result = usesMarketplaceDatabase
+      ? await reserveMarketplaceVehicle<InMemoryBooking>(vehicleId, id, (bookings, currentVehicle) => decide(bookings, currentVehicle as InMemoryVehicle | undefined))
+      : decide(Array.from(memoryBookings.values()).filter(booking => booking.vehicleId === vehicleId || booking.id === id), vehicle);
+    if (!result.booking) return res.status(409).json({ message: result.error });
+    memoryBookings.set(result.booking.id, result.booking);
+    version++;
+    if (usesMarketplaceDatabase) {
+      const record = { scope: 'booking' as const, id: result.booking.id, data: result.booking };
+      persisted.set(recordKey(record), { record, json: JSON.stringify(result.booking) });
+    }
+    // The database already committed the booking. Write the compatibility copy outside the response path.
+    if (usesMarketplaceDatabase) setImmediate(writeLocalStore);
+    else writeLocalStore();
+    return res.json({ success: true, booking: result.booking });
+  } catch (error) {
+    console.error('[Bookings] Reservation write failed', error);
+    return res.status(503).json({ message: 'Could not confirm your booking. Please try again.' });
+  }
 });
 
 /**
  * DELETE /api/dealer/bookings/:id
  * Delete or cancel a booking
  */
-router.delete('/bookings/:id', async (req: Request, res: Response) => {
+router.delete('/bookings/:id', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = req as Request & { userId?: string; userEmail?: string };
+  if (!userId || !userEmail) return res.status(401).json({ message: 'Sign in to cancel a booking.' });
   const id = String(req.params.id);
-  let found = false;
+  const booking = Array.from(memoryBookings.values()).find(item => (item.id === id || item.bookingReference === id)
+    && isCustomerBooking(item, userId, userEmail));
+  if (!booking) return res.status(404).json({ message: 'Booking not found.' });
 
-  if (memoryBookings.has(id)) {
-    memoryBookings.delete(id);
-    found = true;
-  } else {
-    for (const [key, b] of memoryBookings.entries()) {
-      if (b.id === id || b.bookingReference === id) {
-        memoryBookings.delete(key);
-        found = true;
-        break;
-      }
-    }
+  const cancelled = { ...booking, status: 'CANCELLED' as const };
+  memoryBookings.set(booking.id, cancelled);
+  try {
+    await saveStoreToDisk();
+  } catch {
+    memoryBookings.set(booking.id, booking);
+    return res.status(503).json({ message: 'Could not cancel your booking. Please try again.' });
   }
+  return res.json({ success: true });
 
-  saveStoreToDisk();
-  return res.json({
-    success: true,
-    message: 'Booking removed successfully',
-    found
-  });
 });
 
 
@@ -2022,14 +2238,14 @@ router.post('/admin/verify', async (req: Request, res: Response) => {
     dealer.identityStatus = decision === 'APPROVED' ? 'APPROVED' : 'ACTION_REQUIRED';
     if (rejectionReason) dealer.rejectionReason = rejectionReason;
     memoryDealers.set(targetId, dealer);
-    saveStoreToDisk();
+    await saveStoreToDisk();
     return res.json({ success: true, dealer });
   } else if (targetType === 'vehicle') {
     const vehicle = memoryVehicles.get(targetId);
     if (!vehicle) return res.status(404).json({ success: false, message: 'Vehicle not found' });
     vehicle.listingStatus = decision;
     memoryVehicles.set(targetId, vehicle);
-    saveStoreToDisk();
+    await saveStoreToDisk();
     return res.json({ success: true, vehicle });
   }
 
@@ -2101,7 +2317,7 @@ const handleRateDealer = async (req: Request, res: Response) => {
     }
   }
 
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   return res.json({
     success: true,
@@ -2125,6 +2341,8 @@ router.get('/search', async (req: Request, res: Response) => {
     location = '',
     startDate = '',
     endDate = '',
+    startTime,
+    endTime,
     vehicleType,
     userLat,
     userLng,
@@ -2146,7 +2364,7 @@ router.get('/search', async (req: Request, res: Response) => {
   const results: any[] = [];
 
   for (const dealer of memoryDealers.values()) {
-    if (dealer.applicationStatus === 'DRAFT') continue;
+    if (dealer.applicationStatus !== 'APPROVED') continue;
     // If dealer has marked shop closure on any date within requested search dates, do not show!
     if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
       const sStart = String(startDate).slice(0, 10);
@@ -2161,40 +2379,17 @@ router.get('/search', async (req: Request, res: Response) => {
     }
 
     // Only approved dealers or dealers with vehicles
-    let allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
-    if (allCars.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
-      allCars = Array.from(memoryVehicles.values());
-    }
+    const allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
 
-    // Filter cars: must be APPROVED and not in MAINTENANCE
-    const approvedCars = allCars.filter(v =>
-      (v.listingStatus === 'APPROVED' || !v.listingStatus) &&
-      String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' &&
-      String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED'
-    );
-
+    const approvedCars = allCars.filter(canListVehicle);
     if (approvedCars.length === 0) continue;
-
-    // Check date conflict with active bookings and map proper car details
+    const dates = {
+      startDate: String(startDate),
+      endDate: String(endDate),
+      startTime: typeof startTime === 'string' ? startTime : undefined,
+      endTime: typeof endTime === 'string' ? endTime : undefined,
+    };
     const mappedCars = approvedCars.map(v => {
-      let isBooked = false;
-      let conflictBooking: any = undefined;
-      if (startDate && endDate) {
-        conflictBooking = Array.from(memoryBookings.values()).find(b => {
-          if (b.status === 'CANCELLED') return false;
-          const appliesToVehicle = b.vehicleId === v.id || (allCars.length === 1 && (!b.vehicleId || b.vehicleId === 'veh-test-booking' || b.dealerId === v.dealerId));
-          if (!appliesToVehicle) return false;
-
-          const sStart = String(startDate).slice(0, 10);
-          const sEnd = String(endDate).slice(0, 10);
-          const bStart = String(b.startDate).slice(0, 10);
-          const bEnd = String(b.endDate).slice(0, 10);
-          if (!bStart || !bEnd) return false;
-          return (sStart <= bEnd && sEnd >= bStart);
-        });
-        isBooked = Boolean(conflictBooking);
-      }
-
       return {
         id: v.id,
         vehicleType: v.vehicleType || 'car',
@@ -2224,10 +2419,7 @@ router.get('/search', async (req: Request, res: Response) => {
         dealerTimingTo: dealer.timingTo || '9:00 PM',
         dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
         dealerClosedDates: dealer.closedDates || [],
-        isBooked,
-        availableFromDate: conflictBooking ? conflictBooking.endDate : undefined,
-        availableFromTime: conflictBooking ? (conflictBooking.endTime || '9:00 PM') : undefined,
-        availableFromText: conflictBooking ? `${conflictBooking.endDate}${conflictBooking.endTime ? ` (${conflictBooking.endTime})` : ''}` : undefined,
+        ...vehicleAvailability(v.id, dates),
         depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
         hourlyRates: v.hourlyRates || undefined,
         photos: v.photos && v.photos.length > 0 ? v.photos : [
@@ -2344,8 +2536,7 @@ router.get(['/filter-options', '/public/filter-options'], async (req: Request, r
 
   for (const v of memoryVehicles.values()) {
     if (v.listingStatus === 'REJECTED' || v.listingStatus === 'DRAFT') continue;
-    if (String(v.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') continue;
-    if (String(v.availabilityStatus || '').toUpperCase() === 'UNLISTED') continue;
+    if (!canListVehicle(v)) continue;
 
     const isBike = v.vehicleType === 'bike';
     if (vehicleType === 'bikes' && !isBike) continue;
@@ -2477,7 +2668,7 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
     }
   }
 
-  saveStoreToDisk();
+  await saveStoreToDisk();
 
   return res.json({
     success: true,
@@ -2492,11 +2683,17 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
  * Returns list of approved dealers & approved vehicles for Explore page integration
  */
 router.get('/public/approved-dealers', async (req: Request, res: Response) => {
-  const { startDate = '', endDate = '', vehicleType } = req.query;
+  const { startDate = '', endDate = '', startTime, endTime, vehicleType } = req.query;
+  const dates = {
+    startDate: String(startDate),
+    endDate: String(endDate),
+    startTime: typeof startTime === 'string' ? startTime : undefined,
+    endTime: typeof endTime === 'string' ? endTime : undefined,
+  };
   const approvedDealers: any[] = [];
 
   for (const dealer of memoryDealers.values()) {
-    if (dealer.applicationStatus === 'DRAFT') continue;
+    if (dealer.applicationStatus !== 'APPROVED') continue;
     // If dealer has marked shop closure on any date within requested search dates, do not show!
     if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
       const sStart = String(startDate).slice(0, 10);
@@ -2511,31 +2708,11 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
     }
 
     if (dealer.applicationStatus === 'APPROVED') {
-      let allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
-      if (allCars.length === 0 && memoryVehicles.size > 0 && memoryDealers.size <= 1) {
-        allCars = Array.from(memoryVehicles.values());
-      }
+      const allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
 
       const approvedCars = allCars
-        .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && String(v.availabilityStatus || '').toUpperCase() !== 'MAINTENANCE' && String(v.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
+        .filter(canListVehicle)
         .map(v => {
-          let isBooked = false;
-          let conflictBooking: any = undefined;
-          if (startDate && endDate) {
-            conflictBooking = Array.from(memoryBookings.values()).find(b => {
-              if (b.status === 'CANCELLED') return false;
-              const appliesToVehicle = b.vehicleId === v.id || (allCars.length === 1 && (!b.vehicleId || b.vehicleId === 'veh-test-booking' || b.dealerId === v.dealerId));
-              if (!appliesToVehicle) return false;
-              const sStart = String(startDate).slice(0, 10);
-              const sEnd = String(endDate).slice(0, 10);
-              const bStart = String(b.startDate).slice(0, 10);
-              const bEnd = String(b.endDate).slice(0, 10);
-              if (!bStart || !bEnd) return false;
-              return (sStart <= bEnd && sEnd >= bStart);
-            });
-            isBooked = Boolean(conflictBooking);
-          }
-
           return {
             id: v.id,
             vehicleType: v.vehicleType || 'car',
@@ -2565,10 +2742,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
             dealerClosedDates: dealer.closedDates || [],
             dealerPhone: dealer.phone || '+91 7305260551',
             dealerEmail: dealer.email || 'veeeeshaaaal@gmail.com',
-            isBooked,
-            availableFromDate: conflictBooking ? conflictBooking.endDate : undefined,
-            availableFromTime: conflictBooking ? (conflictBooking.endTime || '9:00 PM') : undefined,
-            availableFromText: conflictBooking ? `${conflictBooking.endDate}${conflictBooking.endTime ? ` (${conflictBooking.endTime})` : ''}` : undefined,
+            ...vehicleAvailability(v.id, dates),
             depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
             hourlyRates: v.hourlyRates || undefined,
             photos: v.photos && v.photos.length > 0 ? v.photos : [

@@ -5,6 +5,7 @@ import { useDelivery } from '../../context/DeliveryContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { preloadImages } from '../../utils/imagePreload';
 import RcPlateBadge from '../common/RcPlateBadge';
+import BookedDates from './BookedDates';
 
 export default function CarDetailModal({ 
   car, 
@@ -265,6 +266,8 @@ export default function CarDetailModal({
           </ul>
         </div>
 
+        <div className="shrink-0 px-4 sm:px-5"><BookedDates car={car} /></div>
+
         {/* Sticky Footer */}
         {(() => {
           const hourlyActive = sessionStorage.getItem('explore_is_hourly') === 'true';
@@ -303,7 +306,7 @@ export default function CarDetailModal({
                 onClick={onBook}
                 className="bg-[#2B5CE0] hover:bg-blue-700 text-white font-bold py-2.5 px-6 rounded-xl transition-colors text-sm font-sans shrink-0"
               >
-                Book Now
+                {car.isBooked ? 'Check times' : 'Book Now'}
               </button>
             </div>
           );

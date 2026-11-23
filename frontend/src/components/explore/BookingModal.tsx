@@ -8,7 +8,8 @@ import { useDelivery } from '../../context/DeliveryContext';
 import { validateDeliveryEligibility, formatCrispArea } from '../../services/deliveryService';
 import DeliveryMap from './DeliveryMap';
 import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pricing';
-import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { formatDateDDMMYYYY, rentalDatesOverlap } from '../../utils/dateUtils';
+import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 
@@ -309,6 +310,9 @@ export default function BookingModal({
   const deliveryFee = isDeliveryActive ? 350 : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
 
+  const selectedDates = { startDate, endDate: endDate || startDate, startTime: pickupTime, endTime: returnTime };
+  const bookingConflict = car.bookedDates?.some(dates => rentalDatesOverlap(selectedDates, dates)) ?? false;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const missing = new Set<string>();
@@ -324,25 +328,9 @@ export default function BookingModal({
       return;
     }
 
-    // Check date availability
-    const clientBookings = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
-    const s1 = (startDate || '').slice(0, 10);
-    const e1 = (endDate || '').slice(0, 10);
-    if (s1 && e1) {
-      const isConflicted = clientBookings.some((b: any) => {
-        if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
-        const matchesCar = b.vehicleId === car.id || b.car?.id === car.id;
-        if (!matchesCar) return false;
-        const s2 = (b.startDate || '').slice(0, 10);
-        const e2 = (b.endDate || '').slice(0, 10);
-        if (!s2 || !e2) return false;
-        return (s1 <= e2 && e1 >= s2);
-      });
-
-      if (isConflicted) {
-        alert("This vehicle has already been reserved for the selected dates. Please choose different dates.");
-        return;
-      }
+    if (bookingConflict) {
+      setErrorMessage('This vehicle is booked during the selected time. Choose another time or date.');
+      return;
     }
 
     // Revalidate customer delivery & pickup locations & distance before proceeding (for cars and bikes)
@@ -549,6 +537,7 @@ export default function BookingModal({
               </div>
             </div>
 
+            <BookedDates car={car} blocked={bookingConflict} />
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               {/* Pickup Time */}
               <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2B5CE0] transition-all">
@@ -883,10 +872,10 @@ export default function BookingModal({
           <button 
             type="submit"
             form="booking-form"
-            disabled={isValidatingDelivery || isDlVerifying || isAadhaarVerifying || !depositConsent}
+            disabled={bookingConflict || isValidatingDelivery || isDlVerifying || isAadhaarVerifying || !depositConsent}
             className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed font-sans"
           >
-            {isValidatingDelivery ? 'Validating Delivery...' : 'Continue to Payment'}
+            {bookingConflict ? 'Selected time is booked' : isValidatingDelivery ? 'Validating Delivery...' : 'Continue to Payment'}
           </button>
         </div>
       </div>

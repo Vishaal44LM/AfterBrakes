@@ -112,7 +112,8 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
   ({ booking }, ref) => {
     if (!booking) return null;
 
-    const bookingIdCode = formatBookingId(booking.id);
+    const bookingIdCode = booking.bookingReference || formatBookingId(booking.id);
+    const paymentPending = booking.paymentStatus === 'PENDING';
     const carObj = booking.car || booking.vehicle || {};
     const manufacturer = carObj.manufacturer || 'Hyundai';
     const model = carObj.model || 'Venue';
@@ -208,7 +209,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                 <span className="ml-2">Brakes</span>
               </div>
               <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider ml-3.5">
-                Official Receipt
+                {paymentPending ? 'Booking Summary' : 'Official Receipt'}
               </span>
             </div>
 
@@ -225,7 +226,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                 </span>
                 <span className="w-1 h-1 rounded-full bg-gray-300" />
                 <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">
-                  Paid
+                  {paymentPending ? 'Payment Pending' : 'Paid'}
                 </span>
               </div>
             </div>
@@ -429,7 +430,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
             <div className="flex justify-between items-center pb-3 border-b border-gray-200">
               <div>
                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">
-                  TOTAL AMOUNT PAID (IN-APP)
+                  {paymentPending ? 'TOTAL AMOUNT DUE' : 'TOTAL AMOUNT PAID (IN-APP)'}
                 </span>
                 <span className="text-xs text-gray-600 italic block mt-1">
                   {numberToWordsINR(grandTotal)}
@@ -440,7 +441,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                   ₹{grandTotal.toLocaleString('en-IN')}
                 </span>
                 <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider block mt-0.5">
-                  Paid Online
+                  {paymentPending ? 'Pay at Handover' : 'Paid Online'}
                 </span>
               </div>
             </div>

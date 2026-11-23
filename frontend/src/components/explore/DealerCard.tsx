@@ -66,11 +66,6 @@ export default function DealerCard({
             </div>
           );
         })()}
-        {hasAnyDiscount && !hourlyActive && (
-          <div className="absolute bottom-2.5 left-2.5 z-10 flex items-center">
-            <DiscountTagBadge />
-          </div>
-        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -88,7 +83,7 @@ export default function DealerCard({
       </div>
       
       <div className="flex justify-between items-start px-1 pb-0.5">
-        <div>
+        <div className="min-w-0">
           <h3 className="font-bold text-[15px] sm:text-base text-white leading-tight">{dealer.name}</h3>
           <p className="text-gray-400 text-[11px] mt-0.5">
             {dealer.location}
@@ -104,9 +99,12 @@ export default function DealerCard({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black border border-gray-800 text-white shrink-0">
-          <Star size={11} className="fill-amber-400 text-amber-400" />
-          <span className="text-[11px] font-bold">{dealer.rating ? dealer.rating.toFixed(1) : '0.0'}</span>
+        <div className="flex shrink-0 flex-col items-end gap-1.5 self-stretch pl-2">
+          <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black border border-gray-800 text-white">
+            <Star size={11} className="fill-amber-400 text-amber-400" />
+            <span className="text-[11px] font-bold">{dealer.rating ? dealer.rating.toFixed(1) : '0.0'}</span>
+          </div>
+          {hasAnyDiscount && <DiscountTagBadge className="mt-auto" />}
         </div>
       </div>
     </div>
