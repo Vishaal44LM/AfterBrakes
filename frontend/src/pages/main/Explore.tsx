@@ -10,6 +10,7 @@ import type { Dealer } from '../../services/exploreService';
 import { searchDealers } from '../../services/exploreService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
+import heroArtwork from '../../../public/assets/explore-truck.webp?inline';
 
 const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
 
@@ -262,11 +263,9 @@ export default function Explore() {
             {/* 0% Platform Fee 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
             <div className="relative w-full max-w-[290px] sm:max-w-[320px] aspect-[700/430] flex items-center justify-center mb-6 select-none">
               <img
-                src="/assets/explore-truck.webp"
+                src={heroArtwork}
                 alt="Find your ride"
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
+                decoding="sync"
                 className="absolute inset-0 w-full h-full object-contain pointer-events-none"
               />
               <svg

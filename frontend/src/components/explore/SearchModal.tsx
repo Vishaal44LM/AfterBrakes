@@ -5,6 +5,9 @@ import { Navigation } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import carArtwork from '../../../public/assets/car-select.webp?inline';
+import bikeArtwork from '../../../public/assets/bike-select.webp?inline';
+import scooterArtwork from '../../../public/assets/scooty-select.webp?inline';
 
 export default function SearchModal({ 
   isOpen, 
@@ -169,10 +172,9 @@ export default function SearchModal({
               >
                 <div className="w-full h-full flex items-center justify-center overflow-hidden">
                   <img
-                    src="/assets/car-select.webp"
+                    src={carArtwork}
                     alt="Cars"
-                    loading="eager"
-                    decoding="async"
+                    decoding="sync"
                     className="w-auto h-full max-h-[72px] sm:max-h-[84px] object-contain filter drop-shadow-md transform scale-[1.38] sm:scale-[1.42] transition-transform"
                   />
                 </div>
@@ -194,17 +196,15 @@ export default function SearchModal({
               >
                 <div className="w-full h-full flex items-center justify-center gap-2 p-1">
                   <img
-                    src="/assets/bike-select.webp"
+                    src={bikeArtwork}
                     alt="Bike"
-                    loading="eager"
-                    decoding="async"
+                    decoding="sync"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                   <img
-                    src="/assets/scooty-select.webp"
+                    src={scooterArtwork}
                     alt="Scooty"
-                    loading="eager"
-                    decoding="async"
+                    decoding="sync"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                 </div>
