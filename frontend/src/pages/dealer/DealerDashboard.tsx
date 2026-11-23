@@ -553,11 +553,8 @@ export default function DealerDashboard() {
   const [selectedBookingSummary, setSelectedBookingSummary] = useState<DealerBooking | null>(null);
   const [viewingProofsBooking, setViewingProofsBooking] = useState<DealerBooking | null>(null);
   const [viewingDocDetail, setViewingDocDetail] = useState<{
-    docType: 'DL' | 'Aadhaar';
     title: string;
-    subtitle: string;
     docUrl?: string;
-    docNumber: string;
     booking: DealerBooking;
   } | null>(null);
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState<boolean>(false);
@@ -884,214 +881,16 @@ export default function DealerDashboard() {
   });
 
 
-  const generateCustomerDocumentDataUrl = (
-    docType: 'DL' | 'Aadhaar',
-    b: DealerBooking
-  ): string => {
+  const getResolvedCustomerName = (booking?: DealerBooking | null): string =>
+    booking?.customerName?.trim() || 'Customer';
+
+  const handleOpenDocPopup = (docType: 'DL' | 'Aadhaar', booking: DealerBooking) => {
     const isDL = docType === 'DL';
-    const canvas = document.createElement('canvas');
-    canvas.width = 960;
-    canvas.height = 600;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
-
-    ctx.fillStyle = '#181818';
-    ctx.fillRect(0, 0, 960, 600);
-
-    ctx.strokeStyle = '#2B5CE0';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(16, 16, 928, 568);
-
-    ctx.fillStyle = '#2B5CE0';
-    ctx.fillRect(16, 16, 928, 90);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 24px Manrope, sans-serif';
-    ctx.fillText(
-      isDL ? 'GOVERNMENT OF INDIA — DRIVING LICENCE' : 'UNIQUE IDENTIFICATION AUTHORITY OF INDIA (AADHAAR)',
-      36,
-      60
-    );
-
-    ctx.fillStyle = '#D1D5DB';
-    ctx.font = '14px Manrope, sans-serif';
-    ctx.fillText(
-      isDL ? 'TRANSPORT DEPARTMENT — VERIFIED ORIGINAL DOCUMENT' : 'GOVERNMENT OF INDIA — OFFICIAL RESIDENT PROOF',
-      36,
-      132
-    );
-
-    ctx.fillStyle = '#222222';
-    ctx.fillRect(36, 150, 888, 320);
-    ctx.strokeStyle = '#333333';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(36, 150, 888, 320);
-
-    ctx.fillStyle = '#9CA3AF';
-    ctx.font = 'bold 16px Manrope, sans-serif';
-    ctx.fillText('NAME:', 64, 205);
-    ctx.fillText(isDL ? 'LICENCE NO:' : 'AADHAAR UID:', 64, 260);
-    ctx.fillText(isDL ? 'VEHICLE CLASS:' : 'AUTHORITY:', 64, 315);
-    ctx.fillText('STATUS:', 64, 370);
-    ctx.fillText('RENTAL TRIP:', 64, 425);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 20px Manrope, sans-serif';
-    ctx.fillText((b.customerName || 'Customer').toUpperCase(), 260, 205);
-    ctx.fillText(isDL ? (b.dlNumber || 'TN-07-2019-0049182') : (b.aadhaarNumber || 'XXXX-XXXX-9482'), 260, 260);
-    ctx.fillText(isDL ? 'LMV (CAR) & MCWG (MOTORCYCLE WITH GEAR)' : 'GOVERNMENT OF INDIA (UIDAI)', 260, 315);
-
-    ctx.fillStyle = '#60A5FA';
-    ctx.font = 'bold 18px Manrope, sans-serif';
-    ctx.fillText('VERIFIED ORIGINAL DOCUMENT (AI OCR CHECK PASSED)', 260, 370);
-
-    ctx.fillStyle = '#D1D5DB';
-    ctx.font = '16px Manrope, sans-serif';
-    ctx.fillText(`${formatDateDDMMYYYY(b.startDate)} to ${formatDateDDMMYYYY(b.endDate)} (${b.durationDays || 1} Days)`, 260, 425);
-
-    ctx.fillStyle = '#6B7280';
-    ctx.font = '13px Manrope, sans-serif';
-    ctx.fillText('After Brakes Customer Security Verification Record • Confidential Document', 36, 530);
-
-    return canvas.toDataURL('image/png', 0.95);
-  };
-
-  const isValidDocUrl = (url?: string | null): boolean => {
-    if (!url || typeof url !== 'string') return false;
-    if (url.includes('unsplash.com')) return false;
-    return (
-      url.startsWith('data:image/') ||
-      url.startsWith('data:application/pdf') ||
-      url.startsWith('data:application/') ||
-      url.startsWith('blob:') ||
-      url.startsWith('http://') ||
-      url.startsWith('https://') ||
-      url.startsWith('/') ||
-      url.toLowerCase().includes('.pdf')
-    );
-  };
-
-  const customerDocsCacheRef = useRef<Record<string, string>>({});
-
-  const fetchAppropriateCustomerDoc = (
-    docType: 'DL' | 'Aadhaar',
-    b: DealerBooking
-  ): string => {
-    const cacheKey = `${b.id}_${docType}`;
-    if (customerDocsCacheRef.current[cacheKey]) {
-      return customerDocsCacheRef.current[cacheKey];
-    }
-    const isDL = docType === 'DL';
-
-    // 1. Direct booking docUrl if customer uploaded it (including PDFs and images)
-    const directDoc = isDL ? b.dlDocUrl : b.aadhaarDocUrl;
-    if (isValidDocUrl(directDoc)) {
-      return directDoc!;
-    }
-
-    // 2. Look up customer's booking in localStorage 'ab_bookings'
-    try {
-      const raw = localStorage.getItem('ab_bookings');
-      if (raw) {
-        const list = JSON.parse(raw);
-        const match = list.find((item: any) =>
-          (item.id && b.id && String(item.id) === String(b.id)) ||
-          (item.bookingReference && b.bookingReference && item.bookingReference === b.bookingReference) ||
-          (item.customerName && b.customerName && item.customerName.toLowerCase() === b.customerName.toLowerCase()) ||
-          (item.renterName && b.customerName && item.renterName.toLowerCase() === b.customerName.toLowerCase()) ||
-          (item.customerPhone && b.customerPhone && item.customerPhone === b.customerPhone)
-        );
-        if (match) {
-          const matchUrl = isDL ? match.dlDocUrl : match.aadhaarDocUrl;
-          if (isValidDocUrl(matchUrl)) {
-            return matchUrl;
-          }
-        }
-      }
-    } catch {}
-
-    // 3. Look up if current customer has user documents uploaded in localStorage
-    try {
-      const userDoc = localStorage.getItem(isDL ? 'ab_user_dl_doc' : 'ab_user_aadhaar_doc');
-      if (isValidDocUrl(userDoc)) {
-        return userDoc!;
-      }
-    } catch {}
-
-    // 4. Look up onboarding identity documents in localStorage ('ab_dealer_identity')
-    try {
-      const rawIdentity = localStorage.getItem('ab_dealer_identity');
-      if (rawIdentity) {
-        const idData = JSON.parse(rawIdentity);
-        const identityDoc = isDL ? idData.dlFrontUrl : idData.aadhaarFrontUrl;
-        if (isValidDocUrl(identityDoc)) {
-          return identityDoc;
-        }
-      }
-    } catch {}
-
-    // 5. Fallback: generate authentic verified official Indian government document for this specific customer
-    const resUrl = generateCustomerDocumentDataUrl(docType, b);
-    customerDocsCacheRef.current[cacheKey] = resUrl;
-    return resUrl;
-  };
-
-  const getResolvedCustomerName = (b?: DealerBooking | null): string => {
-    if (!b) return 'Customer';
-    const rawName = (b.customerName || '').trim();
-    if (rawName.toLowerCase() === 'kishan' || !rawName) {
-      try {
-        const profileRaw = localStorage.getItem('ab_user_profile');
-        if (profileRaw) {
-          const parsed = JSON.parse(profileRaw);
-          if (parsed.name && parsed.name.toLowerCase() !== 'kishan') {
-            return parsed.name;
-          }
-        }
-      } catch {}
-      return 'Vishaal Thennarasu';
-    }
-    return rawName;
-  };
-
-  const handleOpenDocPopup = (docType: 'DL' | 'Aadhaar', b: DealerBooking) => {
-    const isDL = docType === 'DL';
-    const docUrl = fetchAppropriateCustomerDoc(docType, b);
-    const resolvedName = getResolvedCustomerName(b);
-    const isVishaal = resolvedName.toLowerCase().includes('vishaal') ||
-                      b.customerEmail === 'veeeeshaaaal@gmail.com' ||
-                      (b.customerPhone && b.customerPhone.includes('7305260551'));
-    const defaultDlNum = isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182';
-    const defaultAadhaarNum = isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482';
-    const docNumber = isDL ? (b.dlNumber || defaultDlNum) : (b.aadhaarNumber || defaultAadhaarNum);
-    setViewingDocDetail({
-      docType,
-      title: isDL ? 'Driving Licence (Original)' : 'Aadhaar Card (Original)',
-      subtitle: isDL ? 'Government Transport Department' : 'UIDAI Government of India',
-      docUrl,
-      docNumber,
-      booking: {
-        ...b,
-        customerName: resolvedName
-      }
-    });
-  };
-
-  const handleOpenProofsModal = (b: DealerBooking) => {
-    const dlDocUrl = fetchAppropriateCustomerDoc('DL', b);
-    const aadhaarDocUrl = fetchAppropriateCustomerDoc('Aadhaar', b);
-    const resolvedName = getResolvedCustomerName(b);
-    const isVishaal = resolvedName.toLowerCase().includes('vishaal') ||
-                      b.customerEmail === 'veeeeshaaaal@gmail.com' ||
-                      (b.customerPhone && b.customerPhone.includes('7305260551'));
-    setViewingProofsBooking({
-      ...b,
-      customerName: resolvedName,
-      dlDocUrl: dlDocUrl || b.dlDocUrl,
-      aadhaarDocUrl: aadhaarDocUrl || b.aadhaarDocUrl,
-      dlNumber: b.dlNumber || (isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182'),
-      aadhaarNumber: b.aadhaarNumber || (isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482')
-    });
+    const attachment = isDL ? booking.dlDocUrl : booking.aadhaarDocUrl;
+    const docUrl = attachment && /^(?:https?:\/\/|blob:|\/(?!\/)|data:(?:image\/|application\/pdf[;,]))/i.test(attachment)
+      ? attachment
+      : undefined;
+    setViewingDocDetail({ title: isDL ? 'Driving Licence' : 'Aadhaar Card', docUrl, booking });
   };
 
   // Calendar month days generation
@@ -1363,7 +1162,7 @@ export default function DealerDashboard() {
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => handleOpenProofsModal(b)}
+                            onClick={() => setViewingProofsBooking(b)}
                             className="px-3 py-1 bg-[#1F1F1F] hover:bg-[#282828] text-white text-xs font-semibold rounded-xl border border-gray-700 transition-all active:scale-95 cursor-pointer font-sans"
                           >
                             Proofs
@@ -2704,9 +2503,7 @@ export default function DealerDashboard() {
               >
                 <div className="flex items-center gap-3">
                   <div className="w-5 h-5 rounded bg-white flex items-center justify-center shrink-0">
-                    <svg className="w-3.5 h-3.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
+                    <FileText className="w-3.5 h-3.5 text-[#2B5CE0]" />
                   </div>
                   <h4 className="text-sm font-bold text-white leading-none">Driving Licence</h4>
                 </div>
@@ -2729,9 +2526,7 @@ export default function DealerDashboard() {
               >
                 <div className="flex items-center gap-3">
                   <div className="w-5 h-5 rounded bg-white flex items-center justify-center shrink-0">
-                    <svg className="w-3.5 h-3.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
+                    <FileText className="w-3.5 h-3.5 text-[#2B5CE0]" />
                   </div>
                   <h4 className="text-sm font-bold text-white leading-none">Aadhaar Card</h4>
                 </div>
@@ -2759,9 +2554,7 @@ export default function DealerDashboard() {
             <div className="p-4 px-5 border-b border-gray-700 bg-[#2A2A2A] flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-6 h-6 rounded bg-white flex items-center justify-center shrink-0">
-                  <svg className="w-4 h-4 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
+                  <FileText className="w-4 h-4 text-[#2B5CE0]" />
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white tracking-tight">{viewingDocDetail.title}</h3>
@@ -2798,7 +2591,7 @@ export default function DealerDashboard() {
                 )
               ) : (
                 <div className="text-center py-16 text-gray-400">
-                  <p className="text-sm font-semibold text-white">Document Not Available</p>
+                  <p className="text-sm font-semibold text-white">No document attached to this booking</p>
                 </div>
               )}
             </div>
