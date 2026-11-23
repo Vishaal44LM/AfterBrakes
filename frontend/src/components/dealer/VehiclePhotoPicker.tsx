@@ -41,10 +41,17 @@ export default function VehiclePhotoPicker({ photos, invalid, onRemove, onUpload
 
     // Let the browser paint the previews before it starts decoding and resizing the files.
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const results = await Promise.allSettled(images.map(file => uploadMediaToSupabase(file, 'vehicles', {
-      maxDimension: 1280, quality: 0.8, allowLocalFallback: false,
-    })));
-    const uploaded = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+    const uploaded: string[] = [];
+    const parallelUploads = 3;
+    for (let start = 0; start < images.length && active.current; start += parallelUploads) {
+      const batch = images.slice(start, start + parallelUploads);
+      const results = await Promise.allSettled(batch.map(file => uploadMediaToSupabase(file, 'vehicles', {
+        maxDimension: 1152, quality: 0.78, allowLocalFallback: false,
+      })));
+      for (const result of results) {
+        if (result.status === 'fulfilled') uploaded.push(result.value);
+      }
+    }
     if (active.current) {
       if (uploaded.length) onUpload(uploaded);
       if (uploaded.length !== images.length) setError('Some photos could not upload. Select them again to retry.');
@@ -64,7 +71,7 @@ export default function VehiclePhotoPicker({ photos, invalid, onRemove, onUpload
       <div className="flex gap-2 overflow-x-auto pb-2">
         {photos.map((url, index) => (
           <div key={`${url}-${index}`} className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-gray-700">
-            <img src={url} alt={`Vehicle photo ${index + 1}`} className="h-full w-full object-cover" />
+            <img src={url} alt={`Vehicle photo ${index + 1}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />
             <button type="button" onClick={() => onRemove(index)} aria-label={`Remove photo ${index + 1}`} className="absolute right-1 top-1 rounded-full bg-black/80 p-1 text-white">
               <X size={12} />
             </button>
@@ -72,7 +79,7 @@ export default function VehiclePhotoPicker({ photos, invalid, onRemove, onUpload
         ))}
         {pending.map(url => (
           <div key={url} className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-gray-700">
-            <img src={url} alt="Photo preview" className="h-full w-full object-cover" />
+            <img src={url} alt="Photo preview" decoding="async" className="h-full w-full object-cover" />
             <span className="absolute bottom-1 right-1 rounded-full bg-black/70 p-1 text-white">
               <Loader2 size={14} className="animate-spin" aria-hidden />
             </span>

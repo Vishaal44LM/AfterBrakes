@@ -169,11 +169,10 @@ export default function SearchModal({
               >
                 <div className="w-full h-full flex items-center justify-center overflow-hidden">
                   <img
-                    src="/assets/car-select.png"
+                    src="/assets/car-select.webp"
                     alt="Cars"
                     loading="eager"
                     decoding="async"
-                    fetchPriority="high"
                     className="w-auto h-full max-h-[72px] sm:max-h-[84px] object-contain filter drop-shadow-md transform scale-[1.38] sm:scale-[1.42] transition-transform"
                   />
                 </div>
@@ -195,19 +194,17 @@ export default function SearchModal({
               >
                 <div className="w-full h-full flex items-center justify-center gap-2 p-1">
                   <img
-                    src="/assets/bike-select.png"
+                    src="/assets/bike-select.webp"
                     alt="Bike"
                     loading="eager"
                     decoding="async"
-                    fetchPriority="high"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                   <img
-                    src="/assets/scooty-select.png"
+                    src="/assets/scooty-select.webp"
                     alt="Scooty"
                     loading="eager"
                     decoding="async"
-                    fetchPriority="high"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                 </div>

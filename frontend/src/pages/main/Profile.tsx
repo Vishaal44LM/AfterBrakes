@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
-import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -340,7 +339,8 @@ export default function Profile() {
               <span className="text-sm font-semibold text-white flex items-center gap-2">
                 Partner with
                 <img
-                  src={AFTER_BRAKES_LOGO_DATA_URI}
+                  src="/logo-cropped.webp"
+                  decoding="async"
                   alt="After Brakes"
                   loading="eager"
                   className="h-7 w-auto object-contain inline-block"

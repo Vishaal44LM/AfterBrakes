@@ -570,6 +570,12 @@ export default function DealerOnboarding() {
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (rawShopPhoto) URL.revokeObjectURL(rawShopPhoto);
+    };
+  }, [rawShopPhoto]);
+
   // Handle Shop Photo selection -> opens cropper modal to fit 16:9 frame
   const handleShopPhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -586,15 +592,9 @@ export default function DealerOnboarding() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      if (event.target?.result) {
-        setRawShopPhoto(event.target.result as string);
-        setIsCroppingShopPhoto(true);
-        setErrorMessage('');
-      }
-    };
-    reader.readAsDataURL(file);
+    setRawShopPhoto(URL.createObjectURL(file));
+    setIsCroppingShopPhoto(true);
+    setErrorMessage('');
     e.target.value = '';
   };
 
@@ -1635,7 +1635,7 @@ export default function DealerOnboarding() {
             {shopPhoto ? (
               <div className="space-y-3">
                 <div className="relative aspect-video rounded-2xl overflow-hidden border border-gray-700 shadow-xl bg-gray-900">
-                  <img src={shopPhoto} alt="Shop Premises" className="w-full h-full object-cover" />
+                  <img src={shopPhoto} alt="Shop Premises" decoding="async" className="w-full h-full object-cover" />
                   <div className="absolute top-3 right-3 flex items-center gap-2">
                     <button
                       type="button"
@@ -2994,8 +2994,9 @@ export default function DealerOnboarding() {
     onCropComplete={async (cropped) => {
       setShopPhoto(cropped);
       setIsCroppingShopPhoto(false);
+      setRawShopPhoto('');
       try {
-        const publicUrl = await uploadMediaToSupabase(cropped, 'shops');
+        const publicUrl = await uploadMediaToSupabase(cropped, 'shops', { maxDimension: 1152, quality: 0.8 });
         setShopPhoto(publicUrl);
         localStorage.setItem('ab_dealer_shop_photo', publicUrl);
       } catch {
@@ -3004,6 +3005,7 @@ export default function DealerOnboarding() {
     }}
     onCancel={() => {
       setIsCroppingShopPhoto(false);
+      setRawShopPhoto('');
     }}
   />
     </div >

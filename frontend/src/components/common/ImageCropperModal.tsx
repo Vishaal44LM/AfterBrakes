@@ -29,11 +29,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
       setZoom(1);
       setRotation(0);
       setPosition({ x: 0, y: 0 });
-      const img = new Image();
-      img.onload = () => {
-        setNaturalSize({ width: img.naturalWidth, height: img.naturalHeight });
-      };
-      img.src = imageSrc;
+      setNaturalSize({ width: 0, height: 0 });
     }
   }, [isOpen, imageSrc]);
 
@@ -189,9 +185,15 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
           >
             {imageSrc && (
               <img
+                key={imageSrc}
                 ref={imgRef}
                 src={imageSrc}
                 alt="Crop preview"
+                decoding="async"
+                onLoad={({ currentTarget }) => setNaturalSize({
+                  width: currentTarget.naturalWidth,
+                  height: currentTarget.naturalHeight,
+                })}
                 draggable={false}
                 style={{
                   width: imgAspect > 16 / 9 ? 'auto' : '100%',

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -162,12 +163,14 @@ function PinchZoomImage({ src, alt }: { src: string; alt: string }) {
 // Vehicle Listing Card with multi-image carousel and clean white text
 function DealerVehicleCard({
   vehicle,
+  prioritizeImage = false,
   onEdit,
   onDelete,
   onUpdateAvailability,
   onUpdateDeliveryOption,
 }: {
   vehicle: VehicleListing;
+  prioritizeImage?: boolean;
   onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
@@ -210,9 +213,10 @@ function DealerVehicleCard({
         {/* Multi-image thumbnail carousel */}
         <div className="w-28 h-20 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700 relative flex items-center justify-center group">
           {photos.length > 0 ? (
-            <img
-              src={photos[photoIdx]}
+            <CatalogPhoto
+              src={photos[photoIdx] || photos[0]}
               alt={vehicle.model}
+              loading={prioritizeImage ? 'eager' : 'lazy'}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -1081,10 +1085,11 @@ export default function DealerDashboard() {
               </div>
             ) : (
               <div className="space-y-4">
-                {vehicles.map((v) => (
+                {vehicles.map((v, index) => (
                   <DealerVehicleCard
                     key={v.id}
                     vehicle={v}
+                    prioritizeImage={index < 2}
                     onViewDetails={(veh) => {
                       setDetailsPhotoIdx(0);
                       setSelectedVehicleDetails(veh);
@@ -1908,9 +1913,11 @@ export default function DealerDashboard() {
             {/* Image Carousel */}
             <div className="aspect-video rounded-2xl overflow-hidden bg-gray-900 border border-gray-800 relative group flex items-center justify-center">
               {selectedVehicleDetails.photos && selectedVehicleDetails.photos.length > 0 ? (
-                <img
+                <CatalogPhoto
                   src={selectedVehicleDetails.photos[detailsPhotoIdx] || selectedVehicleDetails.photos[0]}
                   alt={selectedVehicleDetails.model}
+                  loading="eager"
+                  fetchPriority="high"
                   className="w-full h-full object-cover"
                 />
               ) : (

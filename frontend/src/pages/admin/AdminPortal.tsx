@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { MapPin, FileText, Image as ImageIcon, Phone } from 'lucide-react';
-import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { downloadInvoicePdf } from '../../utils/invoicePdf';
 
@@ -341,7 +340,8 @@ export default function AdminPortal() {
       <div className="w-full flex items-center justify-between mb-5">
         <div className="flex items-center gap-2.5">
           <img
-            src={AFTER_BRAKES_LOGO_DATA_URI}
+            src="/logo-cropped.webp"
+            decoding="async"
             alt="After Brakes"
             className="h-7 w-auto object-contain shrink-0"
             onError={(e) => {
@@ -818,7 +818,7 @@ export default function AdminPortal() {
                   src={previewDoc.url}
                   alt={previewDoc.title}
                   loading="eager"
-                  decoding="sync"
+                  decoding="async"
                   fetchPriority="high"
                   className="max-h-[62vh] max-w-full w-auto object-contain rounded-xl border border-gray-800"
                 />

@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import CatalogPhoto from '../common/CatalogPhoto';
 import { Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useWishlist } from '../../context/WishlistContext';
-import { preloadImages } from '../../utils/imagePreload';
 import BookedDates from './BookedDates';
 
 export interface Car {
@@ -72,15 +72,7 @@ export default function CarCard({
   const displayedPrice = hasDiscount ? car.discountedPrice! : (hourlyActive ? effectiveHourlyRate : car.pricePerDay);
   const discountPct = hasDiscount ? Math.round(100 - (car.discountedPrice! / car.pricePerDay) * 100) : 0;
 
-  const photos = car.photos && car.photos.length > 0
-    ? car.photos
-    : ["https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"];
-
-  useEffect(() => {
-    if (photos.length > 1) {
-      preloadImages(photos);
-    }
-  }, [photos]);
+  const photos = car.photos ?? [];
 
   const handlePrev = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -121,12 +113,9 @@ export default function CarCard({
 
       {/* Image Carousel */}
       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl mb-3 bg-gray-900">
-        <img 
-          src={photos[currentImage]} 
+        <CatalogPhoto
+          src={photos[currentImage]}
           alt={`${car.manufacturer} ${car.model}`}
-          loading="eager"
-          decoding="async"
-          {...({ fetchPriority: 'high' } as any)}
           className="w-full h-full object-cover transition-opacity duration-150"
         />
 

@@ -1,4 +1,5 @@
 import { Star, Heart } from 'lucide-react';
+import CatalogPhoto from '../common/CatalogPhoto';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
 import DiscountTagBadge from '../common/DiscountTagBadge';
@@ -6,11 +7,13 @@ import DiscountTagBadge from '../common/DiscountTagBadge';
 export default function DealerCard({ 
   dealer, 
   onClick,
-  isHourly
+  isHourly,
+  prioritizeImage = false,
 }: { 
   dealer: Dealer; 
   onClick: () => void;
   isHourly?: boolean;
+  prioritizeImage?: boolean;
   selectedHours?: number;
 }) {
   const { isDealerInWishlist, toggleWishlistDealer } = useWishlist();
@@ -36,11 +39,11 @@ export default function DealerCard({
       className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-2.5 cursor-pointer group flex flex-col gap-2.5 transition-all duration-200 hover:bg-[#161616] hover:border-gray-700 shadow-sm"
     >
       <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-gray-900">
-        <img 
-          src={dealer.image} 
-          alt={dealer.name} 
-          loading="lazy"
-          decoding="async"
+        <CatalogPhoto
+          src={dealer.image}
+          alt={dealer.name}
+          loading={prioritizeImage ? 'eager' : 'lazy'}
+          fetchPriority={prioritizeImage ? 'high' : undefined}
           className="w-full h-full object-cover transition-opacity duration-150"
         />
         {(() => {

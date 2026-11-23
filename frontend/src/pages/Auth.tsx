@@ -495,7 +495,7 @@ export default function Auth() {
           {step === 'EMAIL' && (
             <div className="flex flex-col items-center justify-center text-center mb-5">
               <img 
-                src="/logo-cropped.png" 
+                src="/logo-cropped.webp"
                 alt="After Brakes" 
                 loading="eager"
                 decoding="async"

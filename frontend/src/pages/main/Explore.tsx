@@ -262,7 +262,7 @@ export default function Explore() {
             {/* 0% Platform Fee 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
             <div className="relative w-full max-w-[290px] sm:max-w-[320px] aspect-[700/430] flex items-center justify-center mb-6 select-none">
               <img
-                src="/assets/explore-truck.png"
+                src="/assets/explore-truck.webp"
                 alt="Find your ride"
                 loading="eager"
                 decoding="async"
@@ -364,10 +364,11 @@ export default function Explore() {
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-4">
-                        {dealers.map(dealer => (
+                        {dealers.map((dealer, index) => (
                           <DealerCard 
                             key={dealer.id} 
-                            dealer={dealer} 
+                            dealer={dealer}
+                            prioritizeImage={index === 0}
                             onClick={() => setSelectedDealer(dealer)} 
                           />
                         ))}

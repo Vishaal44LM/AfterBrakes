@@ -41,9 +41,11 @@ export default function NotFound({ onReset }: NotFoundProps) {
       {/* Exact Design Container — maintains perfect pixel alignment on all viewports */}
       <div className="relative inline-flex items-center justify-center max-w-full max-h-[100dvh]">
         <img
-          src="/404-art.jpg"
+          src="/404-art.webp"
           alt="404 - Looks like you've taken a wrong turn"
           className="block max-w-full max-h-[100dvh] w-auto h-auto object-contain select-none pointer-events-none"
+          decoding="async"
+          fetchPriority="high"
           draggable={false}
         />
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { knownCustomerBookings, loadCustomerBookings, notifyBookingChange, readCachedBookings, sameReservation, subscribeToBookings, type Booking } from '../../services/customerBookings';
 import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
 import axios from 'axios';
@@ -14,30 +15,8 @@ import RcPlateBadge from '../../components/common/RcPlateBadge';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
-function resolveDealerPhone(b: Booking): string {
-  let phone = b.car?.dealerPhone || (b as any).dealerPhone || (b.car as any)?.phone || '';
-  if (!phone) {
-    try {
-      const idRaw = localStorage.getItem('ab_dealer_identity');
-      if (idRaw) {
-        const id = JSON.parse(idRaw);
-        if (id.phone) phone = id.phone;
-      }
-      if (!phone) {
-        const profRaw = localStorage.getItem('ab_dealer_profile');
-        if (profRaw) {
-          const prof = JSON.parse(profRaw);
-          if (prof.phone) phone = prof.phone;
-        }
-      }
-    } catch {}
-  }
-  return phone || '+91 7305260551';
-}
-
-
 function formatPlateNumber(plate?: string): string {
-  if (!plate) return 'TN 01 AW 8472';
+  if (!plate) return '';
   const clean = plate.trim().toUpperCase();
   const m = clean.replace(/\s+/g, '').match(/^([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{4})$/);
   if (m) {
@@ -222,7 +201,7 @@ export default function Bookings() {
         </div>
       ) : (
         <div className="space-y-3.5">
-          {bookings.map((b) => {
+          {bookings.map((b, index) => {
             const rawPlate = (b.car as any)?.rcNumber || (b.car as any)?.plateNumber || '';
             const displayPlate = formatPlateNumber(rawPlate);
 
@@ -239,15 +218,12 @@ export default function Bookings() {
             const returnLng = (b as any).pickupLocation?.lng ?? (b as any).pickupLng;
             const returnGmapsUrl = getGmapsLocationUrl(returnLat, returnLng, returnAddr);
 
-            // Dealer exact directions URL
-            const dealerCoords = b.car?.dealerCoordinates || { lat: 12.8534106, lng: 80.0680474 };
-            const dealerDirectionsUrl = getGmapsDirectionsUrl(
-              dealerCoords.lat,
-              dealerCoords.lng,
-              b.car?.dealerAddress || (b.car?.dealerName ? `${b.car.dealerName}, Nandhivaram, Guduvancheri` : undefined)
-            );
-
-            const cardDealerPhone = resolveDealerPhone(b);
+            const coordinates = b.car.dealerCoordinates;
+            const dealerAddress = b.car.dealerAddress || b.dealerAddress;
+            const dealerDirectionsUrl = coordinates || dealerAddress
+              ? getGmapsDirectionsUrl(coordinates?.lat, coordinates?.lng, dealerAddress)
+              : '';
+            const cardDealerPhone = b.car.dealerPhone || b.dealerPhone || (b.car as { phone?: string }).phone;
 
             return (
               <div key={b.id} className="bg-[#121212] rounded-2xl p-3 shadow-sm border border-gray-800/90 flex flex-col gap-2">
@@ -256,11 +232,10 @@ export default function Bookings() {
                 <div className="flex justify-between items-center gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-11 h-11 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700/60">
-                      <img 
-                        src={b.car.photos?.[0] || "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"} 
-                        alt={b.car.model} 
-                        loading="eager"
-                        decoding="async"
+                      <CatalogPhoto
+                        src={b.car.photos?.[0]}
+                        alt={b.car.model}
+                        loading={index < 2 ? 'eager' : 'lazy'}
                         className="w-full h-full object-cover transition-opacity duration-150"
                       />
                     </div>
@@ -345,10 +320,12 @@ export default function Bookings() {
                       <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.year}</span>
                     </div>
                   </div>
-                  <div className="flex justify-between items-center pt-1 border-t border-gray-800/60">
-                    <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
-                    <RcPlateBadge plateNumber={displayPlate} size="sm" />
-                  </div>
+                  {displayPlate && (
+                    <div className="flex justify-between items-center pt-1 border-t border-gray-800/60">
+                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
+                      <RcPlateBadge plateNumber={displayPlate} size="sm" />
+                    </div>
+                  )}
                 </div>
                 
                 {/* 3. Trip Details & Optional Delivery */}
@@ -471,16 +448,18 @@ export default function Bookings() {
                       )}
                     </button>
 
-                    <a 
-                      href={dealerDirectionsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
-                    >
-                      <MapPin size={12} className="text-white shrink-0" />
-                      <span className="truncate">Directions</span>
-                      <ExternalLink size={10} className="text-gray-500 shrink-0" />
-                    </a>
+                    {dealerDirectionsUrl && (
+                      <a
+                        href={dealerDirectionsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
+                      >
+                        <MapPin size={12} className="text-white shrink-0" />
+                        <span className="truncate">Directions</span>
+                        <ExternalLink size={10} className="text-gray-500 shrink-0" />
+                      </a>
+                    )}
                   </div>
                 </div>
                 

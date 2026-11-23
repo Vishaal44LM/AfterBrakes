@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import CatalogPhoto from '../common/CatalogPhoto';
 import { X, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Car } from './CarCard';
 import { useDelivery } from '../../context/DeliveryContext';
 import { useWishlist } from '../../context/WishlistContext';
-import { preloadImages } from '../../utils/imagePreload';
+import { preloadImage } from '../../utils/imagePreload';
 import RcPlateBadge from '../common/RcPlateBadge';
 import BookedDates from './BookedDates';
 
@@ -26,13 +27,7 @@ export default function CarDetailModal({
   const { isCarInWishlist, toggleWishlistCar } = useWishlist();
   const eligibility = checkDealerEligibility(car.dealerCoordinates);
 
-  const photos = car.photos && car.photos.length > 0
-    ? car.photos
-    : ["https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"];
-
-  useEffect(() => {
-    preloadImages(photos);
-  }, [photos]);
+  const photos = car.photos ?? [];
 
   const handlePrevPhoto = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -53,12 +48,14 @@ export default function CarDetailModal({
         
         {/* Image Header with Carousel */}
         <div className="relative h-64 sm:h-72 w-full shrink-0 bg-gray-900 group">
-          <img 
-            src={photos[currentPhotoIndex]} 
-            alt={car.model} 
+          <CatalogPhoto
+            src={photos[currentPhotoIndex]}
+            alt={car.model}
             loading="eager"
-            decoding="async"
             fetchPriority="high"
+            onLoad={() => {
+              if (photos.length > 1) preloadImage(photos[(currentPhotoIndex + 1) % photos.length]);
+            }}
             className="w-full h-full object-cover transition-opacity duration-150" 
           />
 
