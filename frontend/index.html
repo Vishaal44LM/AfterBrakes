@@ -27,9 +27,53 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&amp;family=Tillana:wght@400;500;600;700;800&amp;display=swap" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&amp;family=Tillana:wght@400;500;600;700;800&amp;display=swap"></noscript>
+    <style>
+      #initial-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: grid;
+        place-items: center;
+        background: #2B5CE0;
+        pointer-events: none;
+      }
+
+      #initial-splash img {
+        width: min(50vw, clamp(9rem, 24vw, 12rem));
+        height: auto;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        #initial-splash img {
+          animation: startup-logo-in 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+      }
+
+      @keyframes startup-logo-in {
+        from { opacity: 0.55; transform: scale(0.82); }
+        to { opacity: 1; transform: scale(1); }
+      }
+    </style>
   </head>
   <body style="margin: 0; background-color: #1E1E1E;">
-    <div id="root"></div>
+    <div id="root">
+      <template id="initial-splash-template">
+        <div id="initial-splash" role="status" aria-label="Loading After Brakes">
+          <img src="/logo-preloader.png" alt="" width="384" height="384" decoding="async" fetchpriority="low" />
+        </div>
+      </template>
+    </div>
+    <script>
+      {
+        const query = new URLSearchParams(window.location.search);
+        const isSignInReturn = ['token', 'error', 'google_otp'].some((key) => query.has(key));
+        if (!isSignInReturn) {
+          // React replaces this markup on its first render.
+          const splash = document.getElementById('initial-splash-template');
+          splash.replaceWith(splash.content);
+        }
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
