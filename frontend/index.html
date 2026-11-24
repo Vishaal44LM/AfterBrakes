@@ -2,6 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="theme-color" content="#2B5CE0" />
+    <script>
+      {
+        const query = new URLSearchParams(window.location.search);
+        if (['token', 'error', 'google_otp'].some((key) => query.has(key))) {
+          document.querySelector('meta[name="theme-color"]').content = '#1E1E1E';
+        } else {
+          document.documentElement.classList.add('startup-active');
+        }
+      }
+    </script>
     <!-- Favicons & Mobile Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=8" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=8" />
@@ -12,7 +23,6 @@
     <link rel="manifest" href="/site.webmanifest?v=8" />
 
     <!-- Browser & PWA Theme Colors -->
-    <meta name="theme-color" content="#1E1E1E" />
     <meta name="msapplication-TileColor" content="#1E1E1E" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -33,14 +43,25 @@
         background-color: #1E1E1E;
       }
 
-      html.startup-active,
-      html.startup-active body {
+      html.startup-active {
         background-color: #2B5CE0;
+        transition: background-color 500ms ease-in-out;
+      }
+
+      html.startup-active.startup-fading {
+        background-color: #1E1E1E;
+      }
+
+      html.startup-active body,
+      html.startup-active #root:empty {
+        background-color: transparent;
       }
 
       #initial-splash {
         position: fixed;
         inset: 0;
+        bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+        min-height: 100lvh;
         z-index: 99999;
         background: #2B5CE0;
         animation: startup-screen-out 500ms ease-in-out 1650ms both;
@@ -110,18 +131,13 @@
     </template>
     <script>
       {
-        const query = new URLSearchParams(window.location.search);
-        const isSignInReturn = ['token', 'error', 'google_otp'].some((key) => query.has(key));
-        if (!isSignInReturn) {
+        if (document.documentElement.classList.contains('startup-active')) {
           const template = document.getElementById('initial-splash-template');
           const splash = template.content.firstElementChild;
           const root = document.getElementById('root');
           const theme = document.querySelector('meta[name="theme-color"]');
-          const originalTheme = theme.content;
 
           // Keep the splash outside React so the first route can render behind it.
-          document.documentElement.classList.add('startup-active');
-          theme.content = '#2B5CE0';
           root.inert = true;
           template.replaceWith(splash);
 
@@ -129,14 +145,15 @@
             clearTimeout(fallback);
             splash.remove();
             root.inert = false;
-            theme.content = originalTheme;
-            document.documentElement.classList.remove('startup-active');
+            theme.content = '#1E1E1E';
+            document.documentElement.classList.remove('startup-active', 'startup-fading');
           }
 
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);
           splash.addEventListener('animationstart', (event) => {
             if (event.target !== splash || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            document.documentElement.classList.add('startup-fading');
             splash.style.pointerEvents = 'none';
             splash.setAttribute('aria-hidden', 'true');
             root.inert = false;
