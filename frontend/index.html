@@ -44,9 +44,13 @@
         background-color: #1E1E1E;
       }
 
+      html.startup-active {
+        transition: background-color 500ms ease-in-out;
+      }
+
       html.startup-active body,
       html.startup-active #root:empty {
-        background-color: #2B5CE0;
+        background-color: transparent;
       }
 
       #initial-splash {
@@ -83,6 +87,8 @@
       }
 
       @media (prefers-reduced-motion: no-preference) {
+        #initial-splash { animation-timing-function: ease-in-out; }
+
         #initial-splash img {
           animation: startup-logo-motion 2150ms linear both;
         }
@@ -99,7 +105,7 @@
           transform: scale(1);
           animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
         }
-        100% { opacity: 0; transform: scale(1.06); }
+        100% { opacity: 1; transform: scale(1.06); }
       }
 
       @keyframes startup-screen-out {
@@ -140,6 +146,11 @@
 
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);
+          splash.addEventListener('animationstart', (event) => {
+            if (event.target === splash && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+              document.documentElement.style.backgroundColor = '#1E1E1E';
+            }
+          });
           splash.addEventListener('animationend', (event) => {
             if (event.target === splash) finishStartup();
           });
