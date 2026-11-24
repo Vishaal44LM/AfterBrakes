@@ -44,22 +44,29 @@
         background-color: #1E1E1E;
       }
 
-      html.startup-active {
-        transition: background-color 500ms ease-in-out;
+      html.startup-active,
+      html.startup-active body {
+        background-color: #2B5CE0;
+        overscroll-behavior: none;
       }
 
-      html.startup-active body,
-      html.startup-active #root:empty {
-        background-color: transparent;
+      html.startup-active #root {
+        min-height: 100vh;
+        min-height: max(100vh, var(--startup-viewport-height, 0px));
+        min-height: max(100lvh, var(--startup-viewport-height, 0px));
+        background-color: #1E1E1E;
+        opacity: 0;
+      }
+
+      html.startup-active.startup-mounted #root {
+        animation: startup-page-in 500ms step-end 1650ms both;
       }
 
       #initial-splash {
         position: fixed;
         inset: 0;
-        bottom: calc(-1 * max(32px, env(safe-area-inset-bottom, 0px)));
-        min-height: 100lvh;
         z-index: 99999;
-        background: #2B5CE0;
+        touch-action: none;
         animation: startup-screen-out 500ms step-end 1650ms both;
       }
 
@@ -87,6 +94,7 @@
       }
 
       @media (prefers-reduced-motion: no-preference) {
+        html.startup-active.startup-mounted #root,
         #initial-splash { animation-timing-function: ease-in-out; }
 
         #initial-splash img {
@@ -106,6 +114,11 @@
           animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
         }
         100% { opacity: 1; transform: scale(1.06); }
+      }
+
+      @keyframes startup-page-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
       }
 
       @keyframes startup-screen-out {
@@ -130,27 +143,37 @@
           const splash = template.content.firstElementChild;
           const root = document.getElementById('root');
           const theme = document.querySelector('meta[name="theme-color"]');
+          const viewport = window.visualViewport;
+
+          function sizeStartupPage() {
+            const visibleBottom = viewport ? viewport.height + viewport.offsetTop : 0;
+            const height = Math.ceil(Math.max(window.innerHeight, visibleBottom));
+            document.documentElement.style.setProperty('--startup-viewport-height', height + 'px');
+          }
+
+          sizeStartupPage();
+          window.addEventListener('resize', sizeStartupPage);
+          viewport?.addEventListener('resize', sizeStartupPage);
 
           // Keep the splash outside React so the first route can render behind it.
           root.inert = true;
           template.replaceWith(splash);
+          document.documentElement.classList.add('startup-mounted');
 
           function finishStartup() {
             clearTimeout(fallback);
+            window.removeEventListener('resize', sizeStartupPage);
+            viewport?.removeEventListener('resize', sizeStartupPage);
+            document.documentElement.style.removeProperty('--startup-viewport-height');
             splash.remove();
             root.inert = false;
             theme.content = '#1E1E1E';
-            document.documentElement.classList.remove('startup-active');
+            document.documentElement.classList.remove('startup-active', 'startup-mounted');
             document.documentElement.style.backgroundColor = '#1E1E1E';
           }
 
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);
-          splash.addEventListener('animationstart', (event) => {
-            if (event.target === splash && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-              document.documentElement.style.backgroundColor = '#1E1E1E';
-            }
-          });
           splash.addEventListener('animationend', (event) => {
             if (event.target === splash) finishStartup();
           });
