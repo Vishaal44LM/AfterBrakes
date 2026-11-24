@@ -1,4 +1,4 @@
-import { lazy, startTransition, Suspense, useState, useEffect, useRef, useTransition } from 'react';
+import { lazy, startTransition, Suspense, useState, useEffect, useRef } from 'react';
 import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
@@ -19,8 +19,7 @@ let recentDealers: Dealer[] = [];
 
 export default function Explore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isOpeningSearch, startSearchTransition] = useTransition();
-  const openSearch = () => startSearchTransition(() => setIsSearchOpen(true));
+  const openSearch = () => setIsSearchOpen(true);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   
   const [location, setLocation] = useState(() => sessionStorage.getItem('explore_location') || '');
@@ -188,12 +187,11 @@ export default function Explore() {
               <div className="flex justify-center">
                 <button 
                   onClick={openSearch}
-                  aria-busy={isOpeningSearch}
                   className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-14 min-w-[200px] cursor-pointer group"
                 >
                   <Search size={22} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-base tracking-wide">
-                    {isOpeningSearch ? 'Opening search…' : 'Search'}
+                    Search
                   </span>
                 </button>
               </div>
@@ -203,7 +201,6 @@ export default function Explore() {
                 {/* Separate Card for Date & Time */}
                 <button 
                   onClick={openSearch}
-                  aria-busy={isOpeningSearch}
                   className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-12 min-w-0 group cursor-pointer"
                 >
                   <Calendar size={17} className="text-white shrink-0" />
@@ -295,12 +292,11 @@ export default function Explore() {
             {/* Pill Search Button */}
             <button 
               onClick={openSearch}
-              aria-busy={isOpeningSearch}
               className="bg-[#242424] hover:bg-[#2C2C2C] border border-white/10 rounded-full px-8 py-3.5 flex items-center justify-center gap-3 shadow-2xl active:scale-[0.985] transition-all duration-150 min-w-[210px] cursor-pointer group"
             >
               <Search size={20} className="text-white shrink-0" />
               <span className="text-white font-medium text-base tracking-wide">
-                {isOpeningSearch ? 'Opening search…' : 'Search'}
+                Search
               </span>
             </button>
           </div>
@@ -312,7 +308,6 @@ export default function Explore() {
                 <p className="text-gray-400 text-lg">Please select a location and both pickup and return dates.</p>
                 <button 
                   onClick={openSearch}
-                  aria-busy={isOpeningSearch}
                   className="mt-4 text-[#2B5CE0] font-bold underline"
                 >
                   Complete Search Criteria
