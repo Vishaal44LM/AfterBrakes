@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useLayoutEffect } from 'react';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
@@ -8,6 +8,13 @@ export default function Profile() {
   const navigate = useNavigate();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const setAccountDeleteOpen = useOutletContext<(open: boolean) => void>();
+
+  useLayoutEffect(() => {
+    if (!showDeleteModal) return;
+    setAccountDeleteOpen(true);
+    return () => setAccountDeleteOpen(false);
+  }, [showDeleteModal, setAccountDeleteOpen]);
 
   const [userName, setUserName] = useState<string>(() => {
     try {
@@ -452,7 +459,7 @@ export default function Profile() {
       <div className="w-full h-32 shrink-0 pointer-events-none" aria-hidden="true" />
 
       {/* Floating Switch to Dealer Button */}
-      {isDealer && (
+      {isDealer && !showDeleteModal && (
         <SwitchPillButton
           label="Switch to dealer"
           onClick={() => navigate('/dealer/dashboard?tab=profile')}
@@ -461,10 +468,10 @@ export default function Profile() {
 
       {/* Delete Account Confirmation Modal — no Lucide icons */}
       {showDeleteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" aria-labelledby="customer-delete-title" className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
             <div>
-              <h3 className="text-base font-bold text-white">Delete account?</h3>
+              <h3 id="customer-delete-title" className="text-base font-bold text-white">Delete account?</h3>
               <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
                 Are you sure you want to permanently delete your account? All your personal information, bookings, and saved items will be erased. This action cannot be undone.
               </p>

@@ -1803,7 +1803,7 @@ export default function DealerDashboard() {
       </main>
 
       {/* Floating Switch to Customer button above bottom nav bar (Profile tab only, when not in branch view) */}
-      {activeTab === 'profile' && !showBranchView && (
+      {activeTab === 'profile' && !showBranchView && !showDeleteAccountModal && (
         <SwitchPillButton
           label="Switch to customer"
           onClick={() => navigate('/profile')}
@@ -1811,7 +1811,8 @@ export default function DealerDashboard() {
       )}
 
       {/* Floating Bottom Navigation Bar with EXACTLY 4 TABS matching specifications */}
-      <nav 
+      <nav
+        hidden={showDeleteAccountModal}
         className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
         style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
       >
@@ -2707,10 +2708,10 @@ export default function DealerDashboard() {
       </div>
       {/* Delete Dealer Account Modal — no Lucide icons */}
       {showDeleteAccountModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" aria-labelledby="dealer-delete-title" className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
             <div>
-              <h3 className="text-base font-bold text-white">Delete dealer account?</h3>
+              <h3 id="dealer-delete-title" className="text-base font-bold text-white">Delete dealer account?</h3>
               <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
                 Are you sure you want to permanently delete your dealership account? All your vehicle listings, bookings, and business records will be permanently removed. This action cannot be undone.
               </p>

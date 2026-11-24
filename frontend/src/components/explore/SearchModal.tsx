@@ -42,7 +42,8 @@ export default function SearchModal({
   });
   const [location, setLocation] = useState('');
   const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [returnDate, setReturnDate] = useState('');
+  const endDate = returnDate || startDate;
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState<AreaSuggestion[]>([]);
   const [selectedArea, setSelectedArea] = useState<AreaSuggestion | null>(null);
@@ -110,7 +111,7 @@ export default function SearchModal({
 
   const isWhatValid = Boolean(vehicleType === 'cars' || vehicleType === 'bikes');
   const isWhereValid = Boolean(location && location.trim().length > 0);
-  const isWhenValid = Boolean(startDate && endDate);
+  const isWhenValid = Boolean(startDate);
   const isFormValid = isWhatValid && isWhereValid && isWhenValid;
 
   const handleSearch = () => {
@@ -127,7 +128,7 @@ export default function SearchModal({
 
   const pricingDuration = calculatePricingDuration(
     startDate,
-    endDate || startDate,
+    endDate,
     undefined,
     undefined,
     vehicleType || 'cars'
@@ -149,7 +150,7 @@ export default function SearchModal({
             setVehicleType(null); 
             setLocation(''); 
             setStartDate(''); 
-            setEndDate(''); 
+            setReturnDate('');
             localStorage.removeItem('ab_search_vehicle_type');
             localStorage.removeItem('ab_search_lat');
             localStorage.removeItem('ab_search_lng');
@@ -307,7 +308,7 @@ export default function SearchModal({
               {startDate && (
                 <button 
                   type="button"
-                  onClick={() => { setStartDate(''); setEndDate(''); }}
+                  onClick={() => { setStartDate(''); setReturnDate(''); }}
                   className="text-xs font-semibold text-white hover:text-gray-300 transition-colors"
                 >
                   Clear dates
@@ -326,31 +327,18 @@ export default function SearchModal({
                       </span>
                       <span className="text-sm sm:text-base font-bold text-white truncate block">
                         {formatDateDisplay(startDate)}
-                        {endDate 
-                          ? (endDate !== startDate ? ` — ${formatDateDisplay(endDate)}` : ' (1 Day Trip)') 
-                          : ' — Select return date'}
+                        {endDate === startDate ? ' (1 Day Trip)' : ` — ${formatDateDisplay(endDate)}`}
                       </span>
                     </div>
-                    {endDate ? (
-                      <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
-                        {pricingDuration.durationDays} {pricingDuration.durationDays === 1 ? 'day' : 'days'}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEndDate(startDate)}
-                        className="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-gray-200 border border-white/20 transition-colors shrink-0 cursor-pointer"
-                        title="Set return on same date (1-day trip)"
-                      >
-                        1-day trip
-                      </button>
-                    )}
+                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
+                      {pricingDuration.durationDays} {pricingDuration.durationDays === 1 ? 'day' : 'days'}
+                    </span>
                   </div>
                 </div>
               ) : (
                 <div className="flex items-center justify-between text-xs text-gray-400">
                   <span>No dates selected</span>
-                  <span className="text-gray-500">Pick starting & return dates below</span>
+                  <span className="text-gray-500">Pick a date or date range</span>
                 </div>
               )}
             </div>
@@ -372,21 +360,12 @@ export default function SearchModal({
                 const today = new Date();
                 today.setHours(0,0,0,0);
                 
-                const handleDateClick = (d: number) => {
-                  const clickedDate = new Date(year, month, d);
-                  clickedDate.setHours(0, 0, 0, 0);
-                  const tzoffset = clickedDate.getTimezoneOffset() * 60000;
-                  const formattedDate = (new Date(clickedDate.getTime() - tzoffset)).toISOString().slice(0, 10);
-                  
-                  if (!startDate || (startDate && endDate)) {
-                    setStartDate(formattedDate);
-                    setEndDate('');
-                  } else if (startDate && !endDate) {
-                    if (new Date(formattedDate) < new Date(startDate)) {
-                      setStartDate(formattedDate);
-                    } else {
-                      setEndDate(formattedDate);
-                    }
+                const handleDateClick = (date: string) => {
+                  if (!startDate || returnDate || date <= startDate) {
+                    setStartDate(date);
+                    setReturnDate('');
+                  } else {
+                    setReturnDate(date);
                   }
                 };
 
@@ -411,12 +390,10 @@ export default function SearchModal({
                     bgClass = "text-gray-600 font-medium line-through decoration-gray-600 cursor-not-allowed";
                   } else if (isStart && isEnd) {
                     bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full";
-                  } else if (isStart && endDate) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-l-full";
-                  } else if (isEnd && startDate) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-r-full";
                   } else if (isStart) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full";
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-l-full";
+                  } else if (isEnd) {
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-r-full";
                   } else if (isBetween) {
                     bgClass = "bg-[#2B5CE0]/30 text-white font-semibold rounded-none w-full border-y border-[#2B5CE0]/20";
                   } else {
@@ -430,7 +407,7 @@ export default function SearchModal({
                       disabled={isPast}
                       aria-label={cellDate.toLocaleDateString('en-IN', { dateStyle: 'full' })}
                       aria-pressed={Boolean(isStart || isEnd)}
-                      onClick={() => handleDateClick(d)}
+                      onClick={() => handleDateClick(formattedDate)}
                       className={`h-10 w-full min-w-0 sm:h-11 flex items-center justify-center text-sm transition-all ${bgClass}`}
                     >
                       {d}
@@ -482,7 +459,7 @@ export default function SearchModal({
             ) : !isWhereValid ? (
               <span className="text-white font-medium">Enter location</span>
             ) : !isWhenValid ? (
-              <span className="text-white font-medium">{!startDate ? 'Pick start & return dates' : 'Pick return date'}</span>
+              <span className="text-white font-medium">Pick a date</span>
             ) : (
               <span className="text-white truncate font-medium">
                 {location} • {formatDateDisplay(startDate)}{endDate !== startDate ? ` – ${formatDateDisplay(endDate)}` : ''}
