@@ -243,45 +243,20 @@ export default function Explore() {
       >
         {!hasSearched ? (
           <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4 select-none">
+            {/* 0% Platform Fee 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
             <div className="relative w-full max-w-[290px] sm:max-w-[320px] aspect-[700/430] flex items-center justify-center mb-6 select-none">
+              <img
+                src={heroArtwork}
+                alt="Find your ride"
+                decoding="async"
+                className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+              />
               <svg
                 viewBox="0 0 700 430"
                 className="absolute inset-0 w-full h-full pointer-events-none"
-                role="img"
-                aria-label="Find your ride"
-                data-search-open={isSearchOpen}
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
               >
-                <defs>
-                  <image id="explore-truck-art" href={heroArtwork} width="700" height="430" />
-                  <path id="explore-truck-outline" d="M117 213 237 202 248 142 258 132 415 132 450 190 462 200 575 210 587 240 584 361 114 361Z" />
-                  <mask id="explore-truck-ground" maskUnits="userSpaceOnUse" x="0" y="0" width="700" height="430">
-                    <rect width="700" height="430" fill="white" />
-                    <use href="#explore-truck-outline" fill="black" />
-                  </mask>
-                  <clipPath id="explore-truck-body">
-                    <use href="#explore-truck-outline" />
-                  </clipPath>
-                  <clipPath id="explore-truck-rear-tyre">
-                    <circle cx="174" cy="317" r="23" />
-                  </clipPath>
-                  <clipPath id="explore-truck-front-tyre">
-                    <circle cx="388" cy="320" r="25" />
-                  </clipPath>
-                </defs>
-
-                <use href="#explore-truck-art" mask="url(#explore-truck-ground)" />
-                <g className="explore-truck-bounce">
-                  <use href="#explore-truck-art" clipPath="url(#explore-truck-body)" />
-                  <g clipPath="url(#explore-truck-rear-tyre)">
-                    <use href="#explore-truck-art" className="explore-truck-spin" style={{ transformOrigin: '174px 317px' }} />
-                  </g>
-                  <g clipPath="url(#explore-truck-front-tyre)">
-                    <use href="#explore-truck-art" className="explore-truck-spin" style={{ transformOrigin: '388px 320px' }} />
-                  </g>
-                </g>
-
                 {/* Left spark quotes - perfectly symmetric */}
                 <line x1="106" y1="48" x2="132" y2="68" stroke="white" strokeWidth="7" strokeLinecap="round" />
                 <line x1="102" y1="86" x2="132" y2="86" stroke="white" strokeWidth="7" strokeLinecap="round" />
