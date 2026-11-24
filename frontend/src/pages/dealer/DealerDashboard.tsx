@@ -160,15 +160,19 @@ function PinchZoomImage({ src, alt }: { src: string; alt: string }) {
   );
 }
 
+const WARM_LISTING_COUNT = 3;
+
 // Vehicle Listing Card with multi-image carousel and clean white text
 function DealerVehicleCard({
   vehicle,
+  warmPhoto,
   onEdit,
   onDelete,
   onUpdateAvailability,
   onUpdateDeliveryOption,
 }: {
   vehicle: VehicleListing;
+  warmPhoto: boolean;
   onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
@@ -215,6 +219,7 @@ function DealerVehicleCard({
               src={photos[photoIdx] || photos[0]}
               alt={vehicle.model}
               imageWidth={320}
+              loading={warmPhoto ? 'eager' : 'lazy'}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -1019,8 +1024,8 @@ export default function DealerDashboard() {
       >
 
         {/* TAB 1: LISTINGS */}
-        {activeTab === 'listings' && (
-          <div className="space-y-4 animate-in fade-in">
+        <section hidden={activeTab !== 'listings'}>
+          <div className="space-y-4">
             <div className="w-full mb-5 flex justify-between items-center">
               <div>
                 <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Listings</h1>
@@ -1083,10 +1088,12 @@ export default function DealerDashboard() {
               </div>
             ) : (
               <div className="space-y-4">
-                {vehicles.map(v => (
+                {/* Retain the first cards so their photos are ready when Listings opens. */}
+                {(activeTab === 'listings' ? vehicles : vehicles.slice(0, WARM_LISTING_COUNT)).map((v, index) => (
                   <DealerVehicleCard
                     key={v.id}
                     vehicle={v}
+                    warmPhoto={index < WARM_LISTING_COUNT}
                     onViewDetails={(veh) => {
                       setDetailsPhotoIdx(0);
                       setSelectedVehicleDetails(veh);
@@ -1100,7 +1107,7 @@ export default function DealerDashboard() {
               </div>
             )}
           </div>
-        )}
+        </section>
 
         {/* TAB 2: BOOKINGS */}
         {activeTab === 'bookings' && (
