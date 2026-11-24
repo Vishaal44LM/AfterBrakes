@@ -15,7 +15,7 @@ import heroArtwork from '../../../public/assets/explore-truck.webp?inline';
 const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
 
 // Keep the current tab's catalog available across route changes.
-let recentDealers: Dealer[] = [];
+let recentDealers: Dealer[] | undefined;
 
 export default function Explore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -34,7 +34,7 @@ export default function Explore() {
   });
   const [filters, setFilters] = useState<any>(() => JSON.parse(sessionStorage.getItem('explore_filters') || '{}'));
   
-  const [dealers, setDealers] = useState<Dealer[]>(() => recentDealers);
+  const [dealers, setDealers] = useState<Dealer[]>(() => recentDealers ?? []);
   const [loading, setLoading] = useState(false);
   const searchRequest = useRef<AbortController | null>(null);
   const [searchError, setSearchError] = useState(false);
@@ -82,7 +82,7 @@ export default function Explore() {
 
   useEffect(() => {
     if (location && startDate && endDate && hasSearched) {
-      void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, dealers.length > 0);
+      void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, recentDealers !== undefined);
     }
     return () => searchRequest.current?.abort();
   }, []);
@@ -315,7 +315,6 @@ export default function Explore() {
               </div>
             ) : (
               <>
-                {loading && <p role="status" className="mb-3 text-sm text-gray-300">Finding available vehicles…</p>}
                 {showSkeleton ? (
                   <ExploreResultsSkeleton />
                 ) : (

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="background-color: #2B5CE0;">
   <head>
     <meta charset="UTF-8" />
     <meta name="theme-color" content="#2B5CE0" />
@@ -8,6 +8,7 @@
         const query = new URLSearchParams(window.location.search);
         if (['token', 'error', 'google_otp'].some((key) => query.has(key))) {
           document.querySelector('meta[name="theme-color"]').content = '#1E1E1E';
+          document.documentElement.style.backgroundColor = '#1E1E1E';
         } else {
           document.documentElement.classList.add('startup-active');
         }
@@ -43,28 +44,19 @@
         background-color: #1E1E1E;
       }
 
-      html.startup-active {
-        background-color: #2B5CE0;
-        transition: background-color 500ms ease-in-out;
-      }
-
-      html.startup-active.startup-fading {
-        background-color: #1E1E1E;
-      }
-
       html.startup-active body,
       html.startup-active #root:empty {
-        background-color: transparent;
+        background-color: #2B5CE0;
       }
 
       #initial-splash {
         position: fixed;
         inset: 0;
-        bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+        bottom: calc(-1 * max(32px, env(safe-area-inset-bottom, 0px)));
         min-height: 100lvh;
         z-index: 99999;
         background: #2B5CE0;
-        animation: startup-screen-out 500ms ease-in-out 1650ms both;
+        animation: startup-screen-out 500ms step-end 1650ms both;
       }
 
       #startup-logo {
@@ -94,10 +86,6 @@
         #initial-splash img {
           animation: startup-logo-motion 2150ms linear both;
         }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        #initial-splash { animation-timing-function: step-end; }
       }
 
       @keyframes startup-logo-motion {
@@ -146,18 +134,12 @@
             splash.remove();
             root.inert = false;
             theme.content = '#1E1E1E';
-            document.documentElement.classList.remove('startup-active', 'startup-fading');
+            document.documentElement.classList.remove('startup-active');
+            document.documentElement.style.backgroundColor = '#1E1E1E';
           }
 
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);
-          splash.addEventListener('animationstart', (event) => {
-            if (event.target !== splash || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            document.documentElement.classList.add('startup-fading');
-            splash.style.pointerEvents = 'none';
-            splash.setAttribute('aria-hidden', 'true');
-            root.inert = false;
-          });
           splash.addEventListener('animationend', (event) => {
             if (event.target === splash) finishStartup();
           });

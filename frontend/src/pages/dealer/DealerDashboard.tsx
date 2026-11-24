@@ -166,6 +166,8 @@ const WARM_LISTING_COUNT = 3;
 function DealerVehicleCard({
   vehicle,
   warmPhoto,
+  pendingAvailability,
+  availabilityError,
   onEdit,
   onDelete,
   onUpdateAvailability,
@@ -173,12 +175,15 @@ function DealerVehicleCard({
 }: {
   vehicle: VehicleListing;
   warmPhoto: boolean;
+  pendingAvailability?: VehicleListing['availabilityStatus'];
+  availabilityError?: string;
   onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
   onUpdateAvailability: (v: VehicleListing, status: VehicleListing['availabilityStatus']) => void;
   onUpdateDeliveryOption: (v: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => void;
 }) {
+  const availability = pendingAvailability ?? vehicle.availabilityStatus;
   const [photoIdx, setPhotoIdx] = useState(0);
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -276,6 +281,8 @@ function DealerVehicleCard({
                       setShowMenu(prev => !prev);
                     }}
                     className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                    disabled={Boolean(pendingAvailability)}
+                    aria-busy={Boolean(pendingAvailability)}
                     title="Manage vehicle availability"
                   >
                     <MoreVertical size={15} />
@@ -300,7 +307,7 @@ function DealerVehicleCard({
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-white cursor-pointer"
                       >
                         <span>Available</span>
-                        {vehicle.availabilityStatus === 'AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
+                        {availability === 'AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                       <button
                         type="button"
@@ -313,7 +320,7 @@ function DealerVehicleCard({
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-gray-300 hover:text-white cursor-pointer"
                       >
                         <span>Under Maintenance</span>
-                        {vehicle.availabilityStatus === 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
+                        {availability === 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                       <button
                         type="button"
@@ -326,7 +333,7 @@ function DealerVehicleCard({
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] text-gray-300 hover:text-white"
                       >
                         <span>Not Available</span>
-                        {vehicle.availabilityStatus === 'NOT_AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
+                        {availability === 'NOT_AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                     </div>
                   )}
@@ -357,10 +364,11 @@ function DealerVehicleCard({
               </span>
             </div>
 
+            {pendingAvailability && <span role="status" className="text-[10px] text-gray-400">Saving…</span>}
             {/* Availability Status Badge */}
-            {vehicle.availabilityStatus !== 'AVAILABLE' ? (
+            {availability !== 'AVAILABLE' ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-800 text-gray-300 border border-gray-700 shrink-0">
-                {vehicle.availabilityStatus === 'MAINTENANCE' ? 'Maintenance' : vehicle.availabilityStatus === 'BOOKED' ? 'Booked' : 'Not Available'}
+                {availability === 'MAINTENANCE' ? 'Maintenance' : availability === 'BOOKED' ? 'Booked' : 'Not Available'}
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
@@ -370,6 +378,7 @@ function DealerVehicleCard({
           </div>
         </div>
       </div>
+      {availabilityError && <p role="alert" className="text-xs text-red-300">{availabilityError}</p>}
 
       {/* Handover Service Option Toggle (Cars only — not needed for bikes) */}
       {!isBikeVehicle(vehicle) && (
@@ -495,6 +504,12 @@ export default function DealerDashboard() {
     } catch {}
     return [];
   });
+  const availabilitySaves = useRef(new Set<string>());
+  const availabilityRevisions = useRef(new Map<string, number>());
+  const [availabilityUpdates, setAvailabilityUpdates] = useState<Record<string, {
+    status?: VehicleListing['availabilityStatus'];
+    error?: string;
+  }>>({});
   const [bookings, setBookings] = useState<DealerBooking[]>(() => {
     try {
       const cached = localStorage.getItem('ab_dealer_bookings');
@@ -623,6 +638,7 @@ export default function DealerDashboard() {
     lastDashboardRefresh.current = Date.now();
     const request = { branchId: localStorage.getItem('ab_active_branch_id') || '', signal: controller.signal };
     const expired = () => controller.signal.aborted;
+    const revision = availabilityRevisions.current.get(request.branchId);
     setLoadingVehicles(true);
     setLoadingBookings(true);
     setVehicleLoadError(false);
@@ -653,7 +669,7 @@ export default function DealerDashboard() {
         setClosedDates(result.dealer.closedDates ?? []);
       }),
       getDealerVehicles(request).then(list => {
-        if (expired()) return;
+        if (expired() || revision !== availabilityRevisions.current.get(request.branchId)) return;
         setVehicles(list);
         if (list.length) {
           rememberDealerListings(list[0].dealerId, list);
@@ -823,17 +839,29 @@ export default function DealerDashboard() {
     }
   };
 
-  const handleUpdateAvailability = async (vehicle: VehicleListing, newStatus: VehicleListing['availabilityStatus']) => {
+  const handleUpdateAvailability = async (vehicle: VehicleListing, status: VehicleListing['availabilityStatus']) => {
+    const { id } = vehicle;
+    if (availabilitySaves.current.has(id) || vehicle.availabilityStatus === status) return;
+    availabilitySaves.current.add(id);
+    setAvailabilityUpdates(previous => ({ ...previous, [id]: { status } }));
+    let error: string | undefined;
     try {
-      await updateDealerVehicle(vehicle.id, { availabilityStatus: newStatus });
-      setVehicles(prev => {
-        const next = prev.map(v => v.id === vehicle.id ? { ...v, availabilityStatus: newStatus } : v);
-        localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
+      const updated = await updateDealerVehicle(id, { availabilityStatus: status });
+      const revisions = availabilityRevisions.current;
+      revisions.set(vehicle.dealerId, (revisions.get(vehicle.dealerId) ?? 0) + 1);
+      setVehicles(previous => previous.map(item => item.id === id
+        ? { ...item, availabilityStatus: updated.availabilityStatus }
+        : item));
+    } catch {
+      error = 'Availability was not saved. Please try again.';
+    } finally {
+      availabilitySaves.current.delete(id);
+      setAvailabilityUpdates(previous => {
+        const next = { ...previous };
+        if (error) next[id] = { error };
+        else delete next[id];
         return next;
       });
-    } catch (err) {
-      console.error('Failed to update availability status', err);
-      alert('Could not update availability. Please try again.');
     }
   };
 
@@ -1094,6 +1122,8 @@ export default function DealerDashboard() {
                     key={v.id}
                     vehicle={v}
                     warmPhoto={index < WARM_LISTING_COUNT}
+                    pendingAvailability={availabilityUpdates[v.id]?.status}
+                    availabilityError={availabilityUpdates[v.id]?.error}
                     onViewDetails={(veh) => {
                       setDetailsPhotoIdx(0);
                       setSelectedVehicleDetails(veh);
