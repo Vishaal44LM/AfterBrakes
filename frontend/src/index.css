@@ -289,3 +289,32 @@ a:active {
 
 
 
+
+
+@media (prefers-reduced-motion: no-preference) {
+  .explore-truck-bounce {
+    animation: explore-truck-bounce 1.2s ease-in-out 4;
+  }
+
+  .explore-truck-spin {
+    transform-box: view-box;
+    animation: explore-truck-spin 1.2s linear 4;
+  }
+
+  html.startup-active .explore-truck-bounce,
+  html.startup-active .explore-truck-spin,
+  [data-search-open="true"] .explore-truck-bounce,
+  [data-search-open="true"] .explore-truck-spin {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes explore-truck-bounce {
+  0%, 50%, 100% { transform: translateY(0); }
+  23% { transform: translateY(-6px); }
+  72% { transform: translateY(-4px); }
+}
+
+@keyframes explore-truck-spin {
+  to { transform: rotate(1turn); }
+}
