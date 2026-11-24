@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import type { Car } from './CarCard';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import Tesseract from 'tesseract.js';
 import { useDelivery } from '../../context/DeliveryContext';
 import { validateDeliveryEligibility, formatCrispArea } from '../../services/deliveryService';
 import DeliveryMap from './DeliveryMap';
@@ -75,7 +74,12 @@ export default function BookingModal({
   const [aadhaarError, setAadhaarError] = useState('');
   const [isDlVerifying, setIsDlVerifying] = useState(false);
   const [isAadhaarVerifying, setIsAadhaarVerifying] = useState(false);
-  const [isValidatingDelivery, setIsValidatingDelivery] = useState(false);
+  const [isContinuing, setIsContinuing] = useState(false);
+  const continuing = useRef(false);
+
+  useEffect(() => {
+    void import('../../pages/main/PaymentPlaceholder').catch(() => {});
+  }, []);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [depositConsent, setDepositConsent] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -176,6 +180,7 @@ export default function BookingModal({
     }
 
     try {
+      const { default: Tesseract } = await import('tesseract.js');
       const result = await Tesseract.recognize(file, 'eng');
       const text = result.data.text.toUpperCase();
       const isDL = text.includes('DRIVING') || text.includes('LICENCE') || text.includes('LICENSE') || text.includes('DL-') || text.includes('D.L');
@@ -222,6 +227,7 @@ export default function BookingModal({
     }
 
     try {
+      const { default: Tesseract } = await import('tesseract.js');
       const result = await Tesseract.recognize(file, 'eng');
       const text = result.data.text.toUpperCase();
       const isAadhaar = text.includes('AADHAAR') || text.includes('AADHAR') || text.includes('UNIQUE IDENTIFICATION') || text.includes('UIDAI') || /\d{4}\s\d{4}\s\d{4}/.test(text);
@@ -315,6 +321,7 @@ export default function BookingModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (continuing.current) return;
     const missing = new Set<string>();
     if (!name || !name.trim()) missing.add('name');
     if (!phone || !phone.trim()) missing.add('phone');
@@ -333,15 +340,17 @@ export default function BookingModal({
       return;
     }
 
-    // Revalidate customer delivery & pickup locations & distance before proceeding (for cars and bikes)
-    if (!isSelfPickupOnly && isDeliverySelected) {
-      if (!deliveryLocation || !effectivePickup) {
-        alert("Please select delivery and pickup locations on the map to proceed with delivery.");
-        return;
-      }
+    const needsDeliveryCheck = !isSelfPickupOnly && isDeliverySelected;
+    if (needsDeliveryCheck && (!deliveryLocation || !effectivePickup)) {
+      setErrorMessage('Select delivery and pickup locations on the map.');
+      return;
+    }
 
-      setIsValidatingDelivery(true);
-      try {
+    continuing.current = true;
+    setIsContinuing(true);
+    setErrorMessage('');
+    try {
+      if (needsDeliveryCheck && deliveryLocation && effectivePickup) {
         const validation = await validateDeliveryEligibility(
           deliveryLocation.lat,
           deliveryLocation.lng,
@@ -351,77 +360,80 @@ export default function BookingModal({
           car.dealerCoordinates?.lat,
           car.dealerCoordinates?.lng
         );
-
         if (!validation.eligible) {
-          alert(`${validation.message || 'Location exceeds 5 km limit'}. Delivery & Pickup has been removed.`);
           setIsDeliverySelected(false);
-          setIsValidatingDelivery(false);
+          setErrorMessage(`${validation.message || 'Location exceeds 5 km limit'}. Delivery & Pickup has been removed.`);
           return;
         }
-      } catch (err) {
-        console.error("Delivery revalidation error:", err);
-      } finally {
-        setIsValidatingDelivery(false);
       }
-    }
-    
-    // Save profile to local storage for future auto-fill and profile display
-    const trimmedName = name.trim();
-    const existingRaw = localStorage.getItem('ab_user_profile');
-    const existingObj = existingRaw ? JSON.parse(existingRaw) : {};
-    localStorage.setItem('ab_user_profile', JSON.stringify({
-      ...existingObj,
-      name: trimmedName,
-      phone,
-      docsUploaded: true
-    }));
 
-    // Also update cached user object if present
-    try {
-      const uRaw = localStorage.getItem('user');
-      if (uRaw) {
-        const u = JSON.parse(uRaw);
-        localStorage.setItem('user', JSON.stringify({ ...u, name: trimmedName }));
-      }
-    } catch {}
+      await import('../../pages/main/PaymentPlaceholder');
+      // Save profile to local storage for future auto-fill and profile display
+      const trimmedName = name.trim();
+      const existingRaw = localStorage.getItem('ab_user_profile');
+      try {
+        const existingObj = existingRaw ? JSON.parse(existingRaw) : {};
+        localStorage.setItem('ab_user_profile', JSON.stringify({
+          ...existingObj,
+          name: trimmedName,
+          phone,
+          docsUploaded: true
+        }));
+      } catch {}
 
-    // Persist to backend so it's tied to this customer account across logins
-    const authToken = localStorage.getItem('token');
-    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-    if (authToken && trimmedName) {
-      axios.put(`${apiBase}/auth/me`, { name: trimmedName }, {
-        headers: { Authorization: `Bearer ${authToken}` }
-      }).catch((e: any) => console.warn('Sync name to backend notice:', e?.message || e));
-    }
-    
-    // Move to payment placeholder with full transparent breakdown
-    navigate('/payment', {
-      state: {
-        car,
-        startDate,
-        endDate: endDate || startDate,
-        startTime: pickupTime,
-        endTime: returnTime,
-        durationDays,
-        isHourly: isHourlyActive,
-        hoursCount: isHourlyActive ? hoursCount : undefined,
-        rentalPrice,
-        hasDelivery: isDeliveryActive,
-        deliveryFee,
-        deliveryLocation: isDeliveryActive ? deliveryLocation : null,
-        pickupLocation: isDeliveryActive ? effectivePickup : null,
-        sameAsDelivery,
-        deliveryDistanceKm: isDeliveryActive ? eligibility.deliveryDistanceKm : null,
-        pickupDistanceKm: isDeliveryActive ? eligibility.pickupDistanceKm : null,
-        estimatedTotal,
-        depositAmount,
-        depositConsent: true,
-        renterName: name,
-        renterPhone: phone,
-        dlDocUrl: dlUrl || localStorage.getItem('ab_user_dl_doc') || '',
-        aadhaarDocUrl: aadhaarUrl || localStorage.getItem('ab_user_aadhaar_doc') || ''
+      // Also update cached user object if present
+      try {
+        const uRaw = localStorage.getItem('user');
+        if (uRaw) {
+          const u = JSON.parse(uRaw);
+          localStorage.setItem('user', JSON.stringify({ ...u, name: trimmedName }));
+        }
+      } catch {}
+
+      // Persist to backend so it's tied to this customer account across logins
+      const authToken = localStorage.getItem('token');
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      if (authToken && trimmedName) {
+        axios.put(`${apiBase}/auth/me`, { name: trimmedName }, {
+          headers: { Authorization: `Bearer ${authToken}` }
+        }).catch((e: any) => console.warn('Sync name to backend notice:', e?.message || e));
       }
-    });
+
+      // Move to payment placeholder with full transparent breakdown
+      const thumbnail = car.photos?.[0];
+      navigate('/payment', {
+        state: {
+          car: { ...car, photos: thumbnail && !thumbnail.startsWith('data:') ? [thumbnail] : [] },
+          startDate,
+          endDate: endDate || startDate,
+          startTime: pickupTime,
+          endTime: returnTime,
+          durationDays,
+          isHourly: isHourlyActive,
+          hoursCount: isHourlyActive ? hoursCount : undefined,
+          rentalPrice,
+          hasDelivery: isDeliveryActive,
+          deliveryFee,
+          deliveryLocation: isDeliveryActive ? deliveryLocation : null,
+          pickupLocation: isDeliveryActive ? effectivePickup : null,
+          sameAsDelivery,
+          deliveryDistanceKm: isDeliveryActive ? eligibility.deliveryDistanceKm : null,
+          pickupDistanceKm: isDeliveryActive ? eligibility.pickupDistanceKm : null,
+          estimatedTotal,
+          depositAmount,
+          depositConsent: true,
+          renterName: name,
+          renterPhone: phone,
+          dlDocUrl: dlUrl || localStorage.getItem('ab_user_dl_doc') || '',
+          aadhaarDocUrl: aadhaarUrl || localStorage.getItem('ab_user_aadhaar_doc') || ''
+        }
+      });
+    } catch {
+      setErrorMessage('Could not open the booking review. Please try again.');
+    } finally {
+      continuing.current = false;
+      setIsContinuing(false);
+    }
   };
 
   return (
@@ -872,10 +884,10 @@ export default function BookingModal({
           <button 
             type="submit"
             form="booking-form"
-            disabled={bookingConflict || isValidatingDelivery || isDlVerifying || isAadhaarVerifying || !depositConsent}
+            disabled={bookingConflict || isContinuing || isDlVerifying || isAadhaarVerifying || !depositConsent}
             className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed font-sans"
           >
-            {bookingConflict ? 'Selected time is booked' : isValidatingDelivery ? 'Validating Delivery...' : 'Continue to Payment'}
+            {bookingConflict ? 'Selected time is booked' : isContinuing ? 'Opening booking review…' : 'Continue to Payment'}
           </button>
         </div>
       </div>

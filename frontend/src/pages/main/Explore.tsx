@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import { lazy, startTransition, Suspense, useState, useEffect, useRef, useTransition } from 'react';
 import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
@@ -14,8 +14,13 @@ import heroArtwork from '../../../public/assets/explore-truck.webp?inline';
 
 const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
 
+// Keep the current tab's catalog available across route changes.
+let recentDealers: Dealer[] = [];
+
 export default function Explore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isOpeningSearch, startSearchTransition] = useTransition();
+  const openSearch = () => startSearchTransition(() => setIsSearchOpen(true));
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   
   const [location, setLocation] = useState(() => sessionStorage.getItem('explore_location') || '');
@@ -30,27 +35,7 @@ export default function Explore() {
   });
   const [filters, setFilters] = useState<any>(() => JSON.parse(sessionStorage.getItem('explore_filters') || '{}'));
   
-  const [dealers, setDealers] = useState<Dealer[]>(() => {
-    try {
-      const raw = sessionStorage.getItem('explore_dealers');
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-
-      let list = parsed.filter((d: any) => d.id !== 'd1' && d.id !== 'd2' && d.id !== 'd3' && !d.name?.includes('Chennai City Motors') && !d.name?.includes('Anna Nagar Rentals') && !d.name?.includes('Nandhi Speed Rentals'));
-
-      list = list.map((d: any) => ({
-        ...d,
-        cars: Array.isArray(d.cars) ? d.cars.filter((c: any) => {
-          return !['MAINTENANCE', 'NOT_AVAILABLE', 'UNLISTED'].includes(String(c.availabilityStatus || '').toUpperCase());
-        }) : []
-      })).filter((d: any) => d.cars.length > 0);
-
-      return list;
-    } catch {
-      return [];
-    }
-  });
+  const [dealers, setDealers] = useState<Dealer[]>(() => recentDealers);
   const [loading, setLoading] = useState(false);
   const searchRequest = useRef<AbortController | null>(null);
   const [searchError, setSearchError] = useState(false);
@@ -82,11 +67,17 @@ export default function Explore() {
     setSearchError(false);
     try {
       const results = await searchDealers(loc, start, end, activeFilters, coords, request.signal);
-      if (!request.signal.aborted) setDealers(results);
+      if (request.signal.aborted) return;
+      recentDealers = results;
+      startTransition(() => {
+        setDealers(results);
+        setLoading(false);
+      });
     } catch {
-      if (!request.signal.aborted) setSearchError(true);
-    } finally {
-      if (!request.signal.aborted) setLoading(false);
+      if (!request.signal.aborted) {
+        setSearchError(true);
+        setLoading(false);
+      }
     }
   }
 
@@ -104,9 +95,8 @@ export default function Explore() {
     sessionStorage.setItem('explore_startTime', startTime);
     sessionStorage.setItem('explore_endTime', endTime);
     sessionStorage.setItem('explore_filters', JSON.stringify(filters));
-    sessionStorage.setItem('explore_dealers', JSON.stringify(dealers));
     sessionStorage.setItem('explore_hasSearched', hasSearched.toString());
-  }, [location, startDate, endDate, startTime, endTime, filters, dealers, hasSearched]);
+  }, [location, startDate, endDate, startTime, endTime, filters, hasSearched]);
 
   const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
   const [detailCar, setDetailCar] = useState<Car | null>(null);
@@ -197,15 +187,13 @@ export default function Explore() {
               /* Single Search Bar on Find your ride page */
               <div className="flex justify-center">
                 <button 
-                  onClick={(e) => {
-                    (e.currentTarget as HTMLButtonElement).blur();
-                    setIsSearchOpen(true);
-                  }}
+                  onClick={openSearch}
+                  aria-busy={isOpeningSearch}
                   className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-14 min-w-[200px] cursor-pointer group"
                 >
                   <Search size={22} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-base tracking-wide">
-                    Search
+                    {isOpeningSearch ? 'Opening search…' : 'Search'}
                   </span>
                 </button>
               </div>
@@ -214,10 +202,8 @@ export default function Explore() {
               <div className="flex items-center justify-center gap-2.5">
                 {/* Separate Card for Date & Time */}
                 <button 
-                  onClick={(e) => {
-                    (e.currentTarget as HTMLButtonElement).blur();
-                    setIsSearchOpen(true);
-                  }}
+                  onClick={openSearch}
+                  aria-busy={isOpeningSearch}
                   className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-12 min-w-0 group cursor-pointer"
                 >
                   <Calendar size={17} className="text-white shrink-0" />
@@ -265,7 +251,7 @@ export default function Explore() {
               <img
                 src={heroArtwork}
                 alt="Find your ride"
-                decoding="sync"
+                decoding="async"
                 className="absolute inset-0 w-full h-full object-contain pointer-events-none"
               />
               <svg
@@ -296,7 +282,7 @@ export default function Explore() {
                   textAnchor="middle"
                   letterSpacing="-0.01em"
                 >
-                  0% platform fee
+                  ₹0 platform fee
                 </text>
               </svg>
             </div>
@@ -308,15 +294,13 @@ export default function Explore() {
 
             {/* Pill Search Button */}
             <button 
-              onClick={(e) => {
-                (e.currentTarget as HTMLButtonElement).blur();
-                setIsSearchOpen(true);
-              }}
+              onClick={openSearch}
+              aria-busy={isOpeningSearch}
               className="bg-[#242424] hover:bg-[#2C2C2C] border border-white/10 rounded-full px-8 py-3.5 flex items-center justify-center gap-3 shadow-2xl active:scale-[0.985] transition-all duration-150 min-w-[210px] cursor-pointer group"
             >
               <Search size={20} className="text-white shrink-0" />
               <span className="text-white font-medium text-base tracking-wide">
-                Search
+                {isOpeningSearch ? 'Opening search…' : 'Search'}
               </span>
             </button>
           </div>
@@ -327,7 +311,8 @@ export default function Explore() {
               <div className="text-center pt-20">
                 <p className="text-gray-400 text-lg">Please select a location and both pickup and return dates.</p>
                 <button 
-                  onClick={() => setIsSearchOpen(true)}
+                  onClick={openSearch}
+                  aria-busy={isOpeningSearch}
                   className="mt-4 text-[#2B5CE0] font-bold underline"
                 >
                   Complete Search Criteria
@@ -335,6 +320,7 @@ export default function Explore() {
               </div>
             ) : (
               <>
+                {loading && <p role="status" className="mb-3 text-sm text-gray-300">Finding available vehicles…</p>}
                 {showSkeleton ? (
                   <ExploreResultsSkeleton />
                 ) : (
@@ -363,11 +349,10 @@ export default function Explore() {
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-4">
-                        {dealers.map((dealer, index) => (
+                        {dealers.map(dealer => (
                           <DealerCard 
                             key={dealer.id} 
                             dealer={dealer}
-                            prioritizeImage={index === 0}
                             onClick={() => setSelectedDealer(dealer)} 
                           />
                         ))}

@@ -163,14 +163,12 @@ function PinchZoomImage({ src, alt }: { src: string; alt: string }) {
 // Vehicle Listing Card with multi-image carousel and clean white text
 function DealerVehicleCard({
   vehicle,
-  prioritizeImage = false,
   onEdit,
   onDelete,
   onUpdateAvailability,
   onUpdateDeliveryOption,
 }: {
   vehicle: VehicleListing;
-  prioritizeImage?: boolean;
   onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
@@ -216,7 +214,7 @@ function DealerVehicleCard({
             <CatalogPhoto
               src={photos[photoIdx] || photos[0]}
               alt={vehicle.model}
-              loading={prioritizeImage ? 'eager' : 'lazy'}
+              imageWidth={320}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -1085,11 +1083,10 @@ export default function DealerDashboard() {
               </div>
             ) : (
               <div className="space-y-4">
-                {vehicles.map((v, index) => (
+                {vehicles.map(v => (
                   <DealerVehicleCard
                     key={v.id}
                     vehicle={v}
-                    prioritizeImage={index < 2}
                     onViewDetails={(veh) => {
                       setDetailsPhotoIdx(0);
                       setSelectedVehicleDetails(veh);
@@ -1918,6 +1915,7 @@ export default function DealerDashboard() {
                   alt={selectedVehicleDetails.model}
                   loading="eager"
                   fetchPriority="high"
+                  imageWidth={1024}
                   className="w-full h-full object-cover"
                 />
               ) : (

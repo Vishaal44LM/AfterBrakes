@@ -119,7 +119,7 @@ export default function DealerView({
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {filteredCars.map((car, index) => (
+            {filteredCars.map(car => (
               <div 
                 key={car.id} 
                 className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 cursor-pointer group flex flex-col"
@@ -129,8 +129,7 @@ export default function DealerView({
                    <CatalogPhoto
                      src={car.photos?.[0]}
                      alt={car.model}
-                     loading={index < 2 ? 'eager' : 'lazy'}
-                     fetchPriority={index === 0 ? 'high' : undefined}
+                     imageWidth={480}
                      className="w-full h-full object-cover transition-opacity duration-150" 
                    />
                    <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">

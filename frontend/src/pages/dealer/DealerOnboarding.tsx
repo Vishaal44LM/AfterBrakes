@@ -1635,7 +1635,7 @@ export default function DealerOnboarding() {
             {shopPhoto ? (
               <div className="space-y-3">
                 <div className="relative aspect-video rounded-2xl overflow-hidden border border-gray-700 shadow-xl bg-gray-900">
-                  <img src={shopPhoto} alt="Shop Premises" decoding="async" className="w-full h-full object-cover" />
+                  <img src={shopPhoto} alt="Shop Premises" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                   <div className="absolute top-3 right-3 flex items-center gap-2">
                     <button
                       type="button"

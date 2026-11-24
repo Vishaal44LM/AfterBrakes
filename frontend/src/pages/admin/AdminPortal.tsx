@@ -341,6 +341,7 @@ export default function AdminPortal() {
         <div className="flex items-center gap-2.5">
           <img
             src="/logo-cropped.webp"
+            loading="lazy"
             decoding="async"
             alt="After Brakes"
             className="h-7 w-auto object-contain shrink-0"

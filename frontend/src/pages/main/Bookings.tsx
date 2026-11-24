@@ -201,7 +201,7 @@ export default function Bookings() {
         </div>
       ) : (
         <div className="space-y-3.5">
-          {bookings.map((b, index) => {
+          {bookings.map(b => {
             const rawPlate = (b.car as any)?.rcNumber || (b.car as any)?.plateNumber || '';
             const displayPlate = formatPlateNumber(rawPlate);
 
@@ -235,7 +235,7 @@ export default function Bookings() {
                       <CatalogPhoto
                         src={b.car.photos?.[0]}
                         alt={b.car.model}
-                        loading={index < 2 ? 'eager' : 'lazy'}
+                        imageWidth={128}
                         className="w-full h-full object-cover transition-opacity duration-150"
                       />
                     </div>

@@ -342,7 +342,7 @@ export default function Profile() {
                   src="/logo-cropped.webp"
                   decoding="async"
                   alt="After Brakes"
-                  loading="eager"
+                  loading="lazy"
                   className="h-7 w-auto object-contain inline-block"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = '/logo-icon.png';

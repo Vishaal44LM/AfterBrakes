@@ -28,6 +28,15 @@ export default function SearchModal({
   ) => void;
   initialVehicleType?: 'cars' | 'bikes';
 }) {
+  useEffect(() => {
+    for (const src of [carArtwork, bikeArtwork, scooterArtwork]) {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = src;
+      void image.decode().catch(() => {});
+    }
+  }, []);
+
   const [vehicleType, setVehicleType] = useState<'cars' | 'bikes' | null>(() => {
     return (localStorage.getItem('ab_search_vehicle_type') as 'cars' | 'bikes') || initialVehicleType || 'cars';
   });
@@ -174,7 +183,8 @@ export default function SearchModal({
                   <img
                     src={carArtwork}
                     alt="Cars"
-                    decoding="sync"
+                    loading="lazy"
+                    decoding="async"
                     className="w-auto h-full max-h-[72px] sm:max-h-[84px] object-contain filter drop-shadow-md transform scale-[1.38] sm:scale-[1.42] transition-transform"
                   />
                 </div>
@@ -198,13 +208,15 @@ export default function SearchModal({
                   <img
                     src={bikeArtwork}
                     alt="Bike"
-                    decoding="sync"
+                    loading="lazy"
+                    decoding="async"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                   <img
                     src={scooterArtwork}
                     alt="Scooty"
-                    decoding="sync"
+                    loading="lazy"
+                    decoding="async"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                 </div>

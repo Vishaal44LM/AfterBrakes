@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import CatalogPhoto from '../common/CatalogPhoto';
+import CatalogPhoto, { resizePhoto } from '../common/CatalogPhoto';
 import { X, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Car } from './CarCard';
 import { useDelivery } from '../../context/DeliveryContext';
@@ -53,8 +53,10 @@ export default function CarDetailModal({
             alt={car.model}
             loading="eager"
             fetchPriority="high"
+            imageWidth={1024}
             onLoad={() => {
-              if (photos.length > 1) preloadImage(photos[(currentPhotoIndex + 1) % photos.length]);
+              const nextPhoto = photos[(currentPhotoIndex + 1) % photos.length];
+              if (photos.length > 1 && nextPhoto) preloadImage(resizePhoto(nextPhoto, 1024));
             }}
             className="w-full h-full object-cover transition-opacity duration-150" 
           />

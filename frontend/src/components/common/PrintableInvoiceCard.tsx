@@ -3,7 +3,6 @@ import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { AFTER_BRAKES_LOGO_DATA_URI } from '../../constants/logoBase64';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
-import RcPlateBadge from './RcPlateBadge';
 
 export interface PrintableInvoiceProps {
   booking: any;
@@ -11,7 +10,7 @@ export interface PrintableInvoiceProps {
 }
 
 function formatPlateNumber(plate?: string): string {
-  if (!plate) return 'TN 01 AW 8472';
+  if (!plate) return '—';
   const clean = plate.trim().toUpperCase();
   const m = clean.replace(/\s+/g, '').match(/^([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{4})$/);
   if (m) {
@@ -118,7 +117,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
     const manufacturer = carObj.manufacturer || 'Hyundai';
     const model = carObj.model || 'Venue';
     const vehicleName = `${manufacturer} ${model}`;
-    const rawPlate = carObj.rcNumber || carObj.plateNumber || (booking as any).plateNumber || 'TN 01 AW 8472';
+    const rawPlate = carObj.rcNumber || carObj.plateNumber || (booking as any).plateNumber;
     const plateNumber = formatPlateNumber(rawPlate);
     const category = detectVehicleCategory(vehicleName, carObj.vehicleType || (booking as any).vehicleType);
 
@@ -129,30 +128,14 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
 
     const rawDealerName = carObj.dealerName || booking.dealerName || 'After Brakes';
     const dealerName = rawDealerName.replace(/\bHub\b/gi, '').trim() || 'After Brakes';
-    const rawDealerAddr = carObj.dealerAddress || booking.dealerAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202';
+    const rawDealerAddr = carObj.dealerAddress || booking.dealerAddress || '';
     const dealerAddress = formatCleanAddress(rawDealerAddr);
 
-    // Resolve dealer genuine contact information
-    let resolvedDealerPhone = booking.dealerPhone || carObj.dealerPhone || booking.vehicle?.dealerPhone;
-    let resolvedDealerEmail = booking.dealerEmail || carObj.dealerEmail || booking.vehicle?.dealerEmail;
-
-    if (!resolvedDealerPhone || !resolvedDealerEmail) {
-      try {
-        const dealerRaw = localStorage.getItem('ab_dealer_profile');
-        if (dealerRaw) {
-          const dp = JSON.parse(dealerRaw);
-          if (!resolvedDealerPhone && dp?.phone) resolvedDealerPhone = dp.phone;
-          if (!resolvedDealerEmail && dp?.email) resolvedDealerEmail = dp.email;
-        }
-      } catch {}
-    }
-
-    const dealerPhone = formatDisplayPhoneNumber(resolvedDealerPhone || '+91 7305260551');
-    const dealerEmail = resolvedDealerEmail || 'veeeeshaaaal@gmail.com';
-
-    const customerName = booking.customerName || booking.renterName || 'Vishaal';
-    const customerPhone = formatDisplayPhoneNumber(booking.customerPhone || booking.renterPhone || '+91 7305260551');
-    const customerEmail = getAuthenticatedCustomerEmail(booking) || booking.customerEmail || 'veeeeshaaaal@gmail.com';
+    const dealerPhone = formatDisplayPhoneNumber(booking.dealerPhone || carObj.dealerPhone || '') || '—';
+    const dealerEmail = booking.dealerEmail || carObj.dealerEmail || '—';
+    const customerName = booking.customerName || booking.renterName || 'Customer';
+    const customerPhone = formatDisplayPhoneNumber(booking.customerPhone || booking.renterPhone || '') || '—';
+    const customerEmail = getAuthenticatedCustomerEmail(booking) || booking.customerEmail || '—';
 
     const startDate = booking.startDate || '2026-10-12';
     const endDate = booking.endDate || '2026-10-20';
@@ -296,7 +279,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                   </div>
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-gray-500">Registration:</span>
-                    <RcPlateBadge plateNumber={plateNumber} size="sm" />
+                    <span className="text-right font-semibold tabular-nums text-gray-900">{plateNumber}</span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-gray-500">Drivetrain:</span>

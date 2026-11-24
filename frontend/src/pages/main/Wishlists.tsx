@@ -51,11 +51,10 @@ export default function Wishlists() {
             <div>
               <h2 className="text-xl font-bold mb-4">Saved Dealers</h2>
               <div className="grid grid-cols-1 gap-4">
-                {wishlistDealers.map((dealer, index) => (
+                {wishlistDealers.map(dealer => (
                   <DealerCard 
                     key={dealer.id} 
                     dealer={dealer}
-                    prioritizeImage={index === 0}
                     onClick={() => setSelectedDealer(dealer)} 
                   />
                 ))}
@@ -67,7 +66,7 @@ export default function Wishlists() {
             <div>
               <h2 className="text-xl font-bold mb-4">Saved Cars</h2>
               <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                {wishlistCars.map((car, index) => (
+                {wishlistCars.map(car => (
                   <div 
                     key={car.id} 
                     className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 flex flex-col cursor-pointer"
@@ -77,7 +76,7 @@ export default function Wishlists() {
                       <CatalogPhoto
                         src={car.photos?.[0]}
                         alt={car.model}
-                        loading={!wishlistDealers.length && index < 2 ? 'eager' : 'lazy'}
+                        imageWidth={480}
                         className="w-full h-full object-cover transition-opacity duration-150" 
                       />
                       <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
