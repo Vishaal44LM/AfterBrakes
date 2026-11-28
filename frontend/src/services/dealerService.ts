@@ -750,20 +750,18 @@ export const submitDealerApplication = async (branchId?: string) => {
   }
 
   try {
-    const userStr = localStorage.getItem('user');
-    if (userStr) {
-      const u = JSON.parse(userStr);
-      u.role = 'DEALER';
-      localStorage.setItem('user', JSON.stringify(u));
-    }
-  } catch {}
-
-  try {
+    const token = localStorage.getItem('token');
     const res = await axios.post(`${API_URL}/dealer/onboarding/submit`, {}, { headers: getAuthHeaders() });
-    if (res.data?.success && res.data.dealer) {
-      const merged = { ...(currentDealer || {}), ...res.data.dealer, applicationStatus: 'APPROVED' };
+    if (res.data?.success && res.data.dealer && localStorage.getItem('token') === token) {
+      const merged = { ...(currentDealer || {}), ...res.data.dealer };
       localStorage.setItem('ab_dealer_profile', JSON.stringify(merged));
-      return { success: true, applicationStatus: 'APPROVED', dealer: merged };
+      const userStr = localStorage.getItem('user');
+      if (userStr && merged.applicationStatus === 'APPROVED') {
+        const updatedUser = { ...JSON.parse(userStr), role: 'DEALER', isDealer: true, isPendingReview: false, applicationStatus: 'APPROVED' };
+        localStorage.setItem('user', JSON.stringify(updatedUser));
+        window.dispatchEvent(new CustomEvent('ab_auth_sync', { detail: { updatedUser } }));
+      }
+      return { success: true, applicationStatus: merged.applicationStatus, dealer: merged };
     }
   } catch (e) {
     console.warn('Submission API error, approved in local cache', e);

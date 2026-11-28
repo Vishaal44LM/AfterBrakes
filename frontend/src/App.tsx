@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Auth from './pages/Auth';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -20,6 +20,7 @@ const DealerDashboard = lazy(() => import('./pages/dealer/DealerDashboard'));
 const InvoicePreview = lazy(() => import('./pages/InvoicePreview'));
 const AdminPortal = lazy(() => import('./pages/admin/AdminPortal'));
 
+const dealerListings = '/dealer/dashboard?tab=listings';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 // Admin check helper
@@ -77,12 +78,31 @@ function subscribeToAccountChanges(notify: () => void) {
   };
 }
 
-function CustomerMarketplaceRoute() {
-  const isApprovedDealer = useSyncExternalStore(subscribeToAccountChanges, hasApprovedDealership);
-  return isApprovedDealer ? <Navigate to="/dealer/customer-view" replace /> : <Outlet />;
+function accountHome() {
+  if (isAdminUser()) return '/admin';
+  return hasApprovedDealership() ? dealerListings : '/explore';
 }
 
-// Public auth guard: logged-in users are redirected directly to /admin (for admin) or /explore unless handling OAuth callback
+function DealerLaunchRoute({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const [entry] = useState(location);
+  const approved = useSyncExternalStore(subscribeToAccountChanges, hasApprovedDealership);
+  // A restored dealer tab belongs to the previous visit. In-app tab and preview navigation stays explicit.
+  const restoredDealerScreen = location.pathname === '/dealer/customer-view'
+    || (location.pathname === '/dealer/dashboard' && new URLSearchParams(location.search).get('tab') !== 'listings')
+    || (location.pathname === '/dealer/onboard' && !location.search);
+  if (location === entry && restoredDealerScreen && approved && !isAdminUser()) {
+    return <Navigate to={dealerListings} replace />;
+  }
+  return children;
+}
+
+function CustomerMarketplaceRoute() {
+  const isApprovedDealer = useSyncExternalStore(subscribeToAccountChanges, hasApprovedDealership);
+  return isApprovedDealer ? <Navigate to={dealerListings} replace /> : <Outlet />;
+}
+
+// OAuth callbacks must finish before redirecting to the account home.
 function PublicAuthRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('token');
   const isOAuthCallback =
@@ -90,7 +110,7 @@ function PublicAuthRoute({ children }: { children: React.ReactNode }) {
     window.location.search.includes('error=') ||
     window.location.search.includes('google_otp=');
   if (token && !isOAuthCallback) {
-    return <Navigate to={isAdminUser() ? '/admin' : '/explore'} replace />;
+    return <Navigate to={accountHome()} replace />;
   }
   return <>{children}</>;
 }
@@ -165,30 +185,32 @@ export default function App() {
         <ScrollToTop />
         <CookieBanner />
         <Suspense fallback={<div role="status" className="flex min-h-[100dvh] items-center justify-center text-sm text-gray-300">Loading…</div>}>
-          <Routes>
-            <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
-            <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
-            <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
-            <Route path="/dealer/customer-view" element={<ProtectedRoute><DealerCustomerView /></ProtectedRoute>} />
-            <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
-            <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
-            <Route path="/legal" element={<LegalPage side="customer" />} />
-            <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
-            <Route element={<NonAdminRoute><CustomerMarketplaceRoute /></NonAdminRoute>}>
-              <Route element={<MarketplaceLayout />}>
-                <Route path="/payment" element={<PaymentPlaceholder />} />
-                <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-                  <Route path="/explore" element={<Explore />} />
-                  <Route path="/bookings" element={<Bookings />} />
-                  <Route path="/wishlists" element={<Wishlists />} />
-                  <Route path="/profile" element={<Profile />} />
+          <DealerLaunchRoute>
+            <Routes>
+              <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
+              <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
+              <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
+              <Route path="/dealer/customer-view" element={<ProtectedRoute><DealerCustomerView /></ProtectedRoute>} />
+              <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
+              <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
+              <Route path="/legal" element={<LegalPage side="customer" />} />
+              <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
+              <Route element={<NonAdminRoute><CustomerMarketplaceRoute /></NonAdminRoute>}>
+                <Route element={<MarketplaceLayout />}>
+                  <Route path="/payment" element={<PaymentPlaceholder />} />
+                  <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
+                    <Route path="/explore" element={<Explore />} />
+                    <Route path="/bookings" element={<Bookings />} />
+                    <Route path="/wishlists" element={<Wishlists />} />
+                    <Route path="/profile" element={<Profile />} />
+                  </Route>
                 </Route>
               </Route>
-            </Route>
-            <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : (isAdminUser() ? '/admin' : '/explore')} replace />} />
-            <Route path="/404" element={<NotFound />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+              <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : accountHome()} replace />} />
+              <Route path="/404" element={<NotFound />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </DealerLaunchRoute>
         </Suspense>
       </BrowserRouter>
     </ErrorBoundary>

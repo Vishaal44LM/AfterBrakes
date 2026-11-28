@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import './DealerOnboarding.css';
 import DealerLocationMap from '../../components/dealer/DealerLocationMap';
 import VehiclePhotoPicker from '../../components/dealer/VehiclePhotoPicker';
 import {
@@ -1104,8 +1105,7 @@ export default function DealerOnboarding() {
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
                 Set up your{' '}
                 <span
-                  className="font-tillana font-normal tracking-normal text-[1.14em] text-white inline-block align-baseline ml-2"
-                  style={{ fontFamily: "'Tillana', cursive", fontWeight: 400 }}
+                  className="dealer-setup-wordmark font-normal tracking-normal text-[1.14em] text-white inline-block align-baseline ml-2"
                 >
                   After<span className="ml-[3.5px]">Brakes</span>
                 </span>{' '}
