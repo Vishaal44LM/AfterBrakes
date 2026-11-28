@@ -9,7 +9,6 @@ export default function DiscountTagBadge({ className = '' }: { className?: strin
         height="84"
         alt="Discount"
         className="h-[22px] sm:h-[24px] w-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] pointer-events-none"
-        loading="lazy"
         decoding="async"
       />
     </div>

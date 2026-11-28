@@ -1,13 +1,12 @@
 import { useState, useMemo } from 'react';
 import CatalogPhoto from '../common/CatalogPhoto';
-import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink, Star } from 'lucide-react';
+import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
 import { useWishlist } from '../../context/WishlistContext';
 import { getDealerShopMapUrl } from '../../utils/maps';
 import BookedDates from './BookedDates';
-import { SwitchIcon } from '../common/SwitchPillButton';
-import { DEALERSHIP_COVER_WIDTH, EAGER_LISTING_PHOTOS, LISTING_PHOTO_WIDTH } from '../../utils/imagePreload';
+import { EAGER_LISTING_PHOTOS, LISTING_PHOTO_WIDTH } from '../../utils/imagePreload';
 
 interface DealerListingsProps {
   dealer: Dealer;
@@ -68,11 +67,9 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
         className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-3.5 border-b border-gray-800 flex items-center gap-4"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
-        {!preview && (
-          <button type="button" onClick={onBack} aria-label="Back" className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">
-            <ArrowLeft size={24} className="text-white" />
-          </button>
-        )}
+        <button type="button" onClick={onBack} aria-label="Back" className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">
+          <ArrowLeft size={24} className="text-white" />
+        </button>
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-lg text-white truncate">{dealer.name}</h2>
           <a
@@ -87,40 +84,10 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
             <ExternalLink size={10} className="shrink-0 text-gray-400" />
           </a>
         </div>
-        {preview && (
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex shrink-0 items-center gap-1.5 rounded-full border border-gray-700 px-3 py-2 text-xs font-semibold text-white hover:bg-gray-800"
-          >
-            <SwitchIcon />
-            Switch to dealer
-          </button>
-        )}
       </div>
 
       <div className="p-4 sm:p-6 pb-24 max-w-5xl mx-auto">
-        {preview ? (
-          <div className="mb-5">
-            {dealer.image && (
-              <CatalogPhoto
-                src={dealer.image}
-                alt={dealer.name}
-                imageWidth={DEALERSHIP_COVER_WIDTH}
-                loading="eager"
-                fetchPriority="high"
-                className="mb-4 h-40 w-full rounded-2xl object-cover sm:h-56"
-              />
-            )}
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-lg font-bold text-white">Listings</h3>
-              <span className="flex items-center gap-1.5 text-sm text-gray-300">
-                <Star size={14} className="fill-amber-400 text-amber-400" aria-hidden />
-                <span aria-label={`Rating ${dealer.rating.toFixed(1)} out of 5`}>{dealer.rating.toFixed(1)}</span>
-              </span>
-            </div>
-          </div>
-        ) : (
+        {!preview && (
           <div className="mb-6 flex items-center gap-3 bg-[#2A2A2A] rounded-2xl px-4 py-3 border border-gray-700 focus-within:border-gray-500 transition-colors">
             <Search size={20} className="text-gray-400 shrink-0" />
             <input

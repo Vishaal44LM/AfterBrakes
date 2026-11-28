@@ -50,8 +50,8 @@ import RcPlateBadge from '../../components/common/RcPlateBadge';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import { DealerListingSkeleton, BookingCardSkeleton } from '../../components/common/Skeletons';
-import { getDealerCustomerView } from '../../services/dealerCustomerView';
-import { preloadDealerCustomerView } from './DealerCustomerViewRoute';
+import { rememberDealerCustomerView } from '../../services/dealerCustomerView';
+import { preloadDealerCustomerListings } from './DealerCustomerView';
 import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
@@ -618,9 +618,9 @@ export default function DealerDashboard() {
 
   useEffect(() => {
     if (activeTab !== 'profile' || profile?.applicationStatus !== 'APPROVED') return;
-    void preloadDealerCustomerView().catch(() => {});
-    void getDealerCustomerView().catch(() => {});
-  }, [activeTab, activeBranchId, profile?.applicationStatus]);
+    rememberDealerCustomerView(profile, loadingVehicles && !vehicles.length ? undefined : vehicles);
+    void preloadDealerCustomerListings().catch(() => {});
+  }, [activeTab, activeBranchId, profile, vehicles, loadingVehicles]);
 
   useEffect(() => {
     void loadDashboardData();
@@ -672,17 +672,15 @@ export default function DealerDashboard() {
         }
       }),
       getDealerProfile(request).then(result => {
-        if (expired() || !result.dealer) return;
-        setProfile(result.dealer);
-        setClosedDates(result.dealer.closedDates ?? []);
+        if (expired()) return;
+        setProfile(result.dealer ?? null);
+        setClosedDates(result.dealer?.closedDates ?? []);
       }),
       getDealerVehicles(request).then(list => {
         if (expired() || revision !== availabilityRevisions.current.get(request.branchId)) return;
         setVehicles(list);
-        if (list.length) {
-          rememberDealerListings(list[0].dealerId, list);
-          try { localStorage.setItem('ab_dealer_vehicles', JSON.stringify(list)); } catch {}
-        }
+        if (list.length) rememberDealerListings(list[0].dealerId, list);
+        try { localStorage.setItem('ab_dealer_vehicles', JSON.stringify(list)); } catch {}
       }).catch(() => {
         if (!expired()) setVehicleLoadError(true);
       }).finally(() => {
@@ -1840,10 +1838,10 @@ export default function DealerDashboard() {
 
       </main>
 
-      {/* Floating Switch to Customer button above bottom nav bar (Profile tab only, when not in branch view) */}
+      {/* Customer preview button on the main Profile tab */}
       {activeTab === 'profile' && !showBranchView && !showDeleteAccountModal && (
         <SwitchPillButton
-          label="Switch to customer"
+          label="Customer Preview"
           onClick={() => navigate(profile?.applicationStatus === 'APPROVED' ? '/dealer/customer-view' : '/profile')}
         />
       )}

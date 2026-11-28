@@ -5,7 +5,7 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
-import DealerCustomerViewRoute from './pages/dealer/DealerCustomerViewRoute';
+import DealerCustomerView from './pages/dealer/DealerCustomerView';
 
 const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
 const MainLayout = lazy(() => import('./layouts/MainLayout'));
@@ -169,7 +169,7 @@ export default function App() {
             <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
             <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
             <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
-            <Route path="/dealer/customer-view" element={<ProtectedRoute><DealerCustomerViewRoute /></ProtectedRoute>} />
+            <Route path="/dealer/customer-view" element={<ProtectedRoute><DealerCustomerView /></ProtectedRoute>} />
             <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
             <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
             <Route path="/legal" element={<LegalPage side="customer" />} />

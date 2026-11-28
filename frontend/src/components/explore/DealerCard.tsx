@@ -3,22 +3,34 @@ import CatalogPhoto from '../common/CatalogPhoto';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
 import DiscountTagBadge from '../common/DiscountTagBadge';
+import { DEALERSHIP_COVER_WIDTH } from '../../utils/imagePreload';
 
-export default function DealerCard({ 
-  dealer, 
+interface DealerCardProps {
+  dealer: Dealer;
+  onClick: () => void;
+  isHourly?: boolean;
+  prioritizePhoto?: boolean;
+}
+
+export default function DealerCard(props: DealerCardProps) {
+  const { isDealerInWishlist, toggleWishlistDealer } = useWishlist();
+  return (
+    <DealershipCard
+      {...props}
+      isWishlisted={isDealerInWishlist(props.dealer.id)}
+      toggleWishlist={() => toggleWishlistDealer(props.dealer)}
+    />
+  );
+}
+
+export function DealershipCard({
+  dealer,
   onClick,
   isHourly,
   prioritizePhoto = false,
-}: { 
-  dealer: Dealer; 
-  onClick: () => void;
-  isHourly?: boolean;
-  selectedHours?: number;
-  prioritizePhoto?: boolean;
-}) {
-  const { isDealerInWishlist, toggleWishlistDealer } = useWishlist();
-  const isWishlisted = isDealerInWishlist(dealer.id);
-
+  isWishlisted,
+  toggleWishlist,
+}: DealerCardProps & { isWishlisted?: boolean; toggleWishlist?: () => void }) {
   const hourlyActive = isHourly ?? (sessionStorage.getItem('explore_is_hourly') === 'true');
   const computedHourlyRate = dealer.cars && dealer.cars.length > 0
     ? Math.min(...dealer.cars.map(c => c.hourlyRates?.[1] || Math.round(c.pricePerDay / (c.vehicleType === 'bike' ? 6 : 8))))
@@ -34,15 +46,24 @@ export default function DealerCard({
     : startingRate;
 
   return (
-    <div 
-      onClick={onClick} 
+    <div
+      onClick={onClick}
+      role={toggleWishlist ? undefined : 'button'}
+      tabIndex={toggleWishlist ? undefined : 0}
+      aria-label={toggleWishlist ? undefined : `View listings from ${dealer.name}`}
+      onKeyDown={toggleWishlist ? undefined : event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onClick();
+        }
+      }}
       className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-2.5 cursor-pointer group flex flex-col gap-2.5 transition-all duration-200 hover:bg-[#161616] hover:border-gray-700 shadow-sm"
     >
       <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-gray-900">
         <CatalogPhoto
           src={dealer.image}
           alt={dealer.name}
-          imageWidth={832}
+          imageWidth={DEALERSHIP_COVER_WIDTH}
           loading={prioritizePhoto ? 'eager' : 'lazy'}
           fetchPriority={prioritizePhoto ? 'high' : undefined}
           className="w-full h-full object-cover transition-opacity duration-150"
@@ -61,10 +82,10 @@ export default function DealerCard({
             </div>
           );
         })()}
-        <button
+        {toggleWishlist && <button
           onClick={(e) => {
             e.stopPropagation();
-            toggleWishlistDealer(dealer);
+            toggleWishlist();
           }}
           className="absolute top-2.5 right-2.5 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
         >
@@ -74,7 +95,7 @@ export default function DealerCard({
             strokeWidth={2.5} 
             className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isWishlisted ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
           />
-        </button>
+        </button>}
       </div>
       
       <div className="flex justify-between items-start px-1 pb-0.5">
@@ -88,11 +109,11 @@ export default function DealerCard({
               </span>
             )}
           </p>
-          <div className="mt-1">
+          {dealer.cars.length > 0 && <div className="mt-1">
             <p className="text-gray-400 text-[11px] font-sans">
               Starting at <span className={`font-bold text-xs ${hasAnyDiscount && !hourlyActive ? 'text-[#60A5FA]' : 'text-white'}`}>₹{effectiveStartingRate.toLocaleString()}</span> {hourlyActive ? '/ hr' : '/ day'}
             </p>
-          </div>
+          </div>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5 self-stretch pl-2">
           <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black border border-gray-800 text-white">

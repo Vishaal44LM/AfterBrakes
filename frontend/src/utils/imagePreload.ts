@@ -7,7 +7,7 @@ const smallerCatalogPhotos = new Map([
   ["https://xbgrwwkidxttsarmsbuw.supabase.co/storage/v1/object/public/afterbrakes-media/vehicles/1795377336253_radj3j0.webp", legacyVehiclePhoto],
 ]);
 
-export const DEALERSHIP_COVER_WIDTH = 960;
+export const DEALERSHIP_COVER_WIDTH = 832;
 export const LISTING_PHOTO_WIDTH = 480;
 export const EAGER_LISTING_PHOTOS = 2;
 
