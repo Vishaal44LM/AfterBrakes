@@ -310,9 +310,14 @@ function marketplaceAvailable() {
   return !usesMarketplaceDatabase || lastRefresh > 0;
 }
 
-function canListVehicle(vehicle: InMemoryVehicle) {
+function isPublishedVehicle(vehicle: InMemoryVehicle) {
   return (!vehicle.listingStatus || vehicle.listingStatus === 'APPROVED')
-    && !['MAINTENANCE', 'NOT_AVAILABLE', 'UNLISTED'].includes(String(vehicle.availabilityStatus || '').toUpperCase());
+    && String(vehicle.availabilityStatus || '').toUpperCase() !== 'UNLISTED';
+}
+
+function canListVehicle(vehicle: InMemoryVehicle) {
+  return isPublishedVehicle(vehicle)
+    && !['MAINTENANCE', 'NOT_AVAILABLE'].includes(String(vehicle.availabilityStatus || '').toUpperCase());
 }
 
 function vehicleAvailability(vehicleId: string, dates: RentalDates) {
@@ -2501,7 +2506,7 @@ router.get('/customer-view', authenticateDealerUser, (req: Request, res: Respons
   if (!dealership) return res.status(403).json({ message: 'An approved dealership is required.' });
 
   const cars = Array.from(memoryVehicles.values())
-    .filter(vehicle => vehicle.dealerId === dealership.id && !DEMO_VEHICLE_IDS.has(vehicle.id) && canListVehicle(vehicle))
+    .filter(vehicle => vehicle.dealerId === dealership.id && !DEMO_VEHICLE_IDS.has(vehicle.id) && isPublishedVehicle(vehicle))
     .map(vehicle => toCustomerVehicle(vehicle, dealership, { startDate: '', endDate: '' }));
 
   return res.json(toCustomerDealership(dealership, cars));

@@ -102,7 +102,7 @@ export function DealershipCard({
         <div className="min-w-0">
           <h3 className="font-bold text-[15px] sm:text-base text-white leading-tight">{dealer.name}</h3>
           <p className="text-gray-400 text-[11px] mt-0.5">
-            {dealer.location}
+            {toggleWishlist ? dealer.location : (dealer.fullAddress || dealer.address || dealer.location)}
             {dealer.distanceKm !== undefined && (
               <span className="text-gray-400 font-medium">
                 {' '}• {dealer.distanceKm < 0.5 ? '< 0.5 km away' : `${dealer.distanceKm} km away`}

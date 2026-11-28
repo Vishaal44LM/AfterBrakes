@@ -54,7 +54,7 @@ function buildPreview(scope: PreviewScope, profile: PreviewProfile, vehicles?: V
   const cars = (vehicles ?? profile.vehicles ?? [])
     .filter(vehicle => vehicle?.dealerId === profile.id && !DEMO_VEHICLE_IDS.has(vehicle.id)
       && (!vehicle.listingStatus || vehicle.listingStatus === 'APPROVED')
-      && !['MAINTENANCE', 'NOT_AVAILABLE', 'UNLISTED'].includes(String(vehicle.availabilityStatus || '').toUpperCase()))
+      && String(vehicle.availabilityStatus || '').toUpperCase() !== 'UNLISTED')
     .map(vehicle => ({
       id: vehicle.id,
       dealerId: profile.id,

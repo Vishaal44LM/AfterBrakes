@@ -8,6 +8,13 @@ import { getDealerShopMapUrl } from '../../utils/maps';
 import BookedDates from './BookedDates';
 import { EAGER_LISTING_PHOTOS, LISTING_PHOTO_WIDTH } from '../../utils/imagePreload';
 
+const availabilityLabels: Record<NonNullable<Car['availabilityStatus']>, string> = {
+  AVAILABLE: 'Available',
+  NOT_AVAILABLE: 'Not Available',
+  MAINTENANCE: 'Maintenance',
+  BOOKED: 'Booked',
+};
+
 interface DealerListingsProps {
   dealer: Dealer;
   onBack: () => void;
@@ -108,7 +115,7 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
         )}
 
         {preview && filteredCars.length === 0 ? (
-          <p className="rounded-2xl border border-gray-800 p-6 text-center text-sm text-gray-400">No live listings yet.</p>
+          <p className="rounded-2xl border border-gray-800 p-6 text-center text-sm text-gray-400">This dealership has no published listings.</p>
         ) : filteredCars.length === 0 ? (
           <div className="text-center py-16 px-4">
             <div className="w-14 h-14 rounded-full bg-gray-800 flex items-center justify-center mx-auto mb-4 text-gray-400">
@@ -162,6 +169,9 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
                 <div className="p-3 flex-1 flex flex-col justify-between">
                   <div>
                     <h3 className="font-bold text-[15px] text-white leading-tight mb-0.5">{car.manufacturer} {car.model}</h3>
+                    {preview && car.availabilityStatus && (
+                      <p className="mb-1 text-xs font-medium text-gray-300">{availabilityLabels[car.availabilityStatus]}</p>
+                    )}
                     <p className="text-[11px] text-gray-400 mb-1">
                       {car.year} • {car.fuelType} • {car.transmission}{car.vehicleType !== 'bike' ? ` • ${(car.hasAc !== false && car.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}
                     </p>
