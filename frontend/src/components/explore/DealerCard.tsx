@@ -7,12 +7,14 @@ import DiscountTagBadge from '../common/DiscountTagBadge';
 export default function DealerCard({ 
   dealer, 
   onClick,
-  isHourly
+  isHourly,
+  prioritizePhoto = false,
 }: { 
   dealer: Dealer; 
   onClick: () => void;
   isHourly?: boolean;
   selectedHours?: number;
+  prioritizePhoto?: boolean;
 }) {
   const { isDealerInWishlist, toggleWishlistDealer } = useWishlist();
   const isWishlisted = isDealerInWishlist(dealer.id);
@@ -41,6 +43,8 @@ export default function DealerCard({
           src={dealer.image}
           alt={dealer.name}
           imageWidth={832}
+          loading={prioritizePhoto ? 'eager' : 'lazy'}
+          fetchPriority={prioritizePhoto ? 'high' : undefined}
           className="w-full h-full object-cover transition-opacity duration-150"
         />
         {(() => {

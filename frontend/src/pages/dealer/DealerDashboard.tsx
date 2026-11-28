@@ -50,6 +50,8 @@ import RcPlateBadge from '../../components/common/RcPlateBadge';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import { DealerListingSkeleton, BookingCardSkeleton } from '../../components/common/Skeletons';
+import { getDealerCustomerView } from '../../services/dealerCustomerView';
+import { preloadDealerCustomerView } from './DealerCustomerViewRoute';
 import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
@@ -613,6 +615,12 @@ export default function DealerDashboard() {
       setActiveTab(tabParam);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (activeTab !== 'profile' || profile?.applicationStatus !== 'APPROVED') return;
+    void preloadDealerCustomerView().catch(() => {});
+    void getDealerCustomerView().catch(() => {});
+  }, [activeTab, activeBranchId, profile?.applicationStatus]);
 
   useEffect(() => {
     void loadDashboardData();
@@ -1836,7 +1844,7 @@ export default function DealerDashboard() {
       {activeTab === 'profile' && !showBranchView && !showDeleteAccountModal && (
         <SwitchPillButton
           label="Switch to customer"
-          onClick={() => navigate('/profile')}
+          onClick={() => navigate(profile?.applicationStatus === 'APPROVED' ? '/dealer/customer-view' : '/profile')}
         />
       )}
 

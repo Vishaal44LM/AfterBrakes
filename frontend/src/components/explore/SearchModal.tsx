@@ -184,7 +184,6 @@ export default function SearchModal({
                   <img
                     src={carArtwork}
                     alt="Cars"
-                    loading="lazy"
                     decoding="async"
                     className="w-auto h-full max-h-[72px] sm:max-h-[84px] object-contain filter drop-shadow-md transform scale-[1.38] sm:scale-[1.42] transition-transform"
                   />
@@ -209,14 +208,12 @@ export default function SearchModal({
                   <img
                     src={bikeArtwork}
                     alt="Bike"
-                    loading="lazy"
                     decoding="async"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                   <img
                     src={scooterArtwork}
                     alt="Scooty"
-                    loading="lazy"
                     decoding="async"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />

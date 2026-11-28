@@ -343,10 +343,11 @@ export default function Explore() {
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-4">
-                        {dealers.map(dealer => (
+                        {dealers.map((dealer, index) => (
                           <DealerCard 
                             key={dealer.id} 
                             dealer={dealer}
+                            prioritizePhoto={index === 0}
                             onClick={() => setSelectedDealer(dealer)} 
                           />
                         ))}

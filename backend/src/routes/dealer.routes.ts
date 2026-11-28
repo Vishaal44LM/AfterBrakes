@@ -406,12 +406,13 @@ export const findDealerForUser = async (
 
   await refreshMarketplace();
   // The marketplace records include branch-specific data and status.
+  let pendingDealer: InMemoryDealer | undefined;
   for (const dealer of memoryDealers.values()) {
     const dEmail = (dealer.email || '').trim().toLowerCase();
     const isOwner = (userId && dealer.userId === userId) || (cleanEmail && dEmail === cleanEmail);
     if (isOwner) {
-      const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
       if (dealer.applicationStatus === 'APPROVED') {
+        const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
         return {
           isDealer: true,
           isPendingReview: false,
@@ -426,21 +427,25 @@ export const findDealerForUser = async (
           }
         };
       } else if (dealer.applicationStatus === 'PENDING_REVIEW') {
-        return {
-          isDealer: false,
-          isPendingReview: true,
-          dealer: {
-            ...dealer,
-            email: dealer.email || cleanEmail,
-            rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
-            ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
-            applicationStatus: 'PENDING_REVIEW',
-            vehicles,
-            vehicleCount: vehicles.length
-          }
-        };
+        pendingDealer ??= dealer;
       }
     }
+  }
+
+  if (pendingDealer) {
+    const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === pendingDealer.id);
+    return {
+      isDealer: false,
+      isPendingReview: true,
+      dealer: {
+        ...pendingDealer,
+        email: pendingDealer.email || cleanEmail,
+        rating: typeof pendingDealer.rating === 'number' ? pendingDealer.rating : 0,
+        ratingCount: typeof pendingDealer.ratingCount === 'number' ? pendingDealer.ratingCount : 0,
+        vehicles,
+        vehicleCount: vehicles.length
+      }
+    };
   }
 
   // Fall back to the original relational records for older dealers.
@@ -2411,6 +2416,97 @@ const handleRateDealer = async (req: Request, res: Response) => {
 router.post('/rate', handleRateDealer);
 router.post('/:id/rate', handleRateDealer);
 
+function toCustomerVehicle(v: InMemoryVehicle, dealer: InMemoryDealer, dates: RentalDates) {
+  return {
+    id: v.id,
+    vehicleType: v.vehicleType || 'car',
+    cc: v.cc || '',
+    manufacturer: v.manufacturer,
+    model: v.model,
+    variant: v.variant || '',
+    year: v.year,
+    fuelType: v.fuelType,
+    transmission: v.transmission,
+    seats: v.seats,
+    airConditioning: v.airConditioning || (v.hasAc !== false ? 'Yes' : 'No'),
+    hasAc: v.hasAc !== undefined ? Boolean(v.hasAc) : v.airConditioning !== 'No',
+    pricePerDay: v.pricePerDay,
+    discountedPrice: Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined,
+    rcNumber: v.rcNumber || '',
+    plateNumber: v.rcNumber || '',
+    availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+    deliveryOption: v.deliveryOption || 'delivery_and_pickup',
+    isSanitized: v.isSanitized ?? true,
+    sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
+    dealerName: dealer.businessName,
+    dealerId: dealer.id,
+    dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
+    dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+    dealerTimingFrom: dealer.timingFrom || '9:00 AM',
+    dealerTimingTo: dealer.timingTo || '9:00 PM',
+    dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+    dealerClosedDates: dealer.closedDates || [],
+    ...vehicleAvailability(v.id, dates),
+    depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
+    hourlyRates: v.hourlyRates || undefined,
+    photos: v.photos && v.photos.length > 0 ? v.photos : [
+      'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
+    ]
+  };
+}
+
+function toCustomerDealership(
+  dealer: InMemoryDealer,
+  cars: ReturnType<typeof toCustomerVehicle>[],
+  distanceKm?: number,
+) {
+  return {
+    id: dealer.id,
+    name: dealer.businessName,
+    location: dealer.locality ? `${dealer.locality}, ${dealer.city}` : (dealer.city || dealer.fullAddress || 'Chennai'),
+    address: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || dealer.street,
+    fullAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || dealer.street,
+    coordinates: { lat: dealer.latitude, lng: dealer.longitude },
+    rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+    ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+    image: dealer.shopPhoto || cars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
+    startingPrice: cars.length ? Math.min(...cars.map(car =>
+      car.discountedPrice && car.discountedPrice < car.pricePerDay ? car.discountedPrice : car.pricePerDay
+    )) : 0,
+    cars,
+    distanceKm,
+    timingFrom: dealer.timingFrom || '9:00 AM',
+    timingTo: dealer.timingTo || '9:00 PM',
+    shopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+    closedDates: dealer.closedDates || []
+  };
+}
+
+router.get('/customer-view', authenticateDealerUser, (req: Request, res: Response) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { userId, userEmail } = req as Request & { userId?: string; userEmail?: string };
+  if (!userId) return res.status(401).json({ message: 'Sign in to view your dealership.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'The catalog is temporarily unavailable.' });
+
+  const email = userEmail?.trim().toLowerCase();
+  const approvedDealerships = Array.from(memoryDealers.values()).filter(dealer => {
+    const isLegacyOwner = (!dealer.userId || dealer.userId === 'current-user')
+      && email && dealer.email?.trim().toLowerCase() === email;
+    return dealer.applicationStatus === 'APPROVED' && (dealer.userId === userId || isLegacyOwner);
+  });
+  const activeBranchId = req.get('x-branch-id');
+  const dealership = approvedDealerships.find(dealer => dealer.id === activeBranchId)
+    ?? approvedDealerships.find(dealer => dealer.id === `dealer-${userId}`)
+    ?? approvedDealerships[0];
+  if (!dealership) return res.status(403).json({ message: 'An approved dealership is required.' });
+
+  const cars = Array.from(memoryVehicles.values())
+    .filter(vehicle => vehicle.dealerId === dealership.id && !DEMO_VEHICLE_IDS.has(vehicle.id) && canListVehicle(vehicle))
+    .map(vehicle => toCustomerVehicle(vehicle, dealership, { startDate: '', endDate: '' }));
+
+  return res.json(toCustomerDealership(dealership, cars));
+});
+
 /**
  * GET /api/dealer/search & GET /api/dealers/search
  * Dynamic customer exploration endpoint querying all real registered dealers and approved cars
@@ -2469,44 +2565,7 @@ router.get('/search', async (req: Request, res: Response) => {
       startTime: typeof startTime === 'string' ? startTime : undefined,
       endTime: typeof endTime === 'string' ? endTime : undefined,
     };
-    const mappedCars = approvedCars.map(v => {
-      return {
-        id: v.id,
-        vehicleType: v.vehicleType || 'car',
-        cc: v.cc || '',
-        manufacturer: v.manufacturer,
-        model: v.model,
-        variant: v.variant || '',
-        year: v.year,
-        fuelType: v.fuelType,
-        transmission: v.transmission,
-        seats: v.seats,
-        airConditioning: (v as any).airConditioning || ((v as any).hasAc !== false ? 'Yes' : 'No'),
-        hasAc: (v as any).hasAc !== undefined ? Boolean((v as any).hasAc) : (v as any).airConditioning !== 'No',
-        pricePerDay: v.pricePerDay,
-        discountedPrice: (v as any).discountedPrice !== undefined && Number((v as any).discountedPrice) > 0 ? Number((v as any).discountedPrice) : undefined,
-        rcNumber: v.rcNumber || '',
-        plateNumber: v.rcNumber || '',
-        availabilityStatus: v.availabilityStatus || 'AVAILABLE',
-        deliveryOption: v.deliveryOption || 'delivery_and_pickup',
-        isSanitized: v.isSanitized ?? true,
-        sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
-        dealerName: dealer.businessName,
-        dealerId: dealer.id,
-        dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
-        dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
-        dealerTimingFrom: dealer.timingFrom || '9:00 AM',
-        dealerTimingTo: dealer.timingTo || '9:00 PM',
-        dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
-        dealerClosedDates: dealer.closedDates || [],
-        ...vehicleAvailability(v.id, dates),
-        depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
-        hourlyRates: v.hourlyRates || undefined,
-        photos: v.photos && v.photos.length > 0 ? v.photos : [
-          'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
-        ]
-      };
-    });
+    const mappedCars = approvedCars.map(vehicle => toCustomerVehicle(vehicle, dealer, dates));
 
     // Keep all approved cars visible, with accurate isBooked and availability dates
     let filteredCars = mappedCars;
@@ -2573,24 +2632,7 @@ router.get('/search', async (req: Request, res: Response) => {
       continue;
     }
 
-    results.push({
-      id: dealer.id,
-      name: dealer.businessName,
-      location: dealer.locality ? `${dealer.locality}, ${dealer.city}` : (dealer.city || dealer.fullAddress || 'Chennai'),
-      address: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || dealer.street,
-      fullAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || dealer.street,
-      coordinates: { lat: dealer.latitude, lng: dealer.longitude },
-      rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
-      ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
-      image: dealer.shopPhoto || filteredCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
-      startingPrice: Math.min(...filteredCars.map(c => (c as any).discountedPrice && (c as any).discountedPrice > 0 && (c as any).discountedPrice < c.pricePerDay ? (c as any).discountedPrice : c.pricePerDay)),
-      cars: filteredCars,
-      distanceKm,
-      timingFrom: dealer.timingFrom || '9:00 AM',
-      timingTo: dealer.timingTo || '9:00 PM',
-      shopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
-      closedDates: dealer.closedDates || []
-    });
+    results.push(toCustomerDealership(dealer, filteredCars, distanceKm));
   }
 
   // Sort near to far

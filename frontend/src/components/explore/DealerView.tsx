@@ -1,23 +1,28 @@
 import { useState, useMemo } from 'react';
 import CatalogPhoto from '../common/CatalogPhoto';
-import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink, Star } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
 import { useWishlist } from '../../context/WishlistContext';
 import { getDealerShopMapUrl } from '../../utils/maps';
 import BookedDates from './BookedDates';
+import { SwitchIcon } from '../common/SwitchPillButton';
+import { DEALERSHIP_COVER_WIDTH, EAGER_LISTING_PHOTOS, LISTING_PHOTO_WIDTH } from '../../utils/imagePreload';
 
-export default function DealerView({ 
-  dealer, 
-  onBack, 
-  onCarClick
-}: { 
-  dealer: Dealer; 
-  onBack: () => void; 
+interface DealerListingsProps {
+  dealer: Dealer;
+  onBack: () => void;
   onCarClick: (car: Car) => void;
-  isLoading?: boolean;
-}) {
-  const { isCarInWishlist, toggleWishlistCar } = useWishlist();
+  wishlist?: Pick<ReturnType<typeof useWishlist>, 'isCarInWishlist' | 'toggleWishlistCar'>;
+}
+
+export default function DealerView(props: Omit<DealerListingsProps, 'wishlist'>) {
+  const wishlist = useWishlist();
+  return <DealerListings {...props} wishlist={wishlist} />;
+}
+
+export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerListingsProps) {
+  const preview = !wishlist;
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredCars = useMemo(() => {
@@ -63,9 +68,11 @@ export default function DealerView({
         className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-3.5 border-b border-gray-800 flex items-center gap-4"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
-        <button onClick={onBack} className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">
-          <ArrowLeft size={24} className="text-white" />
-        </button>
+        {!preview && (
+          <button type="button" onClick={onBack} aria-label="Back" className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">
+            <ArrowLeft size={24} className="text-white" />
+          </button>
+        )}
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-lg text-white truncate">{dealer.name}</h2>
           <a
@@ -80,28 +87,62 @@ export default function DealerView({
             <ExternalLink size={10} className="shrink-0 text-gray-400" />
           </a>
         </div>
+        {preview && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-gray-700 px-3 py-2 text-xs font-semibold text-white hover:bg-gray-800"
+          >
+            <SwitchIcon />
+            Switch to dealer
+          </button>
+        )}
       </div>
 
       <div className="p-4 sm:p-6 pb-24 max-w-5xl mx-auto">
-        <div className="mb-6 flex items-center gap-3 bg-[#2A2A2A] rounded-2xl px-4 py-3 border border-gray-700 focus-within:border-gray-500 transition-colors">
-          <Search size={20} className="text-gray-400 shrink-0" />
-          <input 
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500 text-sm sm:text-base"
-          />
-          {searchQuery && (
-            <button 
-              onClick={() => setSearchQuery('')}
-              className="p-1 rounded-full hover:bg-gray-700 text-gray-400 hover:text-white transition-colors shrink-0"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
+        {preview ? (
+          <div className="mb-5">
+            {dealer.image && (
+              <CatalogPhoto
+                src={dealer.image}
+                alt={dealer.name}
+                imageWidth={DEALERSHIP_COVER_WIDTH}
+                loading="eager"
+                fetchPriority="high"
+                className="mb-4 h-40 w-full rounded-2xl object-cover sm:h-56"
+              />
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-lg font-bold text-white">Listings</h3>
+              <span className="flex items-center gap-1.5 text-sm text-gray-300">
+                <Star size={14} className="fill-amber-400 text-amber-400" aria-hidden />
+                <span aria-label={`Rating ${dealer.rating.toFixed(1)} out of 5`}>{dealer.rating.toFixed(1)}</span>
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="mb-6 flex items-center gap-3 bg-[#2A2A2A] rounded-2xl px-4 py-3 border border-gray-700 focus-within:border-gray-500 transition-colors">
+            <Search size={20} className="text-gray-400 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500 text-sm sm:text-base"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="p-1 rounded-full hover:bg-gray-700 text-gray-400 hover:text-white transition-colors shrink-0"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+        )}
 
-        {filteredCars.length === 0 ? (
+        {preview && filteredCars.length === 0 ? (
+          <p className="rounded-2xl border border-gray-800 p-6 text-center text-sm text-gray-400">No live listings yet.</p>
+        ) : filteredCars.length === 0 ? (
           <div className="text-center py-16 px-4">
             <div className="w-14 h-14 rounded-full bg-gray-800 flex items-center justify-center mx-auto mb-4 text-gray-400">
               <Search size={24} />
@@ -119,7 +160,7 @@ export default function DealerView({
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {filteredCars.map(car => (
+            {filteredCars.map((car, index) => (
               <div 
                 key={car.id} 
                 className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 cursor-pointer group flex flex-col"
@@ -129,16 +170,17 @@ export default function DealerView({
                    <CatalogPhoto
                      src={car.photos?.[0]}
                      alt={car.model}
-                     imageWidth={480}
+                     imageWidth={LISTING_PHOTO_WIDTH}
+                     loading={index < EAGER_LISTING_PHOTOS ? 'eager' : 'lazy'}
                      className="w-full h-full object-cover transition-opacity duration-150" 
                    />
                    <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
                      {car.fuelType}
                    </div>
-                   <button
+                   {wishlist && <button
                      onClick={(e) => {
                        e.stopPropagation();
-                       toggleWishlistCar(car);
+                       wishlist.toggleWishlistCar(car);
                      }}
                      className="absolute top-2 right-2 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
                    >
@@ -146,9 +188,9 @@ export default function DealerView({
                        size={18} 
                        stroke="white" 
                        strokeWidth={2.5} 
-                       className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
+                       className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${wishlist.isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`}
                      />
-                   </button>
+                   </button>}
                 </div>
                 <div className="p-3 flex-1 flex flex-col justify-between">
                   <div>
@@ -161,8 +203,8 @@ export default function DealerView({
 
                   <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">
                     {(() => {
-                      const hourlyActive = sessionStorage.getItem('explore_is_hourly') === 'true';
-                      const hoursCount = parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1;
+                      const hourlyActive = !preview && sessionStorage.getItem('explore_is_hourly') === 'true';
+                      const hoursCount = hourlyActive ? parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1 : 1;
                       const isBike = car.vehicleType === 'bike';
                       const rate1hr = car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8));
                       const hasDiscount = !hourlyActive && car.discountedPrice && car.discountedPrice > 0 && car.discountedPrice < car.pricePerDay;
