@@ -1,3 +1,4 @@
+import { canDeliverRental, deliveryTerms } from '../../utils/handover';
 import { useState, useEffect, useRef } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -50,8 +51,7 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
     isHourly,
     hoursCount,
     rentalPrice: passedRentalPrice,
-    hasDelivery,
-    deliveryFee: passedDeliveryFee,
+    hasDelivery: requestedDelivery,
     deliveryLocation,
     pickupLocation,
     sameAsDelivery,
@@ -69,7 +69,8 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
   const rentalPrice = passedRentalPrice ?? (isHourly ? standardRental : durationDays * discountedRate);
   const discount = Math.max(0, standardRental - rentalPrice);
   const discountPercent = discount > 0 ? Math.round(discount / standardRental * 100) : 0;
-  const deliveryFee = hasDelivery ? (passedDeliveryFee ?? 350) : 0;
+  const hasDelivery = requestedDelivery && canDeliverRental(car, { startDate, endDate, startTime, endTime }, isHourly);
+  const deliveryFee = hasDelivery ? deliveryTerms(car.vehicleType).fee : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
 
   // Clean exact place name for return pickup (never show raw coordinates)

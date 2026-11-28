@@ -1,9 +1,62 @@
+import { useEffect, useRef, useState } from 'react';
+import { reverseGeocodeDetails } from '../../services/deliveryService';
 import { Star, Heart } from 'lucide-react';
 import CatalogPhoto from '../common/CatalogPhoto';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
 import DiscountTagBadge from '../common/DiscountTagBadge';
 import { DEALERSHIP_COVER_WIDTH } from '../../utils/imagePreload';
+
+type CardAddress = Pick<Dealer, 'locality' | 'city' | 'state' | 'pincode'>;
+
+function compactAddress(address: CardAddress) {
+  const city = address.city?.replace(/\s*Metropolitan Area$/i, '').trim();
+  const parts = [address.locality, city, address.state, address.pincode?.match(/^[1-9]\d{5}$/)?.[0]];
+  const seen = new Set<string>();
+  return parts.map(part => part?.trim()).filter(part => {
+    if (!part || seen.has(part.toLowerCase())) return false;
+    seen.add(part.toLowerCase());
+    return true;
+  }).join(', ');
+}
+
+const addressRequests = new Map<string, Promise<string>>();
+
+// Older listings can contain an entire administrative hierarchy and a PIN guessed from a nearby city.
+function DealerCardAddress({ dealer }: { dealer: Dealer }) {
+  const label = useRef<HTMLSpanElement>(null);
+  const { lat, lng } = dealer.coordinates ?? {};
+  const legacy = !dealer.addressConfirmed && (dealer.fullAddress || dealer.address || '').split(',').length > 5;
+  const key = legacy && Number.isFinite(lat) && Number.isFinite(lng) ? `ab_card_address_v1:${lat},${lng}` : '';
+  const [resolved, setResolved] = useState({ key: '', value: '' });
+  useEffect(() => {
+    if (!key || !label.current) return;
+    let active = true;
+    const load = () => {
+      try {
+        const cached = sessionStorage.getItem(key);
+        if (cached) { setResolved({ key, value: cached }); return; }
+      } catch {}
+      let request = addressRequests.get(key);
+      if (!request) {
+        request = reverseGeocodeDetails(lat!, lng!).then(details => {
+          if (!details.state || !(details.locality || details.city)) return '';
+          const value = compactAddress(details);
+          try { sessionStorage.setItem(key, value); } catch {}
+          return value;
+        }).finally(() => addressRequests.delete(key));
+        addressRequests.set(key, request);
+      }
+      void request.then(value => { if (active && value) setResolved({ key, value }); });
+    };
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); load(); }
+    });
+    observer.observe(label.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [key, lat, lng]);
+  return <span ref={label}>{(resolved.key === key && resolved.value) || compactAddress(dealer) || dealer.location}</span>;
+}
 
 interface DealerCardProps {
   dealer: Dealer;
@@ -102,7 +155,7 @@ export function DealershipCard({
         <div className="min-w-0">
           <h3 className="font-bold text-[15px] sm:text-base text-white leading-tight">{dealer.name}</h3>
           <p className="text-gray-400 text-[11px] mt-0.5">
-            {toggleWishlist ? dealer.location : (dealer.fullAddress || dealer.address || dealer.location)}
+            <DealerCardAddress dealer={dealer} />
             {dealer.distanceKm !== undefined && (
               <span className="text-gray-400 font-medium">
                 {' '}• {dealer.distanceKm < 0.5 ? '< 0.5 km away' : `${dealer.distanceKm} km away`}

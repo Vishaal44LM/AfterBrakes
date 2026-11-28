@@ -39,6 +39,7 @@ export interface Car {
   bookedDates?: { startDate: string; endDate: string; startTime?: string; endTime?: string }[];
   unavailableDates?: import('../../utils/dateUtils').UnavailableDates | null;
   availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
+  bikeDeliveryEnabled?: boolean;
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;

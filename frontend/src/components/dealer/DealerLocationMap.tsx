@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { reverseGeocodeLocation, getUserLiveCoordinates } from '../../services/deliveryService';
+import { reverseGeocodeDetails, type GeocodeAddressDetails } from '../../services/deliveryService';
 import { HIGH_ACCURACY_GEO_OPTIONS } from '../../utils/maps';
 import { useLeaflet } from '../../utils/leaflet';
 
 interface DealerLocationMapProps {
+  onResolving: (resolving: boolean) => void;
   initialLat: number;
   initialLng: number;
   addressString?: string;
-  onLocationChange: (lat: number, lng: number, addressDetails?: any) => void;
+  onLocationChange: (lat: number, lng: number, addressDetails?: GeocodeAddressDetails) => void;
 }
 
 export default function DealerLocationMap({
+  onResolving,
   initialLat,
   initialLng,
   addressString = '',
@@ -22,6 +24,7 @@ export default function DealerLocationMap({
   const businessMarkerRef = useRef<any>(null);
   const groundCircleRef = useRef<any>(null);
   const [currentAddress, setCurrentAddress] = useState<string>(addressString);
+  const geocodeRevision = useRef(0);
   const [isGeocoding, setIsGeocoding] = useState<boolean>(false);
 
   useEffect(() => {
@@ -39,20 +42,20 @@ export default function DealerLocationMap({
       groundCircleRef.current.setLatLng([lat, lng]);
     }
 
+    const revision = ++geocodeRevision.current;
+    onLocationChange(lat, lng);
+    onResolving(true);
     setIsGeocoding(true);
     try {
-      const addressText = await reverseGeocodeLocation(lat, lng);
-      if (addressText) {
-        setCurrentAddress(addressText);
-        onLocationChange(lat, lng, addressText);
-      } else {
-        onLocationChange(lat, lng);
-      }
-    } catch (e) {
-      console.warn('Reverse geocoding error:', e);
-      onLocationChange(lat, lng);
+      const details = await reverseGeocodeDetails(lat, lng);
+      if (revision !== geocodeRevision.current || !details.fullAddress) return;
+      setCurrentAddress(details.fullAddress);
+      onLocationChange(lat, lng, details);
     } finally {
-      setIsGeocoding(false);
+      if (revision === geocodeRevision.current) {
+        setIsGeocoding(false);
+        onResolving(false);
+      }
     }
   };
 
@@ -163,6 +166,8 @@ export default function DealerLocationMap({
   }, [initialLat, initialLng, mapStatus]);
 
   useEffect(() => () => {
+    geocodeRevision.current++;
+    onResolving(false);
     mapInstanceRef.current?.remove();
     mapInstanceRef.current = null;
   }, []);
@@ -183,11 +188,7 @@ export default function DealerLocationMap({
   // Recenter to current GPS or initial spot
   const handleUseCurrentGPS = async () => {
     try {
-      const live = getUserLiveCoordinates();
-      if (live && mapInstanceRef.current) {
-        mapInstanceRef.current.setView([live.lat, live.lng], 17);
-        await updateSpotLocation(live.lat, live.lng);
-      } else if (navigator.geolocation && mapInstanceRef.current) {
+      if (navigator.geolocation && mapInstanceRef.current) {
         navigator.geolocation.getCurrentPosition(
           async (pos) => {
             const lat = pos.coords.latitude;

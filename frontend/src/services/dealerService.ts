@@ -21,6 +21,7 @@ export interface DealerProfile {
   city?: string;
   state?: string;
   pincode?: string;
+  addressConfirmed?: boolean;
   fullAddress?: string;
   latitude: number;
   longitude: number;
@@ -79,6 +80,7 @@ export interface VehicleListing {
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;
+  bikeDeliveryEnabled?: boolean;
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   createdAt?: string;
 }
@@ -384,7 +386,7 @@ export const syncDealerBranch = async (branch: DealerProfile) => {
   } catch {}
 };
 
-export const saveBusinessAddress = async (data: {
+export const saveBusinessAddress = async (address: {
   businessName: string;
   country?: string;
   timingFrom?: string;
@@ -402,6 +404,7 @@ export const saveBusinessAddress = async (data: {
   fullAddress?: string;
   branchId?: string;
 }, branchIdParam?: string): Promise<DealerProfile> => {
+  const data = { ...address, addressConfirmed: true };
   const branchId = branchIdParam || data.branchId;
 
   // If saving an in-progress branch, ISOLATE to draft storage — NEVER mutate active profile or active branch!
@@ -670,8 +673,8 @@ export const getDealerVehicles = async (request?: DashboardRequest): Promise<Veh
   }
 };
 
-export const updateDealerVehicle = async (id: string, updates: Partial<VehicleListing>): Promise<VehicleListing> => {
-  const { data } = await axios.put(`${API_URL}/dealer/vehicles/${encodeURIComponent(id)}`, updates, { headers: getAuthHeaders() });
+export const updateDealerVehicle = async (id: string, updates: Partial<VehicleListing>, branchId?: string): Promise<VehicleListing> => {
+  const { data } = await axios.put(`${API_URL}/dealer/vehicles/${encodeURIComponent(id)}`, updates, { headers: { ...getAuthHeaders(), ...(branchId && { 'x-branch-id': branchId }) } });
   if (!data?.success || !data.vehicle) throw new Error('Could not update the vehicle listing.');
   const updated: VehicleListing = data.vehicle;
   try {

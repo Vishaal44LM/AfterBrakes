@@ -5,9 +5,7 @@ import DealerLocationMap from '../../components/dealer/DealerLocationMap';
 import VehiclePhotoPicker from '../../components/dealer/VehiclePhotoPicker';
 import {
   searchDeliveryLocations,
-  reverseGeocodeDetails,
-  resolveAccurateIndianPincode,
-  getUserLiveCoordinates
+  reverseGeocodeDetails
 } from '../../services/deliveryService';
 import {
   saveBusinessAddress,
@@ -498,30 +496,30 @@ export default function DealerOnboarding() {
             },
             (err) => {
               console.warn('Geolocation error / permission denied:', err);
-              resolve(getUserLiveCoordinates());
+              resolve(null);
             },
             { timeout: 7000, enableHighAccuracy: true }
           );
         });
       }
       if (!coords) {
-        coords = getUserLiveCoordinates();
+        throw new Error('Location unavailable');
       }
 
       if (coords) {
         const details = await reverseGeocodeDetails(coords.lat, coords.lng);
-        const cityClean = details.city.replace(/Metropolitan Area/i, '').trim() || 'Chennai';
+        const cityClean = details.city;
         const displayAddress = details.fullAddress || `${coords!.lat.toFixed(4)}, ${coords!.lng.toFixed(4)}`;
 
         setAddressData(prev => ({
           ...prev,
           latitude: coords!.lat,
           longitude: coords!.lng,
-          street: details.street || prev.street,
-          locality: details.locality || prev.locality,
+          street: details.street || details.locality,
+          locality: details.locality,
           city: cityClean,
-          state: details.state || prev.state || 'Tamil Nadu',
-          pincode: details.pincode || prev.pincode,
+          state: details.state,
+          pincode: details.pincode,
           fullAddress: displayAddress
         }));
 
@@ -676,28 +674,16 @@ export default function DealerOnboarding() {
     }
   };
 
+  const addressLookup = useRef(0);
+
   // Select suggestion from dropdown
   const handleSelectSearchLocation = async (item: { name: string; lat: number; lng: number }) => {
-    const rawParts = typeof item?.name === 'string' ? item.name.split(',').map(p => p.trim()).filter(Boolean) : [];
-
-    // Resolve 100% accurate PIN code
-    const pin = await resolveAccurateIndianPincode(
-      rawParts[1] || '',
-      rawParts[0] || '',
-      '',
-      item?.name || ''
-    );
-
+    const revision = ++addressLookup.current;
+    const details = await reverseGeocodeDetails(item.lat, item.lng);
+    if (revision !== addressLookup.current) return;
     setAddressData(prev => ({
-      ...prev,
-      street: rawParts[0] || prev.street,
-      locality: rawParts[1] || prev.locality,
-      city: rawParts[2] || rawParts[1] || prev.city || 'Chennai',
-      state: prev.state || 'Tamil Nadu',
-      pincode: pin || prev.pincode,
-      fullAddress: item?.name || '',
-      latitude: item.lat,
-      longitude: item.lng
+      ...prev, ...details, street: details.street || details.locality,
+      fullAddress: details.fullAddress || item.name, latitude: item.lat, longitude: item.lng,
     }));
     setSearchQuery(item.name);
     setSearchResults([]);
@@ -724,11 +710,12 @@ export default function DealerOnboarding() {
     if (!addressData.street.trim()) missing.add('street');
     if (!addressData.city.trim()) missing.add('city');
     if (!addressData.state.trim()) missing.add('state');
-    if (!addressData.pincode.trim()) missing.add('pincode');
+    if (!/^[1-9]\d{5}$/.test(addressData.pincode.trim())) missing.add('pincode');
 
     if (missing.size > 0) {
       setInvalidFields(missing);
-      setErrorMessage('Please enter all of the required fields.');
+      setMapAdjustMode(false);
+      setErrorMessage('Confirm the address fields and six-digit PIN code.');
       return;
     }
 
@@ -851,7 +838,7 @@ export default function DealerOnboarding() {
     if (!addressData.street.trim()) missing.add('street');
     if (!addressData.city.trim()) missing.add('city');
     if (!addressData.state.trim()) missing.add('state');
-    if (!addressData.pincode.trim()) missing.add('pincode');
+    if (!/^[1-9]\d{5}$/.test(addressData.pincode.trim())) missing.add('pincode');
     if (!shopPhoto) missing.add('shopPhoto');
 
     if (missing.size > 0) {
@@ -1125,6 +1112,7 @@ export default function DealerOnboarding() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => {
+                    addressLookup.current++;
                     setSearchQuery(e.target.value);
                     clearInvalidField('location');
                     if (isAddressSelected) setIsAddressSelected(false);
@@ -1384,24 +1372,24 @@ export default function DealerOnboarding() {
                 </div>
 
                 <DealerLocationMap
+                  onResolving={setIsSubmitting}
                   initialLat={addressData.latitude}
                   initialLng={addressData.longitude}
                   addressString={addressData.fullAddress}
                   onLocationChange={(lat, lng, addressInfo) => {
-                    const fullAddr = typeof addressInfo === 'string'
-                      ? addressInfo
-                      : (addressInfo?.fullAddress || addressInfo?.displayName || '');
                     setAddressData(prev => ({
-                      ...prev,
-                      latitude: lat,
-                      longitude: lng,
-                      fullAddress: fullAddr || prev.fullAddress
+                      ...prev, latitude: lat, longitude: lng,
+                      pincode: addressInfo?.pincode || '',
+                      ...(addressInfo && {
+                        ...addressInfo,
+                        street: addressInfo.street || prev.street,
+                      }),
                     }));
                   }}
                 />
 
                 <div className="bg-[#111111] p-3 rounded-xl border border-gray-800 text-[11px] text-gray-400">
-                  <span className="font-semibold text-white">Tip:</span> Moving the pin updates the pick-up center for renters and allows our optional ₹350 delivery eligibility to be accurately calculated.
+                  <span className="font-semibold text-white">Tip:</span> Moving the pin updates the pick-up center for renters and sets the center of your delivery radius.
                 </div>
               </div>
             )}
@@ -2972,8 +2960,8 @@ export default function DealerOnboarding() {
               <p className="text-gray-400 leading-relaxed">After Brakes charges a strict 0% platform fee on dealer bookings. You keep 100% of your listed daily vehicle price.</p>
             </div>
             <div>
-              <p className="font-bold text-white mb-0.5">How does the ₹350 delivery fee work?</p>
-              <p className="text-gray-400 leading-relaxed">The ₹350 fee is an optional doorstep service paid by customers within 5 km. It does not affect your daily car price.</p>
+              <p className="font-bold text-white mb-0.5">How does the delivery fee work?</p>
+              <p className="text-gray-400 leading-relaxed">Cars offer delivery within 5 km for ₹350. Bikes can offer it within 2 km for ₹99 on rentals of at least 24 hours.</p>
             </div>
           </div>
           <button

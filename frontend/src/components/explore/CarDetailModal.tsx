@@ -6,6 +6,7 @@ import { useDelivery } from '../../context/DeliveryContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { preloadImage, resizePhoto } from '../../utils/imagePreload';
 import RcPlateBadge from '../common/RcPlateBadge';
+import { canDeliverRental, deliveryTerms, offersDelivery } from '../../utils/handover';
 import BookedDates from './BookedDates';
 
 interface VehicleDetailsProps {
@@ -43,7 +44,13 @@ export default function CarDetailModal({
 export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
   const delivery = actions?.delivery;
-  const eligibility = delivery?.checkDealerEligibility(car.dealerCoordinates);
+  const { radiusKm, fee } = deliveryTerms(car.vehicleType);
+  const hourlyActive = Boolean(actions && sessionStorage.getItem('explore_is_hourly') === 'true');
+  const eligibleRental = canDeliverRental(car, {
+    startDate: sessionStorage.getItem('explore_startDate') || '', endDate: sessionStorage.getItem('explore_endDate') || '',
+    startTime: sessionStorage.getItem('explore_startTime') || '', endTime: sessionStorage.getItem('explore_endTime') || '',
+  }, hourlyActive);
+  const eligibility = delivery?.checkDealerEligibility(car.dealerCoordinates, radiusKm);
 
   const photos = car.photos ?? [];
 
@@ -200,11 +207,11 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
           </div>
 
           {/* Delivery & Pickup Section: Available for both cars and bikes if dealer opted for delivery & pickup */}
-          {delivery && eligibility && car.deliveryOption !== 'self_pickup' && (
+          {delivery && eligibility && eligibleRental && (
           <div className="mb-5 rounded-2xl bg-[#2A2A2A] border border-gray-700 overflow-hidden">
             {eligibility.status === 'unavailable' && (
               <div
-                onClick={() => delivery.openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
+                onClick={() => delivery.openMapModal(car.dealerCoordinates, 'delivery', car.dealerName, radiusKm)}
                 className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#323232] active:scale-[0.99] transition-all cursor-pointer group"
               >
                 <div>
@@ -215,7 +222,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    delivery.openMapModal(car.dealerCoordinates, 'delivery', car.dealerName);
+                    delivery.openMapModal(car.dealerCoordinates, 'delivery', car.dealerName, radiusKm);
                   }}
                   className="text-xs font-bold text-white bg-[#2B5CE0] group-hover:bg-blue-600 px-4 py-2.5 rounded-xl shrink-0 transition-colors whitespace-nowrap"
                 >
@@ -233,7 +240,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => delivery.openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
+                    onClick={() => delivery.openMapModal(car.dealerCoordinates, 'delivery', car.dealerName, radiusKm)}
                     className="text-xs text-white hover:text-gray-300 font-semibold transition-colors"
                   >
                     Change on map
@@ -245,7 +252,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
                   className="pt-1 flex items-center justify-between cursor-pointer select-none"
                 >
                   <span className="text-xs font-bold text-white">
-                    Add Delivery & Pickup — <span className="text-white">₹350</span>
+                    Add Delivery & Pickup — <span className="text-white">₹{fee}</span>
                   </span>
                   <input
                     type="checkbox"
@@ -264,7 +271,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => delivery.openMapModal(car.dealerCoordinates)}
+                  onClick={() => delivery.openMapModal(car.dealerCoordinates, 'delivery', car.dealerName, radiusKm)}
                   className="text-xs font-bold text-white bg-[#2B5CE0] hover:bg-blue-600 px-3.5 py-2 rounded-xl transition-colors shrink-0 whitespace-nowrap"
                 >
                   Change on map
@@ -272,6 +279,10 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
               </div>
             )}
           </div>
+          )}
+
+          {car.vehicleType === 'bike' && offersDelivery(car) && (!actions || !eligibleRental) && (
+            <p className="mb-4 text-xs text-gray-400">Optional delivery and return pickup within 2 km for ₹99 on rentals of at least 24 hours.</p>
           )}
 
           {/* Car features list */}
@@ -289,7 +300,6 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
 
         {/* Sticky Footer */}
         {(() => {
-          const hourlyActive = Boolean(actions && sessionStorage.getItem('explore_is_hourly') === 'true');
           const hoursCount = hourlyActive ? parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1 : 1;
           const isBike = car.vehicleType === 'bike';
           const rate1hr = car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8));
@@ -297,7 +307,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
           const hasDiscount = !hourlyActive && car.discountedPrice && car.discountedPrice > 0 && car.discountedPrice < car.pricePerDay;
           const displayPrice = hasDiscount ? car.discountedPrice! : (hourlyActive ? rate1hr : car.pricePerDay);
           const discountPct = hasDiscount ? Math.round(100 - (car.discountedPrice! / car.pricePerDay) * 100) : 0;
-          const includesDelivery = car.deliveryOption !== 'self_pickup' && delivery?.isDeliverySelected && eligibility?.eligible;
+          const includesDelivery = eligibleRental && delivery?.isDeliverySelected && eligibility?.eligible;
 
           return (
             <div className="p-4 sm:p-5 bg-[#1E1E1E]/95 backdrop-blur-md border-t border-gray-800 flex items-center justify-between shrink-0 font-sans">
@@ -319,9 +329,9 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
                 <p className="text-xs text-gray-400">
                   {actions
                     ? hourlyActive
-                      ? `₹${totalPackage.toLocaleString()} for ${hoursCount} hrs • ${includesDelivery ? '+ ₹350 Delivery & Pickup' : 'self-pickup'}`
-                      : (includesDelivery ? '+ ₹350 Delivery & Pickup' : 'per day • self-pickup')
-                    : (car.deliveryOption === 'self_pickup' ? 'Self-pickup' : 'Delivery & pickup available')}
+                      ? `₹${totalPackage.toLocaleString()} for ${hoursCount} hrs • ${includesDelivery ? `+ ₹${fee} Delivery & Pickup` : 'self-pickup'}`
+                      : (includesDelivery ? `+ ₹${fee} Delivery & Pickup` : 'per day • self-pickup')
+                    : (!offersDelivery(car) ? 'Self-pickup' : 'Delivery & pickup available')}
                 </p>
               </div>
               {actions && <button

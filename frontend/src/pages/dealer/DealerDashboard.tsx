@@ -1,3 +1,4 @@
+import { offersDelivery } from '../../utils/handover';
 import { useState, useEffect, useRef } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -190,7 +191,6 @@ function AvailabilityDateFields({ range, onChange }: { range: UnavailableDates; 
 function DealerVehicleCard({
   vehicle,
   warmPhoto,
-  pendingAvailability,
   availabilityError,
   onEdit,
   onDelete,
@@ -199,16 +199,15 @@ function DealerVehicleCard({
 }: {
   vehicle: VehicleListing;
   warmPhoto: boolean;
-  pendingAvailability?: VehicleListing['availabilityStatus'];
   availabilityError?: string;
   onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
-  onUpdateAvailability: (v: VehicleListing, status: VehicleListing['availabilityStatus'], dates?: UnavailableDates) => Promise<boolean>;
+  onUpdateAvailability: (v: VehicleListing, status: VehicleListing['availabilityStatus'], dates?: UnavailableDates) => void;
   onUpdateDeliveryOption: (v: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => void;
 }) {
   const schedule = describeUnavailableDates(vehicle.availabilityStatus, vehicle.unavailableDates);
-  const availability = pendingAvailability ?? (vehicle.unavailableDates && !schedule ? 'AVAILABLE' : vehicle.availabilityStatus);
+  const availability = vehicle.unavailableDates && !schedule ? 'AVAILABLE' : vehicle.availabilityStatus;
   const [rangeStatus, setRangeStatus] = useState<'MAINTENANCE' | 'NOT_AVAILABLE' | null>(null);
   const [range, setRange] = useState<UnavailableDates>(emptyRange);
   const editRange = (status: 'MAINTENANCE' | 'NOT_AVAILABLE') => {
@@ -312,8 +311,6 @@ function DealerVehicleCard({
                       setShowMenu(prev => !prev);
                     }}
                     className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                    disabled={Boolean(pendingAvailability)}
-                    aria-busy={Boolean(pendingAvailability)}
                     title="Manage vehicle availability"
                   >
                     <MoreVertical size={15} />
@@ -396,7 +393,6 @@ function DealerVehicleCard({
               </span>
             </div>
 
-            {pendingAvailability && <span role="status" className="text-[10px] text-gray-400">Saving…</span>}
             {/* Availability Status Badge */}
             {availability !== 'AVAILABLE' ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-800 text-gray-300 border border-gray-700 shrink-0">
@@ -412,25 +408,24 @@ function DealerVehicleCard({
       </div>
       {schedule && <p className="text-xs text-amber-300">{schedule}</p>}
       {rangeStatus && (
-        <fieldset disabled={Boolean(pendingAvailability)} className="space-y-2 rounded-xl border border-gray-700 p-3">
+        <fieldset className="space-y-2 rounded-xl border border-gray-700 p-3">
           <legend className="px-1 text-xs font-semibold text-white">{rangeStatus === 'MAINTENANCE' ? 'Under maintenance' : 'Not available'}</legend>
           <AvailabilityDateFields range={range} onChange={setRange} />
           <div className="flex justify-end gap-3 text-xs">
             <button type="button" onClick={() => setRangeStatus(null)}>Cancel</button>
             <button type="button" disabled={!validRange(range)} className="rounded-lg bg-[#2B5CE0] px-3 py-2 text-white disabled:opacity-50"
-              onClick={async () => { if (await onUpdateAvailability(vehicle, rangeStatus, range)) setRangeStatus(null); }}>Save dates</button>
+              onClick={() => { onUpdateAvailability(vehicle, rangeStatus, range); setRangeStatus(null); }}>Save dates</button>
           </div>
         </fieldset>
       )}
       {availabilityError && <p role="alert" className="text-xs text-red-300">{availabilityError}</p>}
 
-      {/* Handover Service Option Toggle (Cars only — not needed for bikes) */}
-      {!isBikeVehicle(vehicle) && (
+      {/* Handover service */}
         <div className="pt-2 border-t border-gray-800/80">
           <div className="flex items-center justify-between mb-1.5 px-0.5">
-            <span className="text-[11px] font-semibold text-gray-400">Handover Service</span>
+            <span className="text-[11px] font-semibold text-gray-400">Handover Service{isBikeVehicle(vehicle) && ' · ₹99 within 2 km · 24h+'}</span>
             <span className="text-[10px] text-gray-300 font-mono">
-              {vehicle.deliveryOption === 'self_pickup' ? 'Self Pickup' : 'Drop off & Return Pickup'}
+              {!offersDelivery(vehicle) ? 'Self Pickup' : 'Drop off & Return Pickup'}
             </span>
           </div>
           <div className="grid grid-cols-2 p-1 bg-[#1A1A1E] rounded-xl border border-gray-800 text-xs gap-1">
@@ -441,7 +436,7 @@ function DealerVehicleCard({
                 onUpdateDeliveryOption(vehicle, 'self_pickup');
               }}
               className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all ${
-                vehicle.deliveryOption === 'self_pickup'
+                !offersDelivery(vehicle)
                   ? 'bg-[#2B5CE0] text-white shadow-sm'
                   : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
@@ -455,7 +450,7 @@ function DealerVehicleCard({
                 onUpdateDeliveryOption(vehicle, 'delivery_and_pickup');
               }}
               className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all ${
-                (vehicle.deliveryOption || 'delivery_and_pickup') === 'delivery_and_pickup'
+                offersDelivery(vehicle)
                   ? 'bg-[#2B5CE0] text-white shadow-sm'
                   : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
@@ -464,7 +459,6 @@ function DealerVehicleCard({
             </button>
           </div>
         </div>
-      )}
 
       {/* Action buttons */}
       <div className="flex gap-2 pt-2 border-t border-gray-800/80 items-center">
@@ -548,12 +542,10 @@ export default function DealerDashboard() {
     } catch {}
     return [];
   });
-  const availabilitySaves = useRef(new Set<string>());
+  const listingWrites = useRef(new Map<string, Promise<void>>());
   const availabilityRevisions = useRef(new Map<string, number>());
-  const [availabilityUpdates, setAvailabilityUpdates] = useState<Record<string, {
-    status?: VehicleListing['availabilityStatus'];
-    error?: string;
-  }>>({});
+  type ListingChange = { patch?: Partial<VehicleListing>; error?: string };
+  const [listingChanges, setListingChanges] = useState<Record<string, ListingChange>>({});
   const [bookings, setBookings] = useState<DealerBooking[]>(() => {
     try {
       const cached = localStorage.getItem('ab_dealer_bookings');
@@ -890,49 +882,36 @@ export default function DealerDashboard() {
     }
   };
 
-  const handleUpdateAvailability = async (vehicle: VehicleListing, status: VehicleListing['availabilityStatus'], dates?: UnavailableDates) => {
-    const { id } = vehicle;
-    if (availabilitySaves.current.has(id)) return false;
-    if (!dates && vehicle.availabilityStatus === status) return true;
-    availabilitySaves.current.add(id);
-    setAvailabilityUpdates(previous => ({ ...previous, [id]: { status } }));
-    let error: string | undefined;
-    try {
-      const updated = await updateDealerVehicle(id, { availabilityStatus: status, unavailableDates: dates ?? null });
-      const revisions = availabilityRevisions.current;
-      revisions.set(vehicle.dealerId, (revisions.get(vehicle.dealerId) ?? 0) + 1);
-      setVehicles(previous => previous.map(item => item.id === id
-        ? { ...item, availabilityStatus: updated.availabilityStatus, unavailableDates: updated.unavailableDates }
-        : item));
-      return true;
-    } catch (cause) {
-      error = (axios.isAxiosError(cause) && cause.response?.data?.message) || 'Availability was not saved. Please try again.';
-      return false;
-    } finally {
-      availabilitySaves.current.delete(id);
-      setAvailabilityUpdates(previous => {
-        const next = { ...previous };
-        if (error) next[id] = { error };
-        else delete next[id];
-        return next;
-      });
-    }
-  };
+  function saveListingOption(vehicle: VehicleListing, field: 'availability' | 'handover', patch: Partial<VehicleListing>) {
+    const { id, dealerId } = vehicle;
+    const key = `${id}:${field}`;
+    const change = { patch };
+    setListingChanges(previous => ({ ...previous, [key]: change }));
 
-  const handleUpdateDeliveryOption = async (vehicle: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => {
-    // Optimistic UI update
-    setVehicles(prev => {
-      const next = prev.map(v => v.id === vehicle.id ? { ...v, deliveryOption: option } : v);
-      localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
-      return next;
+    // Show the latest choice immediately. Commit presses in order so a slow response cannot undo a newer choice.
+    const previousWrite = listingWrites.current.get(id) ?? Promise.resolve();
+    const write = previousWrite.then(async () => {
+      let error: string | undefined;
+      try {
+        const updated = await updateDealerVehicle(id, patch, dealerId);
+        const revisions = availabilityRevisions.current;
+        revisions.set(dealerId, (revisions.get(dealerId) ?? 0) + 1);
+        setVehicles(previous => previous.map(item => item.id === id ? updated : item));
+      } catch (cause) {
+        error = (axios.isAxiosError(cause) && cause.response?.data?.message) || 'Your change could not be saved. Please try again.';
+      } finally {
+        setListingChanges(previous => {
+          if (previous[key] !== change) return previous;
+          const next = { ...previous };
+          if (error) next[key] = { error };
+          else delete next[key];
+          return next;
+        });
+        if (listingWrites.current.get(id) === write) listingWrites.current.delete(id);
+      }
     });
-
-    try {
-      await updateDealerVehicle(vehicle.id, { deliveryOption: option });
-    } catch (err) {
-      console.error('Failed to update vehicle delivery option on server:', err);
-    }
-  };
+    listingWrites.current.set(id, write);
+  }
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -1064,7 +1043,7 @@ export default function DealerDashboard() {
         vehicleName = 'Volkswagen Virtus';
       }
       const invoiceNum = formatBookingId(b.id);
-      const totalAmount = b.estimatedTotal || (b.rentalPrice + (b.hasDelivery ? 350 : 0));
+      const totalAmount = b.estimatedTotal || (b.rentalPrice + (b.hasDelivery ? b.deliveryFee ?? 350 : 0));
 
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
       await axios.post(`${apiUrl}/dealer/send-invoice`, {
@@ -1174,18 +1153,17 @@ export default function DealerDashboard() {
                 {(activeTab === 'listings' ? vehicles : vehicles.slice(0, WARM_LISTING_COUNT)).map((v, index) => (
                   <DealerVehicleCard
                     key={v.id}
-                    vehicle={v}
+                    vehicle={{ ...v, ...listingChanges[`${v.id}:availability`]?.patch, ...listingChanges[`${v.id}:handover`]?.patch }}
                     warmPhoto={index < WARM_LISTING_COUNT}
-                    pendingAvailability={availabilityUpdates[v.id]?.status}
-                    availabilityError={availabilityUpdates[v.id]?.error}
+                    availabilityError={listingChanges[`${v.id}:availability`]?.error || listingChanges[`${v.id}:handover`]?.error}
                     onViewDetails={(veh) => {
                       setDetailsPhotoIdx(0);
                       setSelectedVehicleDetails(veh);
                     }}
                     onEdit={(veh) => openEditModal(veh)}
                     onDelete={(veh) => setDeletingVehicle(veh)}
-                    onUpdateAvailability={handleUpdateAvailability}
-                    onUpdateDeliveryOption={handleUpdateDeliveryOption}
+                    onUpdateAvailability={(vehicle, status, dates) => saveListingOption(vehicle, 'availability', { availabilityStatus: status, unavailableDates: dates ?? null })}
+                    onUpdateDeliveryOption={(vehicle, option) => saveListingOption(vehicle, 'handover', { deliveryOption: option, bikeDeliveryEnabled: vehicle.vehicleType === 'bike' && option === 'delivery_and_pickup' })}
                   />
                 ))}
               </div>
@@ -1406,7 +1384,7 @@ export default function DealerDashboard() {
                           <div className="flex items-baseline gap-1.5 flex-wrap">
                             <span className="text-sm font-bold text-white">₹{b.rentalPrice.toLocaleString()}</span>
                             {b.hasDelivery && (
-                              <span className="text-[10px] text-gray-300 font-medium">+ ₹350 delivery</span>
+                              <span className="text-[10px] text-gray-300 font-medium">+ ₹{b.deliveryFee ?? 350} delivery</span>
                             )}
                             {b.depositAmount ? (
                               <span className="text-[10px] text-gray-400 border-l border-gray-700 pl-1.5">
@@ -2490,7 +2468,7 @@ export default function DealerDashboard() {
                 <div className="flex justify-between"><span className="text-gray-500">From (Pickup)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.startDate)} &bull; {selectedBookingSummary.startTime || '9:00 AM'}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">To (Return)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.endDate)} &bull; {selectedBookingSummary.endTime || '6:00 PM'}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Duration</span><span className="text-white">{selectedBookingSummary.durationDays} Days</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Service</span><span className="text-white">{selectedBookingSummary.hasDelivery ? 'Doorstep Delivery (₹350)' : 'Self-pickup'}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Service</span><span className="text-white">{selectedBookingSummary.hasDelivery ? `Doorstep Delivery (₹${selectedBookingSummary.deliveryFee ?? 350})` : 'Self-pickup'}</span></div>
                 {selectedBookingSummary.deliveryAddress && (
                   <div className="flex justify-between"><span className="text-gray-500">Drop Address</span><span className="text-gray-300 text-right max-w-[150px] truncate">{selectedBookingSummary.deliveryAddress}</span></div>
                 )}

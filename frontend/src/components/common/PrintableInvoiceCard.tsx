@@ -149,7 +149,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
     const dropoffAddr = formatCleanAddress(dropoffRaw);
     const returnAddr = formatCleanAddress(returnRaw);
 
-    const grandTotal = Number(booking.estimatedTotal || (booking.rentalPrice ? booking.rentalPrice + (hasDelivery ? 350 : 0) : 56350));
+    const grandTotal = Number(booking.estimatedTotal || (booking.rentalPrice ? booking.rentalPrice + (hasDelivery ? Number(booking.deliveryFee ?? 350) : 0) : 56350));
     const depositAmount = Number(
       booking.depositAmount ||
       booking.car?.depositAmount ||

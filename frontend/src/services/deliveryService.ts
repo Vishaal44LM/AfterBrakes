@@ -1,3 +1,5 @@
+import type { RentalDates } from '../utils/dateUtils';
+import { canDeliverRental, deliveryTerms } from '../utils/handover';
 import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
@@ -19,7 +21,8 @@ export function calculateHaversineDistanceKm(
   lat1: number,
   lon1: number,
   lat2: number,
-  lon2: number
+  lon2: number,
+  precise = false
 ): number {
   const R = 6371; // Earth's radius in km
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -31,7 +34,7 @@ export function calculateHaversineDistanceKm(
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
+  return precise ? R * c : Math.round(R * c * 10) / 10;
 }
 
 // Get the user's active live coordinates (with fallbacks to GPS cache and local region)
@@ -60,8 +63,15 @@ export async function validateDeliveryEligibility(
   pickupLng?: number,
   dealerId?: string,
   dealerLat?: number,
-  dealerLng?: number
+  dealerLng?: number,
+  vehicleType?: string,
+  dates?: RentalDates,
+  isHourly = false
 ): Promise<DeliveryEligibilityResult> {
+  const { radiusKm, fee } = deliveryTerms(vehicleType);
+  if (vehicleType === 'bike' && (!dates || !canDeliverRental({ vehicleType, bikeDeliveryEnabled: true }, dates, isHourly))) {
+    return { eligible: false, distanceKm: null, fee: 0, maxDistanceKm: radiusKm, message: 'Bike delivery requires a rental of at least 24 hours.' };
+  }
   const actualPickupLat = pickupLat !== undefined ? pickupLat : deliveryLat;
   const actualPickupLng = pickupLng !== undefined ? pickupLng : deliveryLng;
 
@@ -73,7 +83,7 @@ export async function validateDeliveryEligibility(
       pickupLng: actualPickupLng,
       dealerId,
       dealerLat,
-      dealerLng
+      dealerLng, vehicleType, ...dates, isHourly
     }, { timeout: 3000 });
 
     return {
@@ -84,25 +94,25 @@ export async function validateDeliveryEligibility(
       deliveryEligible: res.data.deliveryEligible,
       pickupEligible: res.data.pickupEligible,
       fee: res.data.fee,
-      maxDistanceKm: res.data.maxDistanceKm || 5.0,
+      maxDistanceKm: res.data.maxDistanceKm || radiusKm,
       message: res.data.message
     };
   } catch (err) {
     // If backend endpoint is offline or unavailable, enforce strictly on client
     if (dealerLat !== undefined && dealerLng !== undefined) {
-      const delDist = calculateHaversineDistanceKm(deliveryLat, deliveryLng, dealerLat, dealerLng);
-      const pickDist = calculateHaversineDistanceKm(actualPickupLat, actualPickupLng, dealerLat, dealerLng);
-      const delEligible = delDist <= 5.0;
-      const pickEligible = pickDist <= 5.0;
+      const delDist = calculateHaversineDistanceKm(deliveryLat, deliveryLng, dealerLat, dealerLng, true);
+      const pickDist = calculateHaversineDistanceKm(actualPickupLat, actualPickupLng, dealerLat, dealerLng, true);
+      const delEligible = delDist <= radiusKm;
+      const pickEligible = pickDist <= radiusKm;
       const eligible = delEligible && pickEligible;
       
-      let msg = 'Available within 5 km of dealer.';
+      let msg = `Available within ${radiusKm} km of dealer.`;
       if (!delEligible && !pickEligible) {
-        msg = `Exceeds 5 km limit (${delDist} km)`;
+        msg = `Exceeds ${radiusKm} km limit (${delDist.toFixed(1)} km)`;
       } else if (!delEligible) {
-        msg = `Delivery exceeds 5 km limit (${delDist} km)`;
+        msg = `Delivery exceeds ${radiusKm} km limit (${delDist.toFixed(1)} km)`;
       } else if (!pickEligible) {
-        msg = `Return exceeds 5 km limit (${pickDist} km)`;
+        msg = `Return exceeds ${radiusKm} km limit (${pickDist.toFixed(1)} km)`;
       }
 
       return {
@@ -112,8 +122,8 @@ export async function validateDeliveryEligibility(
         pickupDistanceKm: pickDist,
         deliveryEligible: delEligible,
         pickupEligible: pickEligible,
-        fee: eligible ? 350 : 0,
-        maxDistanceKm: 5.0,
+        fee: eligible ? fee : 0,
+        maxDistanceKm: radiusKm,
         message: msg
       };
     }
@@ -124,7 +134,7 @@ export async function validateDeliveryEligibility(
       deliveryDistanceKm: null,
       pickupDistanceKm: null,
       fee: 0,
-      maxDistanceKm: 5.0,
+      maxDistanceKm: radiusKm,
       message: 'Select delivery and pickup locations to check availability.'
     };
   }
@@ -500,163 +510,19 @@ export interface GeocodeAddressDetails {
   fullAddress: string;
 }
 
-// Comprehensive verified postal registry for Chennai, Chengalpattu, Kanchipuram, and surrounding regions
-export const VERIFIED_LOCALITY_PINCODES: Record<string, string> = {
-  // Nandhivaram / Guduvancheri belt
-  'nandhivaram': '603202',
-  'guduvancheri': '603202',
-  'guduvanchery': '603202',
-  'urapakkam': '603210',
-  'kilambakkam': '603210',
-  'vandalur': '600048',
-  'potheri': '603203',
-  'kattankulathur': '603203',
-  'thailavaram': '603203',
-  'maraimalai nagar': '603209',
-  'singaperumal koil': '603204',
-  'paranur': '603002',
-  'chengalpattu': '603001',
-  'kanchipuram': '631501',
-
-  // South Chennai / GST corridor
-  'tambaram': '600045',
-  'tambaram west': '600045',
-  'tambaram east': '600059',
-  'tambaram sanatorium': '600047',
-  'chromepet': '600044',
-  'pallavaram': '600043',
-  'meenambakkam': '600027',
-  'tirusulam': '600043',
-  'guindy': '600032',
-  'saidapet': '600015',
-  'nandanam': '600035',
-  'teynampet': '600018',
-  'alwarpet': '600018',
-  'mylapore': '600004',
-  'mandaveli': '600028',
-  'ra puram': '600028',
-  'adyar': '600020',
-  'besant nagar': '600090',
-  'thiruvanmiyur': '600041',
-  'velachery': '600042',
-  'perungudi': '600096',
-  'taramani': '600113',
-
-  // OMR & ECR belt
-  'thoraipakkam': '600097',
-  'thuraipakkam': '600097',
-  'sholinganallur': '600119',
-  'karapakkam': '600097',
-  'semmancheri': '600119',
-  'navalur': '600130',
-  'egattur': '603103',
-  'siruseri': '603103',
-  'padur': '603103',
-  'kelambakkam': '603103',
-  'thiruporur': '603110',
-  'kovalam': '603112',
-  'injambakkam': '600115',
-  'neelankarai': '600115',
-  'palavakkam': '600041',
-  'kottivakkam': '600041',
-
-  // Medavakkam / Velachery corridor
-  'medavakkam': '600100',
-  'pallikaranai': '600100',
-  'perumbakkam': '600100',
-  'sithalapakkam': '600126',
-  'nanmangalam': '600129',
-  'kovilambakkam': '600129',
-  'madipakkam': '600091',
-  'keelkattalai': '600117',
-  'nanganallur': '600061',
-  'puzhuthivakkam': '600091',
-  'adambakkam': '600088',
-
-  // Central & West Chennai
-  't nagar': '600017',
-  't. nagar': '600017',
-  'thyagaraya nagar': '600017',
-  'ashok nagar': '600083',
-  'k k nagar': '600078',
-  'kk nagar': '600078',
-  'vadapalani': '600026',
-  'virugambakkam': '600092',
-  'saligramam': '600093',
-  'valasaravakkam': '600087',
-  'ramapuram': '600089',
-  'porur': '600116',
-  'iyappanthangal': '600056',
-  'poonamallee': '600056',
-  'koyambedu': '600107',
-  'anna nagar': '600040',
-  'anna nagar west': '600101',
-  'anna nagar east': '600102',
-  'shenoy nagar': '600030',
-  'aminjikarai': '600029',
-  'choolaimedu': '600094',
-  'kodambakkam': '600024',
-  'nungambakkam': '600034',
-  'chetpet': '600031',
-  'egmore': '600008',
-  'kilpauk': '600010',
-  'purasawalkam': '600084',
-  'perambur': '600011',
-  'kolathur': '600099',
-  'villivakkam': '600049',
-  'mogappair': '600037',
-  'ambattur': '600053',
-  'avadi': '600054'
-};
-
-// Guarantee 100% accurate Indian PIN code
-export async function resolveAccurateIndianPincode(
-  suburb?: string,
-  village?: string,
-  road?: string,
-  fullAddress?: string,
-  rawPostcode?: string
-): Promise<string> {
-  const combined = `${suburb || ''} ${village || ''} ${road || ''} ${fullAddress || ''}`.toLowerCase();
-
-  // 1. Direct match with verified local postal registry
-  for (const [name, pin] of Object.entries(VERIFIED_LOCALITY_PINCODES)) {
-    if (combined.includes(name)) {
-      return pin;
-    }
-  }
-
-  // 2. Query official India Post API for the locality
-  const searchCandidates = [suburb, village, road].filter(Boolean) as string[];
-  for (const cand of searchCandidates) {
-    const cleanCand = cand.replace(/road|street|nagar|colony|salai|cross/gi, '').trim();
-    if (cleanCand.length >= 3) {
-      try {
-        const postRes = await axios.get(`https://api.postalpincode.in/postoffice/${encodeURIComponent(cleanCand)}`, {
-          timeout: 2500
-        });
-        if (postRes.data?.[0]?.Status === 'Success' && postRes.data[0].PostOffice?.length > 0) {
-          const matchedPin = postRes.data[0].PostOffice[0].Pincode;
-          if (matchedPin && /^[1-9][0-9]{5}$/.test(matchedPin)) {
-            return matchedPin;
-          }
-        }
-      } catch {}
-    }
-  }
-
-  // 3. Fallback to 6-digit postal code found in fullAddress string
-  const regexMatch = (fullAddress || '').match(/\b([1-9][0-9]{5})\b/);
-  if (regexMatch) {
-    return regexMatch[1];
-  }
-
-  // 4. Return raw postcode if it's a valid 6-digit Indian PIN code
-  if (rawPostcode && /^[1-9][0-9]{5}$/.test(rawPostcode.trim())) {
-    return rawPostcode.trim();
-  }
-
-  return rawPostcode || '';
+// Only use a postal lookup when the pin itself has no postcode and a local office matches unambiguously.
+async function resolvePostcode(address: Record<string, string>, locality: string) {
+  const pin = address.postcode?.trim();
+  if (/^[1-9]\d{5}$/.test(pin || '')) return pin;
+  if (!locality || !address.state || address.country_code !== 'in') return '';
+  try {
+    const { data } = await axios.get(`https://api.postalpincode.in/postoffice/${encodeURIComponent(locality)}`, { timeout: 2500 });
+    const offices = data?.[0]?.PostOffice ?? [];
+    const pins = new Set<string>(offices.filter((office: { Name: string; State: string; Pincode: string }) =>
+      office.Name?.toLowerCase() === locality.toLowerCase() && office.State?.toLowerCase() === address.state.toLowerCase()
+      && /^[1-9]\d{5}$/.test(office.Pincode)).map((office: { Pincode: string }) => office.Pincode));
+    return pins.size === 1 ? [...pins][0] : '';
+  } catch { return ''; }
 }
 
 // Structured reverse geocoding for dealer onboarding and business address setup
@@ -678,23 +544,11 @@ export async function reverseGeocodeDetails(lat: number, lon: number): Promise<G
     if (res.data) {
       const addr = res.data.address || {};
       const full = res.data.display_name || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-      const parts = (res.data.display_name || '').split(',').map((p: string) => p.trim()).filter(Boolean);
-
-      const street = addr.road || addr.street || addr.residential || addr.neighbourhood || addr.suburb || parts[0] || '';
-      const locality = addr.suburb || addr.village || addr.neighbourhood || addr.subdistrict || parts[1] || '';
-      let city = addr.city || addr.town || addr.county || addr.state_district || parts[2] || 'Chennai';
-      city = city.replace(/Metropolitan Area/i, '').trim() || 'Chennai';
-      const state = addr.state || 'Tamil Nadu';
-
-      // Resolve 100% accurate postal PIN code
-      const pincode = await resolveAccurateIndianPincode(
-        addr.suburb,
-        addr.village,
-        addr.road,
-        full,
-        addr.postcode
-      );
-
+      const street = addr.road || addr.street || addr.residential || '';
+      const locality = addr.neighbourhood || addr.suburb || addr.quarter || addr.village || addr.hamlet || '';
+      const city = (addr.town || addr.city || addr.municipality || addr.village || '').replace(/\s*Metropolitan Area$/i, '').trim();
+      const state = addr.state || '';
+      const pincode = await resolvePostcode(addr, locality);
       return {
         street,
         locality,
@@ -711,10 +565,10 @@ export async function reverseGeocodeDetails(lat: number, lon: number): Promise<G
   return {
     street: '',
     locality: '',
-    city: 'Chennai',
-    state: 'Tamil Nadu',
+    city: '',
+    state: '',
     pincode: '',
-    fullAddress: `${lat.toFixed(4)}, ${lon.toFixed(4)}`
+    fullAddress: ''
   };
 }
 

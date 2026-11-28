@@ -1,3 +1,4 @@
+import { canDeliverRental, deliveryTerms, offersDelivery } from '../utils/handover';
 import { rentalBoundary, rentalDatesOverlap, unavailableForRental } from '../utils/dateUtils';
 import axios from 'axios';
 import type { Car } from '../components/explore/CarCard';
@@ -14,6 +15,11 @@ export interface Dealer {
   name: string;
   location: string;
   address?: string;
+  locality?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  addressConfirmed?: boolean;
   fullAddress?: string;
   coordinates: { lat: number; lng: number };
   rating: number;
@@ -131,7 +137,7 @@ export const searchDealers = async (
     return results;
   } catch (error) {
     if (signal?.aborted) return [];
-    const fallback = getLocalDealersFallback(coords, startDate, endDate, filters.startTime, filters.endTime);
+    const fallback = getLocalDealersFallback(coords, startDate, endDate, filters.startTime, filters.endTime, filters.deliveryType);
     if (fallback.length) return fallback;
     throw error;
   }
@@ -142,7 +148,8 @@ function getLocalDealersFallback(
   startDate?: string,
   endDate?: string,
   startTime?: string,
-  endTime?: string
+  endTime?: string,
+  deliveryType?: string
 ): Dealer[] {
   let localResults: Dealer[] = [];
   try {
@@ -210,7 +217,12 @@ function getLocalDealersFallback(
           branchVehicles = allVehicles;
         }
 
+        const handoverDistance = coords && Number.isFinite(profile.latitude) && Number.isFinite(profile.longitude)
+          ? calculateHaversineDistanceKm(coords.lat, coords.lng, profile.latitude, profile.longitude, true) : undefined;
         const approvedCars = branchVehicles
+          .filter(v => deliveryType !== 'delivery' || (offersDelivery(v)
+            && (handoverDistance === undefined || handoverDistance <= deliveryTerms(v.vehicleType).radiusKm)
+            && (!startDate || !endDate || !startTime || !endTime || canDeliverRental(v, { startDate, endDate, startTime, endTime }, false))))
           .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && v.availabilityStatus !== 'UNLISTED'
             && !unavailableForRental(v, { startDate: startDate || '', endDate: endDate || '' }))
           .filter(v => {
@@ -245,6 +257,7 @@ function getLocalDealersFallback(
             plateNumber: v.rcNumber || v.plateNumber || '',
             unavailableDates: v.unavailableDates,
             availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+            bikeDeliveryEnabled: v.bikeDeliveryEnabled,
             deliveryOption: v.deliveryOption || 'delivery_and_pickup',
             isSanitized: v.isSanitized ?? true,
             sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
@@ -273,6 +286,7 @@ function getLocalDealersFallback(
           localResults.push({
             id: profile.id || 'dealer-local',
             name: profile.businessName || 'After Brakes Partner',
+            locality: profile.locality, city: profile.city, state: profile.state, pincode: profile.pincode, addressConfirmed: profile.addressConfirmed,
             location: profile.locality ? `${profile.locality}, ${profile.city}` : (profile.city || profile.fullAddress || 'Chennai'),
             address: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
             fullAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),

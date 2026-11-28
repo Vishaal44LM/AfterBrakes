@@ -8,6 +8,7 @@ export default function DeliveryMapModal() {
     closeMapModal,
     activeDealerCoords,
     activeDealerName,
+    activeRadiusKm,
     confirmLocations
   } = useDelivery();
 
@@ -39,6 +40,7 @@ export default function DeliveryMapModal() {
           <Suspense fallback={<div role="status" className="grid h-64 place-items-center text-sm text-gray-300">Loading map…</div>}>
             <DeliveryMap
               dealerCoords={activeDealerCoords || undefined}
+              radiusKm={activeRadiusKm}
               dealerName={activeDealerName || undefined}
               isExpanded
             />

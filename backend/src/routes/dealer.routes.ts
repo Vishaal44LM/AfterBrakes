@@ -10,6 +10,7 @@ import { addCashfreeBeneficiary } from '../services/cashfreePayout.service';
 import { createCashfreePGOrder } from '../services/cashfreePG.service';
 import { deleteWishlistRecords, readLegacyMarketplaceRecords, readMarketplaceRecords, readWishlistRecords, updateMarketplaceVehicle, reserveMarketplaceVehicle, seedMarketplaceRecords, usesMarketplaceDatabase, writeMarketplaceChanges } from '../utils/marketplaceRecords';
 import type { MarketplaceChange, MarketplaceRecord } from '../utils/marketplaceRecords';
+import { calculateDistanceKm, deliveryTerms, fullDayBikeRental } from '../utils/handover';
 import { rentalBoundary, rentalDatesOverlap } from '../utils/rentalDates';
 import type { RentalDates } from '../utils/rentalDates';
 
@@ -35,6 +36,7 @@ export interface InMemoryDealer {
   city?: string;
   state?: string;
   pincode?: string;
+  addressConfirmed?: boolean;
   fullAddress?: string;
   latitude: number;
   longitude: number;
@@ -92,6 +94,7 @@ export interface InMemoryVehicle {
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;
+  bikeDeliveryEnabled?: boolean;
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   createdAt: string;
   updatedAt: string;
@@ -607,6 +610,7 @@ router.get('/branches', authenticateDealerUser, async (req: Request, res: Respon
       city: d.city,
       state: d.state,
       pincode: d.pincode,
+      addressConfirmed: d.addressConfirmed,
       fullAddress: d.fullAddress || [d.street, d.city, d.state].filter(Boolean).join(', '),
       latitude: d.latitude,
       longitude: d.longitude,
@@ -966,7 +970,7 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
     shopTimings
   } = req.body;
 
-  if (!businessName || !street || !city || !state || !pincode) {
+  if (!businessName || !street || !city || !state || !/^[1-9]\d{5}$/.test(String(pincode ?? ''))) {
     return res.status(400).json({
       success: false,
       message: 'Business name, street, city, state, and PIN code are required.'
@@ -1014,6 +1018,7 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
     state,
     pincode,
     fullAddress: computedFullAddress,
+    addressConfirmed: req.body.addressConfirmed === true,
     latitude: Number(latitude),
     longitude: Number(longitude),
     applicationStatus: resolvedStatus,
@@ -1426,7 +1431,7 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
     availabilityStatus: 'AVAILABLE',
     airConditioning: req.body.airConditioning || (req.body.hasAc === false ? 'No' : 'Yes'),
     hasAc: req.body.hasAc !== undefined ? Boolean(req.body.hasAc) : req.body.airConditioning !== 'No',
-    deliveryOption: (req.body.deliveryOption as any) || 'delivery_and_pickup',
+    deliveryOption: vehicleType === 'bike' ? 'self_pickup' : req.body.deliveryOption || 'delivery_and_pickup',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
@@ -1520,6 +1525,7 @@ router.post('/vehicles/recover', authenticateDealerUser, async (req: Request, re
       availabilityStatus: item.availabilityStatus === 'MAINTENANCE' || item.availabilityStatus === 'NOT_AVAILABLE' ? item.availabilityStatus : 'AVAILABLE',
       unavailableDates: isRestricted(item.availabilityStatus) && validUnavailableDates(item.unavailableDates)
         ? { startDate: item.unavailableDates.startDate, endDate: item.unavailableDates.endDate } : null,
+      bikeDeliveryEnabled: bike && item.bikeDeliveryEnabled === true,
       deliveryOption: item.deliveryOption === 'self_pickup' ? 'self_pickup' : 'delivery_and_pickup',
       hasAc: item.hasAc !== false && item.airConditioning !== 'No',
       createdAt: now,
@@ -1585,7 +1591,12 @@ router.put('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Re
         range = null;
       }
     }
-    const updated: InMemoryVehicle = { ...current, ...updates, availabilityStatus: status, unavailableDates: range,
+    if ('deliveryOption' in updates && !['self_pickup', 'delivery_and_pickup'].includes(updates.deliveryOption)) {
+      return { status: 400, message: 'Select a valid handover option.' };
+    }
+    const bikeDeliveryEnabled = current.vehicleType === 'bike' && ('deliveryOption' in updates
+      ? updates.deliveryOption === 'delivery_and_pickup' : current.bikeDeliveryEnabled === true);
+    const updated: InMemoryVehicle = { ...current, ...updates, bikeDeliveryEnabled, availabilityStatus: status, unavailableDates: range,
       id: current.id, dealerId: current.dealerId, updatedAt: new Date().toISOString() };
     return { vehicle: updated };
   };
@@ -2137,7 +2148,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     rentalPrice: price,
     depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
     hasDelivery: Boolean(hasDelivery),
-    deliveryFee: hasDelivery ? 350 : 0,
+    deliveryFee: 0,
     deliveryAddress,
     pickupAddress: pickupAddress || deliveryAddress,
     deliveryLat: deliveryLat ? Number(deliveryLat) : undefined,
@@ -2145,7 +2156,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     pickupLat: pickupLat ? Number(pickupLat) : undefined,
     pickupLng: pickupLng ? Number(pickupLng) : undefined,
     sameAsDelivery: Boolean(sameAsDelivery),
-    estimatedTotal: price + (hasDelivery ? 350 : 0),
+    estimatedTotal: price,
     status: 'UPCOMING',
     createdAt: new Date().toISOString(),
     dlDocUrl: req.body.dlDocUrl || undefined,
@@ -2188,6 +2199,29 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     if (existing) return existing.vehicleId === vehicleId && isCustomerBooking(existing, userId, email) ? { booking: existing } : { error: 'Booking reference already exists.' };
     if (!currentVehicle || currentVehicle.dealerId !== dealerId || dealer?.applicationStatus !== 'APPROVED' || !canListVehicle(currentVehicle, dates)) {
       return { error: 'This vehicle is unavailable for the selected dates.' };
+    }
+    if (hasDelivery) {
+      const bike = currentVehicle.vehicleType === 'bike';
+      if (currentVehicle.deliveryOption === 'self_pickup' || (bike && !currentVehicle.bikeDeliveryEnabled)) {
+        return { error: 'This vehicle is available for self-pickup only.' };
+      }
+      if (bike && !fullDayBikeRental(dates, req.body.isHourly)) {
+        return { error: 'Bike delivery requires a rental of at least 24 hours.' };
+      }
+      const { radiusKm, fee } = deliveryTerms(currentVehicle.vehicleType);
+      const inRange = (lat: unknown, lng: unknown) =>
+        typeof lat === 'number' && typeof lng === 'number' && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+        && Number.isFinite(dealer.latitude) && Number.isFinite(dealer.longitude)
+        && calculateDistanceKm(lat, lng, dealer.latitude, dealer.longitude) <= radiusKm;
+      if (!inRange(deliveryLat, deliveryLng) || (sameAsDelivery !== true && !inRange(pickupLat, pickupLng))) {
+        return { error: `Delivery and return pickup must both be within ${radiusKm} km of the dealership.` };
+      }
+      newBooking.deliveryLat = deliveryLat;
+      newBooking.deliveryLng = deliveryLng;
+      newBooking.pickupLat = sameAsDelivery === true ? deliveryLat : pickupLat;
+      newBooking.pickupLng = sameAsDelivery === true ? deliveryLng : pickupLng;
+      newBooking.deliveryFee = fee;
+      newBooking.estimatedTotal = price + fee;
     }
     const closedDates = dealer?.closedDates ?? [];
     if (closedDates.some(day => day.slice(0, 10) >= startDate.slice(0, 10) && day.slice(0, 10) <= endDate.slice(0, 10))) {
@@ -2484,7 +2518,8 @@ function toCustomerVehicle(v: InMemoryVehicle, dealer: InMemoryDealer, dates: Re
     plateNumber: v.rcNumber || '',
     availabilityStatus: v.availabilityStatus || 'AVAILABLE',
     unavailableDates: v.unavailableDates ?? null,
-    deliveryOption: v.deliveryOption || 'delivery_and_pickup',
+    bikeDeliveryEnabled: v.bikeDeliveryEnabled === true,
+    deliveryOption: v.vehicleType === 'bike' && !v.bikeDeliveryEnabled ? 'self_pickup' : v.deliveryOption || 'delivery_and_pickup',
     isSanitized: v.isSanitized ?? true,
     sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
     dealerName: dealer.businessName,
@@ -2512,6 +2547,7 @@ function toCustomerDealership(
   return {
     id: dealer.id,
     name: dealer.businessName,
+    locality: dealer.locality, city: dealer.city, state: dealer.state, pincode: dealer.pincode, addressConfirmed: dealer.addressConfirmed,
     location: dealer.locality ? `${dealer.locality}, ${dealer.city}` : (dealer.city || dealer.fullAddress || 'Chennai'),
     address: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || dealer.street,
     fullAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || dealer.street,
@@ -2674,8 +2710,12 @@ router.get('/search', async (req: Request, res: Response) => {
       distanceKm = calculateHaversineKm(targetLat, targetLng, dealer.latitude, dealer.longitude);
     }
 
-    if (deliveryType === 'delivery' && distanceKm !== undefined && distanceKm > 5.0) {
-      continue;
+    if (deliveryType === 'delivery') {
+      const distance = hasUserCoords ? calculateDistanceKm(targetLat, targetLng, dealer.latitude, dealer.longitude) : undefined;
+      filteredCars = filteredCars.filter(car => car.deliveryOption !== 'self_pickup'
+        && (distance === undefined || distance <= deliveryTerms(car.vehicleType).radiusKm)
+        && (car.vehicleType !== 'bike' || !dates.startDate || !dates.endDate || !dates.startTime || !dates.endTime || fullDayBikeRental(dates, false)));
+      if (!filteredCars.length) continue;
     }
     if (maxDistance && !isNaN(Number(maxDistance)) && distanceKm !== undefined && distanceKm > Number(maxDistance)) {
       continue;
@@ -2782,10 +2822,12 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
       timingTo: profile.timingTo || existing?.timingTo,
       shopTimings: profile.shopTimings || existing?.shopTimings,
       closedDates: Array.isArray(profile.closedDates) ? profile.closedDates : (existing?.closedDates || []),
-      street: profile.street || existing?.street || 'Main Road',
-      city: profile.city || existing?.city || 'Chennai',
-      state: profile.state || existing?.state || 'Tamil Nadu',
-      pincode: profile.pincode || existing?.pincode || '600001',
+      locality: profile.locality || existing?.locality,
+      street: profile.street || existing?.street,
+      city: profile.city || existing?.city || '',
+      state: profile.state || existing?.state,
+      pincode: profile.pincode || existing?.pincode,
+      addressConfirmed: existing?.addressConfirmed ?? (profile.addressConfirmed === true),
       latitude: Number(profile.latitude) || existing?.latitude || 12.8534106,
       longitude: Number(profile.longitude) || existing?.longitude || 80.0680474,
       fullAddress: profile.fullAddress || existing?.fullAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
@@ -2827,6 +2869,8 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
         memoryVehicles.set(v.id, {
           ...v,
           dealerId: v.dealerId || dealerId,
+          bikeDeliveryEnabled: memoryVehicles.get(v.id)?.bikeDeliveryEnabled ?? (v.bikeDeliveryEnabled === true),
+          deliveryOption: memoryVehicles.get(v.id)?.deliveryOption ?? v.deliveryOption,
           listingStatus: v.listingStatus || 'APPROVED',
           availabilityStatus: memoryVehicles.get(v.id)?.availabilityStatus ?? v.availabilityStatus ?? 'AVAILABLE',
           unavailableDates: memoryVehicles.has(v.id) ? memoryVehicles.get(v.id)?.unavailableDates
@@ -2905,7 +2949,8 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
             plateNumber: v.rcNumber || '',
             availabilityStatus: v.availabilityStatus || 'AVAILABLE',
             unavailableDates: v.unavailableDates ?? null,
-            deliveryOption: v.deliveryOption || 'delivery_and_pickup',
+            bikeDeliveryEnabled: v.bikeDeliveryEnabled === true,
+            deliveryOption: v.vehicleType === 'bike' && !v.bikeDeliveryEnabled ? 'self_pickup' : v.deliveryOption || 'delivery_and_pickup',
             isSanitized: v.isSanitized ?? true,
             sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
             dealerName: dealer.businessName,
@@ -2939,6 +2984,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
         approvedDealers.push({
           id: dealer.id,
           name: dealer.businessName,
+          locality: dealer.locality, city: dealer.city, state: dealer.state, pincode: dealer.pincode, addressConfirmed: dealer.addressConfirmed,
           location: `${dealer.locality || dealer.street || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
           address: dealer.fullAddress || `${dealer.street || dealer.locality || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
           fullAddress: dealer.fullAddress || `${dealer.street || dealer.locality || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,

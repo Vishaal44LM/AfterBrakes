@@ -77,6 +77,7 @@ function buildPreview(scope: PreviewScope, profile: PreviewProfile, vehicles?: V
       depositAmount: Number(vehicle.depositAmount) || undefined,
       unavailableDates: vehicle.unavailableDates,
       availabilityStatus: vehicle.availabilityStatus,
+      bikeDeliveryEnabled: vehicle.bikeDeliveryEnabled,
       deliveryOption: vehicle.deliveryOption || 'delivery_and_pickup',
       photos: vehicle.photos ?? [],
       rcNumber: vehicle.rcNumber,
@@ -86,6 +87,7 @@ function buildPreview(scope: PreviewScope, profile: PreviewProfile, vehicles?: V
   return {
     id: profile.id,
     name,
+    locality: profile.locality, city: profile.city, state: profile.state, pincode: profile.pincode, addressConfirmed: profile.addressConfirmed,
     location,
     address,
     fullAddress: address,

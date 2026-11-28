@@ -1,21 +1,8 @@
 import { Router, Request, Response } from 'express';
 
-const router = Router();
+import { calculateDistanceKm, deliveryTerms, fullDayBikeRental } from '../utils/handover';
 
-// Haversine distance formula in kilometers
-export function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371; // Earth's radius in km
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
-}
+const router = Router();
 
 // Known dealer locations for fallback/lookup
 const DEALER_COORDINATES: Record<string, { lat: number; lng: number }> = {
@@ -36,8 +23,15 @@ router.post('/validate', (req: Request, res: Response) => {
     dealerLng 
   } = req.body;
 
+  if (req.body.vehicleType === 'bike' && !fullDayBikeRental(req.body, req.body.isHourly)) {
+    return res.json({ success: true, eligible: false, fee: 0, maxDistanceKm: 2, distanceKm: null,
+      message: 'Bike delivery requires a rental of at least 24 hours.' });
+  }
+
+  const validCoordinate = (value: unknown, limit: number) =>
+    (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Math.abs(Number(value)) <= limit;
   // Validate delivery coordinates
-  if (deliveryLat === undefined || deliveryLng === undefined || isNaN(Number(deliveryLat)) || isNaN(Number(deliveryLng))) {
+  if (!validCoordinate(deliveryLat, 90) || !validCoordinate(deliveryLng, 180)) {
     return res.status(400).json({
       success: false,
       eligible: false,
@@ -60,7 +54,7 @@ router.post('/validate', (req: Request, res: Response) => {
     }
   }
 
-  if (targetDealerLat === undefined || targetDealerLng === undefined || isNaN(Number(targetDealerLat)) || isNaN(Number(targetDealerLng))) {
+  if (!validCoordinate(targetDealerLat, 90) || !validCoordinate(targetDealerLng, 180)) {
     return res.status(400).json({
       success: false,
       eligible: false,
@@ -81,8 +75,12 @@ router.post('/validate', (req: Request, res: Response) => {
   );
 
   // If pickup location is provided, calculate pickup distance; otherwise default to same as delivery
-  const actualPickupLat = pickupLat !== undefined && !isNaN(Number(pickupLat)) ? Number(pickupLat) : Number(deliveryLat);
-  const actualPickupLng = pickupLng !== undefined && !isNaN(Number(pickupLng)) ? Number(pickupLng) : Number(deliveryLng);
+  const separatePickup = pickupLat !== undefined || pickupLng !== undefined;
+  if (separatePickup && (!validCoordinate(pickupLat, 90) || !validCoordinate(pickupLng, 180))) {
+    return res.status(400).json({ success: false, eligible: false, fee: 0, message: 'Select a valid return pickup location.' });
+  }
+  const actualPickupLat = Number(separatePickup ? pickupLat : deliveryLat);
+  const actualPickupLng = Number(separatePickup ? pickupLng : deliveryLng);
 
   const pickupDistanceKm = calculateDistanceKm(
     actualPickupLat,
@@ -91,19 +89,19 @@ router.post('/validate', (req: Request, res: Response) => {
     Number(targetDealerLng)
   );
 
-  const deliveryEligible = deliveryDistanceKm <= 5.0;
-  const pickupEligible = pickupDistanceKm <= 5.0;
+  const { radiusKm: maxDistanceKm, fee: serviceFee } = deliveryTerms(req.body.vehicleType);
+  const deliveryEligible = deliveryDistanceKm <= maxDistanceKm;
+  const pickupEligible = pickupDistanceKm <= maxDistanceKm;
   const eligible = deliveryEligible && pickupEligible;
-  const maxDistanceKm = 5.0;
-  const fee = eligible ? 350 : 0;
+  const fee = eligible ? serviceFee : 0;
 
-  let message = 'Available within 5 km of dealer.';
+  let message = `Available within ${maxDistanceKm} km of dealer.`;
   if (!deliveryEligible && !pickupEligible) {
-    message = `Exceeds 5 km limit (${deliveryDistanceKm} km)`;
+    message = `Exceeds ${maxDistanceKm} km limit (${deliveryDistanceKm.toFixed(1)} km)`;
   } else if (!deliveryEligible) {
-    message = `Delivery exceeds 5 km limit (${deliveryDistanceKm} km)`;
+    message = `Delivery exceeds ${maxDistanceKm} km limit (${deliveryDistanceKm.toFixed(1)} km)`;
   } else if (!pickupEligible) {
-    message = `Return exceeds 5 km limit (${pickupDistanceKm} km)`;
+    message = `Return exceeds ${maxDistanceKm} km limit (${pickupDistanceKm.toFixed(1)} km)`;
   }
 
   return res.json({

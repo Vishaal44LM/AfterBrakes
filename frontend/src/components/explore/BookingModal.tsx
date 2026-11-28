@@ -4,6 +4,7 @@ import type { Car } from './CarCard';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useDelivery } from '../../context/DeliveryContext';
+import { canDeliverRental, deliveryTerms, offersDelivery } from '../../utils/handover';
 import { validateDeliveryEligibility, formatCrispArea } from '../../services/deliveryService';
 import DeliveryMap from './DeliveryMap';
 import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pricing';
@@ -134,7 +135,8 @@ export default function BookingModal({
     openMapModal
   } = useDelivery();
 
-  const eligibility = checkDealerEligibility(car.dealerCoordinates);
+  const { radiusKm, fee } = deliveryTerms(car.vehicleType);
+  const eligibility = checkDealerEligibility(car.dealerCoordinates, radiusKm);
   const effectivePickup = sameAsDelivery ? deliveryLocation : (pickupLocation || deliveryLocation);
 
   useEffect(() => {
@@ -291,7 +293,6 @@ export default function BookingModal({
 
   // Duration and transparent price calculation — handles hourly vs daily limits
   const isBike = car.vehicleType === 'bike';
-  const isSelfPickupOnly = car.deliveryOption === 'self_pickup';
 
   const pricingResult = calculatePricingDuration(
     startDate,
@@ -301,6 +302,7 @@ export default function BookingModal({
     car.vehicleType || 'car'
   );
 
+  const isSelfPickupOnly = !canDeliverRental(car, { startDate, endDate: endDate || startDate, startTime: pickupTime, endTime: returnTime }, pricingResult.isHourly);
   const durationDays = pricingResult.durationDays;
   const isHourlyActive = pricingResult.isHourly;
   const hoursCount = pricingResult.hours;
@@ -314,7 +316,7 @@ export default function BookingModal({
 
   // Doorstep delivery and return pickup available for both cars and bikes (unless dealer marked as self-pickup only)
   const isDeliveryActive = !isSelfPickupOnly && isDeliverySelected && eligibility.eligible;
-  const deliveryFee = isDeliveryActive ? 350 : 0;
+  const deliveryFee = isDeliveryActive ? fee : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
 
   const selectedDates = { startDate, endDate: endDate || startDate, startTime: pickupTime, endTime: returnTime };
@@ -367,11 +369,11 @@ export default function BookingModal({
           effectivePickup.lng,
           car.dealerId,
           car.dealerCoordinates?.lat,
-          car.dealerCoordinates?.lng
+          car.dealerCoordinates?.lng, car.vehicleType, selectedDates, isHourlyActive
         );
         if (!validation.eligible) {
           setIsDeliverySelected(false);
-          setErrorMessage(`${validation.message || 'Location exceeds 5 km limit'}. Delivery & Pickup has been removed.`);
+          setErrorMessage(`${validation.message || `Location exceeds ${radiusKm} km limit`}. Delivery & Pickup has been removed.`);
           return;
         }
       }
@@ -476,9 +478,11 @@ export default function BookingModal({
           )}
 
           {/* Delivery & Pickup Section: Available for both cars and bikes if dealer opted for delivery & pickup */}
+          {isBike && offersDelivery(car) && isSelfPickupOnly && <p className="text-xs text-gray-400">Bike delivery is available for rentals of at least 24 hours.</p>}
           {isSelfPickupOnly ? null : (
             <div className="bg-[#242424] p-4 rounded-2xl border border-gray-700/80 shadow-md">
               <DeliveryMap
+                radiusKm={radiusKm}
                 dealerCoords={car.dealerCoordinates}
                 dealerName={car.dealerName}
                 showStatusDots={false}
@@ -493,10 +497,10 @@ export default function BookingModal({
                     <label className="flex items-start justify-between cursor-pointer select-none">
                       <div className="pr-2">
                         <span className="font-bold text-sm text-white block">
-                          Add Delivery & Pickup — ₹350
+                          Add Delivery & Pickup — ₹{fee}
                         </span>
                         <span className="text-xs text-gray-400 block mt-0.5 leading-snug">
-                          ₹350 covers combined doorstep delivery and return pickup service
+                          ₹{fee} covers combined doorstep delivery and return pickup service
                         </span>
                       </div>
                       <input
@@ -515,7 +519,7 @@ export default function BookingModal({
                 {eligibility.status === 'ineligible' && (
                   <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300">
                     <span className="font-bold text-white block mb-0.5">
-                      Beyond 5 km delivery range
+                      Beyond {radiusKm} km delivery range
                     </span>
                     <span className="text-gray-400 leading-snug block">
                       {eligibility.distanceKm} km from dealer. Free self-pickup is available at {car.dealerName}.
@@ -535,7 +539,7 @@ export default function BookingModal({
                     </div>
                     <button
                       type="button"
-                      onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
+                      onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName, radiusKm)}
                       className="text-xs font-bold text-white bg-[#2B5CE0] hover:bg-blue-600 px-3 py-1.5 rounded-lg transition-colors shrink-0"
                     >
                       Choose on map
@@ -667,7 +671,7 @@ export default function BookingModal({
                 <div className="flex justify-between items-center text-gray-300">
                   <span className="text-gray-400">Delivery & Pickup:</span>
                   <span className={`font-medium ${isDeliveryActive ? 'text-blue-400' : 'text-gray-400'}`}>
-                    {isDeliveryActive ? '₹350 (Doorstep & Return)' : 'Self-Pickup (Free)'}
+                    {isDeliveryActive ? `₹${fee} (Doorstep & Return)` : 'Self-Pickup (Free)'}
                   </span>
                 </div>
               )}

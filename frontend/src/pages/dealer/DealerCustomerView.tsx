@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { DealershipCard } from '../../components/explore/DealerCard';
-import { SwitchIcon } from '../../components/common/SwitchPillButton';
+import SwitchPillButton from '../../components/common/SwitchPillButton';
 import { getDealerCustomerView, readDealerCustomerView } from '../../services/dealerCustomerView';
 import type { Dealer } from '../../services/exploreService';
 
@@ -29,6 +29,7 @@ type ViewState =
   | { status: 'ready'; dealer: Dealer };
 
 export default function DealerCustomerView() {
+  const navigate = useNavigate();
   const [showListings, setShowListings] = useState(false);
   const [view, setView] = useState<ViewState>(() => {
     const dealer = readDealerCustomerView();
@@ -51,20 +52,11 @@ export default function DealerCustomerView() {
   const Listings = loadedListings ?? LazyListings;
   return (
     <main
-      className="min-h-[100dvh] bg-[#1E1E1E] px-5 pb-8 text-white"
+      className="min-h-[100dvh] bg-[#1E1E1E] px-5 pb-36 text-white"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
     >
       <div className="mx-auto w-full max-w-md space-y-4">
-        <div className="flex justify-end">
-          <Link
-            to={dashboardPath}
-            replace
-            className="flex items-center gap-1.5 rounded-full border border-gray-700 px-3 py-2 text-xs font-semibold hover:bg-gray-800"
-          >
-            <SwitchIcon />
-            Switch to dealer
-          </Link>
-        </div>
+        {!showListings && <SwitchPillButton label="Switch to dealer" onClick={() => navigate(dashboardPath, { replace: true })} />}
         {view.status === 'ready' && (
           <DealershipCard
             dealer={view.dealer}
