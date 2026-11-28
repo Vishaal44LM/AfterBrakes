@@ -58,6 +58,7 @@ enum AvailabilityStatus {
   AVAILABLE
   BOOKED
   MAINTENANCE
+  NOT_AVAILABLE
 }
 
 enum BookingStatus {
@@ -182,4 +183,12 @@ model Booking {
   status             BookingStatus @default(UPCOMING)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
+}
+
+model MarketplaceRecord {
+  scope String
+  id    String
+  data  Json
+
+  @@id([scope, id])
 }

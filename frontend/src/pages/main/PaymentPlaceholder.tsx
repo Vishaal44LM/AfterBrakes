@@ -1,10 +1,15 @@
-import { useState, useEffect } from 'react';
+import { canDeliverRental, deliveryTerms } from '../../utils/handover';
+import { useState, useEffect, useRef } from 'react';
+import { Loader2, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { reverseGeocodeLocation, getClosestLocalityName } from '../../services/deliveryService';
-import { getAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
+import { getVehicleHourlyPrice } from '../../utils/pricing';
+import { notifyBookingChange } from '../../services/customerBookings';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 const isCoordinateString = (str?: string) => {
   if (!str) return false;
@@ -14,7 +19,6 @@ const isCoordinateString = (str?: string) => {
 export default function PaymentPlaceholder() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [showSuccess, setShowSuccess] = useState(false);
   const { state } = location;
 
   if (!state) {
@@ -26,6 +30,17 @@ export default function PaymentPlaceholder() {
     );
   }
 
+  return <BookingReview state={state} />;
+}
+
+function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLocation>['state']> }) {
+  const navigate = useNavigate();
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [isBooking, setIsBooking] = useState(false);
+  const [bookingError, setBookingError] = useState('');
+  const submitting = useRef(false);
+  const bookingId = useRef<string | null>(null);
+
   const {
     car,
     startDate,
@@ -36,8 +51,7 @@ export default function PaymentPlaceholder() {
     isHourly,
     hoursCount,
     rentalPrice: passedRentalPrice,
-    hasDelivery,
-    deliveryFee: passedDeliveryFee,
+    hasDelivery: requestedDelivery,
     deliveryLocation,
     pickupLocation,
     sameAsDelivery,
@@ -48,8 +62,15 @@ export default function PaymentPlaceholder() {
   const isBike = car.vehicleType === 'bike';
   const effectiveHours = hoursCount || 1;
   const depositAmount = state.depositAmount !== undefined ? Number(state.depositAmount) : (car.depositAmount ? Number(car.depositAmount) : 0);
-  const rentalPrice = passedRentalPrice ?? (isHourly ? (car.hourlyRates?.[effectiveHours] || Math.round(car.pricePerDay / (isBike ? 6 : 8)) * effectiveHours) : durationDays * car.pricePerDay);
-  const deliveryFee = hasDelivery ? (passedDeliveryFee ?? 350) : 0;
+  const standardRental = isHourly ? getVehicleHourlyPrice(car, effectiveHours) : durationDays * car.pricePerDay;
+  const discountedRate = !isHourly && car.discountedPrice > 0 && car.discountedPrice < car.pricePerDay
+    ? car.discountedPrice
+    : car.pricePerDay;
+  const rentalPrice = passedRentalPrice ?? (isHourly ? standardRental : durationDays * discountedRate);
+  const discount = Math.max(0, standardRental - rentalPrice);
+  const discountPercent = discount > 0 ? Math.round(discount / standardRental * 100) : 0;
+  const hasDelivery = requestedDelivery && canDeliverRental(car, { startDate, endDate, startTime, endTime }, isHourly);
+  const deliveryFee = hasDelivery ? deliveryTerms(car.vehicleType).fee : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
 
   // Clean exact place name for return pickup (never show raw coordinates)
@@ -118,6 +139,7 @@ export default function PaymentPlaceholder() {
 
     // Initial festive burst from top center
     confetti({
+      disableForReducedMotion: true,
       particleCount: 70,
       spread: 90,
       origin: { y: 0.15 },
@@ -135,6 +157,7 @@ export default function PaymentPlaceholder() {
       }
 
       confetti({
+        disableForReducedMotion: true,
         particleCount: 20,
         angle: 60,
         spread: 60,
@@ -146,6 +169,7 @@ export default function PaymentPlaceholder() {
       });
 
       confetti({
+        disableForReducedMotion: true,
         particleCount: 20,
         angle: 120,
         spread: 60,
@@ -168,128 +192,92 @@ export default function PaymentPlaceholder() {
   }, [showSuccess, navigate]);
 
   const handlePay = async () => {
-    const existing = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
-    const finalDeliveryAddress = cleanDropoffAddress || deliveryLocation?.address;
-    const finalPickupAddress = sameAsDelivery
-      ? finalDeliveryAddress
-      : (cleanReturnAddress || pickupLocation?.address || finalDeliveryAddress);
-
-    const customerAuthEmail = getAuthenticatedCustomerEmail(state);
-
-    const identity = JSON.parse(localStorage.getItem('ab_dealer_identity') || '{}');
-    const dlDocUrl = state.dlDocUrl || localStorage.getItem('ab_user_dl_doc') || identity.dlFrontUrl || '';
-    const aadhaarDocUrl = state.aadhaarDocUrl || localStorage.getItem('ab_user_aadhaar_doc') || identity.aadhaarFrontUrl || '';
-
-    const isVishaal = (state.renterName || '').toLowerCase().includes('vishaal') || (customerAuthEmail || '').toLowerCase().includes('vishaal');
-    const defaultDlNum = isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182';
-    const defaultAadhaarNum = isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482';
-
-    const dlNumber = state.dlNumber || identity.dlNumber || defaultDlNum;
-    const aadhaarNumber = state.aadhaarNumber || identity.aadhaarNumber || defaultAadhaarNum;
-
-    // Cache to user documents if not yet saved
-    if (dlDocUrl) {
-      try { localStorage.setItem('ab_user_dl_doc', dlDocUrl); } catch {}
-    }
-    if (aadhaarDocUrl) {
-      try { localStorage.setItem('ab_user_aadhaar_doc', aadhaarDocUrl); } catch {}
+    if (submitting.current) return;
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigate('/auth');
+      return;
     }
 
-    // Resolve genuine dealer phone & email from car, onboarding identity or profile
-    let resolvedDealerPhone = car?.dealerPhone || (car as any)?.phone || '';
-    let resolvedDealerEmail = car?.dealerEmail || (car as any)?.email || '';
-    if (!resolvedDealerPhone || !resolvedDealerEmail) {
-      try {
-        const idRaw = localStorage.getItem('ab_dealer_identity');
-        const profRaw = localStorage.getItem('ab_dealer_profile');
-        if (idRaw) {
-          const parsed = JSON.parse(idRaw);
-          if (!resolvedDealerPhone && parsed.phone) resolvedDealerPhone = parsed.phone;
-          if (!resolvedDealerEmail && parsed.email) resolvedDealerEmail = parsed.email;
-        }
-        if (profRaw) {
-          const parsed = JSON.parse(profRaw);
-          if (!resolvedDealerPhone && parsed.phone) resolvedDealerPhone = parsed.phone;
-          if (!resolvedDealerEmail && parsed.email) resolvedDealerEmail = parsed.email;
-        }
-      } catch {}
-    }
-
-    const newBooking = {
-      id: Date.now().toString(),
-      ...state,
-      dealerPhone: resolvedDealerPhone || '+91 7305260551',
-      dealerEmail: resolvedDealerEmail || 'veeeeshaaaal@gmail.com',
-      car: {
-        ...car,
-        dealerPhone: resolvedDealerPhone || car?.dealerPhone || '+91 7305260551',
-        dealerEmail: resolvedDealerEmail || car?.dealerEmail || 'veeeeshaaaal@gmail.com'
-      },
-      customerEmail: customerAuthEmail,
-      rentalPrice,
-      depositAmount,
-      depositConsent: true,
-      dlDocUrl,
-      aadhaarDocUrl,
-      dlNumber,
-      aadhaarNumber,
-      hasDelivery: Boolean(hasDelivery),
-      deliveryFee,
-      deliveryLocation: deliveryLocation ? { ...deliveryLocation, address: finalDeliveryAddress } : null,
-      pickupLocation: pickupLocation ? { ...pickupLocation, address: finalPickupAddress } : null,
-      sameAsDelivery,
-      deliveryDistanceKm,
-      pickupDistanceKm,
-      estimatedTotal,
-      status: 'confirmed',
-      bookingDate: new Date().toISOString()
-    };
-    
-    // Save to customer bookings localStorage immediately
-    localStorage.setItem('ab_bookings', JSON.stringify([newBooking, ...existing]));
-
-    // Sync with dealer backend bookings
+    submitting.current = true;
+    setIsBooking(true);
+    setBookingError('');
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-      await fetch(`${apiUrl}/dealer/bookings`, {
+      // Give the pending button a paint before serializing the reservation and documents.
+      await new Promise<void>(resolve => {
+        const fallback = window.setTimeout(resolve, 48);
+        requestAnimationFrame(() => window.setTimeout(() => {
+          clearTimeout(fallback);
+          resolve();
+        }, 0));
+      });
+      bookingId.current ??= crypto.randomUUID();
+      const deliveryAddress = cleanDropoffAddress || deliveryLocation?.address;
+      const pickupAddress = sameAsDelivery ? deliveryAddress : cleanReturnAddress || pickupLocation?.address || deliveryAddress;
+      const response = await fetch(`${API_URL}/dealer/bookings`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(90_000),
         body: JSON.stringify({
-          vehicleId: car?.id,
-          dealerId: car?.dealerId || 'dealer-main',
-          dealerPhone: resolvedDealerPhone || '+91 7305260551',
-          dealerEmail: resolvedDealerEmail || 'veeeeshaaaal@gmail.com',
-          customerName: state.renterName || 'Verified Customer',
-          customerPhone: state.renterPhone ? formatDisplayPhoneNumber(state.renterPhone) : '+91 98401 92831',
-          customerEmail: customerAuthEmail,
+          id: bookingId.current,
+          vehicleId: car.id,
+          dealerId: car.dealerId,
+          customerName: state.renterName,
+          customerPhone: state.renterPhone ? formatDisplayPhoneNumber(state.renterPhone) : '',
           startDate,
           endDate,
           startTime,
           endTime,
           durationDays,
+          isHourly,
+          hoursCount,
           rentalPrice,
           depositAmount,
-          hasDelivery: Boolean(hasDelivery),
+          hasDelivery,
           deliveryFee,
-          deliveryAddress: finalDeliveryAddress,
-          pickupAddress: finalPickupAddress,
+          deliveryAddress,
+          pickupAddress,
           deliveryLat: deliveryLocation?.lat,
           deliveryLng: deliveryLocation?.lng,
-          pickupLat: sameAsDelivery ? deliveryLocation?.lat : (pickupLocation?.lat || deliveryLocation?.lat),
-          pickupLng: sameAsDelivery ? deliveryLocation?.lng : (pickupLocation?.lng || deliveryLocation?.lng),
-          sameAsDelivery: Boolean(sameAsDelivery),
+          pickupLat: sameAsDelivery ? deliveryLocation?.lat : pickupLocation?.lat,
+          pickupLng: sameAsDelivery ? deliveryLocation?.lng : pickupLocation?.lng,
+          sameAsDelivery,
           estimatedTotal,
-          dlDocUrl,
-          aadhaarDocUrl,
-          dlNumber,
-          aadhaarNumber
-        })
+          dlDocUrl: state.dlDocUrl,
+          aadhaarDocUrl: state.aadhaarDocUrl,
+          dlNumber: state.dlNumber,
+          aadhaarNumber: state.aadhaarNumber,
+        }),
       });
-    } catch (e) {
-      console.warn('Dealer booking sync notice:', e);
-    }
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.booking) {
+        throw new Error(result?.message || 'Could not confirm your booking. Please try again.');
+      }
 
-    setShowSuccess(true);
+      setShowSuccess(true);
+      notifyBookingChange();
+      try {
+        const saved = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
+        const booking = {
+          ...result.booking,
+          car,
+          renterName: state.renterName,
+          bookingDate: result.booking.createdAt,
+          deliveryLocation: deliveryLocation ? { ...deliveryLocation, address: deliveryAddress } : null,
+          pickupLocation: pickupLocation ? { ...pickupLocation, address: pickupAddress } : null,
+        };
+        localStorage.setItem('ab_bookings', JSON.stringify([booking, ...saved.filter((item: { id: string }) => item.id !== booking.id)]));
+      } catch {
+        // The reservation is available from the server if the local cache cannot be written.
+      }
+    } catch (error) {
+      setBookingError(error instanceof Error && error.name === 'Error'
+        ? error.message
+        : 'Could not confirm your booking. Please try again.');
+    } finally {
+      submitting.current = false;
+      setIsBooking(false);
+    }
   };
 
   if (showSuccess) {
@@ -342,20 +330,19 @@ export default function PaymentPlaceholder() {
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)'
       }}
     >
-      {/* Top Header */}
-      <div className="w-full max-w-md flex items-center justify-between mb-3 px-1">
-        <button
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#181818] hover:bg-[#222222] rounded-full text-gray-300 hover:text-white border border-gray-800 transition-colors shadow-sm cursor-pointer"
-        >
-          Back
-        </button>
-        <h1 className="text-sm font-bold text-gray-200 tracking-wide uppercase">Review & Pay</h1>
-        <div className="w-12"></div>
-      </div>
-
-      {/* Main Elevated Compact Card */}
-      <div className="w-full max-w-md bg-[#161616] rounded-2xl border border-gray-800 shadow-2xl shadow-black/85 overflow-hidden flex flex-col transition-all">
+      <div className="w-full max-w-md bg-[#161616] rounded-2xl border border-gray-800 shadow-2xl shadow-black/85 overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between gap-3 border-b border-gray-800 px-5 py-3">
+          <h1 className="text-sm font-bold text-gray-200 tracking-wide uppercase">Review &amp; Pay</h1>
+          <button
+            type="button"
+            aria-label="Close review"
+            disabled={isBooking}
+            onClick={() => navigate(-1)}
+            className="rounded-full border border-gray-700 p-2 text-gray-300 hover:bg-[#222222] hover:text-white disabled:opacity-50"
+          >
+            <X size={16} />
+          </button>
+        </div>
         {/* Card Header */}
         <div className="p-4 px-5 bg-gradient-to-r from-[#202020] to-[#181818] border-b border-gray-800 flex items-center justify-between">
           <div>
@@ -396,15 +383,22 @@ export default function PaymentPlaceholder() {
               {isBike ? 'Bike rental' : 'Car rental'}{' '}
               {isHourly ? `(${effectiveHours} hrs)` : `(${durationDays}d × ₹${car.pricePerDay.toLocaleString()})`}
             </span>
-            <span className="font-semibold text-white">₹{rentalPrice.toLocaleString()}</span>
+            <span className="font-semibold text-white">₹{standardRental.toLocaleString()}</span>
           </div>
+
+          {discount > 0 && (
+            <div className="flex justify-between items-center gap-2 py-0.5 text-emerald-400">
+              <span className="font-semibold">Discount ({discountPercent}%)</span>
+              <span className="font-bold">−₹{discount.toLocaleString()}</span>
+            </div>
+          )}
 
           {/* Delivery & Pickup Group */}
           <div className="bg-[#181818] p-3 rounded-xl border border-gray-800 space-y-2 mt-1">
             <div className="flex justify-between items-center">
               <span className="text-gray-300 font-bold text-xs">Delivery & Pickup</span>
               <span className={`font-bold text-xs ${hasDelivery ? 'text-blue-400' : 'text-gray-400'}`}>
-                {hasDelivery ? '₹350' : 'Self-Pickup (₹0)'}
+                {hasDelivery ? `₹${deliveryFee.toLocaleString()}` : 'Self-Pickup (₹0)'}
               </span>
             </div>
 
@@ -455,12 +449,15 @@ export default function PaymentPlaceholder() {
           )}
           <p className="text-[10px] text-gray-500 text-right mt-1">* Final amount subject to confirmation by dealer</p>
 
-          {/* Book Button */}
+          {bookingError && <p role="alert" className="text-sm text-red-300">{bookingError}</p>}
           <button
+            type="button"
             onClick={handlePay}
-            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3 px-6 rounded-xl transition-all text-sm sm:text-base shadow-md flex items-center justify-center cursor-pointer"
+            disabled={isBooking}
+            aria-busy={isBooking}
+            className="w-full mt-2 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.99] text-white font-bold py-3 px-6 rounded-xl transition-all text-sm sm:text-base shadow-md flex items-center justify-center gap-2 disabled:opacity-80"
           >
-            Book Now • ₹{estimatedTotal.toLocaleString()}
+            {isBooking ? <><Loader2 size={16} className="animate-spin" /> Confirming booking…</> : `Book Now • ₹${estimatedTotal.toLocaleString()}`}
           </button>
         </div>
       </div>

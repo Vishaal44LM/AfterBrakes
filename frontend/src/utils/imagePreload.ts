@@ -1,79 +1,51 @@
-/**
- * High-performance image preloader and cache manager.
- * Preloads vehicle, logo, and dealer imagery into the browser's memory cache
- * so images render with zero latency when components mount or users navigate.
- */
+import legacyShopPhoto from '../assets/catalog/listing-1f55ec4d6b0c.webp';
+import legacyVehiclePhoto from '../assets/catalog/listing-5b7ccbf6e2d0.webp';
 
-const preloadedUrls = new Set<string>();
+// Display copies of older catalog uploads that predate upload compression.
+const smallerCatalogPhotos = new Map([
+  ["https://xbgrwwkidxttsarmsbuw.supabase.co/storage/v1/object/public/afterbrakes-media/shops/1795055480875_bo0ps6j.webp", legacyShopPhoto],
+  ["https://xbgrwwkidxttsarmsbuw.supabase.co/storage/v1/object/public/afterbrakes-media/vehicles/1795377336253_radj3j0.webp", legacyVehiclePhoto],
+]);
 
-export const preloadImage = (url: string | undefined | null): Promise<void> => {
-  if (!url || typeof url !== 'string' || preloadedUrls.has(url)) {
-    return Promise.resolve();
+export const DEALERSHIP_COVER_WIDTH = 832;
+export const LISTING_PHOTO_WIDTH = 480;
+export const EAGER_LISTING_PHOTOS = 2;
+
+const warmedPhotos = new Map<string, HTMLImageElement>();
+const MAX_WARMED_PHOTOS = 8;
+
+export function resizePhoto(src: string, width: number) {
+  const smallerPhoto = smallerCatalogPhotos.get(src);
+  if (smallerPhoto) return smallerPhoto;
+  if (!src.startsWith('https://images.unsplash.com/')) return src;
+  const url = new URL(src);
+  const originalWidth = Number(url.searchParams.get('w'));
+  if (originalWidth > 0 && originalWidth <= width) return src;
+  url.searchParams.set('w', String(width));
+  return url.href;
+}
+
+// Keep a small number of likely next photos ready across route changes.
+export function preloadImage(url?: string, priority: 'low' | 'auto' = 'low') {
+  if (!url || !/^https?:|^\/(?!\/)/i.test(url)) return;
+
+  const existing = warmedPhotos.get(url);
+  if (existing) {
+    warmedPhotos.delete(url);
+    warmedPhotos.set(url, existing);
+    return;
   }
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      preloadedUrls.add(url);
-      resolve();
-    };
-    img.onerror = () => {
-      preloadedUrls.add(url);
-      resolve();
-    };
-    img.src = url;
-  });
-};
-
-export const preloadImages = (urls: (string | undefined | null)[]): void => {
-  if (!Array.isArray(urls)) return;
-  urls.forEach((url) => {
-    if (url && typeof url === 'string' && !preloadedUrls.has(url)) {
-      preloadImage(url);
-    }
-  });
-};
-
-export const preloadDealerImages = (dealers: any[]): void => {
-  if (!Array.isArray(dealers)) return;
-  const urlsToPreload: string[] = [];
-
-  dealers.forEach((dealer) => {
-    if (dealer?.image) {
-      urlsToPreload.push(dealer.image);
-    }
-    if (Array.isArray(dealer?.cars)) {
-      dealer.cars.forEach((car: any) => {
-        if (Array.isArray(car?.photos) && car.photos.length > 0) {
-          urlsToPreload.push(car.photos[0]);
-          if (car.photos[1]) urlsToPreload.push(car.photos[1]);
-        }
-      });
-    }
-  });
-
-  // Preload in next tick without blocking UI thread
-  if (typeof window !== 'undefined') {
-    if ('requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(() => preloadImages(urlsToPreload));
-    } else {
-      setTimeout(() => preloadImages(urlsToPreload), 10);
-    }
+  const image = new Image();
+  warmedPhotos.set(url, image);
+  if (warmedPhotos.size > MAX_WARMED_PHOTOS) {
+    const oldest = warmedPhotos.keys().next().value;
+    if (oldest) warmedPhotos.delete(oldest);
   }
-};
-
-/** Preload all core branding and modal imagery */
-export const preloadCoreAssets = (): void => {
-  preloadImages([
-    '/logo-preloader.png',
-    '/logo-cropped.png',
-    '/logo-icon.png',
-    '/logo.png',
-    '/assets/explore-truck.png',
-    '/assets/explore-hero.png',
-    '/assets/car-select.png',
-    '/assets/bike-select.png',
-    '/assets/scooty-select.png'
-  ]);
-};
+  image.fetchPriority = priority;
+  image.decoding = 'async';
+  image.onerror = () => {
+    if (warmedPhotos.get(url) === image) warmedPhotos.delete(url);
+  };
+  image.src = url;
+  void image.decode().catch(() => {});
+}

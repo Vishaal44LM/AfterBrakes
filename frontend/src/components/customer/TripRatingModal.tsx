@@ -58,7 +58,7 @@ export function deduplicateBookings(bookingsList: any[]): any[] {
     const vehicleKey = b.car?.id || b.vehicleId || `${b.car?.manufacturer || ''}_${b.car?.model || ''}`;
     const sDate = (b.startDate || '').slice(0, 10);
     const eDate = (b.endDate || '').slice(0, 10);
-    const tripKey = vehicleKey && sDate ? `${vehicleKey}_${sDate}_${eDate}` : (b.id || Math.random().toString());
+    const tripKey = vehicleKey && sDate ? `${vehicleKey}_${sDate}_${b.startTime || ""}_${eDate}_${b.endTime || ""}` : (b.id || Math.random().toString());
 
     if (!map.has(tripKey)) {
       map.set(tripKey, b);

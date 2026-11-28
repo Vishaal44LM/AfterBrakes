@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { lazy, startTransition, Suspense, useState, useEffect, useRef } from 'react';
 import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
@@ -7,13 +7,19 @@ import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
 import type { Car } from '../../components/explore/CarCard';
 import type { Dealer } from '../../services/exploreService';
-import BookingModal from '../../components/explore/BookingModal';
 import { searchDealers } from '../../services/exploreService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
+import heroArtwork from '../../../public/assets/explore-truck.webp?inline';
+
+const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
+
+// Keep the current tab's catalog available across route changes.
+let recentDealers: Dealer[] | undefined;
 
 export default function Explore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const openSearch = () => setIsSearchOpen(true);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   
   const [location, setLocation] = useState(() => sessionStorage.getItem('explore_location') || '');
@@ -28,32 +34,10 @@ export default function Explore() {
   });
   const [filters, setFilters] = useState<any>(() => JSON.parse(sessionStorage.getItem('explore_filters') || '{}'));
   
-  const [dealers, setDealers] = useState<Dealer[]>(() => {
-    try {
-      const raw = sessionStorage.getItem('explore_dealers');
-      const sStart = sessionStorage.getItem('explore_startDate');
-      const sEnd = sessionStorage.getItem('explore_endDate');
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-
-      let list = parsed.filter((d: any) => d.id !== 'd1' && d.id !== 'd2' && d.id !== 'd3' && !d.name?.includes('Chennai City Motors') && !d.name?.includes('Anna Nagar Rentals') && !d.name?.includes('Nandhi Speed Rentals'));
-
-      list = list.map((d: any) => ({
-        ...d,
-        cars: Array.isArray(d.cars) ? d.cars.filter((c: any) => {
-          if (String(c.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return false;
-          if (sStart && sEnd && c.isBooked) return false;
-          return true;
-        }) : []
-      })).filter((d: any) => d.cars.length > 0);
-
-      return list;
-    } catch {
-      return [];
-    }
-  });
+  const [dealers, setDealers] = useState<Dealer[]>(() => recentDealers ?? []);
   const [loading, setLoading] = useState(false);
+  const searchRequest = useRef<AbortController | null>(null);
+  const [searchError, setSearchError] = useState(false);
   const showSkeleton = useDelayedLoading(loading, 300);
   const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
 
@@ -67,13 +51,40 @@ export default function Explore() {
     }
   }, [isSearchOpen, isFilterOpen]);
 
-  // On mount: if user had already searched, refresh silently in background without flickering skeleton
+  async function loadResults(
+    loc: string,
+    start: string,
+    end: string,
+    activeFilters: Record<string, unknown>,
+    coords?: { lat: number; lng: number },
+    background = false,
+  ) {
+    searchRequest.current?.abort();
+    const request = new AbortController();
+    searchRequest.current = request;
+    if (!background) setLoading(true);
+    setSearchError(false);
+    try {
+      const results = await searchDealers(loc, start, end, activeFilters, coords, request.signal);
+      if (request.signal.aborted) return;
+      recentDealers = results;
+      startTransition(() => {
+        setDealers(results);
+        setLoading(false);
+      });
+    } catch {
+      if (!request.signal.aborted) {
+        setSearchError(true);
+        setLoading(false);
+      }
+    }
+  }
+
   useEffect(() => {
     if (location && startDate && endDate && hasSearched) {
-      searchDealers(location, startDate, endDate, { ...filters, vehicleType }).then(results => {
-        setDealers(results);
-      }).catch(console.error);
+      void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, recentDealers !== undefined);
     }
+    return () => searchRequest.current?.abort();
   }, []);
 
   useEffect(() => {
@@ -83,9 +94,8 @@ export default function Explore() {
     sessionStorage.setItem('explore_startTime', startTime);
     sessionStorage.setItem('explore_endTime', endTime);
     sessionStorage.setItem('explore_filters', JSON.stringify(filters));
-    sessionStorage.setItem('explore_dealers', JSON.stringify(dealers));
     sessionStorage.setItem('explore_hasSearched', hasSearched.toString());
-  }, [location, startDate, endDate, startTime, endTime, filters, dealers, hasSearched]);
+  }, [location, startDate, endDate, startTime, endTime, filters, hasSearched]);
 
   const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
   const [detailCar, setDetailCar] = useState<Car | null>(null);
@@ -103,6 +113,11 @@ export default function Explore() {
   ) => {
     setLocation(loc);
     if (loc) {
+      const previousLocation = localStorage.getItem('ab_search_location');
+      if (previousLocation?.trim().toLowerCase() !== loc.trim().toLowerCase()) {
+        localStorage.removeItem('ab_search_lat');
+        localStorage.removeItem('ab_search_lng');
+      }
       localStorage.setItem('ab_search_location', loc);
       localStorage.setItem('userLocation', loc);
     }
@@ -122,15 +137,7 @@ export default function Explore() {
       return; // Wait for full criteria
     }
 
-    setLoading(true);
-    try {
-      const results = await searchDealers(loc, start, end, { ...activeFilters, vehicleType: vType }, userCoords);
-      setDealers(results);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+    await loadResults(loc, start, end, { ...activeFilters, vehicleType: vType, startTime: sTime, endTime: eTime }, userCoords);
   };
 
   const handleApplyFilters = (newFilters: any) => {
@@ -179,10 +186,7 @@ export default function Explore() {
               /* Single Search Bar on Find your ride page */
               <div className="flex justify-center">
                 <button 
-                  onClick={(e) => {
-                    (e.currentTarget as HTMLButtonElement).blur();
-                    setIsSearchOpen(true);
-                  }}
+                  onClick={openSearch}
                   className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-14 min-w-[200px] cursor-pointer group"
                 >
                   <Search size={22} className="text-white shrink-0" />
@@ -196,10 +200,7 @@ export default function Explore() {
               <div className="flex items-center justify-center gap-2.5">
                 {/* Separate Card for Date & Time */}
                 <button 
-                  onClick={(e) => {
-                    (e.currentTarget as HTMLButtonElement).blur();
-                    setIsSearchOpen(true);
-                  }}
+                  onClick={openSearch}
                   className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-12 min-w-0 group cursor-pointer"
                 >
                   <Calendar size={17} className="text-white shrink-0" />
@@ -245,11 +246,9 @@ export default function Explore() {
             {/* 0% Platform Fee 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
             <div className="relative w-full max-w-[290px] sm:max-w-[320px] aspect-[700/430] flex items-center justify-center mb-6 select-none">
               <img
-                src="/assets/explore-truck.png"
+                src={heroArtwork}
                 alt="Find your ride"
-                loading="eager"
                 decoding="async"
-                fetchPriority="high"
                 className="absolute inset-0 w-full h-full object-contain pointer-events-none"
               />
               <svg
@@ -280,7 +279,7 @@ export default function Explore() {
                   textAnchor="middle"
                   letterSpacing="-0.01em"
                 >
-                  0% platform fee
+                  ₹0 platform fee
                 </text>
               </svg>
             </div>
@@ -292,10 +291,7 @@ export default function Explore() {
 
             {/* Pill Search Button */}
             <button 
-              onClick={(e) => {
-                (e.currentTarget as HTMLButtonElement).blur();
-                setIsSearchOpen(true);
-              }}
+              onClick={openSearch}
               className="bg-[#242424] hover:bg-[#2C2C2C] border border-white/10 rounded-full px-8 py-3.5 flex items-center justify-center gap-3 shadow-2xl active:scale-[0.985] transition-all duration-150 min-w-[210px] cursor-pointer group"
             >
               <Search size={20} className="text-white shrink-0" />
@@ -311,7 +307,7 @@ export default function Explore() {
               <div className="text-center pt-20">
                 <p className="text-gray-400 text-lg">Please select a location and both pickup and return dates.</p>
                 <button 
-                  onClick={() => setIsSearchOpen(true)}
+                  onClick={openSearch}
                   className="mt-4 text-[#2B5CE0] font-bold underline"
                 >
                   Complete Search Criteria
@@ -328,7 +324,15 @@ export default function Explore() {
                       <h2 className="text-base sm:text-lg font-bold text-white leading-snug">{location}</h2>
                     </div>
                     
-                    {dealers.length === 0 ? (
+                    {searchError && (
+                      <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-gray-700 px-3 py-2 text-sm text-gray-300">
+                        Could not load search results.
+                        <button type="button" onClick={() => void performSearch(location, startDate, endDate)} className="font-semibold text-blue-400">
+                          Retry
+                        </button>
+                      </div>
+                    )}
+                    {dealers.length === 0 && (searchError || loading) ? null : dealers.length === 0 ? (
                       <div className="text-center bg-[#2A2A2A] rounded-2xl py-8 px-6 border border-gray-700 max-w-md mx-auto">
                         <h3 className="text-xl font-bold mb-2 text-white">
                           {vehicleType === 'bikes' ? 'No bike rentals found' : 'No car dealers found'}
@@ -339,10 +343,11 @@ export default function Explore() {
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-4">
-                        {dealers.map(dealer => (
+                        {dealers.map((dealer, index) => (
                           <DealerCard 
                             key={dealer.id} 
-                            dealer={dealer} 
+                            dealer={dealer}
+                            prioritizePhoto={index === 0}
                             onClick={() => setSelectedDealer(dealer)} 
                           />
                         ))}
@@ -389,7 +394,7 @@ export default function Explore() {
 
       {selectedDealer && (
         <DealerView 
-          dealer={selectedDealer}
+          dealer={dealers.find(dealer => dealer.id === selectedDealer.id) || selectedDealer}
           onBack={() => setSelectedDealer(null)}
           onCarClick={(car) => setDetailCar(car)}
         />
@@ -406,14 +411,9 @@ export default function Explore() {
       )}
 
       {bookingCar && (
-        <BookingModal 
-          car={bookingCar}
-          startDate={startDate}
-          endDate={endDate}
-          startTime={startTime}
-          endTime={endTime}
-          onClose={() => setBookingCar(null)}
-        />
+        <Suspense fallback={<div role="status" className="fixed inset-x-0 bottom-0 z-50 bg-[#242424] p-4 text-center text-sm text-gray-200">Loading booking…</div>}>
+          <BookingModal car={bookingCar} startDate={startDate} endDate={endDate} startTime={startTime} endTime={endTime} onClose={() => setBookingCar(null)} />
+        </Suspense>
       )}
     </div>
   );

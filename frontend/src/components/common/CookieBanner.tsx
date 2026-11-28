@@ -3,30 +3,30 @@ import { useNavigate, useLocation } from 'react-router-dom';
 
 const COOKIE_KEY = 'ab_cookie_consent';
 
-export default function CookieBanner() {
+export default function CookieBanner({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [visible, setVisible] = useState(false);
   const [hiding, setHiding] = useState(false);
 
   useEffect(() => {
-    const accepted = localStorage.getItem(COOKIE_KEY);
-    if (!accepted) {
-      // Gentle slide-in delay once page content is ready
-      const t = setTimeout(() => setVisible(true), 500);
-      return () => clearTimeout(t);
-    }
-  }, []);
+    try {
+      if (localStorage.getItem(COOKIE_KEY)) {
+        setVisible(false);
+        return;
+      }
+    } catch {}
+    const show = setTimeout(() => setVisible(true), 500);
+    return () => clearTimeout(show);
+  }, [location.pathname]);
 
   const handleAccept = () => {
     setHiding(true);
-    setTimeout(() => {
-      localStorage.setItem(COOKIE_KEY, 'true');
-      setVisible(false);
-    }, 320);
+    try { localStorage.setItem(COOKIE_KEY, 'true'); } catch {}
+    setTimeout(() => setVisible(false), 320);
   };
 
-  if (!visible) return null;
+  if (!visible || (!inline && ['/', '/auth'].includes(location.pathname))) return null;
 
   const isMainTab = ['/explore', '/bookings', '/wishlists', '/profile'].includes(location.pathname);
   const bottomPosition = isMainTab
@@ -35,11 +35,11 @@ export default function CookieBanner() {
 
   return (
     <div
-      className={`fixed left-0 right-0 z-[9999] px-4 flex justify-center pointer-events-none transition-all duration-300 ${
+      className={`${inline ? 'mt-5 w-full' : 'fixed left-0 right-0 z-40 px-4'} flex justify-center pointer-events-none transition-all duration-300 ${
         hiding ? 'opacity-0 translate-y-4' : 'opacity-100 translate-y-0'
       }`}
       style={{
-        bottom: bottomPosition,
+        bottom: inline ? undefined : bottomPosition,
         animation: hiding ? undefined : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both'
       }}
     >
@@ -51,7 +51,7 @@ export default function CookieBanner() {
       `}</style>
 
       <div
-        className="pointer-events-auto w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-2xl shadow-black/70 p-4 sm:p-4.5 flex flex-col gap-3"
+        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-2xl shadow-black/70 p-4 flex flex-col gap-3`}
         style={{ backdropFilter: 'blur(16px)' }}
       >
         {/* Message */}

@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import CatalogPhoto from '../common/CatalogPhoto';
 import { Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useWishlist } from '../../context/WishlistContext';
-import { preloadImages } from '../../utils/imagePreload';
+import { unavailableForRental } from '../../utils/dateUtils';
+import BookedDates from './BookedDates';
 
 export interface Car {
   id: string;
@@ -34,7 +36,10 @@ export interface Car {
   isSanitized?: boolean;
   sanitizationPolicy?: string;
   isBooked?: boolean;
-  availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE';
+  bookedDates?: { startDate: string; endDate: string; startTime?: string; endTime?: string }[];
+  unavailableDates?: import('../../utils/dateUtils').UnavailableDates | null;
+  availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
+  bikeDeliveryEnabled?: boolean;
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;
@@ -70,15 +75,7 @@ export default function CarCard({
   const displayedPrice = hasDiscount ? car.discountedPrice! : (hourlyActive ? effectiveHourlyRate : car.pricePerDay);
   const discountPct = hasDiscount ? Math.round(100 - (car.discountedPrice! / car.pricePerDay) * 100) : 0;
 
-  const photos = car.photos && car.photos.length > 0
-    ? car.photos
-    : ["https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"];
-
-  useEffect(() => {
-    if (photos.length > 1) {
-      preloadImages(photos);
-    }
-  }, [photos]);
+  const photos = car.photos ?? [];
 
   const handlePrev = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -90,7 +87,7 @@ export default function CarCard({
     setCurrentImage(prev => (prev === photos.length - 1 ? 0 : prev + 1));
   };
 
-  if (car.availabilityStatus === 'MAINTENANCE') {
+  if (unavailableForRental(car)) {
     return null;
   }
 
@@ -119,12 +116,9 @@ export default function CarCard({
 
       {/* Image Carousel */}
       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl mb-3 bg-gray-900">
-        <img 
-          src={photos[currentImage]} 
+        <CatalogPhoto
+          src={photos[currentImage]}
           alt={`${car.manufacturer} ${car.model}`}
-          loading="eager"
-          decoding="async"
-          {...({ fetchPriority: 'high' } as any)}
           className="w-full h-full object-cover transition-opacity duration-150"
         />
 
@@ -184,16 +178,7 @@ export default function CarCard({
           <p className="text-xs text-gray-500 mt-0.5">
             {car.year} • {car.fuelType} • {car.transmission}{car.vehicleType !== 'bike' ? ` • ${(car.hasAc !== false && car.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}
           </p>
-          {car.isBooked && (
-            <div className="flex items-center gap-1.5 mt-1.5">
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 border border-amber-500/30 shrink-0">
-                Booked
-              </span>
-              <span className="text-[11px] text-gray-500 font-medium truncate">
-                Available on {car.availableFromText || car.availableFromDate}
-              </span>
-            </div>
-          )}
+          <BookedDates car={car} />
         </div>
       </div>
 

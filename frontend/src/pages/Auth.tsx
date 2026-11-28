@@ -1,11 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import CookieBanner from '../components/common/CookieBanner';
+import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
+import type { GoogleOAuthClient } from '../utils/googleSignIn';
 
 // The base API URL. In production, this should be an environment variable.
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  '155126022511-vc064lgujul63fvrrivim3c5rmh407ju.apps.googleusercontent.com';
 
 export default function Auth() {
+  const navigate = useNavigate();
   const [step, setStep] = useState<'EMAIL' | 'OTP'>('EMAIL');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
@@ -17,9 +24,25 @@ export default function Auth() {
   const [resendLoading, setResendLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
 
-  // Silently ping backend so it is warm and awake before user clicks Google Login
+  const google = useRef<GoogleOAuthClient | null>(null);
+  const googleAttempt = useRef<AbortController | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(true);
+  const [googleProgress, setGoogleProgress] = useState<'' | 'choosing' | 'connecting'>('');
+
   useEffect(() => {
-    axios.get(`${API_URL}/health`).catch(() => {});
+    let active = true;
+    loadGoogleOAuth().then((client) => {
+      if (active) google.current = client;
+    }).catch(() => {
+      // Email login remains available if Google is blocked or unavailable.
+    }).finally(() => {
+      if (active) setGoogleLoading(false);
+    });
+    return () => {
+      active = false;
+      googleAttempt.current?.abort();
+      googleAttempt.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -35,24 +58,27 @@ export default function Auth() {
   // Instantly focus the first OTP digit on step transition for frictionless input
   useEffect(() => {
     if (step === 'OTP') {
-      setTimeout(() => {
+      const focusTimer = setTimeout(() => {
         document.getElementById('otp-0')?.focus();
       }, 50);
+      return () => clearTimeout(focusTimer);
     }
   }, [step]);
 
   useEffect(() => {
-    // Ensure dark grey theme-color and body background on Auth page
-    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', '#1E1E1E');
+    if (step !== 'OTP') return;
+    if (email.trim().toLowerCase() === 'afterbrakes@gmail.com') {
+      void import('./admin/AdminPortal').catch(() => {});
+    } else {
+      void Promise.all([
+        import('../layouts/MarketplaceLayout'),
+        import('../layouts/MainLayout'),
+        import('./main/Explore'),
+      ]).catch(() => {});
     }
-    document.body.style.backgroundColor = '#1E1E1E';
-    document.documentElement.style.backgroundColor = '#1E1E1E';
+  }, [step, email]);
 
-    // Warm up backend in the background so it is already awake when user taps login
-    axios.get(`${API_URL}/health`).catch(() => {});
-
+  useEffect(() => {
     const existingToken = localStorage.getItem('token');
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token');
@@ -62,13 +88,13 @@ export default function Auth() {
 
     // If user is already authenticated and not in an OAuth callback, go straight to explore
     if (existingToken && !token && !urlError && !googleOtp) {
-      window.location.replace('/explore');
+      navigate('/explore', { replace: true });
       return;
     }
 
     // Clean URL immediately regardless of outcome
     if (token || urlError || googleOtp) {
-      window.history.replaceState({}, document.title, window.location.pathname);
+      window.history.replaceState(window.history.state, document.title, window.location.pathname);
     }
 
     if (googleOtp === 'true' && paramEmail) {
@@ -116,7 +142,7 @@ export default function Auth() {
       } catch {}
 
       if (oauthUserEmail === 'afterbrakes@gmail.com') {
-        window.location.replace('/admin');
+        navigate('/admin', { replace: true });
         return;
       }
 
@@ -126,7 +152,7 @@ export default function Auth() {
         timeout: 2500
       }).then((res) => {
         if (res.data?.email?.trim().toLowerCase() === 'afterbrakes@gmail.com') {
-          window.location.replace('/admin');
+          navigate('/admin', { replace: true });
           return;
         }
         if (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') {
@@ -163,9 +189,9 @@ export default function Auth() {
           const u = uStr ? JSON.parse(uStr) : {};
           localStorage.setItem('user', JSON.stringify({ ...u, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
         }
-        window.location.replace('/explore');
+        navigate('/explore', { replace: true });
       }).catch(() => {
-        window.location.replace('/explore');
+        navigate('/explore', { replace: true });
       });
       return;
     }
@@ -239,10 +265,10 @@ export default function Auth() {
         localStorage.setItem('ab_user_profile', JSON.stringify({ ...existingProfile, name: verifiedName || existingProfile.name, email: verifiedEmail }));
       } catch {}
       if (verifiedEmail.toLowerCase() === 'afterbrakes@gmail.com') {
-        window.location.href = '/admin';
+        navigate('/admin', { replace: true });
         return;
       }
-      window.location.href = '/explore';
+      navigate('/explore', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');
       setHasOtpError(true);
@@ -313,27 +339,83 @@ export default function Auth() {
   };
 
   const handleGoogleLogin = () => {
-    // Warm up backend instance in the background while user is selecting account on Google
-    fetch(`${API_URL}/health`).catch(() => {});
+    if (googleAttempt.current || loading) return;
+    if (!google.current) {
+      setError('Google sign-in could not load. Refresh the page or continue with email.');
+      return;
+    }
 
-    const clientId =
-      import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-      '155126022511-vc064lgujul63fvrrivim3c5rmh407ju.apps.googleusercontent.com';
-    const redirectUri = `${API_URL}/auth/google/callback`;
-    const state = window.location.origin;
+    const attempt = new AbortController();
+    googleAttempt.current = attempt;
+    setError('');
+    setGoogleProgress('choosing');
+    const backendReady = checkAuthBackend(API_URL, attempt.signal);
 
-    const params = new URLSearchParams({
-      client_id: clientId,
-      redirect_uri: redirectUri,
-      response_type: 'code',
-      scope: 'profile email',
-      prompt: 'select_account',
-      state: state,
-    });
+    const finish = (message = '') => {
+      if (googleAttempt.current !== attempt) return;
+      googleAttempt.current = null;
+      attempt.abort();
+      setGoogleProgress('');
+      if (message) setError(message);
+    };
 
-    // Straightaway redirect directly to Google's Choose an account page with 0ms latency,
-    // completely bypassing Render's intermediate loading screen.
-    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    try {
+      google.current.initCodeClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: 'openid email profile',
+        ux_mode: 'popup',
+        select_account: true,
+        error_callback: ({ type }) => {
+          if (type === 'popup_closed') finish();
+          else if (type === 'popup_failed_to_open') finish('Allow popups to continue with Google, or use email.');
+          else finish('Google sign-in failed. Please try again.');
+        },
+        callback: async ({ code }) => {
+          if (attempt.signal.aborted) return;
+          if (!code) {
+            finish('Google sign-in was not completed. Please try again.');
+            return;
+          }
+
+          setGoogleProgress('connecting');
+          try {
+            const ready = await backendReady || await waitForAuthBackend(API_URL, attempt.signal);
+            if (!ready) {
+              finish('After Brakes is taking longer than expected to connect. Please try again.');
+              return;
+            }
+            const { data } = await axios.post<{ email: string; name?: string }>(
+              `${API_URL}/auth/google/exchange`,
+              { code },
+              {
+                headers: { 'X-Requested-With': 'XmlHttpRequest' },
+                signal: attempt.signal,
+                timeout: 20_000,
+              },
+            );
+            if (attempt.signal.aborted) return;
+            if (!data.email) {
+              finish('Google sign-in could not be completed. Please try again.');
+              return;
+            }
+            sessionStorage.setItem('pending_auth_email', data.email);
+            if (data.name) sessionStorage.setItem('pending_auth_name', data.name);
+            else sessionStorage.removeItem('pending_auth_name');
+            setEmail(data.email);
+            setOtp('');
+            setHasEmailError(false);
+            setHasOtpError(false);
+            setResendCooldown(30);
+            setStep('OTP');
+            finish();
+          } catch {
+            finish('Google sign-in could not be completed. Please try again or continue with email.');
+          }
+        },
+      }).requestCode();
+    } catch {
+      finish('Google sign-in could not start. Please try again or continue with email.');
+    }
   };
 
   const handleOtpChange = (index: number, value: string) => {
@@ -413,7 +495,7 @@ export default function Auth() {
           {step === 'EMAIL' && (
             <div className="flex flex-col items-center justify-center text-center mb-5">
               <img 
-                src="/logo-cropped.png" 
+                src="/logo-cropped.webp"
                 alt="After Brakes" 
                 loading="eager"
                 decoding="async"
@@ -468,14 +550,14 @@ export default function Auth() {
                       if (hasEmailError) setHasEmailError(false);
                       if (error) setError('');
                     }}
-                    disabled={loading}
+                    disabled={loading || Boolean(googleProgress)}
                   />
                 </div>
               </div>
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || Boolean(googleProgress)}
                 className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-4 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center"
               >
                 {loading ? (
@@ -497,16 +579,21 @@ export default function Auth() {
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
-                  className="w-14 h-14 flex items-center justify-center border border-gray-600 rounded-xl hover:bg-gray-800 transition-colors group relative shadow-md"
+                  disabled={loading || googleLoading || Boolean(googleProgress)}
+                  aria-label="Continue with Google"
+                  className="w-14 h-14 flex items-center justify-center border border-gray-600 rounded-xl hover:bg-gray-800 transition-colors relative shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Continue with Google"
                 >
-                  <svg className="w-6 h-6 transform group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
+                  <svg className="w-6 h-6" viewBox="0 0 24 24">
                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
                     <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
                     <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
                     <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                   </svg>
                 </button>
+                {googleProgress === 'choosing' && (
+                  <p role="status" className="text-sm text-gray-300">Choose your Google account</p>
+                )}
               </div>
             </form>
           ) : (
@@ -578,6 +665,7 @@ export default function Auth() {
           )}
 
         </div>
+        {step === 'EMAIL' && <CookieBanner inline />}
       </div>
     </div>
   );

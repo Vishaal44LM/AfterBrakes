@@ -3,7 +3,6 @@
  * 
  * Compresses customer & dealer uploaded photos to lightweight, high-fidelity WebP
  * (max 1920px at 85% quality) and uploads directly to Supabase Storage.
- * Reduces 10MB camera files to ~150KB while keeping 100% crisp visual quality in UI.
  */
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || 'https://xbgrwwkidxttsarmsbuw.supabase.co').replace(/\/+$/, '');
@@ -13,6 +12,7 @@ const BUCKET_NAME = 'afterbrakes-media';
 export interface CompressionOptions {
   maxDimension?: number;
   quality?: number;
+  allowLocalFallback?: boolean;
 }
 
 /**
@@ -48,6 +48,7 @@ export async function compressImageToWebP(
     }
 
     const img = new Image();
+    img.decoding = 'async';
     img.crossOrigin = 'anonymous';
 
     img.onload = () => {
@@ -83,7 +84,7 @@ export async function compressImageToWebP(
       // Convert to WebP format
       canvas.toBlob(
         (blob) => {
-          if (blob) {
+          if (blob?.type === 'image/webp') {
             resolve(blob);
           } else {
             // Fallback to JPEG if browser canvas cannot export WebP
@@ -139,6 +140,10 @@ export async function uploadMediaToSupabase(
     } else {
       // Compress and convert to high-efficiency WebP
       uploadBlob = await compressImageToWebP(input, options);
+      if (uploadBlob.type === 'image/jpeg') {
+        fileExtension = 'jpg';
+        contentType = 'image/jpeg';
+      }
     }
 
     const uniqueId = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -152,6 +157,7 @@ export async function uploadMediaToSupabase(
         'apikey': SUPABASE_ANON_KEY,
         'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
         'Content-Type': contentType,
+        ...(folder !== 'documents' && { 'Cache-Control': 'max-age=604800' }),
         'x-upsert': 'true',
       },
       body: uploadBlob,
@@ -166,6 +172,7 @@ export async function uploadMediaToSupabase(
     const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}/${filePath}`;
     return publicUrl;
   } catch (error) {
+    if (options.allowLocalFallback === false) throw error;
     console.warn('[Storage] Supabase upload notice, falling back to local representation:', error);
 
     // Fallback: If network issue occurs, keep user experience uninterrupted

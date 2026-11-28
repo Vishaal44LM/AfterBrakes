@@ -1,9 +1,13 @@
-import { useState, useEffect } from 'react';
-import axios from 'axios';
+import { useState, useEffect, useRef } from 'react';
+import { findAreas } from '../../services/areaSearch';
+import type { AreaSuggestion } from '../../services/areaSearch';
 import { Navigation } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import carArtwork from '../../../public/assets/car-select.webp?inline';
+import bikeArtwork from '../../../public/assets/bike-select.webp?inline';
+import scooterArtwork from '../../../public/assets/scooty-select.webp?inline';
 
 export default function SearchModal({ 
   isOpen, 
@@ -24,14 +28,27 @@ export default function SearchModal({
   ) => void;
   initialVehicleType?: 'cars' | 'bikes';
 }) {
+  useEffect(() => {
+    for (const src of [carArtwork, bikeArtwork, scooterArtwork]) {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = src;
+      void image.decode().catch(() => {});
+    }
+  }, []);
+
   const [vehicleType, setVehicleType] = useState<'cars' | 'bikes' | null>(() => {
     return (localStorage.getItem('ab_search_vehicle_type') as 'cars' | 'bikes') || initialVehicleType || 'cars';
   });
   const [location, setLocation] = useState('');
   const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [returnDate, setReturnDate] = useState('');
+  const endDate = returnDate || startDate;
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [suggestions, setSuggestions] = useState<{ name: string; lat: number; lng: number }[]>([]);
+  const [suggestions, setSuggestions] = useState<AreaSuggestion[]>([]);
+  const [selectedArea, setSelectedArea] = useState<AreaSuggestion | null>(null);
+  const [suggestionError, setSuggestionError] = useState(false);
+  const locationRevision = useRef(0);
   const [isSearching, setIsSearching] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -40,135 +57,78 @@ export default function SearchModal({
     return formatDateDDMMYYYY(dateStr);
   };
 
-  // Debounced search for real-time location suggestions across India
   useEffect(() => {
-    if (location.length < 3) {
-      setSuggestions([]);
+    const query = location.trim();
+    if (!isOpen || !showSuggestions || query.length < 3 || selectedArea?.name === location) {
       setIsSearching(false);
       return;
     }
 
-    const fetchLocations = async () => {
-      setIsSearching(true);
+    const request = new AbortController();
+    setIsSearching(true);
+    setSuggestionError(false);
+    const timer = setTimeout(async () => {
       try {
-        const res = await axios.get(`https://nominatim.openstreetmap.org/search`, {
-          params: {
-            format: 'json',
-            q: location,
-            countrycodes: 'in',
-            limit: 6
-          },
-          headers: {
-            'Accept-Language': 'en'
-          }
-        });
-        
-        const results = res.data.map((item: any) => {
-           const parts = item.display_name.split(',');
-           return {
-             name: parts.slice(0, 3).join(',').trim(),
-             lat: parseFloat(item.lat),
-             lng: parseFloat(item.lon)
-           };
-        });
-        
-        const unique: { name: string; lat: number; lng: number }[] = [];
-        const seen = new Set<string>();
-        for (const r of results) {
-          if (!seen.has(r.name)) {
-            seen.add(r.name);
-            unique.push(r);
-          }
+        const areas = await findAreas(query, request.signal);
+        if (!request.signal.aborted) {
+          setSuggestions(Array.from(new Map(areas.map(area => [area.name, area])).values()));
         }
-        setSuggestions(unique);
-      } catch (err) {
-        console.error("Location search error:", err);
+      } catch {
+        if (!request.signal.aborted) setSuggestionError(true);
       } finally {
-        setIsSearching(false);
+        if (!request.signal.aborted) setIsSearching(false);
       }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      request.abort();
     };
+  }, [isOpen, location, selectedArea, showSuggestions]);
 
-    const timeoutId = setTimeout(() => {
-      if (suggestions.some(s => s.name === location)) return;
-      fetchLocations();
-    }, 600);
-
-    return () => clearTimeout(timeoutId);
-  }, [location]);
+  useEffect(() => {
+    if (!isOpen) {
+      locationRevision.current++;
+      setIsLocating(false);
+    }
+  }, [isOpen]);
 
   const handleNearby = async () => {
+    const revision = ++locationRevision.current;
     setIsLocating(true);
     try {
-      const res = await fetchLiveUserLocation();
-      if (res && res.locationName) {
-        setLocation(res.locationName);
-        setShowSuggestions(false);
-        if (res.lat && res.lng) {
-          localStorage.setItem('ab_search_lat', res.lat.toString());
-          localStorage.setItem('ab_search_lng', res.lng.toString());
-          localStorage.setItem('ab_search_location', res.locationName);
-        }
-      }
-    } catch (err) {
-      console.error("Live location fetching error:", err);
+      const result = await fetchLiveUserLocation();
+      if (locationRevision.current !== revision || !result?.locationName) return;
+      setLocation(result.locationName);
+      setSelectedArea({ name: result.locationName, lat: result.lat, lng: result.lng });
+      setShowSuggestions(false);
+    } catch (error) {
+      console.warn('Could not use nearby location', error);
     } finally {
-      setIsLocating(false);
+      if (locationRevision.current === revision) setIsLocating(false);
     }
   };
 
   const isWhatValid = Boolean(vehicleType === 'cars' || vehicleType === 'bikes');
   const isWhereValid = Boolean(location && location.trim().length > 0);
-  const isWhenValid = Boolean(startDate && endDate);
+  const isWhenValid = Boolean(startDate);
   const isFormValid = isWhatValid && isWhereValid && isWhenValid;
 
-  const handleSearch = async () => {
-    if (!isFormValid || !vehicleType || !startDate || !endDate) return;
-    const finalEndDate = endDate;
-
-    let coords: { lat: number; lng: number } | undefined;
-    const sLat = parseFloat(localStorage.getItem('ab_search_lat') || '');
-    const sLng = parseFloat(localStorage.getItem('ab_search_lng') || '');
-    if (!isNaN(sLat) && !isNaN(sLng)) {
-      coords = { lat: sLat, lng: sLng };
-    }
-
-    // If user typed a custom location and we have matching suggestion, use it
-    if (!coords && location && suggestions.length > 0) {
-      const match = suggestions.find(s => s.name.toLowerCase() === location.toLowerCase()) || suggestions[0];
-      if (match) {
-        coords = { lat: match.lat, lng: match.lng };
-        localStorage.setItem('ab_search_lat', match.lat.toString());
-        localStorage.setItem('ab_search_lng', match.lng.toString());
-      }
-    }
-
-    // If still no coords, dynamically geocode location
-    if (!coords && location && location.trim().length >= 2) {
-      try {
-        const res = await axios.get(`https://nominatim.openstreetmap.org/search`, {
-          params: { format: 'json', q: location.trim(), countrycodes: 'in', limit: 1 },
-          timeout: 2500
-        });
-        if (res.data && res.data[0]) {
-          const lat = parseFloat(res.data[0].lat);
-          const lng = parseFloat(res.data[0].lon);
-          if (!isNaN(lat) && !isNaN(lng)) {
-            coords = { lat, lng };
-            localStorage.setItem('ab_search_lat', lat.toString());
-            localStorage.setItem('ab_search_lng', lng.toString());
-          }
-        }
-      } catch {}
-    }
-
-    localStorage.setItem('ab_search_vehicle_type', vehicleType);
-    onSearch(location.trim(), startDate, finalEndDate, undefined, undefined, coords, vehicleType);
+  const handleSearch = () => {
+    if (!isFormValid || !vehicleType) return;
+    const query = location.trim();
+    const area = selectedArea?.name === location ? selectedArea
+      : suggestions.find(item => item.name.toLowerCase() === query.toLowerCase()) || suggestions[0];
+    const coords = area ? { lat: area.lat, lng: area.lng } : undefined;
+    locationRevision.current++;
+    setShowSuggestions(false);
     onClose();
+    onSearch(query, startDate, endDate, undefined, undefined, coords, vehicleType);
   };
 
   const pricingDuration = calculatePricingDuration(
     startDate,
-    endDate || startDate,
+    endDate,
     undefined,
     undefined,
     vehicleType || 'cars'
@@ -177,9 +137,9 @@ export default function SearchModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 animate-in fade-in backdrop-blur-sm">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm">
       <div 
-        className="w-full sm:max-w-md bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh] overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 border border-gray-700 shadow-2xl"
+        className="w-full sm:max-w-md bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh] overflow-hidden border border-gray-700 shadow-2xl"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <div className="p-4 flex items-center justify-between border-b border-gray-700 bg-[#2A2A2A]">
@@ -190,7 +150,7 @@ export default function SearchModal({
             setVehicleType(null); 
             setLocation(''); 
             setStartDate(''); 
-            setEndDate(''); 
+            setReturnDate('');
             localStorage.removeItem('ab_search_vehicle_type');
             localStorage.removeItem('ab_search_lat');
             localStorage.removeItem('ab_search_lng');
@@ -222,11 +182,9 @@ export default function SearchModal({
               >
                 <div className="w-full h-full flex items-center justify-center overflow-hidden">
                   <img
-                    src="/assets/car-select.png"
+                    src={carArtwork}
                     alt="Cars"
-                    loading="eager"
                     decoding="async"
-                    fetchPriority="high"
                     className="w-auto h-full max-h-[72px] sm:max-h-[84px] object-contain filter drop-shadow-md transform scale-[1.38] sm:scale-[1.42] transition-transform"
                   />
                 </div>
@@ -248,19 +206,15 @@ export default function SearchModal({
               >
                 <div className="w-full h-full flex items-center justify-center gap-2 p-1">
                   <img
-                    src="/assets/bike-select.png"
+                    src={bikeArtwork}
                     alt="Bike"
-                    loading="eager"
                     decoding="async"
-                    fetchPriority="high"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                   <img
-                    src="/assets/scooty-select.png"
+                    src={scooterArtwork}
                     alt="Scooty"
-                    loading="eager"
                     decoding="async"
-                    fetchPriority="high"
                     className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
                   />
                 </div>
@@ -276,7 +230,13 @@ export default function SearchModal({
                 placeholder="Search"
                 value={location}
                 onChange={e => {
+                  locationRevision.current++;
+                  setIsLocating(false);
                   setLocation(e.target.value);
+                  setSelectedArea(null);
+                  setSuggestions([]);
+                  setSuggestionError(false);
+                  setIsSearching(e.target.value.trim().length >= 3);
                   setShowSuggestions(true);
                 }}
                 onFocus={() => setShowSuggestions(true)}
@@ -284,21 +244,25 @@ export default function SearchModal({
               />
               
               {/* Dynamic Dropdown Suggestions */}
-              {showSuggestions && location.length >= 3 && (
+              {showSuggestions && location.trim().length >= 3 && selectedArea?.name !== location && (
                 <div className="absolute z-10 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-56 overflow-y-auto">
                   {isSearching ? (
                     <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
                       <div className="w-4 h-4 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
                       Searching areas...
                     </div>
+                  ) : suggestionError ? (
+                    <div className="px-4 py-3 text-sm text-gray-400">Suggestions are unavailable. You can still search.</div>
                   ) : suggestions.length > 0 ? (
-                    suggestions.map((city, idx) => (
+                    suggestions.map(city => (
                       <button
-                        key={idx}
+                        key={city.name}
+                        type="button"
                         onClick={() => {
+                          locationRevision.current++;
+                          setIsLocating(false);
                           setLocation(city.name);
-                          localStorage.setItem('ab_search_lat', city.lat.toString());
-                          localStorage.setItem('ab_search_lng', city.lng.toString());
+                          setSelectedArea(city);
                           setShowSuggestions(false);
                         }}
                         className="w-full text-left px-4 py-3 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-sm font-medium text-gray-200"
@@ -341,7 +305,7 @@ export default function SearchModal({
               {startDate && (
                 <button 
                   type="button"
-                  onClick={() => { setStartDate(''); setEndDate(''); }}
+                  onClick={() => { setStartDate(''); setReturnDate(''); }}
                   className="text-xs font-semibold text-white hover:text-gray-300 transition-colors"
                 >
                   Clear dates
@@ -360,31 +324,18 @@ export default function SearchModal({
                       </span>
                       <span className="text-sm sm:text-base font-bold text-white truncate block">
                         {formatDateDisplay(startDate)}
-                        {endDate 
-                          ? (endDate !== startDate ? ` — ${formatDateDisplay(endDate)}` : ' (1 Day Trip)') 
-                          : ' — Select return date'}
+                        {endDate === startDate ? ' (1 Day Trip)' : ` — ${formatDateDisplay(endDate)}`}
                       </span>
                     </div>
-                    {endDate ? (
-                      <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
-                        {pricingDuration.durationDays} {pricingDuration.durationDays === 1 ? 'day' : 'days'}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEndDate(startDate)}
-                        className="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-gray-200 border border-white/20 transition-colors shrink-0 cursor-pointer"
-                        title="Set return on same date (1-day trip)"
-                      >
-                        1-day trip
-                      </button>
-                    )}
+                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#2B5CE0] text-white shrink-0 shadow-sm">
+                      {pricingDuration.durationDays} {pricingDuration.durationDays === 1 ? 'day' : 'days'}
+                    </span>
                   </div>
                 </div>
               ) : (
                 <div className="flex items-center justify-between text-xs text-gray-400">
                   <span>No dates selected</span>
-                  <span className="text-gray-500">Pick starting & return dates below</span>
+                  <span className="text-gray-500">Pick a date or date range</span>
                 </div>
               )}
             </div>
@@ -406,27 +357,18 @@ export default function SearchModal({
                 const today = new Date();
                 today.setHours(0,0,0,0);
                 
-                const handleDateClick = (d: number) => {
-                  const clickedDate = new Date(year, month, d);
-                  clickedDate.setHours(0, 0, 0, 0);
-                  const tzoffset = clickedDate.getTimezoneOffset() * 60000;
-                  const formattedDate = (new Date(clickedDate.getTime() - tzoffset)).toISOString().slice(0, 10);
-                  
-                  if (!startDate || (startDate && endDate)) {
-                    setStartDate(formattedDate);
-                    setEndDate('');
-                  } else if (startDate && !endDate) {
-                    if (new Date(formattedDate) < new Date(startDate)) {
-                      setStartDate(formattedDate);
-                    } else {
-                      setEndDate(formattedDate);
-                    }
+                const handleDateClick = (date: string) => {
+                  if (!startDate || returnDate || date <= startDate) {
+                    setStartDate(date);
+                    setReturnDate('');
+                  } else {
+                    setReturnDate(date);
                   }
                 };
 
                 const days = [];
                 for (let i = 0; i < firstDay; i++) {
-                  days.push(<div key={`empty-${i}`} className="w-10 h-10 sm:w-11 sm:h-11" />);
+                  days.push(<div key={`empty-${i}`} aria-hidden />);
                 }
                 
                 for (let d = 1; d <= daysInMonth; d++) {
@@ -445,12 +387,10 @@ export default function SearchModal({
                     bgClass = "text-gray-600 font-medium line-through decoration-gray-600 cursor-not-allowed";
                   } else if (isStart && isEnd) {
                     bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full";
-                  } else if (isStart && endDate) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-l-full";
-                  } else if (isEnd && startDate) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-r-full";
                   } else if (isStart) {
-                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-full";
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-l-full";
+                  } else if (isEnd) {
+                    bgClass = "bg-[#2B5CE0] text-white font-bold rounded-r-full";
                   } else if (isBetween) {
                     bgClass = "bg-[#2B5CE0]/30 text-white font-semibold rounded-none w-full border-y border-[#2B5CE0]/20";
                   } else {
@@ -460,9 +400,12 @@ export default function SearchModal({
                   days.push(
                     <button
                       key={d}
+                      type="button"
                       disabled={isPast}
-                      onClick={() => handleDateClick(d)}
-                      className={`w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center text-sm transition-all ${bgClass}`}
+                      aria-label={cellDate.toLocaleDateString('en-IN', { dateStyle: 'full' })}
+                      aria-pressed={Boolean(isStart || isEnd)}
+                      onClick={() => handleDateClick(formattedDate)}
+                      className={`h-10 w-full min-w-0 sm:h-11 flex items-center justify-center text-sm transition-all ${bgClass}`}
                     >
                       {d}
                     </button>
@@ -493,7 +436,7 @@ export default function SearchModal({
                     
                     <div className="grid grid-cols-7 gap-y-1 gap-x-0 mb-6 justify-items-center">
                       {['M','T','W','T','F','S','S'].map((day, i) => (
-                        <div key={i} className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center text-[11px] text-gray-500 font-semibold mb-2">
+                        <div key={i} className="h-10 w-full min-w-0 sm:h-11 flex items-center justify-center text-[11px] text-gray-500 font-semibold mb-2">
                           {day}
                         </div>
                       ))}
@@ -513,7 +456,7 @@ export default function SearchModal({
             ) : !isWhereValid ? (
               <span className="text-white font-medium">Enter location</span>
             ) : !isWhenValid ? (
-              <span className="text-white font-medium">{!startDate ? 'Pick start & return dates' : 'Pick return date'}</span>
+              <span className="text-white font-medium">Pick a date</span>
             ) : (
               <span className="text-white truncate font-medium">
                 {location} • {formatDateDisplay(startDate)}{endDate !== startDate ? ` – ${formatDateDisplay(endDate)}` : ''}

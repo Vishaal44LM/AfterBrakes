@@ -148,7 +148,7 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
   const returnAddr = (booking.pickupLocation?.address) || booking.pickupAddress || dropoffAddr;
 
   // Financial calculations
-  const grandTotal = Number(booking.estimatedTotal || (booking.rentalPrice ? booking.rentalPrice + (hasDelivery ? 350 : 0) : 56350));
+  const grandTotal = Number(booking.estimatedTotal || (booking.rentalPrice ? booking.rentalPrice + (hasDelivery ? Number(booking.deliveryFee ?? 350) : 0) : 56350));
   const deliveryFee = hasDelivery ? (Number(booking.deliveryFee) || 350) : 0;
   const baseTotal = Math.max(0, grandTotal - deliveryFee);
   const baseRatePerDay = Math.round(baseTotal / Math.max(1, durationDays));

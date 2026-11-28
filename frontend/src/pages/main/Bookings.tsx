@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import type { Car } from '../../components/explore/CarCard';
+import CatalogPhoto from '../../components/common/CatalogPhoto';
+import { knownCustomerBookings, loadCustomerBookings, notifyBookingChange, readCachedBookings, sameReservation, subscribeToBookings, type Booking } from '../../services/customerBookings';
 import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
 import axios from 'axios';
 import { getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
@@ -12,55 +13,10 @@ import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 
-interface Booking {
-  id: string;
-  car: Car;
-  startDate: string;
-  endDate: string;
-  startTime?: string;
-  endTime?: string;
-  durationDays: number;
-  estimatedTotal: number;
-  status: string;
-  bookingDate: string;
-  customerName?: string;
-  customerEmail?: string;
-  renterName?: string;
-  renterEmail?: string;
-  rated?: boolean;
-  rating?: number;
-  dealerPhone?: string;
-  dealerEmail?: string;
-  dealerName?: string;
-  dealerAddress?: string;
-}
-
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
-function resolveDealerPhone(b: Booking): string {
-  let phone = b.car?.dealerPhone || (b as any).dealerPhone || (b.car as any)?.phone || '';
-  if (!phone) {
-    try {
-      const idRaw = localStorage.getItem('ab_dealer_identity');
-      if (idRaw) {
-        const id = JSON.parse(idRaw);
-        if (id.phone) phone = id.phone;
-      }
-      if (!phone) {
-        const profRaw = localStorage.getItem('ab_dealer_profile');
-        if (profRaw) {
-          const prof = JSON.parse(profRaw);
-          if (prof.phone) phone = prof.phone;
-        }
-      }
-    } catch {}
-  }
-  return phone || '+91 7305260551';
-}
-
-
 function formatPlateNumber(plate?: string): string {
-  if (!plate) return 'TN 01 AW 8472';
+  if (!plate) return '';
   const clean = plate.trim().toUpperCase();
   const m = clean.replace(/\s+/g, '').match(/^([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{4})$/);
   if (m) {
@@ -87,14 +43,10 @@ function formatCrispAddress(raw?: string): string {
 }
 
 export default function Bookings() {
-  const [bookings, setBookings] = useState<Booking[]>(() => {
-    try {
-      const rawSaved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
-      return deduplicateBookings(rawSaved);
-    } catch {
-      return [];
-    }
-  });
+  const [bookings, setBookings] = useState(readCachedBookings);
+  const [loadingBookings, setLoadingBookings] = useState(() => !knownCustomerBookings());
+  const [syncError, setSyncError] = useState('');
+  const active = useRef(false);
   const [selectedRatingBooking, setSelectedRatingBooking] = useState<Booking | null>(null);
   
   // 1-Click Send Invoice via Email states (No modals inside app)
@@ -107,142 +59,61 @@ export default function Bookings() {
   const [activeOffscreenBooking, setActiveOffscreenBooking] = useState<Booking | null>(null);
   const offscreenInvoiceRef = useRef<HTMLDivElement>(null);
 
+  const refreshBookings = async (force = false) => {
+    setSyncError('');
+    if (!knownCustomerBookings()) setLoadingBookings(true);
+    try {
+      await loadCustomerBookings(force);
+      if (active.current) setBookings(readCachedBookings());
+    } catch {
+      if (active.current) setSyncError('Could not load the latest bookings.');
+    } finally {
+      if (active.current) setLoadingBookings(false);
+    }
+  };
+
   const handleConfirmDeleteBooking = async () => {
     if (!bookingToDelete) return;
     setIsDeletingBooking(true);
     try {
-      const updated = bookings.filter(b => b.id !== bookingToDelete.id);
+      const token = localStorage.getItem('token');
+      await axios.delete(`${API_URL}/dealer/bookings/${encodeURIComponent(bookingToDelete.id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const updated = bookings.filter(booking => booking.id !== bookingToDelete.id);
       setBookings(updated);
-      localStorage.setItem('ab_bookings', JSON.stringify(updated));
-
       try {
-        const dBookingsRaw = localStorage.getItem('ab_dealer_bookings');
-        if (dBookingsRaw) {
-          const db = JSON.parse(dBookingsRaw).filter((b: any) => b.id !== bookingToDelete.id && b.bookingReference !== bookingToDelete.id);
-          localStorage.setItem('ab_dealer_bookings', JSON.stringify(db));
-        }
+        const saved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
+        localStorage.setItem('ab_bookings', JSON.stringify(saved.filter(booking => !sameReservation(booking, bookingToDelete))));
       } catch {}
-
-      await axios.delete(`${API_URL}/dealer/bookings/${bookingToDelete.id}`).catch(() => {});
+      notifyBookingChange();
       setToastMessage('Booking cancelled successfully');
-      setTimeout(() => setToastMessage(null), 3000);
+    } catch {
+      setToastMessage('Could not cancel the booking. Please try again.');
     } finally {
+      setTimeout(() => setToastMessage(null), 3000);
       setIsDeletingBooking(false);
       setBookingToDelete(null);
     }
   };
 
   useEffect(() => {
-    const rawSaved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
-    const saved = deduplicateBookings(rawSaved);
-    if (saved.length !== rawSaved.length) {
-      localStorage.setItem('ab_bookings', JSON.stringify(saved));
-    }
-    setBookings(saved);
-
-    const refreshWithDealerVehicles = async () => {
-      let liveVehicles: any[] = [];
-
-      // 1. Try local cache from dealer
-      try {
-        const cached = localStorage.getItem('ab_dealer_vehicles');
-        if (cached) {
-          liveVehicles = JSON.parse(cached);
-        }
-      } catch {}
-
-      // 2. Fetch live approved vehicles from dealer API
-      try {
-        const res = await axios.get(`${API_URL}/dealer/public/approved-dealers`);
-        if (res.data?.success && Array.isArray(res.data.dealers)) {
-          const apiCars = res.data.dealers.flatMap((d: any) => d.cars || []);
-          if (apiCars.length > 0) {
-            liveVehicles = apiCars;
-          }
-        }
-      } catch (err) {
-        console.warn('Could not fetch live dealer vehicles:', err);
-      }
-
-      if (saved.length > 0 && liveVehicles.length > 0) {
-        const updated = saved.map(b => {
-          // Find matching live vehicle
-          const match = liveVehicles.find(v => 
-            v.id === b.car?.id || 
-            (v.manufacturer?.toLowerCase() === b.car?.manufacturer?.toLowerCase() && 
-             v.model?.toLowerCase() === b.car?.model?.toLowerCase())
-          ) || (liveVehicles.length === 1 ? liveVehicles[0] : null);
-
-          // Resolve dealer genuine contact information
-          let resolvedPhone = match?.dealerPhone || b.dealerPhone || b.car?.dealerPhone;
-          let resolvedEmail = match?.dealerEmail || b.dealerEmail || b.car?.dealerEmail;
-          if (!resolvedPhone) {
-            try {
-              const idRaw = localStorage.getItem('ab_dealer_identity');
-              if (idRaw) resolvedPhone = JSON.parse(idRaw).phone;
-              if (!resolvedPhone) {
-                const profRaw = localStorage.getItem('ab_dealer_profile');
-                if (profRaw) resolvedPhone = JSON.parse(profRaw).phone;
-              }
-            } catch {}
-          }
-
-          if (match) {
-            return {
-              ...b,
-              dealerPhone: resolvedPhone || b.dealerPhone,
-              dealerEmail: resolvedEmail || b.dealerEmail,
-              car: {
-                ...b.car,
-                manufacturer: match.manufacturer || b.car.manufacturer,
-                model: match.model || b.car.model,
-                fuelType: match.fuelType || b.car.fuelType,
-                transmission: match.transmission || b.car.transmission,
-                seats: match.seats || b.car.seats,
-                year: match.year || b.car.year,
-                plateNumber: match.rcNumber || match.plateNumber || (b.car as any).plateNumber,
-                rcNumber: match.rcNumber || (b.car as any).rcNumber,
-                photos: match.photos && match.photos.length > 0 ? match.photos : b.car.photos,
-                dealerName: match.dealerName || b.car.dealerName,
-                dealerAddress: match.dealerAddress || b.car.dealerAddress,
-                dealerPhone: resolvedPhone || match.dealerPhone || b.car.dealerPhone,
-                dealerEmail: resolvedEmail || match.dealerEmail || b.car.dealerEmail
-              }
-            };
-          }
-          if (resolvedPhone && resolvedPhone !== b.car?.dealerPhone) {
-            return {
-              ...b,
-              dealerPhone: resolvedPhone,
-              car: { ...b.car, dealerPhone: resolvedPhone }
-            };
-          }
-          return b;
-        });
-
-        const deduped = deduplicateBookings(updated);
-        setBookings(deduped);
-        localStorage.setItem('ab_bookings', JSON.stringify(deduped));
-      } else {
-        const deduped = deduplicateBookings(saved);
-        setBookings(deduped);
-      }
+    active.current = true;
+    void refreshBookings();
+    const refreshOnFocus = () => { if (document.visibilityState === 'visible') void refreshBookings(); };
+    const update = () => {
+      setBookings(readCachedBookings());
+      setLoadingBookings(!knownCustomerBookings());
     };
-
-    refreshWithDealerVehicles();
-
-    const handleRatedEvent = () => {
-      const raw = localStorage.getItem('ab_bookings');
-      if (raw) {
-        try {
-          const parsed = deduplicateBookings(JSON.parse(raw));
-          setBookings(parsed);
-        } catch {}
-      }
+    const unsubscribe = subscribeToBookings(update);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    window.addEventListener('ab_dealer_rated', update);
+    return () => {
+      active.current = false;
+      unsubscribe();
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+      window.removeEventListener('ab_dealer_rated', update);
     };
-
-    window.addEventListener('ab_dealer_rated', handleRatedEvent);
-    return () => window.removeEventListener('ab_dealer_rated', handleRatedEvent);
   }, []);
 
   const handleSendInvoiceViaEmail = async (b: Booking) => {
@@ -269,7 +140,7 @@ export default function Bookings() {
       }
 
       const vehicleName = `${b.car.manufacturer} ${b.car.model}`;
-      const invoiceNum = formatBookingId(b.id);
+      const invoiceNum = b.bookingReference || formatBookingId(b.id);
 
       await axios.post(`${API_URL}/dealer/send-invoice`, {
         email: customerEmail,
@@ -310,7 +181,17 @@ export default function Bookings() {
         <h1 className="text-2xl font-bold text-white tracking-tight">Your Bookings</h1>
       </div>
       
-      {bookings.length === 0 ? (
+      {syncError && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-2 text-xs text-gray-300">
+          {syncError}
+          <button type="button" onClick={() => void refreshBookings(true)} className="font-semibold text-blue-400">Retry</button>
+        </div>
+      )}
+      {loadingBookings && bookings.length === 0 ? (
+        <div role="status" className="flex justify-center gap-2 py-16 text-sm text-gray-400">
+          <Loader2 size={16} className="animate-spin" /> Loading bookings…
+        </div>
+      ) : bookings.length === 0 ? (
         <div className="flex flex-col items-center justify-center text-center mt-20">
           <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mb-4">
             <Calendar className="text-gray-400" size={32} />
@@ -320,7 +201,7 @@ export default function Bookings() {
         </div>
       ) : (
         <div className="space-y-3.5">
-          {bookings.map((b) => {
+          {bookings.map(b => {
             const rawPlate = (b.car as any)?.rcNumber || (b.car as any)?.plateNumber || '';
             const displayPlate = formatPlateNumber(rawPlate);
 
@@ -337,15 +218,12 @@ export default function Bookings() {
             const returnLng = (b as any).pickupLocation?.lng ?? (b as any).pickupLng;
             const returnGmapsUrl = getGmapsLocationUrl(returnLat, returnLng, returnAddr);
 
-            // Dealer exact directions URL
-            const dealerCoords = b.car?.dealerCoordinates || { lat: 12.8534106, lng: 80.0680474 };
-            const dealerDirectionsUrl = getGmapsDirectionsUrl(
-              dealerCoords.lat,
-              dealerCoords.lng,
-              b.car?.dealerAddress || (b.car?.dealerName ? `${b.car.dealerName}, Nandhivaram, Guduvancheri` : undefined)
-            );
-
-            const cardDealerPhone = resolveDealerPhone(b);
+            const coordinates = b.car.dealerCoordinates;
+            const dealerAddress = b.car.dealerAddress || b.dealerAddress;
+            const dealerDirectionsUrl = coordinates || dealerAddress
+              ? getGmapsDirectionsUrl(coordinates?.lat, coordinates?.lng, dealerAddress)
+              : '';
+            const cardDealerPhone = b.car.dealerPhone || b.dealerPhone || (b.car as { phone?: string }).phone;
 
             return (
               <div key={b.id} className="bg-[#121212] rounded-2xl p-3 shadow-sm border border-gray-800/90 flex flex-col gap-2">
@@ -354,11 +232,10 @@ export default function Bookings() {
                 <div className="flex justify-between items-center gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-11 h-11 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700/60">
-                      <img 
-                        src={b.car.photos?.[0] || "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=80&w=600"} 
-                        alt={b.car.model} 
-                        loading="eager"
-                        decoding="async"
+                      <CatalogPhoto
+                        src={b.car.photos?.[0]}
+                        alt={b.car.model}
+                        imageWidth={128}
                         className="w-full h-full object-cover transition-opacity duration-150"
                       />
                     </div>
@@ -443,10 +320,12 @@ export default function Bookings() {
                       <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.year}</span>
                     </div>
                   </div>
-                  <div className="flex justify-between items-center pt-1 border-t border-gray-800/60">
-                    <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
-                    <RcPlateBadge plateNumber={displayPlate} size="sm" />
-                  </div>
+                  {displayPlate && (
+                    <div className="flex justify-between items-center pt-1 border-t border-gray-800/60">
+                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
+                      <RcPlateBadge plateNumber={displayPlate} size="sm" />
+                    </div>
+                  )}
                 </div>
                 
                 {/* 3. Trip Details & Optional Delivery */}
@@ -508,7 +387,7 @@ export default function Bookings() {
                 <div className="pt-2 border-t border-gray-800/70 flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <div>
-                      <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider block">Total Paid</span>
+                      <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider block">{b.paymentStatus === 'PENDING' ? 'Due at handover' : 'Total Rental'}</span>
                       <div className="flex items-baseline gap-1.5">
                         <span className="font-bold text-white text-base leading-none font-mono">₹{b.estimatedTotal.toLocaleString()}</span>
                         {((b as any).depositAmount || b.car?.depositAmount) ? (
@@ -569,16 +448,18 @@ export default function Bookings() {
                       )}
                     </button>
 
-                    <a 
-                      href={dealerDirectionsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
-                    >
-                      <MapPin size={12} className="text-white shrink-0" />
-                      <span className="truncate">Directions</span>
-                      <ExternalLink size={10} className="text-gray-500 shrink-0" />
-                    </a>
+                    {dealerDirectionsUrl && (
+                      <a
+                        href={dealerDirectionsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
+                      >
+                        <MapPin size={12} className="text-white shrink-0" />
+                        <span className="truncate">Directions</span>
+                        <ExternalLink size={10} className="text-gray-500 shrink-0" />
+                      </a>
+                    )}
                   </div>
                 </div>
                 
@@ -631,10 +512,7 @@ export default function Bookings() {
           onClose={() => setSelectedRatingBooking(null)}
           onRated={(rating) => {
             const updated = bookings.map(item => {
-              const isMatch = item.id === selectedRatingBooking.id ||
-                (item.car?.id === selectedRatingBooking.car?.id && 
-                 (item.startDate || '').slice(0, 10) === (selectedRatingBooking.startDate || '').slice(0, 10) &&
-                 (item.endDate || '').slice(0, 10) === (selectedRatingBooking.endDate || '').slice(0, 10));
+              const isMatch = sameReservation(item, selectedRatingBooking);
               if (isMatch) {
                 return { ...item, rated: true, rating };
               }

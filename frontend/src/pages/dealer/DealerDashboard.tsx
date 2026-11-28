@@ -1,4 +1,6 @@
+import { offersDelivery } from '../../utils/handover';
 import { useState, useEffect, useRef } from 'react';
+import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -24,10 +26,13 @@ import {
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
-import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
+import { describeUnavailableDates, formatDateDDMMYYYY, formatBookingId, isRestrictedStatus, type UnavailableDates } from '../../utils/dateUtils';
 import { 
   getDealerProfile, 
-  getDealerVehicles, 
+  getDealerVehicles,
+  readRecoverableListings,
+  rememberDealerListings,
+  restoreDealerListings,
   getDealerBookings, 
   updateDealerVehicle,
   deleteDealerVehicle,
@@ -35,7 +40,6 @@ import {
   computeAccurateBookingStatus,
   getDealerBranches,
   switchActiveBranch,
-  syncDealerBranch,
   deleteDealerBranch,
   updateDealerClosedDates,
   type DealerProfile, 
@@ -46,7 +50,9 @@ import SwitchPillButton from '../../components/common/SwitchPillButton';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
-import { DealerListingSkeleton, BookingCardSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
+import { DealerListingSkeleton, BookingCardSkeleton } from '../../components/common/Skeletons';
+import { rememberDealerCustomerView } from '../../services/dealerCustomerView';
+import { preloadDealerCustomerListings } from './DealerCustomerView';
 import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
@@ -157,21 +163,57 @@ function PinchZoomImage({ src, alt }: { src: string; alt: string }) {
   );
 }
 
+const WARM_LISTING_COUNT = 3;
+
+const emptyRange: UnavailableDates = { startDate: '', endDate: '' };
+
+function validRange(range: UnavailableDates) {
+  return Boolean(range.startDate && range.endDate && range.endDate >= range.startDate);
+}
+
+function AvailabilityDateFields({ range, onChange }: { range: UnavailableDates; onChange: (range: UnavailableDates) => void }) {
+  const inputClass = "mt-1 w-full min-w-0 rounded-lg border border-gray-700 bg-[#111111] p-2 text-white [color-scheme:dark]";
+  return (
+    <div className="grid grid-cols-2 gap-2 text-xs text-gray-300">
+      <label className="min-w-0">From
+        <input className={inputClass} type="date" required value={range.startDate}
+          onChange={event => onChange({ ...range, startDate: event.target.value })} />
+      </label>
+      <label className="min-w-0">To (inclusive)
+        <input className={inputClass} type="date" required min={range.startDate} value={range.endDate}
+          onChange={event => onChange({ ...range, endDate: event.target.value })} />
+      </label>
+    </div>
+  );
+}
+
 // Vehicle Listing Card with multi-image carousel and clean white text
 function DealerVehicleCard({
   vehicle,
+  warmPhoto,
+  availabilityError,
   onEdit,
   onDelete,
   onUpdateAvailability,
   onUpdateDeliveryOption,
 }: {
   vehicle: VehicleListing;
+  warmPhoto: boolean;
+  availabilityError?: string;
   onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
-  onUpdateAvailability: (v: VehicleListing, status: 'AVAILABLE' | 'MAINTENANCE') => void;
+  onUpdateAvailability: (v: VehicleListing, status: VehicleListing['availabilityStatus'], dates?: UnavailableDates) => void;
   onUpdateDeliveryOption: (v: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => void;
 }) {
+  const schedule = describeUnavailableDates(vehicle.availabilityStatus, vehicle.unavailableDates);
+  const availability = vehicle.unavailableDates && !schedule ? 'AVAILABLE' : vehicle.availabilityStatus;
+  const [rangeStatus, setRangeStatus] = useState<'MAINTENANCE' | 'NOT_AVAILABLE' | null>(null);
+  const [range, setRange] = useState<UnavailableDates>(emptyRange);
+  const editRange = (status: 'MAINTENANCE' | 'NOT_AVAILABLE') => {
+    setRangeStatus(status);
+    setRange(vehicle.unavailableDates ?? emptyRange);
+  };
   const [photoIdx, setPhotoIdx] = useState(0);
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -208,9 +250,11 @@ function DealerVehicleCard({
         {/* Multi-image thumbnail carousel */}
         <div className="w-28 h-20 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700 relative flex items-center justify-center group">
           {photos.length > 0 ? (
-            <img
-              src={photos[photoIdx]}
+            <CatalogPhoto
+              src={photos[photoIdx] || photos[0]}
               alt={vehicle.model}
+              imageWidth={320}
+              loading={warmPhoto ? 'eager' : 'lazy'}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -285,26 +329,40 @@ function DealerVehicleCard({
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onUpdateAvailability(vehicle, 'AVAILABLE');
+                          setRangeStatus(null);
+                          void onUpdateAvailability(vehicle, 'AVAILABLE');
                           setShowMenu(false);
                         }}
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-white cursor-pointer"
                       >
                         <span>Available</span>
-                        {vehicle.availabilityStatus !== 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
+                        {availability === 'AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                       <button
                         type="button"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onUpdateAvailability(vehicle, 'MAINTENANCE');
+                          editRange('MAINTENANCE');
                           setShowMenu(false);
                         }}
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-gray-300 hover:text-white cursor-pointer"
                       >
                         <span>Under Maintenance</span>
-                        {vehicle.availabilityStatus === 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
+                        {availability === 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          editRange('NOT_AVAILABLE');
+                          setShowMenu(false);
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] text-gray-300 hover:text-white"
+                      >
+                        <span>Not Available</span>
+                        {availability === 'NOT_AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                     </div>
                   )}
@@ -336,9 +394,9 @@ function DealerVehicleCard({
             </div>
 
             {/* Availability Status Badge */}
-            {vehicle.availabilityStatus === 'MAINTENANCE' ? (
+            {availability !== 'AVAILABLE' ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-800 text-gray-300 border border-gray-700 shrink-0">
-                Maintenance
+                {availability === 'MAINTENANCE' ? 'Maintenance' : availability === 'BOOKED' ? 'Booked' : 'Not Available'}
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
@@ -348,14 +406,26 @@ function DealerVehicleCard({
           </div>
         </div>
       </div>
+      {schedule && <p className="text-xs text-amber-300">{schedule}</p>}
+      {rangeStatus && (
+        <fieldset className="space-y-2 rounded-xl border border-gray-700 p-3">
+          <legend className="px-1 text-xs font-semibold text-white">{rangeStatus === 'MAINTENANCE' ? 'Under maintenance' : 'Not available'}</legend>
+          <AvailabilityDateFields range={range} onChange={setRange} />
+          <div className="flex justify-end gap-3 text-xs">
+            <button type="button" onClick={() => setRangeStatus(null)}>Cancel</button>
+            <button type="button" disabled={!validRange(range)} className="rounded-lg bg-[#2B5CE0] px-3 py-2 text-white disabled:opacity-50"
+              onClick={() => { onUpdateAvailability(vehicle, rangeStatus, range); setRangeStatus(null); }}>Save dates</button>
+          </div>
+        </fieldset>
+      )}
+      {availabilityError && <p role="alert" className="text-xs text-red-300">{availabilityError}</p>}
 
-      {/* Handover Service Option Toggle (Cars only — not needed for bikes) */}
-      {!isBikeVehicle(vehicle) && (
+      {/* Handover service */}
         <div className="pt-2 border-t border-gray-800/80">
           <div className="flex items-center justify-between mb-1.5 px-0.5">
-            <span className="text-[11px] font-semibold text-gray-400">Handover Service</span>
+            <span className="text-[11px] font-semibold text-gray-400">Handover Service{isBikeVehicle(vehicle) && ' · ₹99 within 2 km · 24h+'}</span>
             <span className="text-[10px] text-gray-300 font-mono">
-              {vehicle.deliveryOption === 'self_pickup' ? 'Self Pickup' : 'Drop off & Return Pickup'}
+              {!offersDelivery(vehicle) ? 'Self Pickup' : 'Drop off & Return Pickup'}
             </span>
           </div>
           <div className="grid grid-cols-2 p-1 bg-[#1A1A1E] rounded-xl border border-gray-800 text-xs gap-1">
@@ -366,7 +436,7 @@ function DealerVehicleCard({
                 onUpdateDeliveryOption(vehicle, 'self_pickup');
               }}
               className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all ${
-                vehicle.deliveryOption === 'self_pickup'
+                !offersDelivery(vehicle)
                   ? 'bg-[#2B5CE0] text-white shadow-sm'
                   : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
@@ -380,7 +450,7 @@ function DealerVehicleCard({
                 onUpdateDeliveryOption(vehicle, 'delivery_and_pickup');
               }}
               className={`py-1.5 px-2 rounded-lg font-semibold text-center transition-all ${
-                (vehicle.deliveryOption || 'delivery_and_pickup') === 'delivery_and_pickup'
+                offersDelivery(vehicle)
                   ? 'bg-[#2B5CE0] text-white shadow-sm'
                   : 'text-gray-400 hover:text-white hover:bg-white/5'
               }`}
@@ -389,7 +459,6 @@ function DealerVehicleCard({
             </button>
           </div>
         </div>
-      )}
 
       {/* Action buttons */}
       <div className="flex gap-2 pt-2 border-t border-gray-800/80 items-center">
@@ -473,6 +542,10 @@ export default function DealerDashboard() {
     } catch {}
     return [];
   });
+  const listingWrites = useRef(new Map<string, Promise<void>>());
+  const availabilityRevisions = useRef(new Map<string, number>());
+  type ListingChange = { patch?: Partial<VehicleListing>; error?: string };
+  const [listingChanges, setListingChanges] = useState<Record<string, ListingChange>>({});
   const [bookings, setBookings] = useState<DealerBooking[]>(() => {
     try {
       const cached = localStorage.getItem('ab_dealer_bookings');
@@ -518,11 +591,16 @@ export default function DealerDashboard() {
   });
   const [selectedClosureDate, setSelectedClosureDate] = useState<string | null>(null);
   const [isUpdatingClosure, setIsUpdatingClosure] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(() => {
-    return !localStorage.getItem('ab_dealer_vehicles');
-  });
-  const showVehiclesSkeleton = useDelayedLoading(isLoading && vehicles.length === 0, 300);
-  const showBookingsSkeleton = useDelayedLoading(isLoading && bookings.length === 0, 300);
+  const dashboardRequest = useRef<AbortController | null>(null);
+  const lastDashboardRefresh = useRef(0);
+  const [loadingVehicles, setLoadingVehicles] = useState(true);
+  const [loadingBookings, setLoadingBookings] = useState(true);
+  const [vehicleLoadError, setVehicleLoadError] = useState(false);
+  const [restoringVehicles, setRestoringVehicles] = useState(false);
+  const [restoreError, setRestoreError] = useState('');
+  const [bookingLoadError, setBookingLoadError] = useState(false);
+  const showVehiclesSkeleton = loadingVehicles && vehicles.length === 0;
+  const showBookingsSkeleton = loadingBookings && bookings.length === 0;
 
   // Modals
   const [selectedVehicleDetails, setSelectedVehicleDetails] = useState<VehicleListing | null>(null);
@@ -533,11 +611,8 @@ export default function DealerDashboard() {
   const [selectedBookingSummary, setSelectedBookingSummary] = useState<DealerBooking | null>(null);
   const [viewingProofsBooking, setViewingProofsBooking] = useState<DealerBooking | null>(null);
   const [viewingDocDetail, setViewingDocDetail] = useState<{
-    docType: 'DL' | 'Aadhaar';
     title: string;
-    subtitle: string;
     docUrl?: string;
-    docNumber: string;
     booking: DealerBooking;
   } | null>(null);
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState<boolean>(false);
@@ -556,7 +631,8 @@ export default function DealerDashboard() {
   const [editPrice, setEditPrice] = useState<number>(0);
   const [editDiscountedPrice, setEditDiscountedPrice] = useState<number>(0);
   const [editDepositAmount, setEditDepositAmount] = useState<number>(0);
-  const [editAvailability, setEditAvailability] = useState<'AVAILABLE' | 'BOOKED' | 'MAINTENANCE'>('AVAILABLE');
+  const [editRange, setEditRange] = useState<UnavailableDates>(emptyRange);
+  const [editAvailability, setEditAvailability] = useState<VehicleListing['availabilityStatus']>('AVAILABLE');
   const [editListingStatus, setEditListingStatus] = useState<string>('APPROVED');
   const [editIsSanitized, setEditIsSanitized] = useState<boolean>(true);
   const [editMileagePolicy, setEditMileagePolicy] = useState<'unlimited' | 'limited'>('unlimited');
@@ -576,92 +652,107 @@ export default function DealerDashboard() {
   }, [searchParams]);
 
   useEffect(() => {
-    loadDashboardData();
-  }, [activeTab]);
+    if (activeTab !== 'profile' || profile?.applicationStatus !== 'APPROVED') return;
+    rememberDealerCustomerView(profile, loadingVehicles && !vehicles.length ? undefined : vehicles);
+    void preloadDealerCustomerListings().catch(() => {});
+  }, [activeTab, activeBranchId, profile, vehicles, loadingVehicles]);
 
   useEffect(() => {
-    const handleRatingUpdate = () => {
-      loadDashboardData();
+    void loadDashboardData();
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastDashboardRefresh.current > 3000) {
+        void loadDashboardData();
+      }
     };
+    const handleRatingUpdate = () => void loadDashboardData();
+    document.addEventListener('visibilitychange', refresh);
     window.addEventListener('ab_dealer_rated', handleRatingUpdate);
-    return () => window.removeEventListener('ab_dealer_rated', handleRatingUpdate);
+    return () => {
+      dashboardRequest.current?.abort();
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('ab_dealer_rated', handleRatingUpdate);
+    };
   }, []);
 
-  const loadDashboardData = async () => {
-    try {
-      const branchList = await getDealerBranches();
-      if (branchList && branchList.length > 0) {
+  async function loadDashboardData() {
+    dashboardRequest.current?.abort();
+    const controller = new AbortController();
+    dashboardRequest.current = controller;
+    lastDashboardRefresh.current = Date.now();
+    const request = { branchId: localStorage.getItem('ab_active_branch_id') || '', signal: controller.signal };
+    const expired = () => controller.signal.aborted;
+    const revision = availabilityRevisions.current.get(request.branchId);
+    setLoadingVehicles(true);
+    setLoadingBookings(true);
+    setVehicleLoadError(false);
+    setBookingLoadError(false);
+
+    await Promise.allSettled([
+      getDealerBranches(request).then(branchList => {
+        if (expired() || !branchList.length) return;
         setBranches(branchList);
-      }
-      const currentActive = localStorage.getItem('ab_active_branch_id');
-      if (currentActive && branchList.some(b => b.id === currentActive)) {
-        setActiveBranchId(currentActive);
-      } else if (branchList && branchList.length > 0) {
-        setActiveBranchId(branchList[0].id);
-        localStorage.setItem('ab_active_branch_id', branchList[0].id);
-      } else {
-        setActiveBranchId('');
-        localStorage.removeItem('ab_active_branch_id');
-      }
 
-      const pRes = await getDealerProfile();
-      if (pRes.dealer) {
-        setProfile(pRes.dealer);
-        if (Array.isArray(pRes.dealer.closedDates)) {
-          setClosedDates(pRes.dealer.closedDates);
+        const activeId = localStorage.getItem('ab_active_branch_id');
+        if (activeId && branchList.some(branch => branch.id === activeId)) {
+          setActiveBranchId(activeId);
+          return;
         }
-      } else {
-        const cached = localStorage.getItem('ab_dealer_profile');
-        const cachedPhoto = localStorage.getItem('ab_dealer_shop_photo');
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached);
-            setProfile({
-              ...parsed,
-              businessName: parsed.businessName || 'After Brakes',
-              shopPhoto: parsed.shopPhoto || cachedPhoto || undefined
-            });
-          } catch {}
+        const branch = branchList.find(item => item.id === `dealer-${item.userId}`) || branchList[0];
+        if (!branch) return;
+        if (request.branchId && request.branchId !== branch.id) {
+          selectBranch(branch);
+        } else {
+          localStorage.setItem('ab_active_branch_id', branch.id);
+          setActiveBranchId(branch.id);
         }
-      }
-      const vList = await getDealerVehicles();
-      setVehicles(vList);
-      localStorage.setItem('ab_dealer_vehicles', JSON.stringify(vList));
+      }),
+      getDealerProfile(request).then(result => {
+        if (expired()) return;
+        setProfile(result.dealer ?? null);
+        setClosedDates(result.dealer?.closedDates ?? []);
+      }),
+      getDealerVehicles(request).then(list => {
+        if (expired() || revision !== availabilityRevisions.current.get(request.branchId)) return;
+        setVehicles(list);
+        if (list.length) rememberDealerListings(list[0].dealerId, list);
+        try { localStorage.setItem('ab_dealer_vehicles', JSON.stringify(list)); } catch {}
+      }).catch(() => {
+        if (!expired()) setVehicleLoadError(true);
+      }).finally(() => {
+        if (!expired()) setLoadingVehicles(false);
+      }),
+      getDealerBookings(undefined, request).then(list => {
+        if (expired()) return;
+        const seen = new Set<string>();
+        const unique = list.filter(booking => {
+          const key = booking.id || booking.bookingReference;
+          if (!key) return true;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        setBookings(unique);
+        try { localStorage.setItem('ab_dealer_bookings', JSON.stringify(unique)); } catch {}
+      }).catch(() => {
+        if (!expired()) setBookingLoadError(true);
+      }).finally(() => {
+        if (!expired()) setLoadingBookings(false);
+      }),
+    ]);
+  }
 
-      const bList = await getDealerBookings();
-      // Deduplicate bookings strictly by booking ID/reference so trips never vanish
-      const seenBookings = new Set<string>();
-      const deduplicatedBookings = bList.filter(b => {
-        const idKey = b.id || b.bookingReference;
-        if (!idKey) return true;
-        if (seenBookings.has(idKey)) return false;
-        seenBookings.add(idKey);
-        return true;
-      }).map(b => {
-        const accurateStatus = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
-        if (!b.vehicle) {
-          const match = vList.find(v => v.id === b.vehicleId) || vList[0];
-          if (match) return { ...b, status: accurateStatus, vehicle: match };
-        }
-        return { ...b, status: accurateStatus };
-      });
-
-      setBookings(deduplicatedBookings);
-      localStorage.setItem('ab_dealer_bookings', JSON.stringify(deduplicatedBookings));
-    } catch (e) {
-      console.warn('Dashboard load error', e);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleBranchSelect = (branch: DealerProfile) => {
+  function selectBranch(branch: DealerProfile) {
+    rememberDealerListings(activeBranchId || profile?.id || '', vehicles);
     switchActiveBranch(branch);
     setActiveBranchId(branch.id);
     setProfile(branch);
-    syncDealerBranch(branch);
-    loadDashboardData();
-  };
+    setClosedDates(branch.closedDates ?? []);
+    setVehicles([]);
+    setBookings([]);
+    void loadDashboardData();
+  }
+
+  const handleBranchSelect = selectBranch;
 
   const handleDeleteBranch = async (branch: DealerProfile) => {
     const success = await deleteDealerBranch(branch.id);
@@ -680,9 +771,34 @@ export default function DealerDashboard() {
     }
   };
 
+  const recoveryBranch = activeBranchId || profile?.id || '';
+  const canRestoreListings = activeTab === 'listings' && !vehicles.length && profile?.applicationStatus === 'APPROVED'
+    && readRecoverableListings(recoveryBranch).length > 0;
+
+  const handleRestoreListings = async () => {
+    if (restoringVehicles) return;
+    setRestoringVehicles(true);
+    setRestoreError('');
+    try {
+      await restoreDealerListings(recoveryBranch);
+      await loadDashboardData();
+    } catch (error) {
+      const message = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+      setRestoreError(message || 'Could not restore the saved listings. Please try again.');
+    } finally {
+      setRestoringVehicles(false);
+    }
+  };
+
   const handleDeleteVehicle = async (veh: VehicleListing) => {
     try {
-      await deleteDealerVehicle(veh.id);
+      const removed = await deleteDealerVehicle(veh.id);
+      if (!removed) throw new Error('Could not remove listing');
+      try {
+        const key = `ab_removed_listings:${veh.dealerId}`;
+        const removedIds: string[] = JSON.parse(localStorage.getItem(key) || '[]');
+        localStorage.setItem(key, JSON.stringify([...new Set([...removedIds, veh.id])]));
+      } catch {}
       setVehicles(prev => {
         const next = prev.filter(v => v.id !== veh.id);
         localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
@@ -708,7 +824,8 @@ export default function DealerDashboard() {
     setEditPrice(v.pricePerDay || 0);
     setEditDiscountedPrice(v.discountedPrice || 0);
     setEditDepositAmount(v.depositAmount || 0);
-    setEditAvailability(v.availabilityStatus || 'AVAILABLE');
+    setEditAvailability(v.unavailableDates && !describeUnavailableDates(v.availabilityStatus, v.unavailableDates) ? 'AVAILABLE' : v.availabilityStatus || 'AVAILABLE');
+    setEditRange(v.unavailableDates ?? emptyRange);
     setEditListingStatus(v.listingStatus || 'APPROVED');
     setEditIsSanitized(v.isSanitized ?? true);
     setEditMileagePolicy(v.mileagePolicy || 'unlimited');
@@ -744,6 +861,7 @@ export default function DealerDashboard() {
         depositAmount: Number(editDepositAmount) || 0,
         hourlyRates: editHourlyRates,
         availabilityStatus: editAvailability,
+        unavailableDates: isRestrictedStatus(editAvailability) ? editRange : null,
         listingStatus: editListingStatus as any,
         isSanitized: editIsSanitized,
         mileagePolicy: editMileagePolicy,
@@ -760,41 +878,40 @@ export default function DealerDashboard() {
       setEditingVehicle(null);
     } catch (e) {
       console.error('Save vehicle edit error', e);
+      alert((axios.isAxiosError(e) && e.response?.data?.message) || 'Could not save the listing. Please try again.');
     }
   };
 
-  const handleUpdateAvailability = async (vehicle: VehicleListing, newStatus: 'AVAILABLE' | 'MAINTENANCE') => {
-    try {
-      await updateDealerVehicle(vehicle.id, { availabilityStatus: newStatus });
-      setVehicles(prev => {
-        const next = prev.map(v => v.id === vehicle.id ? { ...v, availabilityStatus: newStatus } : v);
-        localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
-        return next;
-      });
-    } catch (err) {
-      console.error('Failed to update availability status', err);
-      setVehicles(prev => {
-        const next = prev.map(v => v.id === vehicle.id ? { ...v, availabilityStatus: newStatus } : v);
-        localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
-        return next;
-      });
-    }
-  };
+  function saveListingOption(vehicle: VehicleListing, field: 'availability' | 'handover', patch: Partial<VehicleListing>) {
+    const { id, dealerId } = vehicle;
+    const key = `${id}:${field}`;
+    const change = { patch };
+    setListingChanges(previous => ({ ...previous, [key]: change }));
 
-  const handleUpdateDeliveryOption = async (vehicle: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => {
-    // Optimistic UI update
-    setVehicles(prev => {
-      const next = prev.map(v => v.id === vehicle.id ? { ...v, deliveryOption: option } : v);
-      localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
-      return next;
+    // Show the latest choice immediately. Commit presses in order so a slow response cannot undo a newer choice.
+    const previousWrite = listingWrites.current.get(id) ?? Promise.resolve();
+    const write = previousWrite.then(async () => {
+      let error: string | undefined;
+      try {
+        const updated = await updateDealerVehicle(id, patch, dealerId);
+        const revisions = availabilityRevisions.current;
+        revisions.set(dealerId, (revisions.get(dealerId) ?? 0) + 1);
+        setVehicles(previous => previous.map(item => item.id === id ? updated : item));
+      } catch (cause) {
+        error = (axios.isAxiosError(cause) && cause.response?.data?.message) || 'Your change could not be saved. Please try again.';
+      } finally {
+        setListingChanges(previous => {
+          if (previous[key] !== change) return previous;
+          const next = { ...previous };
+          if (error) next[key] = { error };
+          else delete next[key];
+          return next;
+        });
+        if (listingWrites.current.get(id) === write) listingWrites.current.delete(id);
+      }
     });
-
-    try {
-      await updateDealerVehicle(vehicle.id, { deliveryOption: option });
-    } catch (err) {
-      console.error('Failed to update vehicle delivery option on server:', err);
-    }
-  };
+    listingWrites.current.set(id, write);
+  }
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -824,6 +941,7 @@ export default function DealerDashboard() {
   // Filtered Bookings with dynamic Active / Upcoming / Completed status calculation
   const filteredBookings = bookings.map(b => ({
     ...b,
+    vehicle: b.vehicle ?? vehicles.find(vehicle => vehicle.id === b.vehicleId),
     status: computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status)
   })).filter(b => {
     if (bookingFilter === 'all') return true;
@@ -831,214 +949,16 @@ export default function DealerDashboard() {
   });
 
 
-  const generateCustomerDocumentDataUrl = (
-    docType: 'DL' | 'Aadhaar',
-    b: DealerBooking
-  ): string => {
+  const getResolvedCustomerName = (booking?: DealerBooking | null): string =>
+    booking?.customerName?.trim() || 'Customer';
+
+  const handleOpenDocPopup = (docType: 'DL' | 'Aadhaar', booking: DealerBooking) => {
     const isDL = docType === 'DL';
-    const canvas = document.createElement('canvas');
-    canvas.width = 960;
-    canvas.height = 600;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
-
-    ctx.fillStyle = '#181818';
-    ctx.fillRect(0, 0, 960, 600);
-
-    ctx.strokeStyle = '#2B5CE0';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(16, 16, 928, 568);
-
-    ctx.fillStyle = '#2B5CE0';
-    ctx.fillRect(16, 16, 928, 90);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 24px Manrope, sans-serif';
-    ctx.fillText(
-      isDL ? 'GOVERNMENT OF INDIA — DRIVING LICENCE' : 'UNIQUE IDENTIFICATION AUTHORITY OF INDIA (AADHAAR)',
-      36,
-      60
-    );
-
-    ctx.fillStyle = '#D1D5DB';
-    ctx.font = '14px Manrope, sans-serif';
-    ctx.fillText(
-      isDL ? 'TRANSPORT DEPARTMENT — VERIFIED ORIGINAL DOCUMENT' : 'GOVERNMENT OF INDIA — OFFICIAL RESIDENT PROOF',
-      36,
-      132
-    );
-
-    ctx.fillStyle = '#222222';
-    ctx.fillRect(36, 150, 888, 320);
-    ctx.strokeStyle = '#333333';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(36, 150, 888, 320);
-
-    ctx.fillStyle = '#9CA3AF';
-    ctx.font = 'bold 16px Manrope, sans-serif';
-    ctx.fillText('NAME:', 64, 205);
-    ctx.fillText(isDL ? 'LICENCE NO:' : 'AADHAAR UID:', 64, 260);
-    ctx.fillText(isDL ? 'VEHICLE CLASS:' : 'AUTHORITY:', 64, 315);
-    ctx.fillText('STATUS:', 64, 370);
-    ctx.fillText('RENTAL TRIP:', 64, 425);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 20px Manrope, sans-serif';
-    ctx.fillText((b.customerName || 'Customer').toUpperCase(), 260, 205);
-    ctx.fillText(isDL ? (b.dlNumber || 'TN-07-2019-0049182') : (b.aadhaarNumber || 'XXXX-XXXX-9482'), 260, 260);
-    ctx.fillText(isDL ? 'LMV (CAR) & MCWG (MOTORCYCLE WITH GEAR)' : 'GOVERNMENT OF INDIA (UIDAI)', 260, 315);
-
-    ctx.fillStyle = '#60A5FA';
-    ctx.font = 'bold 18px Manrope, sans-serif';
-    ctx.fillText('VERIFIED ORIGINAL DOCUMENT (AI OCR CHECK PASSED)', 260, 370);
-
-    ctx.fillStyle = '#D1D5DB';
-    ctx.font = '16px Manrope, sans-serif';
-    ctx.fillText(`${formatDateDDMMYYYY(b.startDate)} to ${formatDateDDMMYYYY(b.endDate)} (${b.durationDays || 1} Days)`, 260, 425);
-
-    ctx.fillStyle = '#6B7280';
-    ctx.font = '13px Manrope, sans-serif';
-    ctx.fillText('After Brakes Customer Security Verification Record • Confidential Document', 36, 530);
-
-    return canvas.toDataURL('image/png', 0.95);
-  };
-
-  const isValidDocUrl = (url?: string | null): boolean => {
-    if (!url || typeof url !== 'string') return false;
-    if (url.includes('unsplash.com')) return false;
-    return (
-      url.startsWith('data:image/') ||
-      url.startsWith('data:application/pdf') ||
-      url.startsWith('data:application/') ||
-      url.startsWith('blob:') ||
-      url.startsWith('http://') ||
-      url.startsWith('https://') ||
-      url.startsWith('/') ||
-      url.toLowerCase().includes('.pdf')
-    );
-  };
-
-  const customerDocsCacheRef = useRef<Record<string, string>>({});
-
-  const fetchAppropriateCustomerDoc = (
-    docType: 'DL' | 'Aadhaar',
-    b: DealerBooking
-  ): string => {
-    const cacheKey = `${b.id}_${docType}`;
-    if (customerDocsCacheRef.current[cacheKey]) {
-      return customerDocsCacheRef.current[cacheKey];
-    }
-    const isDL = docType === 'DL';
-
-    // 1. Direct booking docUrl if customer uploaded it (including PDFs and images)
-    const directDoc = isDL ? b.dlDocUrl : b.aadhaarDocUrl;
-    if (isValidDocUrl(directDoc)) {
-      return directDoc!;
-    }
-
-    // 2. Look up customer's booking in localStorage 'ab_bookings'
-    try {
-      const raw = localStorage.getItem('ab_bookings');
-      if (raw) {
-        const list = JSON.parse(raw);
-        const match = list.find((item: any) =>
-          (item.id && b.id && String(item.id) === String(b.id)) ||
-          (item.bookingReference && b.bookingReference && item.bookingReference === b.bookingReference) ||
-          (item.customerName && b.customerName && item.customerName.toLowerCase() === b.customerName.toLowerCase()) ||
-          (item.renterName && b.customerName && item.renterName.toLowerCase() === b.customerName.toLowerCase()) ||
-          (item.customerPhone && b.customerPhone && item.customerPhone === b.customerPhone)
-        );
-        if (match) {
-          const matchUrl = isDL ? match.dlDocUrl : match.aadhaarDocUrl;
-          if (isValidDocUrl(matchUrl)) {
-            return matchUrl;
-          }
-        }
-      }
-    } catch {}
-
-    // 3. Look up if current customer has user documents uploaded in localStorage
-    try {
-      const userDoc = localStorage.getItem(isDL ? 'ab_user_dl_doc' : 'ab_user_aadhaar_doc');
-      if (isValidDocUrl(userDoc)) {
-        return userDoc!;
-      }
-    } catch {}
-
-    // 4. Look up onboarding identity documents in localStorage ('ab_dealer_identity')
-    try {
-      const rawIdentity = localStorage.getItem('ab_dealer_identity');
-      if (rawIdentity) {
-        const idData = JSON.parse(rawIdentity);
-        const identityDoc = isDL ? idData.dlFrontUrl : idData.aadhaarFrontUrl;
-        if (isValidDocUrl(identityDoc)) {
-          return identityDoc;
-        }
-      }
-    } catch {}
-
-    // 5. Fallback: generate authentic verified official Indian government document for this specific customer
-    const resUrl = generateCustomerDocumentDataUrl(docType, b);
-    customerDocsCacheRef.current[cacheKey] = resUrl;
-    return resUrl;
-  };
-
-  const getResolvedCustomerName = (b?: DealerBooking | null): string => {
-    if (!b) return 'Customer';
-    const rawName = (b.customerName || '').trim();
-    if (rawName.toLowerCase() === 'kishan' || !rawName) {
-      try {
-        const profileRaw = localStorage.getItem('ab_user_profile');
-        if (profileRaw) {
-          const parsed = JSON.parse(profileRaw);
-          if (parsed.name && parsed.name.toLowerCase() !== 'kishan') {
-            return parsed.name;
-          }
-        }
-      } catch {}
-      return 'Vishaal Thennarasu';
-    }
-    return rawName;
-  };
-
-  const handleOpenDocPopup = (docType: 'DL' | 'Aadhaar', b: DealerBooking) => {
-    const isDL = docType === 'DL';
-    const docUrl = fetchAppropriateCustomerDoc(docType, b);
-    const resolvedName = getResolvedCustomerName(b);
-    const isVishaal = resolvedName.toLowerCase().includes('vishaal') ||
-                      b.customerEmail === 'veeeeshaaaal@gmail.com' ||
-                      (b.customerPhone && b.customerPhone.includes('7305260551'));
-    const defaultDlNum = isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182';
-    const defaultAadhaarNum = isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482';
-    const docNumber = isDL ? (b.dlNumber || defaultDlNum) : (b.aadhaarNumber || defaultAadhaarNum);
-    setViewingDocDetail({
-      docType,
-      title: isDL ? 'Driving Licence (Original)' : 'Aadhaar Card (Original)',
-      subtitle: isDL ? 'Government Transport Department' : 'UIDAI Government of India',
-      docUrl,
-      docNumber,
-      booking: {
-        ...b,
-        customerName: resolvedName
-      }
-    });
-  };
-
-  const handleOpenProofsModal = (b: DealerBooking) => {
-    const dlDocUrl = fetchAppropriateCustomerDoc('DL', b);
-    const aadhaarDocUrl = fetchAppropriateCustomerDoc('Aadhaar', b);
-    const resolvedName = getResolvedCustomerName(b);
-    const isVishaal = resolvedName.toLowerCase().includes('vishaal') ||
-                      b.customerEmail === 'veeeeshaaaal@gmail.com' ||
-                      (b.customerPhone && b.customerPhone.includes('7305260551'));
-    setViewingProofsBooking({
-      ...b,
-      customerName: resolvedName,
-      dlDocUrl: dlDocUrl || b.dlDocUrl,
-      aadhaarDocUrl: aadhaarDocUrl || b.aadhaarDocUrl,
-      dlNumber: b.dlNumber || (isVishaal ? 'TN99 20190000999' : 'TN-07-2019-0049182'),
-      aadhaarNumber: b.aadhaarNumber || (isVishaal ? '5272 1362 8070' : 'XXXX-XXXX-9482')
-    });
+    const attachment = isDL ? booking.dlDocUrl : booking.aadhaarDocUrl;
+    const docUrl = attachment && /^(?:https?:\/\/|blob:|\/(?!\/)|data:(?:image\/|application\/pdf[;,]))/i.test(attachment)
+      ? attachment
+      : undefined;
+    setViewingDocDetail({ title: isDL ? 'Driving Licence' : 'Aadhaar Card', docUrl, booking });
   };
 
   // Calendar month days generation
@@ -1123,7 +1043,7 @@ export default function DealerDashboard() {
         vehicleName = 'Volkswagen Virtus';
       }
       const invoiceNum = formatBookingId(b.id);
-      const totalAmount = b.estimatedTotal || (b.rentalPrice + (b.hasDelivery ? 350 : 0));
+      const totalAmount = b.estimatedTotal || (b.rentalPrice + (b.hasDelivery ? b.deliveryFee ?? 350 : 0));
 
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
       await axios.post(`${apiUrl}/dealer/send-invoice`, {
@@ -1165,8 +1085,8 @@ export default function DealerDashboard() {
       >
 
         {/* TAB 1: LISTINGS */}
-        {activeTab === 'listings' && (
-          <div className="space-y-4 animate-in fade-in">
+        <section hidden={activeTab !== 'listings'}>
+          <div className="space-y-4">
             <div className="w-full mb-5 flex justify-between items-center">
               <div>
                 <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Listings</h1>
@@ -1182,7 +1102,13 @@ export default function DealerDashboard() {
               )}
             </div>
 
-            {profile?.applicationStatus !== 'APPROVED' ? (
+            {vehicleLoadError && (
+              <div role="alert" className="flex items-center justify-between gap-2 text-sm text-gray-300">
+                Could not refresh listings.
+                <button type="button" onClick={() => void loadDashboardData()} className="font-semibold text-blue-400">Retry</button>
+              </div>
+            )}
+            {profile && profile.applicationStatus !== 'APPROVED' ? (
               <div className="bg-[#111111] rounded-2xl p-6 border border-gray-800 text-center space-y-2.5 mt-4 shadow-md">
                 <div className="inline-block px-3.5 py-1 rounded-full bg-[#2B5CE0] text-white text-[11px] font-bold uppercase tracking-wider shadow-sm mb-1">
                   Under Review
@@ -1200,13 +1126,20 @@ export default function DealerDashboard() {
                 <DealerListingSkeleton />
                 <DealerListingSkeleton />
               </div>
-            ) : vehicles.length === 0 ? (
+            ) : vehicleLoadError && vehicles.length === 0 ? null : vehicles.length === 0 ? (
               <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
                 <FileText size={36} className="mx-auto text-gray-600" />
                 <h3 className="text-base font-bold text-white">No vehicles registered yet</h3>
                 <p className="text-xs text-gray-400 max-w-xs mx-auto">
                   Add your first vehicle listing to start hosting rentals.
                 </p>
+                {canRestoreListings && (
+                  <button type="button" disabled={restoringVehicles} onClick={() => void handleRestoreListings()}
+                    className="block mx-auto rounded-xl border border-gray-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60">
+                    {restoringVehicles ? 'Restoring listings…' : 'Restore listings from this browser'}
+                  </button>
+                )}
+                {restoreError && <p role="alert" className="text-xs text-red-300">{restoreError}</p>}
                 <button
                   onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
                   className="px-5 py-2.5 bg-[#2B5CE0] text-white text-xs font-bold rounded-xl"
@@ -1216,24 +1149,27 @@ export default function DealerDashboard() {
               </div>
             ) : (
               <div className="space-y-4">
-                {vehicles.map((v) => (
+                {/* Retain the first cards so their photos are ready when Listings opens. */}
+                {(activeTab === 'listings' ? vehicles : vehicles.slice(0, WARM_LISTING_COUNT)).map((v, index) => (
                   <DealerVehicleCard
                     key={v.id}
-                    vehicle={v}
+                    vehicle={{ ...v, ...listingChanges[`${v.id}:availability`]?.patch, ...listingChanges[`${v.id}:handover`]?.patch }}
+                    warmPhoto={index < WARM_LISTING_COUNT}
+                    availabilityError={listingChanges[`${v.id}:availability`]?.error || listingChanges[`${v.id}:handover`]?.error}
                     onViewDetails={(veh) => {
                       setDetailsPhotoIdx(0);
                       setSelectedVehicleDetails(veh);
                     }}
                     onEdit={(veh) => openEditModal(veh)}
                     onDelete={(veh) => setDeletingVehicle(veh)}
-                    onUpdateAvailability={handleUpdateAvailability}
-                    onUpdateDeliveryOption={handleUpdateDeliveryOption}
+                    onUpdateAvailability={(vehicle, status, dates) => saveListingOption(vehicle, 'availability', { availabilityStatus: status, unavailableDates: dates ?? null })}
+                    onUpdateDeliveryOption={(vehicle, option) => saveListingOption(vehicle, 'handover', { deliveryOption: option, bikeDeliveryEnabled: vehicle.vehicleType === 'bike' && option === 'delivery_and_pickup' })}
                   />
                 ))}
               </div>
             )}
           </div>
-        )}
+        </section>
 
         {/* TAB 2: BOOKINGS */}
         {activeTab === 'bookings' && (
@@ -1259,12 +1195,18 @@ export default function DealerDashboard() {
               ))}
             </div>
 
+            {bookingLoadError && (
+              <div role="alert" className="flex items-center justify-between gap-2 text-sm text-gray-300">
+                Could not refresh fleet bookings.
+                <button type="button" onClick={() => void loadDashboardData()} className="font-semibold text-blue-400">Retry</button>
+              </div>
+            )}
             {showBookingsSkeleton ? (
               <div className="space-y-4 mt-2">
                 <BookingCardSkeleton />
                 <BookingCardSkeleton />
               </div>
-            ) : filteredBookings.length === 0 ? (
+            ) : bookingLoadError && filteredBookings.length === 0 ? null : filteredBookings.length === 0 ? (
               <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
                 <CalendarCheck size={36} className="mx-auto text-gray-600" />
                 <h3 className="text-base font-bold text-white">No {bookingFilter !== 'all' ? bookingFilter : ''} bookings found</h3>
@@ -1282,21 +1224,16 @@ export default function DealerDashboard() {
 
                   return (
                     <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3">
-                      <div className="flex justify-between items-start">
+                      <div className="flex justify-between items-center gap-2">
                         <div>
                           <h3 className="font-bold text-base text-white">
                             {b.vehicle?.manufacturer} {b.vehicle?.model}
                           </h3>
-                          {bookingPlate ? (
-                            <div className="mt-1.5">
-                              <RcPlateBadge plateNumber={bookingPlate} size="sm" />
-                            </div>
-                          ) : null}
                         </div>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => handleOpenProofsModal(b)}
+                            onClick={() => setViewingProofsBooking(b)}
                             className="px-3 py-1 bg-[#1F1F1F] hover:bg-[#282828] text-white text-xs font-semibold rounded-xl border border-gray-700 transition-all active:scale-95 cursor-pointer font-sans"
                           >
                             Proofs
@@ -1447,7 +1384,7 @@ export default function DealerDashboard() {
                           <div className="flex items-baseline gap-1.5 flex-wrap">
                             <span className="text-sm font-bold text-white">₹{b.rentalPrice.toLocaleString()}</span>
                             {b.hasDelivery && (
-                              <span className="text-[10px] text-gray-300 font-medium">+ ₹350 delivery</span>
+                              <span className="text-[10px] text-gray-300 font-medium">+ ₹{b.deliveryFee ?? 350} delivery</span>
                             )}
                             {b.depositAmount ? (
                               <span className="text-[10px] text-gray-400 border-l border-gray-700 pl-1.5">
@@ -1927,16 +1864,17 @@ export default function DealerDashboard() {
 
       </main>
 
-      {/* Floating Switch to Customer button above bottom nav bar (Profile tab only, when not in branch view) */}
-      {activeTab === 'profile' && !showBranchView && (
+      {/* Customer preview button on the main Profile tab */}
+      {activeTab === 'profile' && !showBranchView && !showDeleteAccountModal && (
         <SwitchPillButton
-          label="Switch to customer"
-          onClick={() => navigate('/profile')}
+          label="Customer Preview"
+          onClick={() => navigate(profile?.applicationStatus === 'APPROVED' ? '/dealer/customer-view' : '/profile')}
         />
       )}
 
       {/* Floating Bottom Navigation Bar with EXACTLY 4 TABS matching specifications */}
-      <nav 
+      <nav
+        hidden={showDeleteAccountModal}
         className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
         style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
       >
@@ -2042,9 +1980,12 @@ export default function DealerDashboard() {
             {/* Image Carousel */}
             <div className="aspect-video rounded-2xl overflow-hidden bg-gray-900 border border-gray-800 relative group flex items-center justify-center">
               {selectedVehicleDetails.photos && selectedVehicleDetails.photos.length > 0 ? (
-                <img
+                <CatalogPhoto
                   src={selectedVehicleDetails.photos[detailsPhotoIdx] || selectedVehicleDetails.photos[0]}
                   alt={selectedVehicleDetails.model}
+                  loading="eager"
+                  fetchPriority="high"
+                  imageWidth={1024}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -2118,17 +2059,17 @@ export default function DealerDashboard() {
 
       {/* MODAL: EDIT VEHICLE (SHOWING ALL EDITABLE FIELDS) */}
       {editingVehicle && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-4 animate-in fade-in">
-          <div className="bg-[#1E1E1E] border border-gray-700 rounded-3xl p-5 max-w-sm w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto font-sans [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            <div className="flex justify-between items-center border-b border-gray-800 pb-3">
+        <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/85 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="edit-listing-title" className="bg-[#1E1E1E] border border-gray-700 rounded-2xl max-w-sm w-full max-h-full min-h-0 flex flex-col overflow-hidden shadow-2xl font-sans">
+            <div className="flex shrink-0 justify-between items-center border-b border-gray-800 px-3 py-2.5 sm:px-5">
               <div>
-                <h2 className="text-base font-bold text-white">Edit Listing</h2>
+                <h2 id="edit-listing-title" className="text-base font-bold text-white">Edit Listing</h2>
                 <span className="text-[11px] text-gray-400">Update vehicle specs, rates & status</span>
               </div>
-              <button onClick={() => setEditingVehicle(null)} className="text-gray-400 text-xs px-2 py-1 bg-gray-800 rounded-full hover:text-white">✕</button>
+              <button onClick={() => setEditingVehicle(null)} aria-label="Close Edit Listing" className="text-gray-400 text-xs px-3 py-2 bg-gray-800 rounded-full hover:text-white">✕</button>
             </div>
 
-            <div className="space-y-3">
+            <div className="min-h-0 overflow-y-auto overscroll-contain space-y-3 p-3 sm:p-5">
               {/* Manufacturer & Model */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -2400,6 +2341,22 @@ export default function DealerDashboard() {
                 );
               })()}
 
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                Vehicle Availability
+                <select
+                  value={editAvailability}
+                  onChange={event => setEditAvailability(event.target.value as VehicleListing['availabilityStatus'])}
+                  className="mt-1 w-full rounded-xl border border-gray-700 bg-[#111111] px-3 py-2 text-xs font-normal normal-case text-white"
+                >
+                  <option value="AVAILABLE">Available</option>
+                  <option value="MAINTENANCE">Under Maintenance</option>
+                  <option value="NOT_AVAILABLE">Not Available</option>
+                  {editAvailability === 'BOOKED' && <option value="BOOKED">Booked</option>}
+                </select>
+              </label>
+
+              {isRestrictedStatus(editAvailability) && <AvailabilityDateFields range={editRange} onChange={setEditRange} />}
+
               {/* Mileage Policy */}
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mileage Policy</label>
@@ -2440,7 +2397,7 @@ export default function DealerDashboard() {
               )}
             </div>
 
-            <div className="flex gap-2 pt-2 border-t border-gray-800">
+            <div className="flex shrink-0 gap-2 border-t border-gray-800 px-3 py-2.5 sm:px-5">
               <button
                 onClick={() => setEditingVehicle(null)}
                 className="flex-1 py-2.5 bg-[#2A2A2A] text-gray-300 text-xs font-semibold rounded-xl hover:bg-[#333333] transition-colors"
@@ -2448,8 +2405,9 @@ export default function DealerDashboard() {
                 Cancel
               </button>
               <button
+                disabled={isRestrictedStatus(editAvailability) && !validRange(editRange)}
                 onClick={handleSaveVehicleEdit}
-                className="flex-1 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors"
+                className="flex-1 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors disabled:opacity-50"
               >
                 Save Changes
               </button>
@@ -2462,105 +2420,107 @@ export default function DealerDashboard() {
 
       {/* MODAL: BOOKING SUMMARY */}
       {selectedBookingSummary && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-4 animate-in fade-in">
-          <div className="bg-[#1E1E1E] border border-gray-700 rounded-3xl p-5 max-w-sm w-full space-y-4 shadow-2xl">
-            <div className="flex justify-between items-center border-b border-gray-800 pb-3">
-              <h2 className="text-base font-bold text-white">Booking Summary</h2>
-              <button onClick={() => setSelectedBookingSummary(null)} className="text-gray-400 text-xs px-2 py-1 bg-gray-800 rounded-full hover:text-white cursor-pointer" aria-label="Close">✕</button>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] animate-in fade-in sm:px-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="booking-summary-title" className="flex max-h-full min-h-0 w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-gray-700 bg-[#1E1E1E] shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-gray-800 px-3 py-2.5 sm:px-5">
+              <h2 id="booking-summary-title" className="text-base font-bold text-white">Booking Summary</h2>
+              <button type="button" onClick={() => setSelectedBookingSummary(null)} className="rounded-full bg-gray-800 px-3 py-2 text-xs text-gray-400 hover:text-white" aria-label="Close booking summary">✕</button>
             </div>
 
-            <div className="bg-[#111111] p-3.5 rounded-2xl border border-gray-800 space-y-2 text-xs">
-              {selectedBookingSummary.vehicle && (
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Vehicle</span>
-                  <span className="text-white font-semibold">{selectedBookingSummary.vehicle.manufacturer} {selectedBookingSummary.vehicle.model}</span>
-                </div>
-              )}
-              <div className="flex justify-between"><span className="text-gray-500">Renter</span><span className="text-white font-semibold">{getResolvedCustomerName(selectedBookingSummary)}</span></div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500">Contact</span>
-                {selectedBookingSummary.customerPhone ? (
-                  <div className="flex items-center gap-2">
-                    {/* Mobile: compact phone button only */}
-                    <a
-                      href={`tel:${selectedBookingSummary.customerPhone.replace(/\s+/g, '')}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors shadow-sm"
-                      title={`Call Customer (${formatDisplayPhoneNumber(selectedBookingSummary.customerPhone)})`}
-                      aria-label="Call Customer"
-                    >
-                      <Phone size={12} className="text-white" />
-                    </a>
-                    {/* Laptop / PC: phone number as text */}
-                    <a
-                      href={`tel:${selectedBookingSummary.customerPhone.replace(/\s+/g, '')}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="hidden sm:inline-flex items-center gap-1.5 font-mono text-white hover:text-blue-400 transition-colors"
-                      title="Call Customer"
-                    >
-                      <Phone size={11} className="text-white shrink-0" />
-                      <span>{formatDisplayPhoneNumber(selectedBookingSummary.customerPhone)}</span>
-                    </a>
+            <div className="min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5">
+              <div className="bg-[#111111] p-3.5 rounded-2xl border border-gray-800 space-y-2 text-xs">
+                {selectedBookingSummary.vehicle && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Vehicle</span>
+                    <span className="text-white font-semibold">{selectedBookingSummary.vehicle.manufacturer} {selectedBookingSummary.vehicle.model}</span>
                   </div>
-                ) : (
-                  <span className="text-white font-mono">Direct App</span>
                 )}
-              </div>
-              <div className="flex justify-between"><span className="text-gray-500">From (Pickup)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.startDate)} &bull; {selectedBookingSummary.startTime || '9:00 AM'}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">To (Return)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.endDate)} &bull; {selectedBookingSummary.endTime || '6:00 PM'}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Duration</span><span className="text-white">{selectedBookingSummary.durationDays} Days</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Service</span><span className="text-white">{selectedBookingSummary.hasDelivery ? 'Doorstep Delivery (₹350)' : 'Self-pickup'}</span></div>
-              {selectedBookingSummary.deliveryAddress && (
-                <div className="flex justify-between"><span className="text-gray-500">Drop Address</span><span className="text-gray-300 text-right max-w-[150px] truncate">{selectedBookingSummary.deliveryAddress}</span></div>
-              )}
-              {selectedBookingSummary.pickupAddress && selectedBookingSummary.pickupAddress !== selectedBookingSummary.deliveryAddress && (
-                <div className="flex justify-between"><span className="text-gray-500">Pickup Address</span><span className="text-gray-300 text-right max-w-[150px] truncate">{selectedBookingSummary.pickupAddress}</span></div>
-              )}
+                <div className="flex justify-between"><span className="text-gray-500">Renter</span><span className="text-white font-semibold">{getResolvedCustomerName(selectedBookingSummary)}</span></div>
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-500">Contact</span>
+                  {selectedBookingSummary.customerPhone ? (
+                    <div className="flex items-center gap-2">
+                      {/* Mobile: compact phone button only */}
+                      <a
+                        href={`tel:${selectedBookingSummary.customerPhone.replace(/\s+/g, '')}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors shadow-sm"
+                        title={`Call Customer (${formatDisplayPhoneNumber(selectedBookingSummary.customerPhone)})`}
+                        aria-label="Call Customer"
+                      >
+                        <Phone size={12} className="text-white" />
+                      </a>
+                      {/* Laptop / PC: phone number as text */}
+                      <a
+                        href={`tel:${selectedBookingSummary.customerPhone.replace(/\s+/g, '')}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="hidden sm:inline-flex items-center gap-1.5 font-mono text-white hover:text-blue-400 transition-colors"
+                        title="Call Customer"
+                      >
+                        <Phone size={11} className="text-white shrink-0" />
+                        <span>{formatDisplayPhoneNumber(selectedBookingSummary.customerPhone)}</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <span className="text-white font-mono">Direct App</span>
+                  )}
+                </div>
+                <div className="flex justify-between"><span className="text-gray-500">From (Pickup)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.startDate)} &bull; {selectedBookingSummary.startTime || '9:00 AM'}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">To (Return)</span><span className="text-white font-semibold">{formatDateDDMMYYYY(selectedBookingSummary.endDate)} &bull; {selectedBookingSummary.endTime || '6:00 PM'}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Duration</span><span className="text-white">{selectedBookingSummary.durationDays} Days</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Service</span><span className="text-white">{selectedBookingSummary.hasDelivery ? `Doorstep Delivery (₹${selectedBookingSummary.deliveryFee ?? 350})` : 'Self-pickup'}</span></div>
+                {selectedBookingSummary.deliveryAddress && (
+                  <div className="flex justify-between"><span className="text-gray-500">Drop Address</span><span className="text-gray-300 text-right max-w-[150px] truncate">{selectedBookingSummary.deliveryAddress}</span></div>
+                )}
+                {selectedBookingSummary.pickupAddress && selectedBookingSummary.pickupAddress !== selectedBookingSummary.deliveryAddress && (
+                  <div className="flex justify-between"><span className="text-gray-500">Pickup Address</span><span className="text-gray-300 text-right max-w-[150px] truncate">{selectedBookingSummary.pickupAddress}</span></div>
+                )}
 
-              {/* GMaps Links inside summary modal */}
-              {selectedBookingSummary.hasDelivery && (
-                <div className="pt-2 border-t border-gray-800/80 space-y-1.5">
-                  <a
-                    href={getGmapsLocationUrl(
-                      selectedBookingSummary.deliveryLat,
-                      selectedBookingSummary.deliveryLng,
-                      selectedBookingSummary.deliveryAddress
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white text-xs font-semibold rounded-xl border border-gray-700 transition-colors w-full"
-                  >
-                    <MapPin size={12} className="text-white" />
-                    <span>Dropoff Map</span>
-                    <ExternalLink size={11} className="text-gray-400" />
-                  </a>
-
-                  {selectedBookingSummary.pickupAddress && selectedBookingSummary.pickupAddress !== selectedBookingSummary.deliveryAddress && (
+                {/* GMaps Links inside summary modal */}
+                {selectedBookingSummary.hasDelivery && (
+                  <div className="pt-2 border-t border-gray-800/80 space-y-1.5">
                     <a
                       href={getGmapsLocationUrl(
-                        selectedBookingSummary.pickupLat,
-                        selectedBookingSummary.pickupLng,
-                        selectedBookingSummary.pickupAddress
+                        selectedBookingSummary.deliveryLat,
+                        selectedBookingSummary.deliveryLng,
+                        selectedBookingSummary.deliveryAddress
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white text-xs font-semibold rounded-xl border border-gray-700 transition-colors w-full"
                     >
                       <MapPin size={12} className="text-white" />
-                      <span>Return Pickup Map</span>
+                      <span>Dropoff Map</span>
                       <ExternalLink size={11} className="text-gray-400" />
                     </a>
-                  )}
-                </div>
-              )}
 
-              <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">Total In-App Paid</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.estimatedTotal.toLocaleString()}</span></div>
-              {selectedBookingSummary.depositAmount ? (
-                <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.depositAmount.toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Collect at delivery)</span></span></div>
-              ) : null}
+                    {selectedBookingSummary.pickupAddress && selectedBookingSummary.pickupAddress !== selectedBookingSummary.deliveryAddress && (
+                      <a
+                        href={getGmapsLocationUrl(
+                          selectedBookingSummary.pickupLat,
+                          selectedBookingSummary.pickupLng,
+                          selectedBookingSummary.pickupAddress
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white text-xs font-semibold rounded-xl border border-gray-700 transition-colors w-full"
+                      >
+                        <MapPin size={12} className="text-white" />
+                        <span>Return Pickup Map</span>
+                        <ExternalLink size={11} className="text-gray-400" />
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">Total In-App Paid</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.estimatedTotal.toLocaleString()}</span></div>
+                {selectedBookingSummary.depositAmount ? (
+                  <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.depositAmount.toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Collect at delivery)</span></span></div>
+                ) : null}
+              </div>
             </div>
 
-            <div className="pt-1">
+            <div className="shrink-0 border-t border-gray-800 px-3 py-2.5 sm:px-5">
               <button
                 type="button"
                 disabled={sendingInvoiceId === selectedBookingSummary.id}
@@ -2621,9 +2581,7 @@ export default function DealerDashboard() {
               >
                 <div className="flex items-center gap-3">
                   <div className="w-5 h-5 rounded bg-white flex items-center justify-center shrink-0">
-                    <svg className="w-3.5 h-3.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
+                    <FileText className="w-3.5 h-3.5 text-[#2B5CE0]" />
                   </div>
                   <h4 className="text-sm font-bold text-white leading-none">Driving Licence</h4>
                 </div>
@@ -2646,9 +2604,7 @@ export default function DealerDashboard() {
               >
                 <div className="flex items-center gap-3">
                   <div className="w-5 h-5 rounded bg-white flex items-center justify-center shrink-0">
-                    <svg className="w-3.5 h-3.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
+                    <FileText className="w-3.5 h-3.5 text-[#2B5CE0]" />
                   </div>
                   <h4 className="text-sm font-bold text-white leading-none">Aadhaar Card</h4>
                 </div>
@@ -2676,9 +2632,7 @@ export default function DealerDashboard() {
             <div className="p-4 px-5 border-b border-gray-700 bg-[#2A2A2A] flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-6 h-6 rounded bg-white flex items-center justify-center shrink-0">
-                  <svg className="w-4 h-4 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
+                  <FileText className="w-4 h-4 text-[#2B5CE0]" />
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white tracking-tight">{viewingDocDetail.title}</h3>
@@ -2715,7 +2669,7 @@ export default function DealerDashboard() {
                 )
               ) : (
                 <div className="text-center py-16 text-gray-400">
-                  <p className="text-sm font-semibold text-white">Document Not Available</p>
+                  <p className="text-sm font-semibold text-white">No document attached to this booking</p>
                 </div>
               )}
             </div>
@@ -2819,10 +2773,10 @@ export default function DealerDashboard() {
       </div>
       {/* Delete Dealer Account Modal — no Lucide icons */}
       {showDeleteAccountModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" aria-labelledby="dealer-delete-title" className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
             <div>
-              <h3 className="text-base font-bold text-white">Delete dealer account?</h3>
+              <h3 id="dealer-delete-title" className="text-base font-bold text-white">Delete dealer account?</h3>
               <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
                 Are you sure you want to permanently delete your dealership account? All your vehicle listings, bookings, and business records will be permanently removed. This action cannot be undone.
               </p>

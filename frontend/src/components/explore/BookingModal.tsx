@@ -1,15 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import type { Car } from './CarCard';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import Tesseract from 'tesseract.js';
 import { useDelivery } from '../../context/DeliveryContext';
+import { canDeliverRental, deliveryTerms, offersDelivery } from '../../utils/handover';
 import { validateDeliveryEligibility, formatCrispArea } from '../../services/deliveryService';
 import DeliveryMap from './DeliveryMap';
 import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pricing';
-import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { formatDateDDMMYYYY, rentalDatesOverlap, unavailableForRental } from '../../utils/dateUtils';
+import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
+import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 
 function parseTimeToMinutes(t?: string): number {
@@ -74,7 +76,12 @@ export default function BookingModal({
   const [aadhaarError, setAadhaarError] = useState('');
   const [isDlVerifying, setIsDlVerifying] = useState(false);
   const [isAadhaarVerifying, setIsAadhaarVerifying] = useState(false);
-  const [isValidatingDelivery, setIsValidatingDelivery] = useState(false);
+  const [isContinuing, setIsContinuing] = useState(false);
+  const continuing = useRef(false);
+
+  useEffect(() => {
+    void import('../../pages/main/PaymentPlaceholder').catch(() => {});
+  }, []);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [depositConsent, setDepositConsent] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -128,7 +135,8 @@ export default function BookingModal({
     openMapModal
   } = useDelivery();
 
-  const eligibility = checkDealerEligibility(car.dealerCoordinates);
+  const { radiusKm, fee } = deliveryTerms(car.vehicleType);
+  const eligibility = checkDealerEligibility(car.dealerCoordinates, radiusKm);
   const effectivePickup = sameAsDelivery ? deliveryLocation : (pickupLocation || deliveryLocation);
 
   useEffect(() => {
@@ -175,6 +183,7 @@ export default function BookingModal({
     }
 
     try {
+      const { default: Tesseract } = await import('tesseract.js');
       const result = await Tesseract.recognize(file, 'eng');
       const text = result.data.text.toUpperCase();
       const isDL = text.includes('DRIVING') || text.includes('LICENCE') || text.includes('LICENSE') || text.includes('DL-') || text.includes('D.L');
@@ -221,6 +230,7 @@ export default function BookingModal({
     }
 
     try {
+      const { default: Tesseract } = await import('tesseract.js');
       const result = await Tesseract.recognize(file, 'eng');
       const text = result.data.text.toUpperCase();
       const isAadhaar = text.includes('AADHAAR') || text.includes('AADHAR') || text.includes('UNIQUE IDENTIFICATION') || text.includes('UIDAI') || /\d{4}\s\d{4}\s\d{4}/.test(text);
@@ -283,7 +293,6 @@ export default function BookingModal({
 
   // Duration and transparent price calculation — handles hourly vs daily limits
   const isBike = car.vehicleType === 'bike';
-  const isSelfPickupOnly = car.deliveryOption === 'self_pickup';
 
   const pricingResult = calculatePricingDuration(
     startDate,
@@ -293,6 +302,7 @@ export default function BookingModal({
     car.vehicleType || 'car'
   );
 
+  const isSelfPickupOnly = !canDeliverRental(car, { startDate, endDate: endDate || startDate, startTime: pickupTime, endTime: returnTime }, pricingResult.isHourly);
   const durationDays = pricingResult.durationDays;
   const isHourlyActive = pricingResult.isHourly;
   const hoursCount = pricingResult.hours;
@@ -306,54 +316,52 @@ export default function BookingModal({
 
   // Doorstep delivery and return pickup available for both cars and bikes (unless dealer marked as self-pickup only)
   const isDeliveryActive = !isSelfPickupOnly && isDeliverySelected && eligibility.eligible;
-  const deliveryFee = isDeliveryActive ? 350 : 0;
+  const deliveryFee = isDeliveryActive ? fee : 0;
   const estimatedTotal = rentalPrice + deliveryFee;
+
+  const selectedDates = { startDate, endDate: endDate || startDate, startTime: pickupTime, endTime: returnTime };
+  const unavailable = unavailableForRental(car, selectedDates);
+  const bookingConflict = car.bookedDates?.some(dates => rentalDatesOverlap(selectedDates, dates)) ?? false;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (continuing.current) return;
     const missing = new Set<string>();
     if (!name || !name.trim()) missing.add('name');
-    if (!phone || !phone.trim()) missing.add('phone');
+    const bookingPhone = normalizeIndianPhoneNumber(phone);
+    if (!bookingPhone) missing.add('phone');
     if (!dlFile) missing.add('dlFile');
     if (!aadhaarFile) missing.add('aadhaarFile');
     if (!depositConsent) missing.add('depositConsent');
 
     if (missing.size > 0) {
       setInvalidFields(missing);
-      setErrorMessage('Please enter all of the required fields.');
+      setErrorMessage(missing.has('phone') && phone.trim()
+        ? 'Enter a valid 10-digit Indian phone number.'
+        : 'Please enter all of the required fields.');
       return;
     }
 
-    // Check date availability
-    const clientBookings = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
-    const s1 = (startDate || '').slice(0, 10);
-    const e1 = (endDate || '').slice(0, 10);
-    if (s1 && e1) {
-      const isConflicted = clientBookings.some((b: any) => {
-        if (b.status === 'CANCELLED' || b.status === 'cancelled') return false;
-        const matchesCar = b.vehicleId === car.id || b.car?.id === car.id;
-        if (!matchesCar) return false;
-        const s2 = (b.startDate || '').slice(0, 10);
-        const e2 = (b.endDate || '').slice(0, 10);
-        if (!s2 || !e2) return false;
-        return (s1 <= e2 && e1 >= s2);
-      });
-
-      if (isConflicted) {
-        alert("This vehicle has already been reserved for the selected dates. Please choose different dates.");
-        return;
-      }
+    if (unavailable) {
+      setErrorMessage('This vehicle is unavailable during the selected dates.');
+      return;
+    }
+    if (bookingConflict) {
+      setErrorMessage('This vehicle is booked during the selected time. Choose another time or date.');
+      return;
     }
 
-    // Revalidate customer delivery & pickup locations & distance before proceeding (for cars and bikes)
-    if (!isSelfPickupOnly && isDeliverySelected) {
-      if (!deliveryLocation || !effectivePickup) {
-        alert("Please select delivery and pickup locations on the map to proceed with delivery.");
-        return;
-      }
+    const needsDeliveryCheck = !isSelfPickupOnly && isDeliverySelected;
+    if (needsDeliveryCheck && (!deliveryLocation || !effectivePickup)) {
+      setErrorMessage('Select delivery and pickup locations on the map.');
+      return;
+    }
 
-      setIsValidatingDelivery(true);
-      try {
+    continuing.current = true;
+    setIsContinuing(true);
+    setErrorMessage('');
+    try {
+      if (needsDeliveryCheck && deliveryLocation && effectivePickup) {
         const validation = await validateDeliveryEligibility(
           deliveryLocation.lat,
           deliveryLocation.lng,
@@ -361,79 +369,82 @@ export default function BookingModal({
           effectivePickup.lng,
           car.dealerId,
           car.dealerCoordinates?.lat,
-          car.dealerCoordinates?.lng
+          car.dealerCoordinates?.lng, car.vehicleType, selectedDates, isHourlyActive
         );
-
         if (!validation.eligible) {
-          alert(`${validation.message || 'Location exceeds 5 km limit'}. Delivery & Pickup has been removed.`);
           setIsDeliverySelected(false);
-          setIsValidatingDelivery(false);
+          setErrorMessage(`${validation.message || `Location exceeds ${radiusKm} km limit`}. Delivery & Pickup has been removed.`);
           return;
         }
-      } catch (err) {
-        console.error("Delivery revalidation error:", err);
-      } finally {
-        setIsValidatingDelivery(false);
       }
-    }
-    
-    // Save profile to local storage for future auto-fill and profile display
-    const trimmedName = name.trim();
-    const existingRaw = localStorage.getItem('ab_user_profile');
-    const existingObj = existingRaw ? JSON.parse(existingRaw) : {};
-    localStorage.setItem('ab_user_profile', JSON.stringify({
-      ...existingObj,
-      name: trimmedName,
-      phone,
-      docsUploaded: true
-    }));
 
-    // Also update cached user object if present
-    try {
-      const uRaw = localStorage.getItem('user');
-      if (uRaw) {
-        const u = JSON.parse(uRaw);
-        localStorage.setItem('user', JSON.stringify({ ...u, name: trimmedName }));
-      }
-    } catch {}
+      await import('../../pages/main/PaymentPlaceholder');
+      // Save profile to local storage for future auto-fill and profile display
+      const trimmedName = name.trim();
+      const existingRaw = localStorage.getItem('ab_user_profile');
+      try {
+        const existingObj = existingRaw ? JSON.parse(existingRaw) : {};
+        localStorage.setItem('ab_user_profile', JSON.stringify({
+          ...existingObj,
+          name: trimmedName,
+          phone: bookingPhone,
+          docsUploaded: true
+        }));
+      } catch {}
 
-    // Persist to backend so it's tied to this customer account across logins
-    const authToken = localStorage.getItem('token');
-    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-    if (authToken && trimmedName) {
-      axios.put(`${apiBase}/auth/me`, { name: trimmedName }, {
-        headers: { Authorization: `Bearer ${authToken}` }
-      }).catch((e: any) => console.warn('Sync name to backend notice:', e?.message || e));
-    }
-    
-    // Move to payment placeholder with full transparent breakdown
-    navigate('/payment', {
-      state: {
-        car,
-        startDate,
-        endDate: endDate || startDate,
-        startTime: pickupTime,
-        endTime: returnTime,
-        durationDays,
-        isHourly: isHourlyActive,
-        hoursCount: isHourlyActive ? hoursCount : undefined,
-        rentalPrice,
-        hasDelivery: isDeliveryActive,
-        deliveryFee,
-        deliveryLocation: isDeliveryActive ? deliveryLocation : null,
-        pickupLocation: isDeliveryActive ? effectivePickup : null,
-        sameAsDelivery,
-        deliveryDistanceKm: isDeliveryActive ? eligibility.deliveryDistanceKm : null,
-        pickupDistanceKm: isDeliveryActive ? eligibility.pickupDistanceKm : null,
-        estimatedTotal,
-        depositAmount,
-        depositConsent: true,
-        renterName: name,
-        renterPhone: phone,
-        dlDocUrl: dlUrl || localStorage.getItem('ab_user_dl_doc') || '',
-        aadhaarDocUrl: aadhaarUrl || localStorage.getItem('ab_user_aadhaar_doc') || ''
+      // Also update cached user object if present
+      try {
+        const uRaw = localStorage.getItem('user');
+        if (uRaw) {
+          const u = JSON.parse(uRaw);
+          localStorage.setItem('user', JSON.stringify({ ...u, name: trimmedName }));
+        }
+      } catch {}
+
+      // Persist to backend so it's tied to this customer account across logins
+      const authToken = localStorage.getItem('token');
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      if (authToken && trimmedName) {
+        axios.put(`${apiBase}/auth/me`, { name: trimmedName }, {
+          headers: { Authorization: `Bearer ${authToken}` }
+        }).catch((e: any) => console.warn('Sync name to backend notice:', e?.message || e));
       }
-    });
+
+      // Move to payment placeholder with full transparent breakdown
+      const thumbnail = car.photos?.[0];
+      navigate('/payment', {
+        state: {
+          car: { ...car, photos: thumbnail && !thumbnail.startsWith('data:') ? [thumbnail] : [] },
+          startDate,
+          endDate: endDate || startDate,
+          startTime: pickupTime,
+          endTime: returnTime,
+          durationDays,
+          isHourly: isHourlyActive,
+          hoursCount: isHourlyActive ? hoursCount : undefined,
+          rentalPrice,
+          hasDelivery: isDeliveryActive,
+          deliveryFee,
+          deliveryLocation: isDeliveryActive ? deliveryLocation : null,
+          pickupLocation: isDeliveryActive ? effectivePickup : null,
+          sameAsDelivery,
+          deliveryDistanceKm: isDeliveryActive ? eligibility.deliveryDistanceKm : null,
+          pickupDistanceKm: isDeliveryActive ? eligibility.pickupDistanceKm : null,
+          estimatedTotal,
+          depositAmount,
+          depositConsent: true,
+          renterName: name,
+          renterPhone: bookingPhone,
+          dlDocUrl: dlUrl || localStorage.getItem('ab_user_dl_doc') || '',
+          aadhaarDocUrl: aadhaarUrl || localStorage.getItem('ab_user_aadhaar_doc') || ''
+        }
+      });
+    } catch {
+      setErrorMessage('Could not open the booking review. Please try again.');
+    } finally {
+      continuing.current = false;
+      setIsContinuing(false);
+    }
   };
 
   return (
@@ -467,11 +478,14 @@ export default function BookingModal({
           )}
 
           {/* Delivery & Pickup Section: Available for both cars and bikes if dealer opted for delivery & pickup */}
+          {isBike && offersDelivery(car) && isSelfPickupOnly && <p className="text-xs text-gray-400">Bike delivery is available for rentals of at least 24 hours.</p>}
           {isSelfPickupOnly ? null : (
             <div className="bg-[#242424] p-4 rounded-2xl border border-gray-700/80 shadow-md">
               <DeliveryMap
+                radiusKm={radiusKm}
                 dealerCoords={car.dealerCoordinates}
                 dealerName={car.dealerName}
+                showStatusDots={false}
                 isExpanded={isMapExpanded}
                 onToggleExpand={() => setIsMapExpanded(!isMapExpanded)}
               />
@@ -483,10 +497,10 @@ export default function BookingModal({
                     <label className="flex items-start justify-between cursor-pointer select-none">
                       <div className="pr-2">
                         <span className="font-bold text-sm text-white block">
-                          Add Delivery & Pickup — ₹350
+                          Add Delivery & Pickup — ₹{fee}
                         </span>
                         <span className="text-xs text-gray-400 block mt-0.5 leading-snug">
-                          ₹350 covers combined doorstep delivery and return pickup service
+                          ₹{fee} covers combined doorstep delivery and return pickup service
                         </span>
                       </div>
                       <input
@@ -505,7 +519,7 @@ export default function BookingModal({
                 {eligibility.status === 'ineligible' && (
                   <div className="bg-[#1C1C1C] p-3 rounded-xl border border-gray-700 text-xs text-gray-300">
                     <span className="font-bold text-white block mb-0.5">
-                      Beyond 5 km delivery range
+                      Beyond {radiusKm} km delivery range
                     </span>
                     <span className="text-gray-400 leading-snug block">
                       {eligibility.distanceKm} km from dealer. Free self-pickup is available at {car.dealerName}.
@@ -525,7 +539,7 @@ export default function BookingModal({
                     </div>
                     <button
                       type="button"
-                      onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName)}
+                      onClick={() => openMapModal(car.dealerCoordinates, 'delivery', car.dealerName, radiusKm)}
                       className="text-xs font-bold text-white bg-[#2B5CE0] hover:bg-blue-600 px-3 py-1.5 rounded-lg transition-colors shrink-0"
                     >
                       Choose on map
@@ -549,6 +563,7 @@ export default function BookingModal({
               </div>
             </div>
 
+            <BookedDates car={car} blocked={bookingConflict} />
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               {/* Pickup Time */}
               <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2B5CE0] transition-all">
@@ -656,7 +671,7 @@ export default function BookingModal({
                 <div className="flex justify-between items-center text-gray-300">
                   <span className="text-gray-400">Delivery & Pickup:</span>
                   <span className={`font-medium ${isDeliveryActive ? 'text-blue-400' : 'text-gray-400'}`}>
-                    {isDeliveryActive ? '₹350 (Doorstep & Return)' : 'Self-Pickup (Free)'}
+                    {isDeliveryActive ? `₹${fee} (Doorstep & Return)` : 'Self-Pickup (Free)'}
                   </span>
                 </div>
               )}
@@ -709,8 +724,9 @@ export default function BookingModal({
             </div>
             
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Phone Number</label>
-              <PhoneInput 
+              <label htmlFor="booking-phone" className="block text-xs font-semibold text-gray-300 mb-1">Phone Number</label>
+              <PhoneInput
+                id="booking-phone"
                 value={phone}
                 hasError={invalidFields.has('phone')}
                 onChange={(val) => {
@@ -883,10 +899,10 @@ export default function BookingModal({
           <button 
             type="submit"
             form="booking-form"
-            disabled={isValidatingDelivery || isDlVerifying || isAadhaarVerifying || !depositConsent}
+            disabled={unavailable || bookingConflict || isContinuing || isDlVerifying || isAadhaarVerifying || !depositConsent}
             className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed font-sans"
           >
-            {isValidatingDelivery ? 'Validating Delivery...' : 'Continue to Payment'}
+            {unavailable ? 'Selected dates are unavailable' : bookingConflict ? 'Selected time is booked' : isContinuing ? 'Opening booking review…' : 'Continue to Payment'}
           </button>
         </div>
       </div>

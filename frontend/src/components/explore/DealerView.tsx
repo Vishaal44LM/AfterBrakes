@@ -1,21 +1,35 @@
 import { useState, useMemo } from 'react';
+import CatalogPhoto from '../common/CatalogPhoto';
 import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
 import { useWishlist } from '../../context/WishlistContext';
 import { getDealerShopMapUrl } from '../../utils/maps';
+import { describeUnavailableDates } from '../../utils/dateUtils';
+import BookedDates from './BookedDates';
+import { EAGER_LISTING_PHOTOS, LISTING_PHOTO_WIDTH } from '../../utils/imagePreload';
 
-export default function DealerView({ 
-  dealer, 
-  onBack, 
-  onCarClick
-}: { 
-  dealer: Dealer; 
-  onBack: () => void; 
+const availabilityLabels: Record<NonNullable<Car['availabilityStatus']>, string> = {
+  AVAILABLE: 'Available',
+  NOT_AVAILABLE: 'Not Available',
+  MAINTENANCE: 'Maintenance',
+  BOOKED: 'Booked',
+};
+
+interface DealerListingsProps {
+  dealer: Dealer;
+  onBack: () => void;
   onCarClick: (car: Car) => void;
-  isLoading?: boolean;
-}) {
-  const { isCarInWishlist, toggleWishlistCar } = useWishlist();
+  wishlist?: Pick<ReturnType<typeof useWishlist>, 'isCarInWishlist' | 'toggleWishlistCar'>;
+}
+
+export default function DealerView(props: Omit<DealerListingsProps, 'wishlist'>) {
+  const wishlist = useWishlist();
+  return <DealerListings {...props} wishlist={wishlist} />;
+}
+
+export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerListingsProps) {
+  const preview = !wishlist;
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredCars = useMemo(() => {
@@ -61,7 +75,7 @@ export default function DealerView({
         className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-3.5 border-b border-gray-800 flex items-center gap-4"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
-        <button onClick={onBack} className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">
+        <button type="button" onClick={onBack} aria-label="Back" className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">
           <ArrowLeft size={24} className="text-white" />
         </button>
         <div className="flex-1 min-w-0">
@@ -81,25 +95,29 @@ export default function DealerView({
       </div>
 
       <div className="p-4 sm:p-6 pb-24 max-w-5xl mx-auto">
-        <div className="mb-6 flex items-center gap-3 bg-[#2A2A2A] rounded-2xl px-4 py-3 border border-gray-700 focus-within:border-gray-500 transition-colors">
-          <Search size={20} className="text-gray-400 shrink-0" />
-          <input 
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500 text-sm sm:text-base"
-          />
-          {searchQuery && (
-            <button 
-              onClick={() => setSearchQuery('')}
-              className="p-1 rounded-full hover:bg-gray-700 text-gray-400 hover:text-white transition-colors shrink-0"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
+        {!preview && (
+          <div className="mb-6 flex items-center gap-3 bg-[#2A2A2A] rounded-2xl px-4 py-3 border border-gray-700 focus-within:border-gray-500 transition-colors">
+            <Search size={20} className="text-gray-400 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500 text-sm sm:text-base"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="p-1 rounded-full hover:bg-gray-700 text-gray-400 hover:text-white transition-colors shrink-0"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+        )}
 
-        {filteredCars.length === 0 ? (
+        {preview && filteredCars.length === 0 ? (
+          <p className="rounded-2xl border border-gray-800 p-6 text-center text-sm text-gray-400">This dealership has no published listings.</p>
+        ) : filteredCars.length === 0 ? (
           <div className="text-center py-16 px-4">
             <div className="w-14 h-14 rounded-full bg-gray-800 flex items-center justify-center mx-auto mb-4 text-gray-400">
               <Search size={24} />
@@ -117,27 +135,27 @@ export default function DealerView({
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {filteredCars.map(car => (
+            {filteredCars.map((car, index) => (
               <div 
                 key={car.id} 
                 className="bg-[#2A2A2A] rounded-2xl overflow-hidden border border-gray-800 cursor-pointer group flex flex-col"
                 onClick={() => onCarClick(car)}
               >
                 <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">
-                   <img 
-                     src={car.photos[0]} 
-                     alt={car.model} 
-                     loading="eager"
-                     decoding="async"
+                   <CatalogPhoto
+                     src={car.photos?.[0]}
+                     alt={car.model}
+                     imageWidth={LISTING_PHOTO_WIDTH}
+                     loading={index < EAGER_LISTING_PHOTOS ? 'eager' : 'lazy'}
                      className="w-full h-full object-cover transition-opacity duration-150" 
                    />
                    <div className="absolute top-2 left-2 bg-white/90 px-2 py-1 rounded text-[10px] font-bold text-black uppercase tracking-wider shadow-sm">
                      {car.fuelType}
                    </div>
-                   <button
+                   {wishlist && <button
                      onClick={(e) => {
                        e.stopPropagation();
-                       toggleWishlistCar(car);
+                       wishlist.toggleWishlistCar(car);
                      }}
                      className="absolute top-2 right-2 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
                    >
@@ -145,32 +163,26 @@ export default function DealerView({
                        size={18} 
                        stroke="white" 
                        strokeWidth={2.5} 
-                       className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`} 
+                       className={`stroke-white drop-shadow-sm transition-transform active:scale-90 ${wishlist.isCarInWishlist(car.id) ? 'fill-[#2B5CE0]' : 'fill-transparent'}`}
                      />
-                   </button>
+                   </button>}
                 </div>
                 <div className="p-3 flex-1 flex flex-col justify-between">
                   <div>
                     <h3 className="font-bold text-[15px] text-white leading-tight mb-0.5">{car.manufacturer} {car.model}</h3>
+                    {preview && car.availabilityStatus && !describeUnavailableDates(car.availabilityStatus, car.unavailableDates) && (
+                      <p className="mb-1 text-xs font-medium text-gray-300">{car.unavailableDates ? 'Available' : availabilityLabels[car.availabilityStatus]}</p>
+                    )}
                     <p className="text-[11px] text-gray-400 mb-1">
                       {car.year} • {car.fuelType} • {car.transmission}{car.vehicleType !== 'bike' ? ` • ${(car.hasAc !== false && car.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}
                     </p>
-                    {car.isBooked && (
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 shrink-0">
-                          Booked
-                        </span>
-                        <span className="text-[10px] text-gray-400 truncate">
-                          Available on {car.availableFromText || car.availableFromDate}
-                        </span>
-                      </div>
-                    )}
+                    <BookedDates car={car} />
                   </div>
 
                   <div className="mt-auto pt-2 flex items-center justify-between border-t border-gray-800">
                     {(() => {
-                      const hourlyActive = sessionStorage.getItem('explore_is_hourly') === 'true';
-                      const hoursCount = parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1;
+                      const hourlyActive = !preview && sessionStorage.getItem('explore_is_hourly') === 'true';
+                      const hoursCount = hourlyActive ? parseInt(sessionStorage.getItem('explore_hourly_hours') || '1') || 1 : 1;
                       const isBike = car.vehicleType === 'bike';
                       const rate1hr = car.hourlyRates?.[1] || Math.round(car.pricePerDay / (isBike ? 6 : 8));
                       const hasDiscount = !hourlyActive && car.discountedPrice && car.discountedPrice > 0 && car.discountedPrice < car.pricePerDay;

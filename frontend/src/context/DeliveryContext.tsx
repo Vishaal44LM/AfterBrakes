@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react';
 import { calculateHaversineDistanceKm, getUserLiveCoordinates, reverseGeocodeLocation } from '../services/deliveryService';
 import { DEFAULT_DEALER_COORDS } from '../utils/maps';
 
@@ -21,24 +21,24 @@ export interface EligibilityResult {
 
 interface DeliveryContextType {
   deliveryLocation: DeliveryLocation | null;
-  setDeliveryLocation: (loc: DeliveryLocation | null, dealerCoords?: { lat: number; lng: number }) => void;
+  setDeliveryLocation: (loc: DeliveryLocation | null, dealerCoords?: { lat: number; lng: number }, radiusKm?: number) => void;
   pickupLocation: DeliveryLocation | null;
-  setPickupLocation: (loc: DeliveryLocation | null, dealerCoords?: { lat: number; lng: number }) => void;
+  setPickupLocation: (loc: DeliveryLocation | null, dealerCoords?: { lat: number; lng: number }, radiusKm?: number) => void;
   sameAsDelivery: boolean;
-  setSameAsDelivery: (same: boolean, dealerCoords?: { lat: number; lng: number }) => void;
+  setSameAsDelivery: (same: boolean, dealerCoords?: { lat: number; lng: number }, radiusKm?: number) => void;
   isDeliverySelected: boolean;
   setIsDeliverySelected: (selected: boolean) => void;
-  deliveryFee: number;
+  activeRadiusKm: number;
   locationAlert: string | null;
   dismissLocationAlert: () => void;
   getDistanceToDealer: (dealerCoords?: { lat: number; lng: number }) => number | null;
-  checkDealerEligibility: (dealerCoords?: { lat: number; lng: number }) => EligibilityResult;
+  checkDealerEligibility: (dealerCoords?: { lat: number; lng: number }, radiusKm?: number) => EligibilityResult;
   isMapModalOpen: boolean;
   activeDealerCoords: { lat: number; lng: number } | null;
   activeDealerName: string | null;
   activeMapTab: 'delivery' | 'pickup';
   setActiveMapTab: (tab: 'delivery' | 'pickup') => void;
-  openMapModal: (dealerCoords?: { lat: number; lng: number }, initialTab?: 'delivery' | 'pickup', dealerName?: string) => void;
+  openMapModal: (dealerCoords?: { lat: number; lng: number }, initialTab?: 'delivery' | 'pickup', dealerName?: string, radiusKm?: number) => void;
   closeMapModal: () => void;
   confirmLocations: (dealerCoords?: { lat: number; lng: number }) => boolean;
 }
@@ -81,9 +81,11 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     }
   });
 
+  const locationRevision = useRef(0);
   const [locationAlert, setLocationAlert] = useState<string | null>(null);
   const [isMapModalOpen, setIsMapModalOpen] = useState(false);
   const [activeDealerCoords, setActiveDealerCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [activeRadiusKm, setActiveRadiusKm] = useState(5);
   const [activeDealerName, setActiveDealerName] = useState<string | null>(null);
   const [activeMapTab, setActiveMapTab] = useState<'delivery' | 'pickup'>('delivery');
 
@@ -108,7 +110,7 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const clampToRadius = (lat: number, lng: number, targetDealer?: { lat: number; lng: number } | null): { lat: number; lng: number } => {
+  const clampToRadius = (lat: number, lng: number, targetDealer?: { lat: number; lng: number } | null, radiusKm = 5): { lat: number; lng: number } => {
     let dealer = targetDealer || activeDealerCoords;
     if (!dealer) {
       try {
@@ -124,39 +126,20 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     if (!dealer) {
       dealer = { lat: DEFAULT_DEALER_COORDS.lat, lng: DEFAULT_DEALER_COORDS.lng };
     }
-    const dist = calculateHaversineDistanceKm(dealer.lat, dealer.lng, lat, lng);
-    if (dist <= 5.0) return { lat, lng };
-    const ratio = 4.95 / dist;
+    const dist = calculateHaversineDistanceKm(dealer.lat, dealer.lng, lat, lng, true);
+    if (dist <= radiusKm) return { lat, lng };
+    const ratio = (radiusKm - 0.01) / dist;
     return {
       lat: dealer.lat + (lat - dealer.lat) * ratio,
       lng: dealer.lng + (lng - dealer.lng) * ratio
     };
   };
 
-  // Keep any existing loaded locations strictly clamped within 5km of the dealer
-  useEffect(() => {
-    if (deliveryLocation) {
-      const clamped = clampToRadius(deliveryLocation.lat, deliveryLocation.lng);
-      if (clamped.lat !== deliveryLocation.lat || clamped.lng !== deliveryLocation.lng) {
-        const fixed = { ...deliveryLocation, lat: clamped.lat, lng: clamped.lng };
-        setDeliveryLocationState(fixed);
-        localStorage.setItem('ab_delivery_location', JSON.stringify(fixed));
-      }
-    }
-    if (pickupLocation) {
-      const clamped = clampToRadius(pickupLocation.lat, pickupLocation.lng);
-      if (clamped.lat !== pickupLocation.lat || clamped.lng !== pickupLocation.lng) {
-        const fixed = { ...pickupLocation, lat: clamped.lat, lng: clamped.lng };
-        setPickupLocationState(fixed);
-        localStorage.setItem('ab_pickup_location', JSON.stringify(fixed));
-      }
-    }
-  }, [activeDealerCoords]);
-
-  const setDeliveryLocation = (loc: DeliveryLocation | null, dealerCoords?: { lat: number; lng: number }) => {
+  const setDeliveryLocation = (loc: DeliveryLocation | null, dealerCoords?: { lat: number; lng: number }, radiusKm = 5) => {
+    locationRevision.current++;
     let finalLoc = loc;
     if (loc) {
-      const clamped = clampToRadius(loc.lat, loc.lng, dealerCoords);
+      const clamped = clampToRadius(loc.lat, loc.lng, dealerCoords, radiusKm);
       finalLoc = { ...loc, lat: clamped.lat, lng: clamped.lng };
     }
 
@@ -180,10 +163,11 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const setPickupLocation = (loc: DeliveryLocation | null, dealerCoords?: { lat: number; lng: number }) => {
+  const setPickupLocation = (loc: DeliveryLocation | null, dealerCoords?: { lat: number; lng: number }, radiusKm = 5) => {
+    locationRevision.current++;
     let finalLoc = loc;
     if (loc) {
-      const clamped = clampToRadius(loc.lat, loc.lng, dealerCoords);
+      const clamped = clampToRadius(loc.lat, loc.lng, dealerCoords, radiusKm);
       finalLoc = { ...loc, lat: clamped.lat, lng: clamped.lng };
     }
 
@@ -199,17 +183,18 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const setSameAsDelivery = (same: boolean, dealerCoords?: { lat: number; lng: number }) => {
+  const setSameAsDelivery = (same: boolean, dealerCoords?: { lat: number; lng: number }, radiusKm = 5) => {
+    locationRevision.current++;
     setSameAsDeliveryState(same);
     localStorage.setItem('ab_same_as_delivery', same ? 'true' : 'false');
     if (same && deliveryLocation) {
       setPickupLocationState(deliveryLocation);
       localStorage.setItem('ab_pickup_location', JSON.stringify(deliveryLocation));
     } else if (!same) {
-      // Unchecked same for pickup: guarantee pickup location starts strictly within 5km radius
+      // Unchecked same for pickup: guarantee pickup location starts strictly within the service radius
       const baseLoc = pickupLocation || deliveryLocation;
       if (baseLoc) {
-        const clamped = clampToRadius(baseLoc.lat, baseLoc.lng, dealerCoords);
+        const clamped = clampToRadius(baseLoc.lat, baseLoc.lng, dealerCoords, radiusKm);
         const validLoc = { ...baseLoc, lat: clamped.lat, lng: clamped.lng };
         setPickupLocationState(validLoc);
         localStorage.setItem('ab_pickup_location', JSON.stringify(validLoc));
@@ -234,11 +219,11 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       deliveryLocation.lat,
       deliveryLocation.lng,
       dealerCoords.lat,
-      dealerCoords.lng
+      dealerCoords.lng, true
     );
   };
 
-  const checkDealerEligibility = (dealerCoords?: { lat: number; lng: number }): EligibilityResult => {
+  const checkDealerEligibility = (dealerCoords?: { lat: number; lng: number }, radiusKm = 5): EligibilityResult => {
     if (!deliveryLocation || !dealerCoords) {
       return { 
         eligible: false, 
@@ -255,7 +240,7 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       deliveryLocation.lat,
       deliveryLocation.lng,
       dealerCoords.lat,
-      dealerCoords.lng
+      dealerCoords.lng, true
     );
 
     const pickLoc = effectivePickup || deliveryLocation;
@@ -263,27 +248,27 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       pickLoc.lat,
       pickLoc.lng,
       dealerCoords.lat,
-      dealerCoords.lng
+      dealerCoords.lng, true
     );
 
-    const deliveryEligible = delDist <= 5.0;
-    const pickupEligible = pickDist <= 5.0;
+    const deliveryEligible = delDist <= radiusKm;
+    const pickupEligible = pickDist <= radiusKm;
     const eligible = deliveryEligible && pickupEligible;
 
-    let message = 'Available within 5 km of dealer.';
+    let message = `Available within ${radiusKm} km of dealer.`;
     if (!deliveryEligible && !pickupEligible) {
-      message = `Exceeds 5 km limit (${delDist} km)`;
+      message = `Exceeds ${radiusKm} km limit (${delDist.toFixed(1)} km)`;
     } else if (!deliveryEligible) {
-      message = `Delivery exceeds 5 km limit (${delDist} km)`;
+      message = `Delivery exceeds ${radiusKm} km limit (${delDist.toFixed(1)} km)`;
     } else if (!pickupEligible) {
-      message = `Return exceeds 5 km limit (${pickDist} km)`;
+      message = `Return exceeds ${radiusKm} km limit (${pickDist.toFixed(1)} km)`;
     }
 
     return {
       eligible,
-      distanceKm: Math.max(delDist, pickDist),
-      deliveryDistanceKm: delDist,
-      pickupDistanceKm: pickDist,
+      distanceKm: Number(Math.max(delDist, pickDist).toFixed(1)),
+      deliveryDistanceKm: Number(delDist.toFixed(1)),
+      pickupDistanceKm: Number(pickDist.toFixed(1)),
       deliveryEligible,
       pickupEligible,
       status: eligible ? 'eligible' : 'ineligible',
@@ -291,7 +276,8 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     };
   };
 
-  const openMapModal = (dealerCoords?: { lat: number; lng: number }, initialTab: 'delivery' | 'pickup' = 'delivery', dealerName?: string) => {
+  const openMapModal = (dealerCoords?: { lat: number; lng: number }, initialTab: 'delivery' | 'pickup' = 'delivery', dealerName?: string, radiusKm = 5) => {
+    setActiveRadiusKm(radiusKm);
     let resolvedCoords = dealerCoords;
     if (!resolvedCoords) {
       try {
@@ -315,10 +301,10 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     }
     setActiveMapTab(initialTab);
 
-    // Every time user opens the map: default delivery location to live location clamped to 5km limit
+    // Every time user opens the map: default delivery location to live location inside the service radius
     const targetDealer = resolvedCoords || { lat: 12.834, lng: 80.065 };
     const live = getUserLiveCoordinates();
-    const clampedLive = clampToRadius(live.lat, live.lng, targetDealer);
+    const clampedLive = clampToRadius(live.lat, live.lng, targetDealer, radiusKm);
     const liveLoc: DeliveryLocation = {
       address: 'Current Location',
       lat: clampedLive.lat,
@@ -332,14 +318,16 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('ab_pickup_location', JSON.stringify(liveLoc));
     } else {
       const currentPick = pickupLocation || liveLoc;
-      const clampedPick = clampToRadius(currentPick.lat, currentPick.lng, targetDealer);
+      const clampedPick = clampToRadius(currentPick.lat, currentPick.lng, targetDealer, radiusKm);
       const fixedPick = { ...currentPick, lat: clampedPick.lat, lng: clampedPick.lng };
       setPickupLocationState(fixedPick);
       localStorage.setItem('ab_pickup_location', JSON.stringify(fixedPick));
     }
 
     // Resolve clean street/area address via reverse geocode
+    const revision = ++locationRevision.current;
     reverseGeocodeLocation(clampedLive.lat, clampedLive.lng).then(address => {
+      if (locationRevision.current !== revision) return;
       const detailedLoc: DeliveryLocation = {
         address,
         lat: clampedLive.lat,
@@ -363,7 +351,7 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
   const confirmLocations = (dealerCoords?: { lat: number; lng: number }): boolean => {
     const coords = dealerCoords || activeDealerCoords;
     if (coords) {
-      const eligibility = checkDealerEligibility(coords);
+      const eligibility = checkDealerEligibility(coords, activeRadiusKm);
       if (eligibility.eligible) {
         setIsDeliverySelectedState(true);
         localStorage.setItem('ab_delivery_selected', 'true');
@@ -371,7 +359,7 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
         closeMapModal();
         return true;
       } else {
-        setLocationAlert(eligibility.message || 'Locations exceed the 5 km delivery limit.');
+        setLocationAlert(eligibility.message || `Locations exceed the ${activeRadiusKm} km delivery limit.`);
         setIsDeliverySelectedState(false);
         localStorage.setItem('ab_delivery_selected', 'false');
         closeMapModal();
@@ -384,7 +372,7 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const deliveryFee = isDeliverySelected ? 350 : 0;
+
 
   return (
     <DeliveryContext.Provider
@@ -397,7 +385,7 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
         setSameAsDelivery,
         isDeliverySelected,
         setIsDeliverySelected,
-        deliveryFee,
+        activeRadiusKm,
         locationAlert,
         dismissLocationAlert,
         getDistanceToDealer,

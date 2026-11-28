@@ -66,9 +66,9 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
         }}
       >
         <img
-          src="/logo-preloader.png"
+          src="/logo-preloader.webp"
           alt="After Brakes"
-          decoding="sync"
+          decoding="async"
           loading="eager"
           fetchPriority="high"
           className="w-36 h-36 sm:w-44 sm:h-44 md:w-48 md:h-48 max-w-[50vw] max-h-[50vw] object-contain transition-all duration-700"

@@ -1,0 +1,12 @@
+/* Include the brand face in this lazy route's stylesheet so its first paint uses Tillana. */
+@font-face {
+  font-family: 'Dealer Setup Tillana';
+  src: url('../../../public/Tillana-Regular.woff2?inline') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+
+.dealer-setup-wordmark {
+  font-family: 'Dealer Setup Tillana', cursive;
+}

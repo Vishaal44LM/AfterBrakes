@@ -1,10 +1,13 @@
-import { jsPDF } from 'jspdf';
-import html2canvas from 'html2canvas';
+import type { jsPDF } from 'jspdf';
 
 /**
  * Capture an invoice DOM element and export it as a high-resolution, perfectly aligned PDF.
  */
 export async function generateInvoicePdfBlob(element: HTMLElement): Promise<{ pdf: jsPDF; blob: Blob; url: string }> {
+  const [{ jsPDF: Pdf }, { default: html2canvas }] = await Promise.all([
+    import('jspdf'),
+    import('html2canvas'),
+  ]);
   // Capture high-dpi canvas with solid dark background
   const canvas = await html2canvas(element, {
     scale: 2, // 2x retina clarity
@@ -23,7 +26,7 @@ export async function generateInvoicePdfBlob(element: HTMLElement): Promise<{ pd
   const imgData = canvas.toDataURL('image/png', 1.0);
 
   // A4 paper dimensions in mm: 210 x 297
-  const pdf = new jsPDF({
+  const pdf = new Pdf({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',

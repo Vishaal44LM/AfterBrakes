@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import './DealerOnboarding.css';
 import DealerLocationMap from '../../components/dealer/DealerLocationMap';
+import VehiclePhotoPicker from '../../components/dealer/VehiclePhotoPicker';
 import {
   searchDeliveryLocations,
-  reverseGeocodeDetails,
-  resolveAccurateIndianPincode,
-  getUserLiveCoordinates
+  reverseGeocodeDetails
 } from '../../services/deliveryService';
 import {
   saveBusinessAddress,
@@ -22,6 +22,7 @@ import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 import PhoneInput from '../../components/common/PhoneInput';
+import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
@@ -276,6 +277,7 @@ export default function DealerOnboarding() {
 
   // Cars state
   const [totalCarsCount, setTotalCarsCount] = useState<number>(1);
+  const [uploadingVehiclePhotos, setUploadingVehiclePhotos] = useState(false);
   const [currentCarIndex, setCurrentCarIndex] = useState<number>(0);
   const [carsList, setCarsList] = useState<VehicleFormData[]>([{ ...DEFAULT_CAR }]);
 
@@ -494,30 +496,30 @@ export default function DealerOnboarding() {
             },
             (err) => {
               console.warn('Geolocation error / permission denied:', err);
-              resolve(getUserLiveCoordinates());
+              resolve(null);
             },
             { timeout: 7000, enableHighAccuracy: true }
           );
         });
       }
       if (!coords) {
-        coords = getUserLiveCoordinates();
+        throw new Error('Location unavailable');
       }
 
       if (coords) {
         const details = await reverseGeocodeDetails(coords.lat, coords.lng);
-        const cityClean = details.city.replace(/Metropolitan Area/i, '').trim() || 'Chennai';
+        const cityClean = details.city;
         const displayAddress = details.fullAddress || `${coords!.lat.toFixed(4)}, ${coords!.lng.toFixed(4)}`;
 
         setAddressData(prev => ({
           ...prev,
           latitude: coords!.lat,
           longitude: coords!.lng,
-          street: details.street || prev.street,
-          locality: details.locality || prev.locality,
+          street: details.street || details.locality,
+          locality: details.locality,
           city: cityClean,
-          state: details.state || prev.state || 'Tamil Nadu',
-          pincode: details.pincode || prev.pincode,
+          state: details.state,
+          pincode: details.pincode,
           fullAddress: displayAddress
         }));
 
@@ -568,41 +570,11 @@ export default function DealerOnboarding() {
     }
   };
 
-  // Upload vehicle photo or RC document (auto-resizes to WebP or uploads native PDF directly to Supabase)
-  const handleFileUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-    callback: (url: string) => void,
-    folder: 'vehicles' | 'shops' | 'documents' = 'vehicles'
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 25 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 25MB limit. Please choose a smaller file.');
-      return;
-    }
-
-    const validTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-    if (!validTypes.includes(file.type) && !file.name.match(/\.(pdf|png|jpe?g|webp)$/i)) {
-      setErrorMessage('Please upload a valid image or PDF document.');
-      return;
-    }
-
-    try {
-      setErrorMessage('');
-      const publicUrl = await uploadMediaToSupabase(file, folder);
-      callback(publicUrl);
-    } catch (err) {
-      console.warn('Upload error, fallback:', err);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) callback(event.target.result as string);
-      };
-      reader.readAsDataURL(file);
-    } finally {
-      e.target.value = '';
-    }
-  };
+  useEffect(() => {
+    return () => {
+      if (rawShopPhoto) URL.revokeObjectURL(rawShopPhoto);
+    };
+  }, [rawShopPhoto]);
 
   // Handle Shop Photo selection -> opens cropper modal to fit 16:9 frame
   const handleShopPhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -620,15 +592,9 @@ export default function DealerOnboarding() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      if (event.target?.result) {
-        setRawShopPhoto(event.target.result as string);
-        setIsCroppingShopPhoto(true);
-        setErrorMessage('');
-      }
-    };
-    reader.readAsDataURL(file);
+    setRawShopPhoto(URL.createObjectURL(file));
+    setIsCroppingShopPhoto(true);
+    setErrorMessage('');
     e.target.value = '';
   };
 
@@ -708,28 +674,16 @@ export default function DealerOnboarding() {
     }
   };
 
+  const addressLookup = useRef(0);
+
   // Select suggestion from dropdown
   const handleSelectSearchLocation = async (item: { name: string; lat: number; lng: number }) => {
-    const rawParts = typeof item?.name === 'string' ? item.name.split(',').map(p => p.trim()).filter(Boolean) : [];
-
-    // Resolve 100% accurate PIN code
-    const pin = await resolveAccurateIndianPincode(
-      rawParts[1] || '',
-      rawParts[0] || '',
-      '',
-      item?.name || ''
-    );
-
+    const revision = ++addressLookup.current;
+    const details = await reverseGeocodeDetails(item.lat, item.lng);
+    if (revision !== addressLookup.current) return;
     setAddressData(prev => ({
-      ...prev,
-      street: rawParts[0] || prev.street,
-      locality: rawParts[1] || prev.locality,
-      city: rawParts[2] || rawParts[1] || prev.city || 'Chennai',
-      state: prev.state || 'Tamil Nadu',
-      pincode: pin || prev.pincode,
-      fullAddress: item?.name || '',
-      latitude: item.lat,
-      longitude: item.lng
+      ...prev, ...details, street: details.street || details.locality,
+      fullAddress: details.fullAddress || item.name, latitude: item.lat, longitude: item.lng,
     }));
     setSearchQuery(item.name);
     setSearchResults([]);
@@ -756,11 +710,12 @@ export default function DealerOnboarding() {
     if (!addressData.street.trim()) missing.add('street');
     if (!addressData.city.trim()) missing.add('city');
     if (!addressData.state.trim()) missing.add('state');
-    if (!addressData.pincode.trim()) missing.add('pincode');
+    if (!/^[1-9]\d{5}$/.test(addressData.pincode.trim())) missing.add('pincode');
 
     if (missing.size > 0) {
       setInvalidFields(missing);
-      setErrorMessage('Please enter all of the required fields.');
+      setMapAdjustMode(false);
+      setErrorMessage('Confirm the address fields and six-digit PIN code.');
       return;
     }
 
@@ -806,14 +761,17 @@ export default function DealerOnboarding() {
   const handleStep3Next = async () => {
     const missing = new Set<string>();
     if (!identityData.legalName.trim()) missing.add('legalName');
-    if (!identityData.phone.trim()) missing.add('phone');
+    const phone = normalizeIndianPhoneNumber(identityData.phone);
+    if (!phone) missing.add('phone');
     if (!identityData.dlFrontUrl) missing.add('dlFrontUrl');
     if (!identityData.aadhaarFrontUrl) missing.add('aadhaarFrontUrl');
     if (!identityData.consentGiven) missing.add('consentGiven');
 
     if (missing.size > 0) {
       setInvalidFields(missing);
-      setErrorMessage('Please enter all of the required fields.');
+      setErrorMessage(missing.has('phone') && identityData.phone.trim()
+        ? 'Enter a valid 10-digit Indian phone number.'
+        : 'Please enter all of the required fields.');
       return;
     }
 
@@ -821,12 +779,10 @@ export default function DealerOnboarding() {
     setErrorMessage('');
     setIsSubmitting(true);
     try {
-      const res = await submitIdentityVerification({
-        ...identityData,
-        dlFrontUrl: identityData.dlFrontUrl,
-        aadhaarFrontUrl: identityData.aadhaarFrontUrl
-      });
-      localStorage.setItem('ab_dealer_identity', JSON.stringify(identityData));
+      const identity = { ...identityData, phone };
+      const res = await submitIdentityVerification(identity);
+      localStorage.setItem('ab_dealer_identity', JSON.stringify(identity));
+      setIdentityData(identity);
       setOcrFeedback(res);
       setCurrentStep(4);
     } catch (e: any) {
@@ -882,7 +838,7 @@ export default function DealerOnboarding() {
     if (!addressData.street.trim()) missing.add('street');
     if (!addressData.city.trim()) missing.add('city');
     if (!addressData.state.trim()) missing.add('state');
-    if (!addressData.pincode.trim()) missing.add('pincode');
+    if (!/^[1-9]\d{5}$/.test(addressData.pincode.trim())) missing.add('pincode');
     if (!shopPhoto) missing.add('shopPhoto');
 
     if (missing.size > 0) {
@@ -929,6 +885,7 @@ export default function DealerOnboarding() {
 
   // Handle Step 5: Submit / List Vehicle (Car or Bike)
   const handleListVehicle = async () => {
+    if (uploadingVehiclePhotos) return;
     const isBike = activeFleetTab === 'bike' || fleetCategory === 'bikes';
 
     if (isBike) {
@@ -1135,8 +1092,7 @@ export default function DealerOnboarding() {
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
                 Set up your{' '}
                 <span
-                  className="font-tillana font-normal tracking-normal text-[1.14em] text-white inline-block align-baseline ml-2"
-                  style={{ fontFamily: "'Tillana', cursive", fontWeight: 400 }}
+                  className="dealer-setup-wordmark font-normal tracking-normal text-[1.14em] text-white inline-block align-baseline ml-2"
                 >
                   After<span className="ml-[3.5px]">Brakes</span>
                 </span>{' '}
@@ -1156,6 +1112,7 @@ export default function DealerOnboarding() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => {
+                    addressLookup.current++;
                     setSearchQuery(e.target.value);
                     clearInvalidField('location');
                     if (isAddressSelected) setIsAddressSelected(false);
@@ -1415,24 +1372,24 @@ export default function DealerOnboarding() {
                 </div>
 
                 <DealerLocationMap
+                  onResolving={setIsSubmitting}
                   initialLat={addressData.latitude}
                   initialLng={addressData.longitude}
                   addressString={addressData.fullAddress}
                   onLocationChange={(lat, lng, addressInfo) => {
-                    const fullAddr = typeof addressInfo === 'string'
-                      ? addressInfo
-                      : (addressInfo?.fullAddress || addressInfo?.displayName || '');
                     setAddressData(prev => ({
-                      ...prev,
-                      latitude: lat,
-                      longitude: lng,
-                      fullAddress: fullAddr || prev.fullAddress
+                      ...prev, latitude: lat, longitude: lng,
+                      pincode: addressInfo?.pincode || '',
+                      ...(addressInfo && {
+                        ...addressInfo,
+                        street: addressInfo.street || prev.street,
+                      }),
                     }));
                   }}
                 />
 
                 <div className="bg-[#111111] p-3 rounded-xl border border-gray-800 text-[11px] text-gray-400">
-                  <span className="font-semibold text-white">Tip:</span> Moving the pin updates the pick-up center for renters and allows our optional ₹350 delivery eligibility to be accurately calculated.
+                  <span className="font-semibold text-white">Tip:</span> Moving the pin updates the pick-up center for renters and sets the center of your delivery radius.
                 </div>
               </div>
             )}
@@ -1467,19 +1424,17 @@ export default function DealerOnboarding() {
               </div>
 
               <div>
-                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number *</label>
-                <div className={`rounded-xl transition-colors ${invalidFields.has('phone') ? 'border border-red-500/80 ring-1 ring-red-500/30' : ''
-                  }`}>
-                  <PhoneInput
-                    value={identityData.phone}
-                    onChange={(val) => {
-                      setIdentityData({ ...identityData, phone: val });
-                      clearInvalidField('phone');
-                    }}
-                    inputClassName="bg-[#1A1A1A] border-gray-700/80"
-                    buttonClassName="bg-[#1A1A1A] border-gray-700/80"
-                  />
-                </div>
+                <label htmlFor="dealer-phone" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number *</label>
+                <PhoneInput
+                  id="dealer-phone"
+                  value={identityData.phone}
+                  onChange={(val) => {
+                    setIdentityData({ ...identityData, phone: val });
+                    clearInvalidField('phone');
+                  }}
+                  inputClassName="bg-[#1A1A1A] border-gray-700/80"
+                  hasError={invalidFields.has('phone')}
+                />
               </div>
             </div>
 
@@ -1668,7 +1623,7 @@ export default function DealerOnboarding() {
             {shopPhoto ? (
               <div className="space-y-3">
                 <div className="relative aspect-video rounded-2xl overflow-hidden border border-gray-700 shadow-xl bg-gray-900">
-                  <img src={shopPhoto} alt="Shop Premises" className="w-full h-full object-cover" />
+                  <img src={shopPhoto} alt="Shop Premises" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                   <div className="absolute top-3 right-3 flex items-center gap-2">
                     <button
                       type="button"
@@ -1877,48 +1832,19 @@ export default function DealerOnboarding() {
                       <h1 className="text-2xl font-bold text-white tracking-tight">Vehicle details & photos</h1>
                     </div>
 
-                    {/* Bike Photos Carousel */}
-                    <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('bikePhotos') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'}`}>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-white">Vehicle Photos * ({currentBike.photos.length}/10)</span>
-                        <span className="text-[10px] text-gray-400">4+ recommended</span>
-                      </div>
-
-                      <div className="flex gap-2 overflow-x-auto pb-2">
-                        {currentBike.photos.map((p, idx) => (
-                          <div key={idx} className="relative w-24 h-20 rounded-xl overflow-hidden shrink-0 border border-gray-700">
-                            <img src={p} alt="Bike" className="w-full h-full object-cover" />
-                            <button
-                              type="button"
-                              onClick={() => updateCurrentBike({ photos: currentBike.photos.filter((_, i) => i !== idx) })}
-                              className="absolute top-1 right-1 bg-black/80 hover:bg-black rounded-full w-5 h-5 flex items-center justify-center text-[10px] text-white"
-                              title="Remove photo"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))}
-
-                        {currentBike.photos.length < 10 && (
-                          <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
-                            <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <line x1="12" y1="5" x2="12" y2="19" />
-                              <line x1="5" y1="12" x2="19" y2="12" />
-                            </svg>
-                            <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => handleFileUpload(e, (url) => {
-                                updateCurrentBike({ photos: [...currentBike.photos, url] });
-                                clearInvalidField('bikePhotos');
-                              })}
-                              className="hidden"
-                            />
-                          </label>
-                        )}
-                      </div>
-                    </div>
+                    <VehiclePhotoPicker
+                      key={`bike-${currentBikeIndex}`}
+                      photos={currentBike.photos}
+                      invalid={invalidFields.has('bikePhotos')}
+                      onBusyChange={setUploadingVehiclePhotos}
+                      onRemove={index => updateCurrentBike({ photos: currentBike.photos.filter((_, photoIndex) => photoIndex !== index) })}
+                      onUpload={urls => {
+                        setBikesList(previous => previous.map((item, index) => index === currentBikeIndex
+                          ? { ...item, photos: [...item.photos, ...urls].slice(0, 10) }
+                          : item));
+                        clearInvalidField('bikePhotos');
+                      }}
+                    />
 
                     {/* Bike Specifications */}
                     <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
@@ -2319,48 +2245,19 @@ export default function DealerOnboarding() {
                       <h1 className="text-2xl font-bold text-white tracking-tight">Vehicle details & photos</h1>
                     </div>
 
-                    {/* Photos Upload Carousel / List */}
-                    <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('carPhotos') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'}`}>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-white">Vehicle Photos * ({currentCar.photos.length}/10)</span>
-                        <span className="text-[10px] text-gray-400">4+ recommended</span>
-                      </div>
-
-                      <div className="flex gap-2 overflow-x-auto pb-2">
-                        {currentCar.photos.map((p, idx) => (
-                          <div key={idx} className="relative w-24 h-20 rounded-xl overflow-hidden shrink-0 border border-gray-700">
-                            <img src={p} alt="Car" className="w-full h-full object-cover" />
-                            <button
-                              type="button"
-                              onClick={() => updateCurrentCar({ photos: currentCar.photos.filter((_, i) => i !== idx) })}
-                              className="absolute top-1 right-1 bg-black/80 hover:bg-black rounded-full w-5 h-5 flex items-center justify-center text-[10px] text-white"
-                              title="Remove photo"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))}
-
-                        {currentCar.photos.length < 10 && (
-                          <label className="w-24 h-20 rounded-xl border-2 border-dashed border-gray-700 hover:border-[#2B5CE0] flex flex-col items-center justify-center cursor-pointer shrink-0 bg-[#181818] transition-colors">
-                            <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <line x1="12" y1="5" x2="12" y2="19" />
-                              <line x1="5" y1="12" x2="19" y2="12" />
-                            </svg>
-                            <span className="text-[9px] text-gray-400 mt-1 font-semibold">Add Photo</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => handleFileUpload(e, (url) => {
-                                updateCurrentCar({ photos: [...currentCar.photos, url] });
-                                clearInvalidField('carPhotos');
-                              })}
-                              className="hidden"
-                            />
-                          </label>
-                        )}
-                      </div>
-                    </div>
+                    <VehiclePhotoPicker
+                      key={`car-${currentCarIndex}`}
+                      photos={currentCar.photos}
+                      invalid={invalidFields.has('carPhotos')}
+                      onBusyChange={setUploadingVehiclePhotos}
+                      onRemove={index => updateCurrentCar({ photos: currentCar.photos.filter((_, photoIndex) => photoIndex !== index) })}
+                      onUpload={urls => {
+                        setCarsList(previous => previous.map((item, index) => index === currentCarIndex
+                          ? { ...item, photos: [...item.photos, ...urls].slice(0, 10) }
+                          : item));
+                        clearInvalidField('carPhotos');
+                      }}
+                    />
 
                     {/* Car Vehicle Specifications */}
                     <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
@@ -3016,7 +2913,7 @@ export default function DealerOnboarding() {
             {currentStep === 5 && !isEditMode && (
               <button
                 type="button"
-                disabled={isSubmitting || (!isFleetSelected && !fleetCategory)}
+                disabled={isSubmitting || uploadingVehiclePhotos || (!isFleetSelected && !fleetCategory)}
                 onClick={() => {
                   if (!isFleetSelected) {
                     if (!fleetCategory) return;
@@ -3031,7 +2928,9 @@ export default function DealerOnboarding() {
                 }}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >
-                {isSubmitting
+                {uploadingVehiclePhotos
+                  ? 'Uploading photos…'
+                  : isSubmitting
                   ? 'Listing...'
                   : !isFleetSelected
                     ? 'Continue'
@@ -3061,8 +2960,8 @@ export default function DealerOnboarding() {
               <p className="text-gray-400 leading-relaxed">After Brakes charges a strict 0% platform fee on dealer bookings. You keep 100% of your listed daily vehicle price.</p>
             </div>
             <div>
-              <p className="font-bold text-white mb-0.5">How does the ₹350 delivery fee work?</p>
-              <p className="text-gray-400 leading-relaxed">The ₹350 fee is an optional doorstep service paid by customers within 5 km. It does not affect your daily car price.</p>
+              <p className="font-bold text-white mb-0.5">How does the delivery fee work?</p>
+              <p className="text-gray-400 leading-relaxed">Cars offer delivery within 5 km for ₹350. Bikes can offer it within 2 km for ₹99 on rentals of at least 24 hours.</p>
             </div>
           </div>
           <button
@@ -3083,8 +2982,9 @@ export default function DealerOnboarding() {
     onCropComplete={async (cropped) => {
       setShopPhoto(cropped);
       setIsCroppingShopPhoto(false);
+      setRawShopPhoto('');
       try {
-        const publicUrl = await uploadMediaToSupabase(cropped, 'shops');
+        const publicUrl = await uploadMediaToSupabase(cropped, 'shops', { maxDimension: 1152, quality: 0.8 });
         setShopPhoto(publicUrl);
         localStorage.setItem('ab_dealer_shop_photo', publicUrl);
       } catch {
@@ -3093,6 +2993,7 @@ export default function DealerOnboarding() {
     }}
     onCancel={() => {
       setIsCroppingShopPhoto(false);
+      setRawShopPhoto('');
     }}
   />
     </div >
