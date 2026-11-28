@@ -75,6 +75,7 @@ export interface VehicleListing {
   hourlyRates?: Record<number, number>;
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
+  unavailableDates?: import('../utils/dateUtils').UnavailableDates | null;
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;

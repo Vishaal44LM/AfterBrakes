@@ -2,6 +2,7 @@ import { useState } from 'react';
 import CatalogPhoto from '../common/CatalogPhoto';
 import { Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useWishlist } from '../../context/WishlistContext';
+import { unavailableForRental } from '../../utils/dateUtils';
 import BookedDates from './BookedDates';
 
 export interface Car {
@@ -36,6 +37,7 @@ export interface Car {
   sanitizationPolicy?: string;
   isBooked?: boolean;
   bookedDates?: { startDate: string; endDate: string; startTime?: string; endTime?: string }[];
+  unavailableDates?: import('../../utils/dateUtils').UnavailableDates | null;
   availabilityStatus?: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
   deliveryOption?: 'self_pickup' | 'delivery_and_pickup';
   airConditioning?: 'Yes' | 'No' | string;
@@ -84,7 +86,7 @@ export default function CarCard({
     setCurrentImage(prev => (prev === photos.length - 1 ? 0 : prev + 1));
   };
 
-  if (car.availabilityStatus === 'MAINTENANCE' || car.availabilityStatus === 'NOT_AVAILABLE') {
+  if (unavailableForRental(car)) {
     return null;
   }
 

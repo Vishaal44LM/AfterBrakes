@@ -75,6 +75,7 @@ function buildPreview(scope: PreviewScope, profile: PreviewProfile, vehicles?: V
       pricePerDay: Number(vehicle.pricePerDay) || 0,
       discountedPrice: Number(vehicle.discountedPrice) || undefined,
       depositAmount: Number(vehicle.depositAmount) || undefined,
+      unavailableDates: vehicle.unavailableDates,
       availabilityStatus: vehicle.availabilityStatus,
       deliveryOption: vehicle.deliveryOption || 'delivery_and_pickup',
       photos: vehicle.photos ?? [],

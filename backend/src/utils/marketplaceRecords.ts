@@ -76,6 +76,26 @@ export async function writeMarketplaceChanges(changes: MarketplaceChange[]) {
   });
 }
 
+export async function updateMarketplaceVehicle<V extends object, B>(
+  vehicleId: string,
+  apply: (vehicle: V | undefined, bookings: B[]) => { vehicle?: V; status?: number; message?: string },
+) {
+  await ensureTable();
+  return prisma.$transaction(async db => {
+    // Serialize schedule edits with checkout for this vehicle.
+    await db.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${vehicleId}))::text`;
+    const rows = await db.$queryRaw<{ scope: string; data: object }[]>`SELECT scope, data FROM "MarketplaceRecord"
+      WHERE (scope = 'vehicle' AND id = ${vehicleId}) OR (scope = 'booking' AND data->>'vehicleId' = ${vehicleId})`;
+    const result = apply(rows.find(row => row.scope === 'vehicle')?.data as V | undefined,
+      rows.filter(row => row.scope === 'booking').map(row => row.data as B));
+    if (result.vehicle) {
+      await db.$executeRaw`UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.vehicle)}::jsonb
+        WHERE scope = 'vehicle' AND id = ${vehicleId}`;
+    }
+    return result;
+  });
+}
+
 export async function reserveMarketplaceVehicle<T extends { id: string }>(
   vehicleId: string,
   bookingId: string,

@@ -5,6 +5,7 @@ import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
 import { useWishlist } from '../../context/WishlistContext';
 import { getDealerShopMapUrl } from '../../utils/maps';
+import { describeUnavailableDates } from '../../utils/dateUtils';
 import BookedDates from './BookedDates';
 import { EAGER_LISTING_PHOTOS, LISTING_PHOTO_WIDTH } from '../../utils/imagePreload';
 
@@ -169,8 +170,8 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
                 <div className="p-3 flex-1 flex flex-col justify-between">
                   <div>
                     <h3 className="font-bold text-[15px] text-white leading-tight mb-0.5">{car.manufacturer} {car.model}</h3>
-                    {preview && car.availabilityStatus && (
-                      <p className="mb-1 text-xs font-medium text-gray-300">{availabilityLabels[car.availabilityStatus]}</p>
+                    {preview && car.availabilityStatus && !describeUnavailableDates(car.availabilityStatus, car.unavailableDates) && (
+                      <p className="mb-1 text-xs font-medium text-gray-300">{car.unavailableDates ? 'Available' : availabilityLabels[car.availabilityStatus]}</p>
                     )}
                     <p className="text-[11px] text-gray-400 mb-1">
                       {car.year} • {car.fuelType} • {car.transmission}{car.vehicleType !== 'bike' ? ` • ${(car.hasAc !== false && car.airConditioning !== 'No') ? 'AC' : 'Non-AC'}` : ''}

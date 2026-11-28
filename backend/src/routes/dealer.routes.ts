@@ -8,7 +8,7 @@ import { processDocumentOCR, validateDLNumber, validateAadhaarNumber } from '../
 import { sendInvoiceEmail } from '../utils/email';
 import { addCashfreeBeneficiary } from '../services/cashfreePayout.service';
 import { createCashfreePGOrder } from '../services/cashfreePG.service';
-import { deleteWishlistRecords, readLegacyMarketplaceRecords, readMarketplaceRecords, readWishlistRecords, reserveMarketplaceVehicle, seedMarketplaceRecords, usesMarketplaceDatabase, writeMarketplaceChanges } from '../utils/marketplaceRecords';
+import { deleteWishlistRecords, readLegacyMarketplaceRecords, readMarketplaceRecords, readWishlistRecords, updateMarketplaceVehicle, reserveMarketplaceVehicle, seedMarketplaceRecords, usesMarketplaceDatabase, writeMarketplaceChanges } from '../utils/marketplaceRecords';
 import type { MarketplaceChange, MarketplaceRecord } from '../utils/marketplaceRecords';
 import { rentalBoundary, rentalDatesOverlap } from '../utils/rentalDates';
 import type { RentalDates } from '../utils/rentalDates';
@@ -88,6 +88,7 @@ export interface InMemoryVehicle {
   hourlyRates?: Record<number, number>;
   photos: string[];
   listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
+  unavailableDates?: { startDate: string; endDate: string } | null;
   availabilityStatus: 'AVAILABLE' | 'BOOKED' | 'MAINTENANCE' | 'NOT_AVAILABLE';
   airConditioning?: 'Yes' | 'No' | string;
   hasAc?: boolean;
@@ -315,9 +316,21 @@ function isPublishedVehicle(vehicle: InMemoryVehicle) {
     && String(vehicle.availabilityStatus || '').toUpperCase() !== 'UNLISTED';
 }
 
-function canListVehicle(vehicle: InMemoryVehicle) {
-  return isPublishedVehicle(vehicle)
-    && !['MAINTENANCE', 'NOT_AVAILABLE'].includes(String(vehicle.availabilityStatus || '').toUpperCase());
+function isRestricted(status?: string) {
+  return status === 'MAINTENANCE' || status === 'NOT_AVAILABLE';
+}
+
+function validUnavailableDates(value: any): value is Pick<RentalDates, 'startDate' | 'endDate'> {
+  return value && [value.startDate, value.endDate].every(date =>
+    typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(rentalBoundary(date)))
+    && value.startDate <= value.endDate;
+}
+
+function canListVehicle(vehicle: InMemoryVehicle, dates?: RentalDates) {
+  if (!isPublishedVehicle(vehicle)) return false;
+  if (!isRestricted(vehicle.availabilityStatus)) return true;
+  if (!validUnavailableDates(vehicle.unavailableDates)) return false;
+  return !dates?.startDate || !rentalDatesOverlap(vehicle.unavailableDates, { ...dates, endDate: dates.endDate || dates.startDate });
 }
 
 function vehicleAvailability(vehicleId: string, dates: RentalDates) {
@@ -1505,6 +1518,8 @@ router.post('/vehicles/recover', authenticateDealerUser, async (req: Request, re
         && (/^https:\/\//.test(photo) || /^data:image\/(jpeg|png|webp);base64,/.test(photo))).slice(0, 10) : [],
       listingStatus: 'APPROVED',
       availabilityStatus: item.availabilityStatus === 'MAINTENANCE' || item.availabilityStatus === 'NOT_AVAILABLE' ? item.availabilityStatus : 'AVAILABLE',
+      unavailableDates: isRestricted(item.availabilityStatus) && validUnavailableDates(item.unavailableDates)
+        ? { startDate: item.unavailableDates.startDate, endDate: item.unavailableDates.endDate } : null,
       deliveryOption: item.deliveryOption === 'self_pickup' ? 'self_pickup' : 'delivery_and_pickup',
       hasAc: item.hasAc !== false && item.airConditioning !== 'No',
       createdAt: now,
@@ -1549,22 +1564,50 @@ router.put('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Re
     });
   }
 
-  const updated: InMemoryVehicle = {
-    ...vehicle,
-    ...updates,
-    id: vehicle.id,
-    dealerId: vehicle.dealerId,
-    updatedAt: new Date().toISOString()
+  const changesAvailability = 'availabilityStatus' in updates || 'unavailableDates' in updates;
+  const apply = (current: InMemoryVehicle | undefined, bookings: InMemoryBooking[]) => {
+    if (!current || current.dealerId !== vehicle.dealerId) return { status: 404, message: 'Vehicle not found.' };
+    const status = 'availabilityStatus' in updates ? updates.availabilityStatus : current.availabilityStatus;
+    let range = current.unavailableDates ?? null;
+    if (changesAvailability) {
+      if (!['AVAILABLE', 'MAINTENANCE', 'NOT_AVAILABLE', 'BOOKED'].includes(status)) {
+        return { status: 400, message: 'Select a valid availability status.' };
+      }
+      if (isRestricted(status)) {
+        if (!validUnavailableDates(updates.unavailableDates)) {
+          return { status: 400, message: 'Select a valid From and To date.' };
+        }
+        range = { startDate: updates.unavailableDates.startDate, endDate: updates.unavailableDates.endDate };
+        if (bookings.some(booking => !['CANCELLED', 'COMPLETED'].includes(booking.status) && rentalDatesOverlap(range!, booking))) {
+          return { status: 409, message: 'An existing booking overlaps these dates. Choose another range.' };
+        }
+      } else {
+        range = null;
+      }
+    }
+    const updated: InMemoryVehicle = { ...current, ...updates, availabilityStatus: status, unavailableDates: range,
+      id: current.id, dealerId: current.dealerId, updatedAt: new Date().toISOString() };
+    return { vehicle: updated };
   };
 
-  memoryVehicles.set(vehicleId, updated);
-  await saveStoreToDisk();
-
-  return res.json({
-    success: true,
-    message: 'Vehicle listing updated successfully.',
-    vehicle: updated
-  });
+  try {
+    const result = usesMarketplaceDatabase
+      ? await updateMarketplaceVehicle<InMemoryVehicle, InMemoryBooking>(vehicleId, apply)
+      : apply(vehicle, Array.from(memoryBookings.values()).filter(booking => booking.vehicleId === vehicleId));
+    if (!result.vehicle) return res.status(result.status ?? 409).json({ success: false, message: result.message });
+    memoryVehicles.set(vehicleId, result.vehicle);
+    version++;
+    if (usesMarketplaceDatabase) {
+      const record = { scope: 'vehicle' as const, id: vehicleId, data: result.vehicle };
+      persisted.set(recordKey(record), { record, json: JSON.stringify(result.vehicle) });
+      setImmediate(writeLocalStore);
+    } else {
+      writeLocalStore();
+    }
+    return res.json({ success: true, message: 'Vehicle listing updated successfully.', vehicle: result.vehicle });
+  } catch {
+    return res.status(503).json({ success: false, message: 'Could not save the listing. Please try again.' });
+  }
 });
 
 /**
@@ -2143,8 +2186,8 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
   const decide = (bookings: InMemoryBooking[], currentVehicle: InMemoryVehicle | undefined) => {
     const existing = bookings.find(booking => booking.id === id);
     if (existing) return existing.vehicleId === vehicleId && isCustomerBooking(existing, userId, email) ? { booking: existing } : { error: 'Booking reference already exists.' };
-    if (!currentVehicle || currentVehicle.dealerId !== dealerId || dealer?.applicationStatus !== 'APPROVED' || !canListVehicle(currentVehicle)) {
-      return { error: 'This vehicle is no longer available.' };
+    if (!currentVehicle || currentVehicle.dealerId !== dealerId || dealer?.applicationStatus !== 'APPROVED' || !canListVehicle(currentVehicle, dates)) {
+      return { error: 'This vehicle is unavailable for the selected dates.' };
     }
     const closedDates = dealer?.closedDates ?? [];
     if (closedDates.some(day => day.slice(0, 10) >= startDate.slice(0, 10) && day.slice(0, 10) <= endDate.slice(0, 10))) {
@@ -2440,6 +2483,7 @@ function toCustomerVehicle(v: InMemoryVehicle, dealer: InMemoryDealer, dates: Re
     rcNumber: v.rcNumber || '',
     plateNumber: v.rcNumber || '',
     availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+    unavailableDates: v.unavailableDates ?? null,
     deliveryOption: v.deliveryOption || 'delivery_and_pickup',
     isSanitized: v.isSanitized ?? true,
     sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
@@ -2562,14 +2606,14 @@ router.get('/search', async (req: Request, res: Response) => {
     // Only approved dealers or dealers with vehicles
     const allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
 
-    const approvedCars = allCars.filter(canListVehicle);
-    if (approvedCars.length === 0) continue;
     const dates = {
       startDate: String(startDate),
       endDate: String(endDate),
       startTime: typeof startTime === 'string' ? startTime : undefined,
       endTime: typeof endTime === 'string' ? endTime : undefined,
     };
+    const approvedCars = allCars.filter(vehicle => canListVehicle(vehicle, dates));
+    if (approvedCars.length === 0) continue;
     const mappedCars = approvedCars.map(vehicle => toCustomerVehicle(vehicle, dealer, dates));
 
     // Keep all approved cars visible, with accurate isBooked and availability dates
@@ -2784,7 +2828,10 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
           ...v,
           dealerId: v.dealerId || dealerId,
           listingStatus: v.listingStatus || 'APPROVED',
-          availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+          availabilityStatus: memoryVehicles.get(v.id)?.availabilityStatus ?? v.availabilityStatus ?? 'AVAILABLE',
+          unavailableDates: memoryVehicles.has(v.id) ? memoryVehicles.get(v.id)?.unavailableDates
+            : isRestricted(v.availabilityStatus) && validUnavailableDates(v.unavailableDates)
+              ? { startDate: v.unavailableDates.startDate, endDate: v.unavailableDates.endDate } : null,
           pricePerDay: Number(v.pricePerDay) || 2500,
           discountedPrice: v.discountedPrice !== undefined && Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined,
           depositAmount: v.depositAmount !== undefined ? Number(v.depositAmount) : 0,
@@ -2839,7 +2886,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
       const allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
 
       const approvedCars = allCars
-        .filter(canListVehicle)
+        .filter(vehicle => canListVehicle(vehicle, dates))
         .map(v => {
           return {
             id: v.id,
@@ -2857,6 +2904,7 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
             rcNumber: v.rcNumber || '',
             plateNumber: v.rcNumber || '',
             availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+            unavailableDates: v.unavailableDates ?? null,
             deliveryOption: v.deliveryOption || 'delivery_and_pickup',
             isSanitized: v.isSanitized ?? true,
             sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',

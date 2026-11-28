@@ -83,3 +83,22 @@ export function rentalDatesOverlap(first: RentalDates, second: RentalDates): boo
   return rentalBoundary(first.startDate, hasTimes ? first.startTime : undefined) < rentalBoundary(second.endDate, hasTimes ? second.endTime : undefined, true)
     && rentalBoundary(second.startDate, hasTimes ? second.startTime : undefined) < rentalBoundary(first.endDate, hasTimes ? first.endTime : undefined, true);
 }
+
+export type UnavailableDates = Pick<RentalDates, 'startDate' | 'endDate'>;
+
+export function isRestrictedStatus(status?: string) {
+  return status === 'MAINTENANCE' || status === 'NOT_AVAILABLE';
+}
+
+export function unavailableForRental(vehicle: { availabilityStatus?: string; unavailableDates?: UnavailableDates | null }, dates?: RentalDates) {
+  if (!isRestrictedStatus(vehicle.availabilityStatus)) return false;
+  if (!vehicle.unavailableDates) return true;
+  return Boolean(dates?.startDate && rentalDatesOverlap(vehicle.unavailableDates, { ...dates, endDate: dates.endDate || dates.startDate }));
+}
+
+export function describeUnavailableDates(status?: string, range?: UnavailableDates | null) {
+  if (!range || !isRestrictedStatus(status) || rentalBoundary(range.endDate, undefined, true) <= Date.now()) return '';
+  const reason = status === 'MAINTENANCE' ? 'Under maintenance' : 'Not available';
+  const start = formatDateDDMMYYYY(range.startDate);
+  return range.startDate === range.endDate ? `${reason} on ${start}` : `${reason} from ${start} to ${formatDateDDMMYYYY(range.endDate)}`;
+}

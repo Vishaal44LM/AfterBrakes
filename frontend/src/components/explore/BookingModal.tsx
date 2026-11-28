@@ -7,7 +7,7 @@ import { useDelivery } from '../../context/DeliveryContext';
 import { validateDeliveryEligibility, formatCrispArea } from '../../services/deliveryService';
 import DeliveryMap from './DeliveryMap';
 import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pricing';
-import { formatDateDDMMYYYY, rentalDatesOverlap } from '../../utils/dateUtils';
+import { formatDateDDMMYYYY, rentalDatesOverlap, unavailableForRental } from '../../utils/dateUtils';
 import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
@@ -318,6 +318,7 @@ export default function BookingModal({
   const estimatedTotal = rentalPrice + deliveryFee;
 
   const selectedDates = { startDate, endDate: endDate || startDate, startTime: pickupTime, endTime: returnTime };
+  const unavailable = unavailableForRental(car, selectedDates);
   const bookingConflict = car.bookedDates?.some(dates => rentalDatesOverlap(selectedDates, dates)) ?? false;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -339,6 +340,10 @@ export default function BookingModal({
       return;
     }
 
+    if (unavailable) {
+      setErrorMessage('This vehicle is unavailable during the selected dates.');
+      return;
+    }
     if (bookingConflict) {
       setErrorMessage('This vehicle is booked during the selected time. Choose another time or date.');
       return;
@@ -890,10 +895,10 @@ export default function BookingModal({
           <button 
             type="submit"
             form="booking-form"
-            disabled={bookingConflict || isContinuing || isDlVerifying || isAadhaarVerifying || !depositConsent}
+            disabled={unavailable || bookingConflict || isContinuing || isDlVerifying || isAadhaarVerifying || !depositConsent}
             className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed font-sans"
           >
-            {bookingConflict ? 'Selected time is booked' : isContinuing ? 'Opening booking review…' : 'Continue to Payment'}
+            {unavailable ? 'Selected dates are unavailable' : bookingConflict ? 'Selected time is booked' : isContinuing ? 'Opening booking review…' : 'Continue to Payment'}
           </button>
         </div>
       </div>

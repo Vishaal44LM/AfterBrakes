@@ -25,7 +25,7 @@ import {
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
-import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
+import { describeUnavailableDates, formatDateDDMMYYYY, formatBookingId, isRestrictedStatus, type UnavailableDates } from '../../utils/dateUtils';
 import { 
   getDealerProfile, 
   getDealerVehicles,
@@ -164,6 +164,28 @@ function PinchZoomImage({ src, alt }: { src: string; alt: string }) {
 
 const WARM_LISTING_COUNT = 3;
 
+const emptyRange: UnavailableDates = { startDate: '', endDate: '' };
+
+function validRange(range: UnavailableDates) {
+  return Boolean(range.startDate && range.endDate && range.endDate >= range.startDate);
+}
+
+function AvailabilityDateFields({ range, onChange }: { range: UnavailableDates; onChange: (range: UnavailableDates) => void }) {
+  const inputClass = "mt-1 w-full min-w-0 rounded-lg border border-gray-700 bg-[#111111] p-2 text-white [color-scheme:dark]";
+  return (
+    <div className="grid grid-cols-2 gap-2 text-xs text-gray-300">
+      <label className="min-w-0">From
+        <input className={inputClass} type="date" required value={range.startDate}
+          onChange={event => onChange({ ...range, startDate: event.target.value })} />
+      </label>
+      <label className="min-w-0">To (inclusive)
+        <input className={inputClass} type="date" required min={range.startDate} value={range.endDate}
+          onChange={event => onChange({ ...range, endDate: event.target.value })} />
+      </label>
+    </div>
+  );
+}
+
 // Vehicle Listing Card with multi-image carousel and clean white text
 function DealerVehicleCard({
   vehicle,
@@ -182,10 +204,17 @@ function DealerVehicleCard({
   onViewDetails?: (v: VehicleListing) => void;
   onEdit: (v: VehicleListing) => void;
   onDelete: (v: VehicleListing) => void;
-  onUpdateAvailability: (v: VehicleListing, status: VehicleListing['availabilityStatus']) => void;
+  onUpdateAvailability: (v: VehicleListing, status: VehicleListing['availabilityStatus'], dates?: UnavailableDates) => Promise<boolean>;
   onUpdateDeliveryOption: (v: VehicleListing, option: 'self_pickup' | 'delivery_and_pickup') => void;
 }) {
-  const availability = pendingAvailability ?? vehicle.availabilityStatus;
+  const schedule = describeUnavailableDates(vehicle.availabilityStatus, vehicle.unavailableDates);
+  const availability = pendingAvailability ?? (vehicle.unavailableDates && !schedule ? 'AVAILABLE' : vehicle.availabilityStatus);
+  const [rangeStatus, setRangeStatus] = useState<'MAINTENANCE' | 'NOT_AVAILABLE' | null>(null);
+  const [range, setRange] = useState<UnavailableDates>(emptyRange);
+  const editRange = (status: 'MAINTENANCE' | 'NOT_AVAILABLE') => {
+    setRangeStatus(status);
+    setRange(vehicle.unavailableDates ?? emptyRange);
+  };
   const [photoIdx, setPhotoIdx] = useState(0);
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -303,7 +332,8 @@ function DealerVehicleCard({
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onUpdateAvailability(vehicle, 'AVAILABLE');
+                          setRangeStatus(null);
+                          void onUpdateAvailability(vehicle, 'AVAILABLE');
                           setShowMenu(false);
                         }}
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-white cursor-pointer"
@@ -316,7 +346,7 @@ function DealerVehicleCard({
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onUpdateAvailability(vehicle, 'MAINTENANCE');
+                          editRange('MAINTENANCE');
                           setShowMenu(false);
                         }}
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-gray-300 hover:text-white cursor-pointer"
@@ -329,7 +359,7 @@ function DealerVehicleCard({
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onUpdateAvailability(vehicle, 'NOT_AVAILABLE');
+                          editRange('NOT_AVAILABLE');
                           setShowMenu(false);
                         }}
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] text-gray-300 hover:text-white"
@@ -380,6 +410,18 @@ function DealerVehicleCard({
           </div>
         </div>
       </div>
+      {schedule && <p className="text-xs text-amber-300">{schedule}</p>}
+      {rangeStatus && (
+        <fieldset disabled={Boolean(pendingAvailability)} className="space-y-2 rounded-xl border border-gray-700 p-3">
+          <legend className="px-1 text-xs font-semibold text-white">{rangeStatus === 'MAINTENANCE' ? 'Under maintenance' : 'Not available'}</legend>
+          <AvailabilityDateFields range={range} onChange={setRange} />
+          <div className="flex justify-end gap-3 text-xs">
+            <button type="button" onClick={() => setRangeStatus(null)}>Cancel</button>
+            <button type="button" disabled={!validRange(range)} className="rounded-lg bg-[#2B5CE0] px-3 py-2 text-white disabled:opacity-50"
+              onClick={async () => { if (await onUpdateAvailability(vehicle, rangeStatus, range)) setRangeStatus(null); }}>Save dates</button>
+          </div>
+        </fieldset>
+      )}
       {availabilityError && <p role="alert" className="text-xs text-red-300">{availabilityError}</p>}
 
       {/* Handover Service Option Toggle (Cars only — not needed for bikes) */}
@@ -597,6 +639,7 @@ export default function DealerDashboard() {
   const [editPrice, setEditPrice] = useState<number>(0);
   const [editDiscountedPrice, setEditDiscountedPrice] = useState<number>(0);
   const [editDepositAmount, setEditDepositAmount] = useState<number>(0);
+  const [editRange, setEditRange] = useState<UnavailableDates>(emptyRange);
   const [editAvailability, setEditAvailability] = useState<VehicleListing['availabilityStatus']>('AVAILABLE');
   const [editListingStatus, setEditListingStatus] = useState<string>('APPROVED');
   const [editIsSanitized, setEditIsSanitized] = useState<boolean>(true);
@@ -789,7 +832,8 @@ export default function DealerDashboard() {
     setEditPrice(v.pricePerDay || 0);
     setEditDiscountedPrice(v.discountedPrice || 0);
     setEditDepositAmount(v.depositAmount || 0);
-    setEditAvailability(v.availabilityStatus || 'AVAILABLE');
+    setEditAvailability(v.unavailableDates && !describeUnavailableDates(v.availabilityStatus, v.unavailableDates) ? 'AVAILABLE' : v.availabilityStatus || 'AVAILABLE');
+    setEditRange(v.unavailableDates ?? emptyRange);
     setEditListingStatus(v.listingStatus || 'APPROVED');
     setEditIsSanitized(v.isSanitized ?? true);
     setEditMileagePolicy(v.mileagePolicy || 'unlimited');
@@ -825,6 +869,7 @@ export default function DealerDashboard() {
         depositAmount: Number(editDepositAmount) || 0,
         hourlyRates: editHourlyRates,
         availabilityStatus: editAvailability,
+        unavailableDates: isRestrictedStatus(editAvailability) ? editRange : null,
         listingStatus: editListingStatus as any,
         isSanitized: editIsSanitized,
         mileagePolicy: editMileagePolicy,
@@ -841,25 +886,28 @@ export default function DealerDashboard() {
       setEditingVehicle(null);
     } catch (e) {
       console.error('Save vehicle edit error', e);
-      alert('Could not save the listing. Please try again.');
+      alert((axios.isAxiosError(e) && e.response?.data?.message) || 'Could not save the listing. Please try again.');
     }
   };
 
-  const handleUpdateAvailability = async (vehicle: VehicleListing, status: VehicleListing['availabilityStatus']) => {
+  const handleUpdateAvailability = async (vehicle: VehicleListing, status: VehicleListing['availabilityStatus'], dates?: UnavailableDates) => {
     const { id } = vehicle;
-    if (availabilitySaves.current.has(id) || vehicle.availabilityStatus === status) return;
+    if (availabilitySaves.current.has(id)) return false;
+    if (!dates && vehicle.availabilityStatus === status) return true;
     availabilitySaves.current.add(id);
     setAvailabilityUpdates(previous => ({ ...previous, [id]: { status } }));
     let error: string | undefined;
     try {
-      const updated = await updateDealerVehicle(id, { availabilityStatus: status });
+      const updated = await updateDealerVehicle(id, { availabilityStatus: status, unavailableDates: dates ?? null });
       const revisions = availabilityRevisions.current;
       revisions.set(vehicle.dealerId, (revisions.get(vehicle.dealerId) ?? 0) + 1);
       setVehicles(previous => previous.map(item => item.id === id
-        ? { ...item, availabilityStatus: updated.availabilityStatus }
+        ? { ...item, availabilityStatus: updated.availabilityStatus, unavailableDates: updated.unavailableDates }
         : item));
-    } catch {
-      error = 'Availability was not saved. Please try again.';
+      return true;
+    } catch (cause) {
+      error = (axios.isAxiosError(cause) && cause.response?.data?.message) || 'Availability was not saved. Please try again.';
+      return false;
     } finally {
       availabilitySaves.current.delete(id);
       setAvailabilityUpdates(previous => {
@@ -2329,6 +2377,8 @@ export default function DealerDashboard() {
                 </select>
               </label>
 
+              {isRestrictedStatus(editAvailability) && <AvailabilityDateFields range={editRange} onChange={setEditRange} />}
+
               {/* Mileage Policy */}
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mileage Policy</label>
@@ -2377,8 +2427,9 @@ export default function DealerDashboard() {
                 Cancel
               </button>
               <button
+                disabled={isRestrictedStatus(editAvailability) && !validRange(editRange)}
                 onClick={handleSaveVehicleEdit}
-                className="flex-1 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors"
+                className="flex-1 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors disabled:opacity-50"
               >
                 Save Changes
               </button>

@@ -1,4 +1,4 @@
-import { rentalBoundary, rentalDatesOverlap } from '../utils/dateUtils';
+import { rentalBoundary, rentalDatesOverlap, unavailableForRental } from '../utils/dateUtils';
 import axios from 'axios';
 import type { Car } from '../components/explore/CarCard';
 import { calculateHaversineDistanceKm } from './deliveryService';
@@ -211,7 +211,8 @@ function getLocalDealersFallback(
         }
 
         const approvedCars = branchVehicles
-          .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && !['MAINTENANCE', 'UNLISTED', 'NOT_AVAILABLE'].includes(String(v.availabilityStatus || '').toUpperCase()))
+          .filter(v => (v.listingStatus === 'APPROVED' || !v.listingStatus) && v.availabilityStatus !== 'UNLISTED'
+            && !unavailableForRental(v, { startDate: startDate || '', endDate: endDate || '' }))
           .filter(v => {
             const itemType = v.vehicleType || 'car';
             if (vType === 'bikes') return itemType === 'bike';
@@ -242,6 +243,7 @@ function getLocalDealersFallback(
             discountedPrice: v.discountedPrice,
             rcNumber: v.rcNumber || '',
             plateNumber: v.rcNumber || v.plateNumber || '',
+            unavailableDates: v.unavailableDates,
             availabilityStatus: v.availabilityStatus || 'AVAILABLE',
             deliveryOption: v.deliveryOption || 'delivery_and_pickup',
             isSanitized: v.isSanitized ?? true,
@@ -381,7 +383,7 @@ export const getInstantFilterOptions = (
           const itemIsBike = v.vehicleType === 'bike';
           if (isBike && !itemIsBike) return;
           if (!isBike && itemIsBike) return;
-          if (String(v.availabilityStatus || '').toUpperCase() === 'MAINTENANCE') return;
+          if (unavailableForRental(v)) return;
           if (String(v.availabilityStatus || '').toUpperCase() === 'UNLISTED') return;
 
           const m = (v.manufacturer || '').trim();
