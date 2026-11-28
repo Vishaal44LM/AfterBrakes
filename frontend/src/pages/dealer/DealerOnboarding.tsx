@@ -23,6 +23,7 @@ import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 import PhoneInput from '../../components/common/PhoneInput';
+import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
@@ -772,14 +773,17 @@ export default function DealerOnboarding() {
   const handleStep3Next = async () => {
     const missing = new Set<string>();
     if (!identityData.legalName.trim()) missing.add('legalName');
-    if (!identityData.phone.trim()) missing.add('phone');
+    const phone = normalizeIndianPhoneNumber(identityData.phone);
+    if (!phone) missing.add('phone');
     if (!identityData.dlFrontUrl) missing.add('dlFrontUrl');
     if (!identityData.aadhaarFrontUrl) missing.add('aadhaarFrontUrl');
     if (!identityData.consentGiven) missing.add('consentGiven');
 
     if (missing.size > 0) {
       setInvalidFields(missing);
-      setErrorMessage('Please enter all of the required fields.');
+      setErrorMessage(missing.has('phone') && identityData.phone.trim()
+        ? 'Enter a valid 10-digit Indian phone number.'
+        : 'Please enter all of the required fields.');
       return;
     }
 
@@ -787,12 +791,10 @@ export default function DealerOnboarding() {
     setErrorMessage('');
     setIsSubmitting(true);
     try {
-      const res = await submitIdentityVerification({
-        ...identityData,
-        dlFrontUrl: identityData.dlFrontUrl,
-        aadhaarFrontUrl: identityData.aadhaarFrontUrl
-      });
-      localStorage.setItem('ab_dealer_identity', JSON.stringify(identityData));
+      const identity = { ...identityData, phone };
+      const res = await submitIdentityVerification(identity);
+      localStorage.setItem('ab_dealer_identity', JSON.stringify(identity));
+      setIdentityData(identity);
       setOcrFeedback(res);
       setCurrentStep(4);
     } catch (e: any) {
@@ -1434,19 +1436,17 @@ export default function DealerOnboarding() {
               </div>
 
               <div>
-                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number *</label>
-                <div className={`rounded-xl transition-colors ${invalidFields.has('phone') ? 'border border-red-500/80 ring-1 ring-red-500/30' : ''
-                  }`}>
-                  <PhoneInput
-                    value={identityData.phone}
-                    onChange={(val) => {
-                      setIdentityData({ ...identityData, phone: val });
-                      clearInvalidField('phone');
-                    }}
-                    inputClassName="bg-[#1A1A1A] border-gray-700/80"
-                    buttonClassName="bg-[#1A1A1A] border-gray-700/80"
-                  />
-                </div>
+                <label htmlFor="dealer-phone" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number *</label>
+                <PhoneInput
+                  id="dealer-phone"
+                  value={identityData.phone}
+                  onChange={(val) => {
+                    setIdentityData({ ...identityData, phone: val });
+                    clearInvalidField('phone');
+                  }}
+                  inputClassName="bg-[#1A1A1A] border-gray-700/80"
+                  hasError={invalidFields.has('phone')}
+                />
               </div>
             </div>
 

@@ -10,6 +10,7 @@ import { calculatePricingDuration, getVehicleHourlyPrice } from '../../utils/pri
 import { formatDateDDMMYYYY, rentalDatesOverlap } from '../../utils/dateUtils';
 import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
+import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 
 function parseTimeToMinutes(t?: string): number {
@@ -324,14 +325,17 @@ export default function BookingModal({
     if (continuing.current) return;
     const missing = new Set<string>();
     if (!name || !name.trim()) missing.add('name');
-    if (!phone || !phone.trim()) missing.add('phone');
+    const bookingPhone = normalizeIndianPhoneNumber(phone);
+    if (!bookingPhone) missing.add('phone');
     if (!dlFile) missing.add('dlFile');
     if (!aadhaarFile) missing.add('aadhaarFile');
     if (!depositConsent) missing.add('depositConsent');
 
     if (missing.size > 0) {
       setInvalidFields(missing);
-      setErrorMessage('Please enter all of the required fields.');
+      setErrorMessage(missing.has('phone') && phone.trim()
+        ? 'Enter a valid 10-digit Indian phone number.'
+        : 'Please enter all of the required fields.');
       return;
     }
 
@@ -376,7 +380,7 @@ export default function BookingModal({
         localStorage.setItem('ab_user_profile', JSON.stringify({
           ...existingObj,
           name: trimmedName,
-          phone,
+          phone: bookingPhone,
           docsUploaded: true
         }));
       } catch {}
@@ -423,7 +427,7 @@ export default function BookingModal({
           depositAmount,
           depositConsent: true,
           renterName: name,
-          renterPhone: phone,
+          renterPhone: bookingPhone,
           dlDocUrl: dlUrl || localStorage.getItem('ab_user_dl_doc') || '',
           aadhaarDocUrl: aadhaarUrl || localStorage.getItem('ab_user_aadhaar_doc') || ''
         }
@@ -472,6 +476,7 @@ export default function BookingModal({
               <DeliveryMap
                 dealerCoords={car.dealerCoordinates}
                 dealerName={car.dealerName}
+                showStatusDots={false}
                 isExpanded={isMapExpanded}
                 onToggleExpand={() => setIsMapExpanded(!isMapExpanded)}
               />
@@ -710,8 +715,9 @@ export default function BookingModal({
             </div>
             
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Phone Number</label>
-              <PhoneInput 
+              <label htmlFor="booking-phone" className="block text-xs font-semibold text-gray-300 mb-1">Phone Number</label>
+              <PhoneInput
+                id="booking-phone"
                 value={phone}
                 hasError={invalidFields.has('phone')}
                 onChange={(val) => {

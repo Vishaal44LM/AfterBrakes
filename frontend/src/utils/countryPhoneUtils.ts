@@ -323,9 +323,29 @@ export function formatFullPhoneNumber(dialCode: string, nationalNumber: string):
   return `${dialCode.trim()} ${digits}`;
 }
 
+export const INDIAN_DIAL_CODE = '+91';
+
+export function getIndianPhoneDigits(rawPhone: string): string | null {
+  const phone = rawPhone.trim();
+  const digits = phone.replace(/\D/g, '');
+  const hasInternationalPrefix = /^\(?\s*\+/.test(phone) || digits.startsWith('00');
+  if (hasInternationalPrefix) {
+    const internationalDigits = digits.startsWith('00') ? digits.slice(2) : digits;
+    return internationalDigits.startsWith('91') ? internationalDigits.slice(2) : null;
+  }
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
+}
+
+export function normalizeIndianPhoneNumber(rawPhone: string): string {
+  const digits = getIndianPhoneDigits(rawPhone);
+  return digits?.length === 10 ? formatFullPhoneNumber(INDIAN_DIAL_CODE, digits) : '';
+}
+
 /**
  * Formats a phone number for display across the application, guaranteeing country code representation.
- * If no dial code is provided, dynamically resolves according to user's detected country.
+ * Uses India as the default for stored numbers without a country code.
  * e.g. "7305260551" -> "+91 73052 60551"
  * e.g. "+91 7305260551" -> "+91 73052 60551"
  */
@@ -333,8 +353,8 @@ export function formatDisplayPhoneNumber(rawPhone?: string, defaultDialCode?: st
   if (!rawPhone || !rawPhone.trim()) return '';
 
   const fallback = defaultDialCode 
-    ? getCountryByDialCode(defaultDialCode) 
-    : detectUserCountrySync();
+    ? getCountryByDialCode(defaultDialCode)
+    : getCountryByCode('IN');
 
   const { country, nationalNumber } = splitPhoneNumber(rawPhone, fallback);
 

@@ -13,6 +13,7 @@ interface DeliveryMapProps {
   dealerCoords?: { lat: number; lng: number };
   dealerName?: string;
   isExpanded?: boolean;
+  showStatusDots?: boolean;
   onToggleExpand?: () => void;
 }
 
@@ -20,6 +21,7 @@ export default function DeliveryMap({
   dealerCoords,
   dealerName,
   isExpanded = false,
+  showStatusDots = true,
   onToggleExpand
 }: DeliveryMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -846,7 +848,7 @@ export default function DeliveryMap({
         <div className="mt-2.5 space-y-1 text-xs px-1">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 bg-[#242424] p-2 rounded-xl border border-gray-700/80">
             <div className="flex items-center gap-1.5">
-              <span className={`w-2 h-2 rounded-full ${eligibility.deliveryEligible ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              {showStatusDots && <span aria-hidden className={`w-2 h-2 rounded-full ${eligibility.deliveryEligible ? 'bg-emerald-400' : 'bg-amber-400'}`} />}
               <span className="text-gray-300 font-medium">
                 Delivery: <strong className={eligibility.deliveryEligible ? 'text-white' : 'text-amber-300'}>{deliveryDistance !== null ? `${deliveryDistance} km` : 'Pending'}</strong>
                 {deliveryDistance !== null && (eligibility.deliveryEligible ? ' (Within range)' : ' (Range exceeded)')}
@@ -854,7 +856,7 @@ export default function DeliveryMap({
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className={`w-2 h-2 rounded-full ${eligibility.pickupEligible ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              {showStatusDots && <span aria-hidden className={`w-2 h-2 rounded-full ${eligibility.pickupEligible ? 'bg-emerald-400' : 'bg-amber-400'}`} />}
               <span className="text-gray-300 font-medium">
                 Return Pickup: <strong className={eligibility.pickupEligible ? 'text-white' : 'text-amber-300'}>{returnPickupDistance !== null ? `${returnPickupDistance} km` : 'Pending'}</strong>
                 {returnPickupDistance !== null && (eligibility.pickupEligible ? ' (Within range)' : ' (Range exceeded)')}
