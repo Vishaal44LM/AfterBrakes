@@ -163,9 +163,9 @@ export const sendVehicleLiveEmail = async (params: {
   vehicleName?: string;
   shopName?: string;
 }) => {
-  console.log(`[Email Service] Sending "Your Vehicle Rental is Alive" email to ${params.toEmail}`);
+  const subject = 'Approved! Your Vehicles Are Ready to Book on After Brakes.';
+  console.log(`[Email Service] Sending "${subject}" email to ${params.toEmail}`);
 
-  const subject = 'Your Vehicle Rental is Alive';
   const targetLabel = params.vehicleName?.trim()
     ? `<strong style="color:#fff;">${params.vehicleName}</strong>`
     : 'your rental fleet';
@@ -185,7 +185,7 @@ export const sendVehicleLiveEmail = async (params: {
         Approved &amp; Live
       </div>
       <h2 style="font-size: 22px; font-weight: 800; color: #ffffff; margin: 0 0 10px 0; letter-spacing: -0.5px;">
-        Your Vehicle Rental is Alive
+        Approved! Your Vehicles Are Ready to Book on After Brakes.
       </h2>
       <p style="font-size: 14px; color: #a1a1aa; margin: 0 0 20px 0; line-height: 1.6;">
         Hello <strong style="color:#fff;">${params.dealerName}</strong>,<br/><br/>
@@ -194,7 +194,7 @@ export const sendVehicleLiveEmail = async (params: {
       </p>
       <div style="background-color: #1c1c1e; border: 1px solid #2B5CE0; border-radius: 14px; padding: 16px 20px; margin-bottom: 24px;">
         <p style="margin: 0; font-size: 13px; color: #e4e4e7; font-weight: 600;">
-          Your Vehicle Rental is Alive
+          Your vehicles are now live and ready for bookings
         </p>
         <p style="margin: 6px 0 0 0; font-size: 12px; color: #888888;">
           Customers can now discover and book your vehicle${params.vehicleName ? ` (${params.vehicleName})` : 's'} on afterbrakes.in
