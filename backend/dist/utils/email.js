@@ -12,7 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendInvoiceEmail = exports.sendOTP = exports.EMAIL_BACKEND_COVER_URL = exports.EMAIL_LOGO_URL = exports.EMAIL_COVER_URL = void 0;
+exports.sendInvoiceEmail = exports.sendVehicleLiveEmail = exports.sendOTP = exports.EMAIL_BACKEND_COVER_URL = exports.EMAIL_LOGO_URL = exports.EMAIL_COVER_URL = void 0;
 exports.getMailTransporter = getMailTransporter;
 const nodemailer_1 = __importDefault(require("nodemailer"));
 exports.EMAIL_COVER_URL = 'https://iili.io/ntPXrpp.jpg';
@@ -162,6 +162,128 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
     return `dev_otp_${otp}`;
 });
 exports.sendOTP = sendOTP;
+const sendVehicleLiveEmail = (params) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    console.log(`[Email Service] Sending "Your Vehicle Rental is Alive" email to ${params.toEmail}`);
+    const subject = 'Your Vehicle Rental is Alive';
+    const targetLabel = ((_a = params.vehicleName) === null || _a === void 0 ? void 0 : _a.trim())
+        ? `<strong style="color:#fff;">${params.vehicleName}</strong>`
+        : 'your rental fleet';
+    const shopSuffix = params.shopName ? ` at <strong style="color:#fff;">${params.shopName}</strong>` : '';
+    const htmlContent = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 28px; border-radius: 20px; border: 1px solid #282828;">
+      <div style="text-align: left; margin: 0 0 24px 0;">
+        <img
+          src="${exports.EMAIL_COVER_URL}"
+          alt="After Brakes"
+          width="200"
+          style="display: block; width: 200px; max-width: 65%; height: auto; margin: 0; border: 0; outline: none; border-radius: 12px; vertical-align: top;"
+        />
+      </div>
+      <div style="display: inline-block; padding: 4px 14px; border-radius: 999px; background: #2B5CE0; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 16px;">
+        Approved &amp; Live
+      </div>
+      <h2 style="font-size: 22px; font-weight: 800; color: #ffffff; margin: 0 0 10px 0; letter-spacing: -0.5px;">
+        Your Vehicle Rental is Alive
+      </h2>
+      <p style="font-size: 14px; color: #a1a1aa; margin: 0 0 20px 0; line-height: 1.6;">
+        Hello <strong style="color:#fff;">${params.dealerName}</strong>,<br/><br/>
+        Great news! Your listing for ${targetLabel}${shopSuffix} has been reviewed and approved by the After Brakes team.<br/><br/>
+        Your dealership is now <strong style="color:#2B5CE0;">live on After Brakes</strong> and visible to customers ready to book.
+      </p>
+      <div style="background-color: #1c1c1e; border: 1px solid #2B5CE0; border-radius: 14px; padding: 16px 20px; margin-bottom: 24px;">
+        <p style="margin: 0; font-size: 13px; color: #e4e4e7; font-weight: 600;">
+          Your Vehicle Rental is Alive
+        </p>
+        <p style="margin: 6px 0 0 0; font-size: 12px; color: #888888;">
+          Customers can now discover and book your vehicle${params.vehicleName ? ` (${params.vehicleName})` : 's'} on afterbrakes.in
+        </p>
+      </div>
+      <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
+        After Brakes • Self-Drive Rentals &amp; Marketplace
+      </div>
+    </div>
+  `;
+    // 1. Primary: Resend HTTP API
+    if (process.env.RESEND_API_KEY) {
+        try {
+            const res = yield fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
+                    to: params.toEmail,
+                    subject,
+                    html: htmlContent
+                })
+            });
+            const data = yield res.json();
+            if (res.ok) {
+                console.log(`[Email Service - Resend] "${subject}" email sent to ${params.toEmail}`, data === null || data === void 0 ? void 0 : data.id);
+                return { success: true, messageId: data === null || data === void 0 ? void 0 : data.id };
+            }
+            else {
+                console.warn(`[Email Service - Resend] "${subject}" email error:`, data);
+            }
+        }
+        catch (httpErr) {
+            console.warn(`[Email Service - Resend] "${subject}" HTTP failed:`, (httpErr === null || httpErr === void 0 ? void 0 : httpErr.message) || httpErr);
+        }
+    }
+    // 2. Secondary Fallback: Brevo HTTP API
+    if (process.env.BREVO_API_KEY) {
+        try {
+            const res = yield fetch('https://api.brevo.com/v3/smtp/email', {
+                method: 'POST',
+                headers: {
+                    'api-key': process.env.BREVO_API_KEY.trim(),
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    sender: { name: 'After Brakes', email: process.env.SMTP_USER || 'afterbrakes@gmail.com' },
+                    to: [{ email: params.toEmail }],
+                    subject,
+                    htmlContent
+                })
+            });
+            const data = yield res.json();
+            if (res.ok) {
+                console.log(`[Email Service - Brevo] "${subject}" email sent to ${params.toEmail}`, data === null || data === void 0 ? void 0 : data.messageId);
+                return { success: true, messageId: data === null || data === void 0 ? void 0 : data.messageId };
+            }
+            else {
+                console.warn(`[Email Service - Brevo] "${subject}" email error:`, data);
+            }
+        }
+        catch (httpErr) {
+            console.warn(`[Email Service - Brevo] "${subject}" HTTP failed:`, (httpErr === null || httpErr === void 0 ? void 0 : httpErr.message) || httpErr);
+        }
+    }
+    // 3. Tertiary Fallback: Gmail SMTP
+    const transporter = getMailTransporter();
+    if (transporter) {
+        const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
+        try {
+            const info = yield transporter.sendMail({
+                from: `"After Brakes" <${fromEmail}>`,
+                to: params.toEmail,
+                subject,
+                html: htmlContent,
+            });
+            console.log(`[Email Service - SMTP] "${subject}" email sent to ${params.toEmail}`, info.messageId);
+            return { success: true, messageId: info.messageId };
+        }
+        catch (smtpErr) {
+            console.warn(`[Email Service - SMTP] "${subject}" SMTP failed:`, (smtpErr === null || smtpErr === void 0 ? void 0 : smtpErr.message) || smtpErr);
+        }
+    }
+    console.log(`[Email Service] "${subject}" email (DEV): ${params.vehicleName || params.shopName || 'Dealer'} → ${params.toEmail}`);
+    return { success: true, mock: true };
+});
+exports.sendVehicleLiveEmail = sendVehicleLiveEmail;
 const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function* () {
     console.log(`[Email Service] Sending Invoice ${params.invoiceNum} to ${params.toEmail}`);
     const formatDateDDMMYYYY = (dateVal) => {

@@ -16,6 +16,7 @@ exports.authenticateAdmin = void 0;
 const express_1 = require("express");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const prisma_1 = require("../utils/prisma");
+const email_1 = require("../utils/email");
 const dealer_routes_1 = require("./dealer.routes");
 const router = (0, express_1.Router)();
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
@@ -68,7 +69,7 @@ router.get('/me', (req, res) => {
 router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b, _c, _d, _e, _f, _g, _h;
     try {
-        (0, dealer_routes_1.loadStoreFromDisk)();
+        yield (0, dealer_routes_1.refreshMarketplace)();
         let totalDealers = 0;
         let pendingDealers = 0;
         let approvedDealers = 0;
@@ -138,7 +139,7 @@ router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* (
 router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b, _c, _d, _e, _f;
     try {
-        (0, dealer_routes_1.loadStoreFromDisk)();
+        yield (0, dealer_routes_1.refreshMarketplace)();
         const dealerMap = new Map();
         // 1. Fetch from PostgreSQL Prisma with rapid timeout protection
         try {
@@ -263,10 +264,13 @@ router.get('/dealers', (req, res) => __awaiter(void 0, void 0, void 0, function*
  * Manually review and approve a dealer so they go ACTIVE and can list vehicles
  */
 router.post('/dealers/:dealerId/approve', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b;
+    var _a, _b, _c, _d, _e;
     const dealerId = String(req.params.dealerId);
     try {
         let updated = false;
+        let resolvedEmail = '';
+        let resolvedName = '';
+        let resolvedShopName = '';
         // 1. Update In-Memory
         const d = dealer_routes_1.memoryDealers.get(dealerId);
         if (d) {
@@ -276,13 +280,16 @@ router.post('/dealers/:dealerId/approve', (req, res) => __awaiter(void 0, void 0
             d.rejectionReason = undefined;
             d.updatedAt = new Date().toISOString();
             dealer_routes_1.memoryDealers.set(dealerId, d);
-            (0, dealer_routes_1.saveStoreToDisk)();
+            resolvedEmail = d.email || '';
+            resolvedName = d.ownerName || d.businessName || '';
+            resolvedShopName = d.businessName || '';
             updated = true;
         }
         // 2. Update PostgreSQL Prisma
         try {
             const dbDealer = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findFirst({
-                where: { OR: [{ id: dealerId }, { userId: d === null || d === void 0 ? void 0 : d.userId }] }
+                where: { OR: [{ id: dealerId }, ...((d === null || d === void 0 ? void 0 : d.userId) ? [{ userId: d.userId }] : [])] },
+                include: { user: { select: { email: true, name: true } } }
             });
             if (dbDealer) {
                 yield (_b = prisma_1.prisma.dealer) === null || _b === void 0 ? void 0 : _b.update({
@@ -294,6 +301,13 @@ router.post('/dealers/:dealerId/approve', (req, res) => __awaiter(void 0, void 0
                         rejectionReason: null
                     }
                 });
+                yield (_c = prisma_1.prisma.vehicle) === null || _c === void 0 ? void 0 : _c.updateMany({
+                    where: { dealerId: dbDealer.id, listingStatus: 'PENDING_REVIEW' },
+                    data: { listingStatus: 'APPROVED' }
+                }).catch(() => { });
+                resolvedEmail = resolvedEmail || dbDealer.email || ((_d = dbDealer.user) === null || _d === void 0 ? void 0 : _d.email) || '';
+                resolvedName = resolvedName || dbDealer.ownerName || ((_e = dbDealer.user) === null || _e === void 0 ? void 0 : _e.name) || dbDealer.businessName || '';
+                resolvedShopName = resolvedShopName || dbDealer.businessName || '';
                 updated = true;
             }
         }
@@ -303,9 +317,31 @@ router.post('/dealers/:dealerId/approve', (req, res) => __awaiter(void 0, void 0
         if (!updated) {
             return res.status(404).json({ success: false, message: 'Dealer record not found.' });
         }
+        // Approve all PENDING_REVIEW vehicles belonging to this dealer
+        const approvedVehicleNames = [];
+        for (const vehicle of dealer_routes_1.memoryVehicles.values()) {
+            if (vehicle.dealerId === dealerId && vehicle.listingStatus === 'PENDING_REVIEW') {
+                vehicle.listingStatus = 'APPROVED';
+                vehicle.updatedAt = new Date().toISOString();
+                dealer_routes_1.memoryVehicles.set(vehicle.id, vehicle);
+                const name = `${vehicle.manufacturer || ''} ${vehicle.model || ''}`.trim();
+                if (name)
+                    approvedVehicleNames.push(name);
+            }
+        }
+        yield (0, dealer_routes_1.saveStoreToDisk)();
+        // Push "Your Vehicle Rental is Alive" email for this admin acceptance
+        if (resolvedEmail) {
+            void (0, email_1.sendVehicleLiveEmail)({
+                toEmail: resolvedEmail,
+                dealerName: resolvedName || resolvedShopName || 'Partner',
+                vehicleName: approvedVehicleNames.length > 0 ? approvedVehicleNames.join(', ') : undefined,
+                shopName: resolvedShopName || undefined
+            }).catch((e) => console.warn('[Admin] Dealer approval email error:', e));
+        }
         return res.json({
             success: true,
-            message: 'Dealer successfully verified and approved. Dealer is now active and can list vehicles.',
+            message: 'Dealer successfully verified and approved. Dealer and vehicles are now live.',
             status: 'APPROVED'
         });
     }
@@ -330,7 +366,7 @@ router.post('/dealers/:dealerId/reject', (req, res) => __awaiter(void 0, void 0,
             d.rejectionReason = reason;
             d.updatedAt = new Date().toISOString();
             dealer_routes_1.memoryDealers.set(dealerId, d);
-            (0, dealer_routes_1.saveStoreToDisk)();
+            yield (0, dealer_routes_1.saveStoreToDisk)();
             updated = true;
         }
         // 2. Update PostgreSQL Prisma
@@ -372,7 +408,7 @@ router.post('/dealers/:dealerId/reject', (req, res) => __awaiter(void 0, void 0,
 router.get('/customers', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b;
     try {
-        (0, dealer_routes_1.loadStoreFromDisk)();
+        yield (0, dealer_routes_1.refreshMarketplace)();
         const customersMap = new Map();
         // 1. Prisma DB Users with rapid timeout protection
         try {
@@ -425,7 +461,7 @@ router.get('/customers', (req, res) => __awaiter(void 0, void 0, void 0, functio
 router.get('/invoices', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b, _c, _d, _e;
     try {
-        (0, dealer_routes_1.loadStoreFromDisk)();
+        yield (0, dealer_routes_1.refreshMarketplace)();
         const invoicesMap = new Map();
         // 1. Prisma DB Bookings with rapid timeout protection
         try {
@@ -495,6 +531,7 @@ router.get('/invoices', (req, res) => __awaiter(void 0, void 0, void 0, function
                 hasDelivery: Boolean(b.deliveryAddress),
                 deliveryAddress: b.deliveryAddress || '',
                 status: b.status || 'UPCOMING',
+                paymentStatus: b.paymentStatus,
                 createdAt: b.createdAt || new Date().toISOString()
             });
         }
@@ -503,6 +540,130 @@ router.get('/invoices', (req, res) => __awaiter(void 0, void 0, void 0, function
     }
     catch (err) {
         return res.status(500).json({ success: false, message: err.message || 'Error fetching invoices' });
+    }
+}));
+/**
+ * POST /api/admin/vehicles/:vehicleId/approve
+ * Approve a vehicle listing — makes it live for customers and sends email to dealer
+ */
+router.post('/vehicles/:vehicleId/approve', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const vehicleId = String(req.params.vehicleId);
+    try {
+        const vehicle = dealer_routes_1.memoryVehicles.get(vehicleId);
+        if (!vehicle) {
+            return res.status(404).json({ success: false, message: 'Vehicle not found.' });
+        }
+        vehicle.listingStatus = 'APPROVED';
+        vehicle.updatedAt = new Date().toISOString();
+        dealer_routes_1.memoryVehicles.set(vehicleId, vehicle);
+        yield (0, dealer_routes_1.saveStoreToDisk)();
+        try {
+            yield (_a = prisma_1.prisma.vehicle) === null || _a === void 0 ? void 0 : _a.updateMany({
+                where: { id: vehicleId },
+                data: { listingStatus: 'APPROVED' }
+            }).catch(() => { });
+        }
+        catch (_b) { }
+        // Send "Your Vehicle Rental is Alive" email to dealer for every admin acceptance
+        void (() => __awaiter(void 0, void 0, void 0, function* () {
+            var _a, _b, _c;
+            try {
+                const dealer = dealer_routes_1.memoryDealers.get(vehicle.dealerId);
+                let dealerEmail = (dealer === null || dealer === void 0 ? void 0 : dealer.email) || '';
+                let dealerName = (dealer === null || dealer === void 0 ? void 0 : dealer.ownerName) || (dealer === null || dealer === void 0 ? void 0 : dealer.businessName) || '';
+                let shopName = (dealer === null || dealer === void 0 ? void 0 : dealer.businessName) || '';
+                if (!dealerEmail) {
+                    const dbDealer = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findFirst({
+                        where: { id: vehicle.dealerId },
+                        include: { user: { select: { email: true, name: true } } }
+                    }).catch(() => null);
+                    dealerEmail = (dbDealer === null || dbDealer === void 0 ? void 0 : dbDealer.email) || ((_b = dbDealer === null || dbDealer === void 0 ? void 0 : dbDealer.user) === null || _b === void 0 ? void 0 : _b.email) || '';
+                    dealerName = dealerName || (dbDealer === null || dbDealer === void 0 ? void 0 : dbDealer.ownerName) || ((_c = dbDealer === null || dbDealer === void 0 ? void 0 : dbDealer.user) === null || _c === void 0 ? void 0 : _c.name) || (dbDealer === null || dbDealer === void 0 ? void 0 : dbDealer.businessName) || '';
+                    shopName = shopName || (dbDealer === null || dbDealer === void 0 ? void 0 : dbDealer.businessName) || '';
+                }
+                if (dealerEmail) {
+                    const vehicleName = `${vehicle.manufacturer || ''} ${vehicle.model || ''}`.trim() || 'Vehicle';
+                    yield (0, email_1.sendVehicleLiveEmail)({
+                        toEmail: dealerEmail,
+                        dealerName: dealerName || shopName || 'Partner',
+                        vehicleName,
+                        shopName: shopName || undefined
+                    });
+                }
+            }
+            catch (e) {
+                console.warn('[Admin] Vehicle live email error:', e);
+            }
+        }))();
+        return res.json({ success: true, message: 'Vehicle approved and is now live.', listingStatus: 'APPROVED' });
+    }
+    catch (err) {
+        return res.status(500).json({ success: false, message: err.message || 'Error approving vehicle' });
+    }
+}));
+/**
+ * POST /api/admin/vehicles/:vehicleId/reject
+ * Reject a vehicle listing with optional reason
+ */
+router.post('/vehicles/:vehicleId/reject', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const vehicleId = String(req.params.vehicleId);
+    const { reason = 'Vehicle did not meet listing requirements.' } = req.body || {};
+    try {
+        const vehicle = dealer_routes_1.memoryVehicles.get(vehicleId);
+        if (!vehicle) {
+            return res.status(404).json({ success: false, message: 'Vehicle not found.' });
+        }
+        vehicle.listingStatus = 'REJECTED';
+        vehicle.updatedAt = new Date().toISOString();
+        dealer_routes_1.memoryVehicles.set(vehicleId, vehicle);
+        yield (0, dealer_routes_1.saveStoreToDisk)();
+        return res.json({ success: true, message: 'Vehicle rejected.', listingStatus: 'REJECTED', reason });
+    }
+    catch (err) {
+        return res.status(500).json({ success: false, message: err.message || 'Error rejecting vehicle' });
+    }
+}));
+/**
+ * GET /api/admin/vehicles
+ * List all vehicles across the platform with their listing status
+ */
+router.get('/vehicles', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        yield (0, dealer_routes_1.refreshMarketplace)();
+        const vehicles = Array.from(dealer_routes_1.memoryVehicles.values())
+            .filter(v => !v.id.startsWith('veh-1792168210730') && !v.id.startsWith('veh-bike-'))
+            .map(v => {
+            var _a;
+            const dealer = dealer_routes_1.memoryDealers.get(v.dealerId);
+            return {
+                id: v.id,
+                dealerId: v.dealerId,
+                dealerName: (dealer === null || dealer === void 0 ? void 0 : dealer.businessName) || 'Unknown',
+                dealerEmail: (dealer === null || dealer === void 0 ? void 0 : dealer.email) || '',
+                dealerStatus: (dealer === null || dealer === void 0 ? void 0 : dealer.applicationStatus) || 'PENDING_REVIEW',
+                vehicleName: `${v.manufacturer || ''} ${v.model || ''}`.trim(),
+                vehicleType: v.vehicleType,
+                rcNumber: v.rcNumber || '',
+                year: v.year,
+                pricePerDay: v.pricePerDay,
+                listingStatus: v.listingStatus || 'APPROVED',
+                availabilityStatus: v.availabilityStatus,
+                createdAt: v.createdAt,
+                photos: ((_a = v.photos) === null || _a === void 0 ? void 0 : _a.slice(0, 1)) || []
+            };
+        }).sort((a, b) => {
+            // Show PENDING_REVIEW first
+            if (a.listingStatus === 'PENDING_REVIEW' && b.listingStatus !== 'PENDING_REVIEW')
+                return -1;
+            if (b.listingStatus === 'PENDING_REVIEW' && a.listingStatus !== 'PENDING_REVIEW')
+                return 1;
+            return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        });
+        return res.json({ success: true, vehicles });
+    }
+    catch (err) {
+        return res.status(500).json({ success: false, message: err.message || 'Error fetching vehicles' });
     }
 }));
 exports.default = router;

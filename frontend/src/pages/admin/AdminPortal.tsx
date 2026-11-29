@@ -37,6 +37,7 @@ interface AdminDealer {
   rejectionReason?: string;
   createdAt: string;
   identityDoc?: IdentityDoc | null;
+  vehicles?: any[];
   vehicleCount?: number;
 }
 
@@ -76,6 +77,23 @@ interface AdminInvoice {
   createdAt: string;
 }
 
+interface AdminVehicle {
+  id: string;
+  dealerId: string;
+  dealerName: string;
+  dealerEmail: string;
+  dealerStatus?: string;
+  vehicleName: string;
+  vehicleType: string;
+  rcNumber?: string;
+  year: number;
+  pricePerDay: number;
+  listingStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'UNLISTED';
+  availabilityStatus: string;
+  createdAt: string;
+  photos: string[];
+}
+
 interface AdminStats {
   totalDealers: number;
   pendingDealers: number;
@@ -103,13 +121,14 @@ export default function AdminPortal() {
 
   const isAuthorized = userEmail === ADMIN_EMAIL;
 
-  const [activeTab, setActiveTab] = useState<'dealers' | 'invoices' | 'customers'>('dealers');
+  const [activeTab, setActiveTab] = useState<'dealers' | 'invoices' | 'customers' | 'vehicles'>('dealers');
   const [dealerFilter, setDealerFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
 
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [dealers, setDealers] = useState<AdminDealer[]>([]);
   const [customers, setCustomers] = useState<AdminCustomer[]>([]);
   const [invoices, setInvoices] = useState<AdminInvoice[]>([]);
+  const [vehicles, setVehicles] = useState<AdminVehicle[]>([]);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -172,6 +191,11 @@ export default function AdminPortal() {
       }
       if (customersRes.data?.customers) setCustomers(customersRes.data.customers);
       if (invoicesRes.data?.invoices) setInvoices(invoicesRes.data.invoices);
+
+      // Fetch vehicles separately (non-blocking)
+      axios.get(`${apiBase}/admin/vehicles`, config)
+        .then(r => { if (r.data?.vehicles) setVehicles(r.data.vehicles); })
+        .catch(() => {});
     } catch (err) {
       console.warn('Admin portal data load error:', err);
     } finally {
@@ -200,6 +224,10 @@ export default function AdminPortal() {
       const res = await axios.post(`${apiBase}/admin/dealers/${dealerId}/approve`, {}, { ...getHeaders(), timeout: 4000 });
       if (res.data?.success) {
         setDealers(prev => prev.map(d => d.id === dealerId ? { ...d, applicationStatus: 'APPROVED' } : d));
+        setVehicles(prev => prev.map(v => v.dealerId === dealerId && v.listingStatus === 'PENDING_REVIEW'
+          ? { ...v, listingStatus: 'APPROVED', dealerStatus: 'APPROVED' }
+          : (v.dealerId === dealerId ? { ...v, dealerStatus: 'APPROVED' } : v)
+        ));
         if (stats) {
           setStats({
             ...stats,
@@ -234,6 +262,37 @@ export default function AdminPortal() {
       }
     } catch (err: any) {
       alert(err.response?.data?.message || 'Failed to reject dealer.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleApproveVehicle = async (vehicleId: string) => {
+    setActionLoadingId(vehicleId);
+    try {
+      const res = await axios.post(`${apiBase}/admin/vehicles/${vehicleId}/approve`, {}, { ...getHeaders(), timeout: 4000 });
+      if (res.data?.success) {
+        setVehicles(prev => prev.map(v => v.id === vehicleId ? { ...v, listingStatus: 'APPROVED' } : v));
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to approve vehicle.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleRejectVehicle = async (vehicleId: string) => {
+    const reason = window.prompt('Enter reason for vehicle rejection (optional):', 'Vehicle did not meet listing criteria.');
+    if (reason === null) return;
+
+    setActionLoadingId(vehicleId);
+    try {
+      const res = await axios.post(`${apiBase}/admin/vehicles/${vehicleId}/reject`, { reason }, { ...getHeaders(), timeout: 4000 });
+      if (res.data?.success) {
+        setVehicles(prev => prev.map(v => v.id === vehicleId ? { ...v, listingStatus: 'REJECTED' } : v));
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to reject vehicle.');
     } finally {
       setActionLoadingId(null);
     }
@@ -401,18 +460,26 @@ export default function AdminPortal() {
       </div>
 
       {/* Main Tabs Navigation */}
-      <div className="w-full flex bg-[#111111] border border-gray-800 rounded-2xl p-1 mb-5 shadow-sm">
+      <div className="w-full flex bg-[#111111] border border-gray-800 rounded-2xl p-1 mb-5 shadow-sm gap-0.5">
         <button
           onClick={() => setActiveTab('dealers')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-colors ${
+          className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors ${
             activeTab === 'dealers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
           Dealers ({dealers.length})
         </button>
         <button
+          onClick={() => setActiveTab('vehicles')}
+          className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors ${
+            activeTab === 'vehicles' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
+          }`}
+        >
+          Vehicles ({vehicles.length})
+        </button>
+        <button
           onClick={() => setActiveTab('invoices')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-colors ${
+          className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors ${
             activeTab === 'invoices' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
@@ -420,7 +487,7 @@ export default function AdminPortal() {
         </button>
         <button
           onClick={() => setActiveTab('customers')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-colors ${
+          className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors ${
             activeTab === 'customers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
@@ -665,6 +732,101 @@ export default function AdminPortal() {
                           </div>
                         )}
                       </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: VEHICLES APPROVAL */}
+          {activeTab === 'vehicles' && (
+            <div className="w-full space-y-3">
+              {vehicles.length === 0 ? (
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
+                  No onboarded vehicles found yet.
+                </div>
+              ) : (
+                vehicles.map(veh => {
+                  const isPending = veh.listingStatus === 'PENDING_REVIEW';
+                  const isApproved = veh.listingStatus === 'APPROVED';
+                  const isRejected = veh.listingStatus === 'REJECTED';
+                  return (
+                    <div
+                      key={veh.id}
+                      className={`w-full bg-[#111111] border rounded-2xl p-3.5 shadow-sm space-y-2.5 ${
+                        isPending ? 'border-[#2B5CE0]/60 ring-1 ring-[#2B5CE0]/30' : 'border-gray-800'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        {veh.photos?.[0] && (
+                          <img
+                            src={veh.photos[0]}
+                            alt={veh.vehicleName}
+                            className="w-20 h-14 rounded-xl object-cover border border-gray-800 shrink-0 bg-gray-900"
+                          />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h4 className="font-bold text-sm text-white truncate">{veh.vehicleName}</h4>
+                              <p className="text-[11px] text-white/70 truncate">
+                                Shop: <span className="text-white font-semibold">{veh.dealerName}</span>
+                              </p>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                                isPending
+                                  ? 'bg-[#2B5CE0] text-white'
+                                  : isApproved
+                                  ? 'bg-emerald-500/20 text-white border border-emerald-500/40'
+                                  : isRejected
+                                  ? 'bg-red-500/20 text-white border border-red-500/40'
+                                  : 'bg-gray-800 text-white'
+                              }`}
+                            >
+                              {isPending ? 'Pending' : isApproved ? 'Live' : veh.listingStatus}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 mt-1 text-[11px] text-white/80 font-mono">
+                            <span>{veh.year}</span>
+                            <span>•</span>
+                            <span className="capitalize">{veh.vehicleType}</span>
+                            {veh.rcNumber && (
+                              <>
+                                <span>•</span>
+                                <span>{veh.rcNumber}</span>
+                              </>
+                            )}
+                            <span>•</span>
+                            <span className="font-bold text-white">₹{Number(veh.pricePerDay || 0).toLocaleString('en-IN')}/day</span>
+                          </div>
+                          {veh.dealerStatus && veh.dealerStatus !== 'APPROVED' && (
+                            <p className="text-[10px] text-amber-300 mt-1">
+                              Dealer shop still pending verification — approve dealer in Dealers tab too so shop appears to customers.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {!isApproved && (
+                        <div className="flex gap-2 pt-0.5">
+                          <button
+                            disabled={actionLoadingId === veh.id}
+                            onClick={() => handleApproveVehicle(veh.id)}
+                            className="flex-1 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shadow-sm disabled:opacity-50"
+                          >
+                            {actionLoadingId === veh.id ? 'Approving...' : 'Approve Vehicle'}
+                          </button>
+                          <button
+                            disabled={actionLoadingId === veh.id}
+                            onClick={() => handleRejectVehicle(veh.id)}
+                            className="px-4 py-2 bg-[#18181C] hover:bg-red-500/20 text-white text-xs font-bold rounded-xl border border-gray-800 transition-colors disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })

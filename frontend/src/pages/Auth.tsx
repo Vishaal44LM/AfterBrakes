@@ -174,6 +174,12 @@ export default function Auth() {
           localStorage.setItem('user', JSON.stringify({ ...u, role: 'CUSTOMER', isDealer: false, isPendingReview: true, applicationStatus: 'PENDING_REVIEW' }));
           if (res.data.dealer) {
             localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
+            if (res.data.dealer.shopPhoto) {
+              localStorage.setItem('ab_dealer_shop_photo', res.data.dealer.shopPhoto);
+            }
+            if (res.data.dealer.id) {
+              localStorage.setItem('ab_active_branch_id', res.data.dealer.id);
+            }
           }
         } else {
           localStorage.removeItem('ab_dealer_profile');
@@ -189,7 +195,12 @@ export default function Auth() {
           const u = uStr ? JSON.parse(uStr) : {};
           localStorage.setItem('user', JSON.stringify({ ...u, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
         }
-        navigate('/explore', { replace: true });
+        const isOnboarded = Boolean(
+          (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') ||
+          res.data?.isPendingReview ||
+          res.data?.applicationStatus === 'PENDING_REVIEW'
+        );
+        navigate(isOnboarded ? '/dealer/dashboard?tab=listings' : '/explore', { replace: true });
       }).catch(() => {
         navigate('/explore', { replace: true });
       });
@@ -268,7 +279,7 @@ export default function Auth() {
         navigate('/admin', { replace: true });
         return;
       }
-      navigate('/explore', { replace: true });
+      navigate(isDealer || isPendingReview ? '/dealer/dashboard?tab=listings' : '/explore', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');
       setHasOtpError(true);

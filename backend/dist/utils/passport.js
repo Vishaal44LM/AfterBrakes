@@ -12,11 +12,54 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.exchangeGooglePopupCode = exchangeGooglePopupCode;
 const passport_1 = __importDefault(require("passport"));
 const passport_google_oauth20_1 = require("passport-google-oauth20");
+const google_auth_library_1 = require("google-auth-library");
 const prisma_1 = require("./prisma");
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || 'mock_client_id';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || 'mock_client_secret';
+const googleOAuth = new google_auth_library_1.OAuth2Client(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
+function saveGoogleUser(email, name, picture) {
+    return __awaiter(this, void 0, void 0, function* () {
+        let timeout;
+        try {
+            return yield Promise.race([
+                prisma_1.prisma.user.upsert({
+                    where: { email },
+                    update: Object.assign(Object.assign(Object.assign({}, (name ? { name } : {})), (picture ? { picture } : {})), { provider: 'google' }),
+                    create: { email, name, picture, provider: 'google' },
+                }),
+                new Promise((_, reject) => {
+                    timeout = setTimeout(() => reject(new Error('DB_TIMEOUT')), 2000);
+                }),
+            ]);
+        }
+        catch (error) {
+            console.warn('[Google OAuth] Profile upsert did not complete:', error === null || error === void 0 ? void 0 : error.message);
+            return { id: `google_${Buffer.from(email).toString('hex').slice(0, 16)}`, email, name };
+        }
+        finally {
+            clearTimeout(timeout);
+        }
+    });
+}
+function exchangeGooglePopupCode(code, origin) {
+    return __awaiter(this, void 0, void 0, function* () {
+        // For GIS popup authorization codes, Google expects the calling page's origin.
+        const { tokens } = yield googleOAuth.getToken({ code, redirect_uri: origin });
+        if (!tokens.id_token)
+            throw new Error('Missing Google ID token');
+        const ticket = yield googleOAuth.verifyIdToken({
+            idToken: tokens.id_token,
+            audience: GOOGLE_CLIENT_ID,
+        });
+        const profile = ticket.getPayload();
+        if (!(profile === null || profile === void 0 ? void 0 : profile.email_verified) || !profile.email)
+            throw new Error('Google email is unverified');
+        return saveGoogleUser(profile.email.trim().toLowerCase(), profile.name, profile.picture);
+    });
+}
 function getBackendUrl() {
     // Prefer explicit BACKEND_URL env var
     const envUrl = process.env.BACKEND_URL;
@@ -42,27 +85,7 @@ passport_1.default.use(new passport_google_oauth20_1.Strategy({
         }
         const name = profile.displayName || ((_c = profile.name) === null || _c === void 0 ? void 0 : _c.givenName) || undefined;
         const picture = ((_e = (_d = profile.photos) === null || _d === void 0 ? void 0 : _d[0]) === null || _e === void 0 ? void 0 : _e.value) || undefined;
-        let user;
-        try {
-            const upsertPromise = prisma_1.prisma.user.upsert({
-                where: { email },
-                update: Object.assign(Object.assign(Object.assign({}, (name ? { name } : {})), (picture ? { picture } : {})), { provider: 'google' }),
-                create: {
-                    email,
-                    name,
-                    picture,
-                    provider: 'google',
-                },
-            });
-            const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('DB_TIMEOUT')), 2000));
-            user = yield Promise.race([upsertPromise, timeoutPromise]);
-        }
-        catch (dbError) {
-            console.warn('[Database] Prisma upsert timed out or failed in Google strategy. Using safe user profile.', dbError === null || dbError === void 0 ? void 0 : dbError.message);
-            // Fallback: return a synthetic user object with unique deterministic ID so auth proceeds with zero delay
-            user = { id: `google_${Buffer.from(email).toString('hex').slice(0, 16)}`, email, name, picture, provider: 'google' };
-        }
-        return done(null, user);
+        return done(null, yield saveGoogleUser(email, name, picture));
     }
     catch (error) {
         console.error('[Google OAuth] Strategy error:', error);

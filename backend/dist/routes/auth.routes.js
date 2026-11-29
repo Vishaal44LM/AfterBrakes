@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -15,7 +48,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const auth_controller_1 = require("../controllers/auth.controller");
-const passport_1 = __importDefault(require("../utils/passport"));
+const passport_1 = __importStar(require("../utils/passport"));
 const prisma_1 = require("../utils/prisma");
 const dealer_routes_1 = require("./dealer.routes");
 const router = (0, express_1.Router)();
@@ -57,6 +90,32 @@ function getFrontendUrl(req) {
 }
 router.post('/send-otp', auth_controller_1.requestOTP);
 router.post('/verify-otp', auth_controller_1.verifyOTP);
+router.post('/google/exchange', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    var _b;
+    const origin = req.get('origin');
+    // The CORS middleware validates the origin. The custom header prevents cross-site form posts.
+    if (!origin || req.get('X-Requested-With') !== 'XmlHttpRequest') {
+        return res.status(403).json({ message: 'Invalid Google sign-in request.' });
+    }
+    const code = (_a = req.body) === null || _a === void 0 ? void 0 : _a.code;
+    if (typeof code !== 'string' || !code || code.length > 4096) {
+        return res.status(400).json({ message: 'A Google authorization code is required.' });
+    }
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+        return res.status(503).json({ message: 'Google sign-in is unavailable.' });
+    }
+    try {
+        const user = yield (0, passport_1.exchangeGooglePopupCode)(code, origin);
+        (0, auth_controller_1.saveUserToStore)(user.id, user.email, (_b = user.name) !== null && _b !== void 0 ? _b : undefined);
+        yield (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true, true);
+        return res.json({ email: user.email, name: user.name });
+    }
+    catch (_c) {
+        console.warn('[Google OAuth] Popup code exchange failed');
+        return res.status(401).json({ message: 'Google verification failed. Please try again.' });
+    }
+}));
 // Google OAuth routes
 router.get('/google', (req, res, next) => {
     var _a;
@@ -192,6 +251,8 @@ router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* (
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id) || ((_a = (0, auth_controller_1.getUserProfileForUser)(decoded.id)) === null || _a === void 0 ? void 0 : _a.email);
         (0, auth_controller_1.deleteUserFromStore)(userId, email);
         yield (0, dealer_routes_1.purgeDealerAndUserData)(userId, email, true);
+        if (email)
+            yield (0, dealer_routes_1.clearCustomerWishlist)(email);
         return res.json({ success: true, message: 'User account deleted successfully' });
     }
     catch (err) {

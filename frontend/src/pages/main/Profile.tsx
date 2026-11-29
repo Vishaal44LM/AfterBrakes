@@ -362,14 +362,22 @@ export default function Profile() {
           </>
         )}
 
-        {/* Minimalistic Under Review notice if dealer finished all steps till shop photos */}
+        {/* Direct entry to Dealer Dashboard for onboarded dealers waiting on review */}
         {!isDealer && isPendingReview && (
           <>
-            <div className="w-full px-5 py-4 bg-[#18181C] text-left">
-              <span className="text-xs font-medium text-white tracking-wide block">
-                Currently under review, will let you know once its reviewed
-              </span>
-            </div>
+            <button
+              onClick={(e) => {
+                (e.currentTarget as HTMLButtonElement).blur();
+                navigate('/dealer/dashboard?tab=listings');
+              }}
+              className="w-full flex items-center justify-between px-5 py-4 bg-[#2b5ce0] hover:bg-[#2550c0] transition-colors text-left"
+            >
+              <div>
+                <span className="text-sm font-semibold text-white block">Dealer Dashboard</span>
+                <span className="text-[11px] text-white/80">Manage your listings &amp; fleet onboarding</span>
+              </div>
+              <span className="text-xs text-white">→</span>
+            </button>
             <div className="h-px bg-gray-800 mx-5" />
           </>
         )}
@@ -462,7 +470,7 @@ export default function Profile() {
       {isDealer && !showDeleteModal && (
         <SwitchPillButton
           label="Dealer"
-          onClick={() => navigate('/dealer/dashboard?tab=profile')}
+          onClick={() => navigate('/dealer/dashboard?tab=listings')}
         />
       )}
 

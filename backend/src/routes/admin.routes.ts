@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../utils/prisma';
+import { sendVehicleLiveEmail } from '../utils/email';
 import { 
   memoryDealers, 
   memoryVehicles, 
@@ -283,6 +284,9 @@ router.post('/dealers/:dealerId/approve', async (req: Request, res: Response) =>
   const dealerId = String(req.params.dealerId);
   try {
     let updated = false;
+    let resolvedEmail = '';
+    let resolvedName = '';
+    let resolvedShopName = '';
 
     // 1. Update In-Memory
     const d = memoryDealers.get(dealerId);
@@ -293,14 +297,17 @@ router.post('/dealers/:dealerId/approve', async (req: Request, res: Response) =>
       d.rejectionReason = undefined;
       d.updatedAt = new Date().toISOString();
       memoryDealers.set(dealerId, d);
-      await saveStoreToDisk();
+      resolvedEmail = d.email || '';
+      resolvedName = d.ownerName || d.businessName || '';
+      resolvedShopName = d.businessName || '';
       updated = true;
     }
 
     // 2. Update PostgreSQL Prisma
     try {
       const dbDealer = await (prisma as any).dealer?.findFirst({
-        where: { OR: [{ id: dealerId }, { userId: d?.userId }] }
+        where: { OR: [{ id: dealerId }, ...(d?.userId ? [{ userId: d.userId }] : [])] },
+        include: { user: { select: { email: true, name: true } } }
       });
       if (dbDealer) {
         await (prisma as any).dealer?.update({
@@ -312,6 +319,13 @@ router.post('/dealers/:dealerId/approve', async (req: Request, res: Response) =>
             rejectionReason: null
           }
         });
+        await (prisma as any).vehicle?.updateMany({
+          where: { dealerId: dbDealer.id, listingStatus: 'PENDING_REVIEW' },
+          data: { listingStatus: 'APPROVED' }
+        }).catch(() => {});
+        resolvedEmail = resolvedEmail || dbDealer.email || dbDealer.user?.email || '';
+        resolvedName = resolvedName || dbDealer.ownerName || dbDealer.user?.name || dbDealer.businessName || '';
+        resolvedShopName = resolvedShopName || dbDealer.businessName || '';
         updated = true;
       }
     } catch (e) {
@@ -322,9 +336,32 @@ router.post('/dealers/:dealerId/approve', async (req: Request, res: Response) =>
       return res.status(404).json({ success: false, message: 'Dealer record not found.' });
     }
 
+    // Approve all PENDING_REVIEW vehicles belonging to this dealer
+    const approvedVehicleNames: string[] = [];
+    for (const vehicle of memoryVehicles.values()) {
+      if (vehicle.dealerId === dealerId && vehicle.listingStatus === 'PENDING_REVIEW') {
+        vehicle.listingStatus = 'APPROVED';
+        vehicle.updatedAt = new Date().toISOString();
+        memoryVehicles.set(vehicle.id, vehicle);
+        const name = `${vehicle.manufacturer || ''} ${vehicle.model || ''}`.trim();
+        if (name) approvedVehicleNames.push(name);
+      }
+    }
+    await saveStoreToDisk();
+
+    // Push "Your Vehicle Rental is Alive" email for this admin acceptance
+    if (resolvedEmail) {
+      void sendVehicleLiveEmail({
+        toEmail: resolvedEmail,
+        dealerName: resolvedName || resolvedShopName || 'Partner',
+        vehicleName: approvedVehicleNames.length > 0 ? approvedVehicleNames.join(', ') : undefined,
+        shopName: resolvedShopName || undefined
+      }).catch((e) => console.warn('[Admin] Dealer approval email error:', e));
+    }
+
     return res.json({
       success: true,
-      message: 'Dealer successfully verified and approved. Dealer is now active and can list vehicles.',
+      message: 'Dealer successfully verified and approved. Dealer and vehicles are now live.',
       status: 'APPROVED'
     });
   } catch (err: any) {
@@ -541,6 +578,127 @@ router.get('/invoices', async (req: Request, res: Response) => {
     return res.json({ success: true, invoices });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Error fetching invoices' });
+  }
+});
+
+/**
+ * POST /api/admin/vehicles/:vehicleId/approve
+ * Approve a vehicle listing — makes it live for customers and sends email to dealer
+ */
+router.post('/vehicles/:vehicleId/approve', async (req: Request, res: Response) => {
+  const vehicleId = String(req.params.vehicleId);
+  try {
+    const vehicle = memoryVehicles.get(vehicleId);
+    if (!vehicle) {
+      return res.status(404).json({ success: false, message: 'Vehicle not found.' });
+    }
+    vehicle.listingStatus = 'APPROVED';
+    vehicle.updatedAt = new Date().toISOString();
+    memoryVehicles.set(vehicleId, vehicle);
+    await saveStoreToDisk();
+
+    try {
+      await (prisma as any).vehicle?.updateMany({
+        where: { id: vehicleId },
+        data: { listingStatus: 'APPROVED' }
+      }).catch(() => {});
+    } catch {}
+
+    // Send "Your Vehicle Rental is Alive" email to dealer for every admin acceptance
+    void (async () => {
+      try {
+        const dealer = memoryDealers.get(vehicle.dealerId);
+        let dealerEmail = dealer?.email || '';
+        let dealerName = dealer?.ownerName || dealer?.businessName || '';
+        let shopName = dealer?.businessName || '';
+        if (!dealerEmail) {
+          const dbDealer = await (prisma as any).dealer?.findFirst({
+            where: { id: vehicle.dealerId },
+            include: { user: { select: { email: true, name: true } } }
+          }).catch(() => null);
+          dealerEmail = dbDealer?.email || dbDealer?.user?.email || '';
+          dealerName = dealerName || dbDealer?.ownerName || dbDealer?.user?.name || dbDealer?.businessName || '';
+          shopName = shopName || dbDealer?.businessName || '';
+        }
+        if (dealerEmail) {
+          const vehicleName = `${vehicle.manufacturer || ''} ${vehicle.model || ''}`.trim() || 'Vehicle';
+          await sendVehicleLiveEmail({
+            toEmail: dealerEmail,
+            dealerName: dealerName || shopName || 'Partner',
+            vehicleName,
+            shopName: shopName || undefined
+          });
+        }
+      } catch (e) {
+        console.warn('[Admin] Vehicle live email error:', e);
+      }
+    })();
+
+    return res.json({ success: true, message: 'Vehicle approved and is now live.', listingStatus: 'APPROVED' });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error approving vehicle' });
+  }
+});
+
+/**
+ * POST /api/admin/vehicles/:vehicleId/reject
+ * Reject a vehicle listing with optional reason
+ */
+router.post('/vehicles/:vehicleId/reject', async (req: Request, res: Response) => {
+  const vehicleId = String(req.params.vehicleId);
+  const { reason = 'Vehicle did not meet listing requirements.' } = req.body || {};
+  try {
+    const vehicle = memoryVehicles.get(vehicleId);
+    if (!vehicle) {
+      return res.status(404).json({ success: false, message: 'Vehicle not found.' });
+    }
+    vehicle.listingStatus = 'REJECTED';
+    vehicle.updatedAt = new Date().toISOString();
+    memoryVehicles.set(vehicleId, vehicle);
+    await saveStoreToDisk();
+
+    return res.json({ success: true, message: 'Vehicle rejected.', listingStatus: 'REJECTED', reason });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error rejecting vehicle' });
+  }
+});
+
+/**
+ * GET /api/admin/vehicles
+ * List all vehicles across the platform with their listing status
+ */
+router.get('/vehicles', async (req: Request, res: Response) => {
+  try {
+    await refreshMarketplace();
+    const vehicles = Array.from(memoryVehicles.values())
+      .filter(v => !v.id.startsWith('veh-1792168210730') && !v.id.startsWith('veh-bike-'))
+      .map(v => {
+        const dealer = memoryDealers.get(v.dealerId);
+        return {
+          id: v.id,
+          dealerId: v.dealerId,
+          dealerName: dealer?.businessName || 'Unknown',
+          dealerEmail: dealer?.email || '',
+          dealerStatus: dealer?.applicationStatus || 'PENDING_REVIEW',
+          vehicleName: `${v.manufacturer || ''} ${v.model || ''}`.trim(),
+          vehicleType: v.vehicleType,
+          rcNumber: v.rcNumber || '',
+          year: v.year,
+          pricePerDay: v.pricePerDay,
+          listingStatus: v.listingStatus || 'APPROVED',
+          availabilityStatus: v.availabilityStatus,
+          createdAt: v.createdAt,
+          photos: v.photos?.slice(0, 1) || []
+        };
+      }).sort((a, b) => {
+        // Show PENDING_REVIEW first
+        if (a.listingStatus === 'PENDING_REVIEW' && b.listingStatus !== 'PENDING_REVIEW') return -1;
+        if (b.listingStatus === 'PENDING_REVIEW' && a.listingStatus !== 'PENDING_REVIEW') return 1;
+        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      });
+    return res.json({ success: true, vehicles });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error fetching vehicles' });
   }
 });
 

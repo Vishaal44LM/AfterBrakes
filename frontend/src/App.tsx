@@ -5,7 +5,6 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
-import DealerCustomerView from './pages/dealer/DealerCustomerView';
 
 const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
 const MainLayout = lazy(() => import('./layouts/MainLayout'));
@@ -60,10 +59,14 @@ function NonAdminRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function hasApprovedDealership() {
+// A dealer who has submitted onboarding (PENDING_REVIEW or APPROVED) can access their dashboard
+function hasOnboardedDealership() {
   try {
+    const token = localStorage.getItem('token');
+    if (!token) return false;
     const user = JSON.parse(localStorage.getItem('user') || '{}');
-    return Boolean(localStorage.getItem('token') && user?.isDealer && user.applicationStatus === 'APPROVED');
+    const status = user?.applicationStatus;
+    return status === 'APPROVED' || status === 'PENDING_REVIEW';
   } catch {
     return false;
   }
@@ -80,26 +83,25 @@ function subscribeToAccountChanges(notify: () => void) {
 
 function accountHome() {
   if (isAdminUser()) return '/admin';
-  return hasApprovedDealership() ? dealerListings : '/explore';
+  return hasOnboardedDealership() ? dealerListings : '/explore';
 }
 
 function DealerLaunchRoute({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const [entry] = useState(location);
-  const approved = useSyncExternalStore(subscribeToAccountChanges, hasApprovedDealership);
-  // A restored dealer tab belongs to the previous visit. In-app tab and preview navigation stays explicit.
-  const restoredDealerScreen = location.pathname === '/dealer/customer-view'
-    || (location.pathname === '/dealer/dashboard' && new URLSearchParams(location.search).get('tab') !== 'listings')
+  const onboarded = useSyncExternalStore(subscribeToAccountChanges, hasOnboardedDealership);
+  const restoredDealerScreen =
+    (location.pathname === '/dealer/dashboard' && new URLSearchParams(location.search).get('tab') !== 'listings')
     || (location.pathname === '/dealer/onboard' && !location.search);
-  if (location === entry && restoredDealerScreen && approved && !isAdminUser()) {
+  if (location === entry && restoredDealerScreen && onboarded && !isAdminUser()) {
     return <Navigate to={dealerListings} replace />;
   }
   return children;
 }
 
 function CustomerMarketplaceRoute() {
-  const isApprovedDealer = useSyncExternalStore(subscribeToAccountChanges, hasApprovedDealership);
-  return isApprovedDealer ? <Navigate to={dealerListings} replace /> : <Outlet />;
+  const isOnboardedDealer = useSyncExternalStore(subscribeToAccountChanges, hasOnboardedDealership);
+  return isOnboardedDealer ? <Navigate to={dealerListings} replace /> : <Outlet />;
 }
 
 // OAuth callbacks must finish before redirecting to the account home.
@@ -161,6 +163,8 @@ function SessionSync() {
         if (dealer.id && !activeBranch) localStorage.setItem('ab_active_branch_id', dealer.id);
       } else if (isPending && dealer) {
         localStorage.setItem('ab_dealer_profile', JSON.stringify({ ...dealer, applicationStatus: 'PENDING_REVIEW' }));
+        if (dealer.shopPhoto) localStorage.setItem('ab_dealer_shop_photo', dealer.shopPhoto);
+        if (dealer.id && !activeBranch) localStorage.setItem('ab_active_branch_id', dealer.id);
       } else if (!isApproved && !isPending) {
         localStorage.removeItem('ab_dealer_profile');
         localStorage.removeItem('ab_dealer_identity');
@@ -190,7 +194,6 @@ export default function App() {
               <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
               <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
               <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
-              <Route path="/dealer/customer-view" element={<ProtectedRoute><DealerCustomerView /></ProtectedRoute>} />
               <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
               <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
               <Route path="/legal" element={<LegalPage side="customer" />} />

@@ -46,13 +46,10 @@ import {
   type VehicleListing, 
   type DealerBooking 
 } from '../../services/dealerService';
-import SwitchPillButton from '../../components/common/SwitchPillButton';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import { DealerListingSkeleton, BookingCardSkeleton } from '../../components/common/Skeletons';
-import { rememberDealerCustomerView } from '../../services/dealerCustomerView';
-import { preloadDealerCustomerListings } from './DealerCustomerView';
 import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
@@ -393,14 +390,22 @@ function DealerVehicleCard({
               </span>
             </div>
 
-            {/* Availability Status Badge */}
-            {availability !== 'AVAILABLE' ? (
+            {/* Listing & Availability Status Badge */}
+            {vehicle.listingStatus === 'PENDING_REVIEW' ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 shrink-0">
+                Pending Approval
+              </span>
+            ) : vehicle.listingStatus === 'REJECTED' ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/30 shrink-0">
+                Rejected
+              </span>
+            ) : availability !== 'AVAILABLE' ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-800 text-gray-300 border border-gray-700 shrink-0">
                 {availability === 'MAINTENANCE' ? 'Maintenance' : availability === 'BOOKED' ? 'Booked' : 'Not Available'}
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
-                Available
+                Live
               </span>
             )}
           </div>
@@ -633,7 +638,6 @@ export default function DealerDashboard() {
   const [editDepositAmount, setEditDepositAmount] = useState<number>(0);
   const [editRange, setEditRange] = useState<UnavailableDates>(emptyRange);
   const [editAvailability, setEditAvailability] = useState<VehicleListing['availabilityStatus']>('AVAILABLE');
-  const [editListingStatus, setEditListingStatus] = useState<string>('APPROVED');
   const [editIsSanitized, setEditIsSanitized] = useState<boolean>(true);
   const [editMileagePolicy, setEditMileagePolicy] = useState<'unlimited' | 'limited'>('unlimited');
   const [editIncludedKm, setEditIncludedKm] = useState<number>(300);
@@ -650,12 +654,6 @@ export default function DealerDashboard() {
       setActiveTab(tabParam);
     }
   }, [searchParams]);
-
-  useEffect(() => {
-    if (activeTab !== 'profile' || profile?.applicationStatus !== 'APPROVED') return;
-    rememberDealerCustomerView(profile, loadingVehicles && !vehicles.length ? undefined : vehicles);
-    void preloadDealerCustomerListings().catch(() => {});
-  }, [activeTab, activeBranchId, profile, vehicles, loadingVehicles]);
 
   useEffect(() => {
     void loadDashboardData();
@@ -826,7 +824,6 @@ export default function DealerDashboard() {
     setEditDepositAmount(v.depositAmount || 0);
     setEditAvailability(v.unavailableDates && !describeUnavailableDates(v.availabilityStatus, v.unavailableDates) ? 'AVAILABLE' : v.availabilityStatus || 'AVAILABLE');
     setEditRange(v.unavailableDates ?? emptyRange);
-    setEditListingStatus(v.listingStatus || 'APPROVED');
     setEditIsSanitized(v.isSanitized ?? true);
     setEditMileagePolicy(v.mileagePolicy || 'unlimited');
     setEditIncludedKm(v.includedKmPerDay || 300);
@@ -862,7 +859,6 @@ export default function DealerDashboard() {
         hourlyRates: editHourlyRates,
         availabilityStatus: editAvailability,
         unavailableDates: isRestrictedStatus(editAvailability) ? editRange : null,
-        listingStatus: editListingStatus as any,
         isSanitized: editIsSanitized,
         mileagePolicy: editMileagePolicy,
         includedKmPerDay: editMileagePolicy === 'limited' ? Number(editIncludedKm) : undefined,
@@ -1091,7 +1087,7 @@ export default function DealerDashboard() {
               <div>
                 <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Listings</h1>
               </div>
-              {profile?.applicationStatus === 'APPROVED' && vehicles.length > 0 && (
+              {profile?.applicationStatus !== 'REJECTED' && vehicles.length > 0 && (
                 <button
                   onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0 shadow-sm"
@@ -1108,65 +1104,79 @@ export default function DealerDashboard() {
                 <button type="button" onClick={() => void loadDashboardData()} className="font-semibold text-blue-400">Retry</button>
               </div>
             )}
-            {profile && profile.applicationStatus !== 'APPROVED' ? (
-              <div className="bg-[#111111] rounded-2xl p-6 border border-gray-800 text-center space-y-2.5 mt-4 shadow-md">
-                <div className="inline-block px-3.5 py-1 rounded-full bg-[#2B5CE0] text-white text-[11px] font-bold uppercase tracking-wider shadow-sm mb-1">
-                  Under Review
+            {profile?.applicationStatus === 'REJECTED' ? (
+              <div className="bg-[#111111] rounded-2xl p-6 border border-red-500/30 text-center space-y-2.5 mt-4 shadow-md">
+                <div className="inline-block px-3.5 py-1 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 text-[11px] font-bold uppercase tracking-wider mb-1">
+                  Verification Rejected
                 </div>
-                <h3 className="text-sm font-semibold text-white tracking-wide">
-                  Currently under review, will let you know once its reviewed
-                </h3>
-                <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
-                  Your dealer account is currently undergoing verification by our team. You can list your vehicles as soon as verification is approved.
+                <p className="text-xs text-gray-300 max-w-xs mx-auto leading-relaxed">
+                  {profile.rejectionReason || 'Your dealer application was not approved. Please contact support or update your business details.'}
                 </p>
-              </div>
-            ) : showVehiclesSkeleton ? (
-              <div className="space-y-3 mt-4">
-                <DealerListingSkeleton />
-                <DealerListingSkeleton />
-                <DealerListingSkeleton />
-              </div>
-            ) : vehicleLoadError && vehicles.length === 0 ? null : vehicles.length === 0 ? (
-              <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
-                <FileText size={36} className="mx-auto text-gray-600" />
-                <h3 className="text-base font-bold text-white">No vehicles registered yet</h3>
-                <p className="text-xs text-gray-400 max-w-xs mx-auto">
-                  Add your first vehicle listing to start hosting rentals.
-                </p>
-                {canRestoreListings && (
-                  <button type="button" disabled={restoringVehicles} onClick={() => void handleRestoreListings()}
-                    className="block mx-auto rounded-xl border border-gray-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60">
-                    {restoringVehicles ? 'Restoring listings…' : 'Restore listings from this browser'}
-                  </button>
-                )}
-                {restoreError && <p role="alert" className="text-xs text-red-300">{restoreError}</p>}
-                <button
-                  onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
-                  className="px-5 py-2.5 bg-[#2B5CE0] text-white text-xs font-bold rounded-xl"
-                >
-                  Register Vehicles
-                </button>
               </div>
             ) : (
-              <div className="space-y-4">
-                {/* Retain the first cards so their photos are ready when Listings opens. */}
-                {(activeTab === 'listings' ? vehicles : vehicles.slice(0, WARM_LISTING_COUNT)).map((v, index) => (
-                  <DealerVehicleCard
-                    key={v.id}
-                    vehicle={{ ...v, ...listingChanges[`${v.id}:availability`]?.patch, ...listingChanges[`${v.id}:handover`]?.patch }}
-                    warmPhoto={index < WARM_LISTING_COUNT}
-                    availabilityError={listingChanges[`${v.id}:availability`]?.error || listingChanges[`${v.id}:handover`]?.error}
-                    onViewDetails={(veh) => {
-                      setDetailsPhotoIdx(0);
-                      setSelectedVehicleDetails(veh);
-                    }}
-                    onEdit={(veh) => openEditModal(veh)}
-                    onDelete={(veh) => setDeletingVehicle(veh)}
-                    onUpdateAvailability={(vehicle, status, dates) => saveListingOption(vehicle, 'availability', { availabilityStatus: status, unavailableDates: dates ?? null })}
-                    onUpdateDeliveryOption={(vehicle, option) => saveListingOption(vehicle, 'handover', { deliveryOption: option, bikeDeliveryEnabled: vehicle.vehicleType === 'bike' && option === 'delivery_and_pickup' })}
-                  />
-                ))}
-              </div>
+              <>
+                {(profile?.applicationStatus === 'PENDING_REVIEW' || vehicles.some(v => v.listingStatus === 'PENDING_REVIEW')) && (
+                  <div className="bg-[#111111] rounded-2xl px-4 py-3 border border-[#2B5CE0]/40 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#60A5FA] block">
+                        Pending Admin Approval
+                      </span>
+                      <p className="text-xs text-gray-300 mt-0.5 leading-relaxed">
+                        Your vehicles are onboarded. Once accepted in the Admin Portal, your shop and vehicles go live to customers.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {showVehiclesSkeleton ? (
+                  <div className="space-y-3 mt-4">
+                    <DealerListingSkeleton />
+                    <DealerListingSkeleton />
+                    <DealerListingSkeleton />
+                  </div>
+                ) : vehicleLoadError && vehicles.length === 0 ? null : vehicles.length === 0 ? (
+                  <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
+                    <FileText size={36} className="mx-auto text-gray-600" />
+                    <h3 className="text-base font-bold text-white">No vehicles registered yet</h3>
+                    <p className="text-xs text-gray-400 max-w-xs mx-auto">
+                      Add your first vehicle listing now. It will go live to customers once approved by our admin team.
+                    </p>
+                    {canRestoreListings && (
+                      <button type="button" disabled={restoringVehicles} onClick={() => void handleRestoreListings()}
+                        className="block mx-auto rounded-xl border border-gray-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60">
+                        {restoringVehicles ? 'Restoring listings…' : 'Restore listings from this browser'}
+                      </button>
+                    )}
+                    {restoreError && <p role="alert" className="text-xs text-red-300">{restoreError}</p>}
+                    <button
+                      onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
+                      className="px-5 py-2.5 bg-[#2B5CE0] text-white text-xs font-bold rounded-xl"
+                    >
+                      Register Vehicles
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {/* Retain the first cards so their photos are ready when Listings opens. */}
+                    {(activeTab === 'listings' ? vehicles : vehicles.slice(0, WARM_LISTING_COUNT)).map((v, index) => (
+                      <DealerVehicleCard
+                        key={v.id}
+                        vehicle={{ ...v, ...listingChanges[`${v.id}:availability`]?.patch, ...listingChanges[`${v.id}:handover`]?.patch }}
+                        warmPhoto={index < WARM_LISTING_COUNT}
+                        availabilityError={listingChanges[`${v.id}:availability`]?.error || listingChanges[`${v.id}:handover`]?.error}
+                        onViewDetails={(veh) => {
+                          setDetailsPhotoIdx(0);
+                          setSelectedVehicleDetails(veh);
+                        }}
+                        onEdit={(veh) => openEditModal(veh)}
+                        onDelete={(veh) => setDeletingVehicle(veh)}
+                        onUpdateAvailability={(vehicle, status, dates) => saveListingOption(vehicle, 'availability', { availabilityStatus: status, unavailableDates: dates ?? null })}
+                        onUpdateDeliveryOption={(vehicle, option) => saveListingOption(vehicle, 'handover', { deliveryOption: option, bikeDeliveryEnabled: vehicle.vehicleType === 'bike' && option === 'delivery_and_pickup' })}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>
@@ -1775,9 +1785,19 @@ export default function DealerDashboard() {
                     </div>
                   </div>
 
-                  <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
-                    Verified Partner
-                  </span>
+                  {profile?.applicationStatus === 'APPROVED' ? (
+                    <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
+                      Verified Partner
+                    </span>
+                  ) : profile?.applicationStatus === 'REJECTED' ? (
+                    <span className="mt-3 px-4 py-1 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 text-xs font-semibold shadow-sm">
+                      Verification Rejected
+                    </span>
+                  ) : (
+                    <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-xs font-semibold shadow-sm">
+                      Pending Verification
+                    </span>
+                  )}
                 </div>
 
                 {/* Unified action list */}
@@ -1864,13 +1884,6 @@ export default function DealerDashboard() {
 
       </main>
 
-      {/* Customer preview button on the main Profile tab */}
-      {activeTab === 'profile' && !showBranchView && !showDeleteAccountModal && (
-        <SwitchPillButton
-          label="Customer Preview"
-          onClick={() => navigate(profile?.applicationStatus === 'APPROVED' ? '/dealer/customer-view' : '/profile')}
-        />
-      )}
 
       {/* Floating Bottom Navigation Bar with EXACTLY 4 TABS matching specifications */}
       <nav

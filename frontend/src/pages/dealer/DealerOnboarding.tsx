@@ -204,7 +204,6 @@ export default function DealerOnboarding() {
     setErrorMessage('');
   }, [currentStep]);
   const [showQuestionsModal, setShowQuestionsModal] = useState<boolean>(false);
-  const [isUnderReviewSubmitted, setIsUnderReviewSubmitted] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
 
@@ -293,15 +292,15 @@ export default function DealerOnboarding() {
     }
   }, [searchParams]);
 
-  // Auto-redirect to dealer dashboard when step 6 (confirmation tick) is reached
+  // Auto-redirect to dealer listings when step 6 (confirmation tick) is reached
   useEffect(() => {
     if (currentStep === 6) {
       const timer = setTimeout(() => {
-        navigate(isBranchMode ? '/dealer/dashboard?tab=profile' : '/dealer/dashboard');
-      }, 1500);
+        navigate('/dealer/dashboard?tab=listings', { replace: true });
+      }, 1000);
       return () => clearTimeout(timer);
     }
-  }, [currentStep, isBranchMode, navigate]);
+  }, [currentStep, navigate]);
 
   // Load existing profile or draft on mount with pre-filled documents & shop photo
   useEffect(() => {
@@ -401,8 +400,8 @@ export default function DealerOnboarding() {
     }
 
     // 4. Fetch dealer profile from server to ensure complete pre-fill for existing dealers
-    getDealerProfile().then(({ isDealer, dealer }) => {
-      if (isDealer && dealer) {
+    getDealerProfile().then(({ isDealer, isPendingReview, dealer }) => {
+      if ((isDealer || isPendingReview) && dealer) {
         if (!isBranchMode) {
           if (dealer.businessName) {
             setAddressData(prev => ({
@@ -554,14 +553,16 @@ export default function DealerOnboarding() {
       return;
     }
     const cachedProfile = localStorage.getItem('ab_dealer_profile');
-    let isApprovedDealer = false;
+    let isOnboardedDealer = currentStep >= 5;
     if (cachedProfile) {
       try {
         const status = JSON.parse(cachedProfile).applicationStatus;
-        isApprovedDealer = status === 'APPROVED';
+        if (status === 'APPROVED' || status === 'PENDING_REVIEW') {
+          isOnboardedDealer = true;
+        }
       } catch { }
     }
-    if (isApprovedDealer) {
+    if (isOnboardedDealer) {
       navigate('/dealer/dashboard?tab=listings');
     } else {
       // Synchronously purge storage and fire background cleanup, then instantly navigate
@@ -792,7 +793,7 @@ export default function DealerOnboarding() {
     }
   };
 
-  // Handle Step 4 Next (Shop Photo & Submission for Review)
+  // Handle Step 4 Next (Shop Photo -> Proceed straight to Fleet / Vehicle onboarding)
   const handleStep4Next = async () => {
     if (!shopPhoto) {
       setInvalidFields(new Set(['shopPhoto']));
@@ -805,22 +806,23 @@ export default function DealerOnboarding() {
     try {
       await uploadShopPhoto(shopPhoto, isBranchMode ? branchIdRef.current : undefined);
       if (!isBranchMode && !isEditMode && !isAddingCarMode) {
-        // Dealer has completed all steps till shop photo -> submitted for review!
+        // Mark onboarding profile submitted so dealer can onboard vehicles right away
         await submitDealerForReview();
         try {
+          const cachedProfile = localStorage.getItem('ab_dealer_profile');
+          const existingApproved = cachedProfile ? JSON.parse(cachedProfile)?.applicationStatus === 'APPROVED' : false;
           const userRaw = localStorage.getItem('user');
           if (userRaw) {
             const u = JSON.parse(userRaw);
-            u.isDealer = false;
-            u.isPendingReview = true;
-            u.dealerStatus = 'PENDING_REVIEW';
-            u.applicationStatus = 'PENDING_REVIEW';
+            const nextStatus = existingApproved ? 'APPROVED' : 'PENDING_REVIEW';
+            u.isDealer = existingApproved;
+            u.isPendingReview = !existingApproved;
+            u.dealerStatus = nextStatus;
+            u.applicationStatus = nextStatus;
             localStorage.setItem('user', JSON.stringify(u));
+            window.dispatchEvent(new CustomEvent('ab_auth_sync', { detail: { updatedUser: u } }));
           }
         } catch {}
-        setIsUnderReviewSubmitted(true);
-        setCurrentStep(6);
-        return;
       }
       setCurrentStep(5);
       setIsFleetSelected(false);
@@ -991,6 +993,7 @@ export default function DealerOnboarding() {
 
       setInvalidFields(new Set());
       setErrorMessage('');
+      setIsSubmitting(true);
       try {
         const carPrice = Number(currentCar.pricePerDay) || 0;
         await saveVehicleListing({
@@ -1767,6 +1770,24 @@ export default function DealerOnboarding() {
                     </div>
                   </div>
                 </div>
+
+                {!isAddingCarMode && (
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={async () => {
+                      setIsSubmitting(true);
+                      try {
+                        await submitDealerApplication(isBranchMode ? branchIdRef.current : undefined);
+                      } catch {}
+                      setIsSubmitting(false);
+                      navigate('/dealer/dashboard?tab=listings', { replace: true });
+                    }}
+                    className="w-full py-2.5 text-xs font-semibold text-gray-400 hover:text-white underline transition-colors disabled:opacity-50"
+                  >
+                    Skip for now — Go to Listings Dashboard
+                  </button>
+                )}
               </div>
             ) : (
               /* SCREEN 2: VEHICLE DETAILS & PHOTOS (Cars / Bikes / Both) */
@@ -2701,39 +2722,8 @@ export default function DealerOnboarding() {
       </div>
         )}
 
-      {/* STEP 6: UNDER REVIEW CONFIRMATION or SUCCESS */}
-      {currentStep === 6 && isUnderReviewSubmitted && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1E1E] p-6 text-center animate-in fade-in">
-          <div className="max-w-sm w-full bg-[#111111] border border-gray-800 rounded-3xl p-7 shadow-2xl space-y-4">
-            <div className="inline-block px-3.5 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-bold uppercase tracking-wider shadow-sm">
-              Under Review
-            </div>
-            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
-              Currently under review, will let you know once its reviewed
-            </h2>
-            <p className="text-xs text-gray-400 leading-relaxed">
-              Your business information, identity documents, and shop photo have been submitted for verification. Once approved by our team, you will be able to list your fleet.
-            </p>
-            <div className="pt-2 flex flex-col gap-2.5">
-              <button
-                onClick={() => navigate('/profile')}
-                className="w-full py-3 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shadow-md"
-              >
-                Back to Profile
-              </button>
-              <button
-                onClick={() => navigate('/explore')}
-                className="w-full py-2.5 bg-[#18181C] hover:bg-[#222226] text-gray-300 text-xs font-semibold rounded-xl transition-colors border border-gray-800"
-              >
-                Explore Rides
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 6: MINIMALISTIC BLUE TICK ANIMATION & AUTO-REDIRECT */}
-      {currentStep === 6 && !isUnderReviewSubmitted && (
+      {/* STEP 6: MINIMALISTIC BLUE TICK ANIMATION & AUTO-REDIRECT TO LISTINGS */}
+      {currentStep === 6 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1E1E]">
           <style>{`
               @keyframes popTick {
@@ -2906,7 +2896,7 @@ export default function DealerOnboarding() {
                 onClick={isEditMode ? handleSaveEdits : handleStep4Next}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >
-                {isSubmitting ? (isEditMode ? 'Saving...' : 'Submitting...') : (isEditMode ? 'Save' : 'Submit for Review')}
+                {isSubmitting ? 'Saving...' : (isEditMode ? 'Save' : 'Next')}
               </button>
             )}
 

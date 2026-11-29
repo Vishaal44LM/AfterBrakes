@@ -157,28 +157,28 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
   const activeBranchId = localStorage.getItem('ab_active_branch_id');
   if (!request && activeBranchId && activeBranchId.startsWith('branch-')) {
     const rawBranches = localStorage.getItem('ab_dealer_branches');
-    let isApproved = false;
+    let isValidBranch = false;
     if (rawBranches) {
       try {
         const list: DealerProfile[] = JSON.parse(rawBranches);
-        isApproved = list.some(b => b.id === activeBranchId && b.applicationStatus === 'APPROVED');
+        isValidBranch = list.some(b => b.id === activeBranchId && (b.applicationStatus === 'APPROVED' || b.applicationStatus === 'PENDING_REVIEW'));
       } catch {}
     }
-    if (!isApproved) {
+    if (!isValidBranch) {
       localStorage.removeItem('ab_active_branch_id');
     }
   }
 
   if (!request && cachedParsed?.id && cachedParsed.id.startsWith('branch-')) {
     const rawBranches = localStorage.getItem('ab_dealer_branches');
-    let isApproved = false;
+    let isValidBranch = false;
     if (rawBranches) {
       try {
         const list: DealerProfile[] = JSON.parse(rawBranches);
-        isApproved = list.some(b => b.id === cachedParsed.id && b.applicationStatus === 'APPROVED');
+        isValidBranch = list.some(b => b.id === cachedParsed.id && (b.applicationStatus === 'APPROVED' || b.applicationStatus === 'PENDING_REVIEW'));
       } catch {}
     }
-    if (!isApproved) {
+    if (!isValidBranch) {
       localStorage.removeItem('ab_dealer_profile');
       cachedParsed = null;
     }
@@ -190,11 +190,11 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
   if (storedBranches && currentActiveId) {
     try {
       const list: DealerProfile[] = JSON.parse(storedBranches);
-      activeBranchFromList = list.find(b => b.id === currentActiveId && b.applicationStatus === 'APPROVED') || null;
+      activeBranchFromList = list.find(b => b.id === currentActiveId && (b.applicationStatus === 'APPROVED' || b.applicationStatus === 'PENDING_REVIEW')) || null;
     } catch {}
   }
 
-  if (!activeBranchFromList && cachedParsed?.id === currentActiveId && cachedParsed?.applicationStatus === 'APPROVED') {
+  if (!activeBranchFromList && cachedParsed?.id === currentActiveId && (cachedParsed?.applicationStatus === 'APPROVED' || cachedParsed?.applicationStatus === 'PENDING_REVIEW')) {
     activeBranchFromList = cachedParsed;
   }
 
@@ -240,7 +240,10 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
     if (res.data?.isPendingReview || res.data?.dealer?.applicationStatus === 'PENDING_REVIEW') {
       const pendingDealer = res.data.dealer || cachedParsed;
       if (pendingDealer) {
-        localStorage.setItem('ab_dealer_profile', JSON.stringify({ ...pendingDealer, applicationStatus: 'PENDING_REVIEW' }));
+        const mergedPending = { ...cachedParsed, ...pendingDealer, applicationStatus: 'PENDING_REVIEW' as const };
+        localStorage.setItem('ab_dealer_profile', JSON.stringify(mergedPending));
+        if (mergedPending.shopPhoto) localStorage.setItem('ab_dealer_shop_photo', mergedPending.shopPhoto);
+        if (mergedPending.id && !localStorage.getItem('ab_active_branch_id')) localStorage.setItem('ab_active_branch_id', mergedPending.id);
       }
       try {
         const uStr = localStorage.getItem('user');
@@ -307,7 +310,12 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
   }
 
   if (cachedParsed && cachedParsed.applicationStatus === 'PENDING_REVIEW') {
-    return { isDealer: false, isPendingReview: true, dealer: cachedParsed };
+    const profileMatches =
+      (currentUserId && cachedParsed.userId === currentUserId) ||
+      (currentUserEmail && cachedParsed.email?.trim().toLowerCase() === currentUserEmail);
+    if (profileMatches) {
+      return { isDealer: false, isPendingReview: true, dealer: cachedParsed };
+    }
   }
 
   return { isDealer: false, isPendingReview: false };
@@ -597,7 +605,7 @@ export const submitDealerForReview = async (): Promise<{ success: boolean; messa
 };
 
 export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDraft?: boolean }) => {
-  const { data: response } = await axios.post(`${API_URL}/dealer/vehicles`, data, { headers: getAuthHeaders() });
+  const { data: response } = await axios.post(`${API_URL}/dealer/vehicles`, data, { headers: getAuthHeaders(data.dealerId) });
   if (!response?.success || !response.vehicle) throw new Error('Could not save the vehicle listing.');
   const vehicle: VehicleListing = response.vehicle;
   try {
@@ -692,7 +700,9 @@ export const submitDealerApplication = async (branchId?: string) => {
       const raw = localStorage.getItem(draftKey);
       if (raw) {
         branchProfile = JSON.parse(raw);
-        branchProfile!.applicationStatus = 'APPROVED';
+        if (branchProfile!.applicationStatus !== 'APPROVED') {
+          branchProfile!.applicationStatus = 'PENDING_REVIEW';
+        }
       }
     } catch {}
 
@@ -704,7 +714,8 @@ export const submitDealerApplication = async (branchId?: string) => {
         }
       });
       if (res.data?.success && res.data.dealer) {
-        branchProfile = { ...(branchProfile || {}), ...res.data.dealer, applicationStatus: 'APPROVED' };
+        const nextStatus = res.data.dealer.applicationStatus === 'APPROVED' ? 'APPROVED' : 'PENDING_REVIEW';
+        branchProfile = { ...(branchProfile || {}), ...res.data.dealer, applicationStatus: nextStatus };
       }
     } catch (e) {
       console.warn('Branch submission API error', e);
@@ -724,16 +735,18 @@ export const submitDealerApplication = async (branchId?: string) => {
       } catch {}
       localStorage.removeItem(draftKey);
     }
-    return { success: true, applicationStatus: 'APPROVED', dealer: branchProfile };
+    return { success: true, applicationStatus: branchProfile?.applicationStatus || 'PENDING_REVIEW', dealer: branchProfile };
   }
 
   const cached = localStorage.getItem('ab_dealer_profile');
   const activeBranchId = localStorage.getItem('ab_active_branch_id');
   let currentDealer: any = null;
+  let currentStatus: 'APPROVED' | 'PENDING_REVIEW' = 'PENDING_REVIEW';
   if (cached) {
     try {
       const parsed = JSON.parse(cached);
-      parsed.applicationStatus = 'APPROVED';
+      currentStatus = parsed.applicationStatus === 'APPROVED' ? 'APPROVED' : 'PENDING_REVIEW';
+      parsed.applicationStatus = currentStatus;
       localStorage.setItem('ab_dealer_profile', JSON.stringify(parsed));
       currentDealer = parsed;
     } catch {}
@@ -745,7 +758,7 @@ export const submitDealerApplication = async (branchId?: string) => {
         const list: DealerProfile[] = JSON.parse(raw);
         const idx = list.findIndex(b => b.id === activeBranchId);
         if (idx >= 0) {
-          list[idx].applicationStatus = 'APPROVED';
+          list[idx].applicationStatus = list[idx].applicationStatus === 'APPROVED' ? 'APPROVED' : 'PENDING_REVIEW';
           localStorage.setItem('ab_dealer_branches', JSON.stringify(list));
         }
       }
@@ -757,20 +770,44 @@ export const submitDealerApplication = async (branchId?: string) => {
     const res = await axios.post(`${API_URL}/dealer/onboarding/submit`, {}, { headers: getAuthHeaders() });
     if (res.data?.success && res.data.dealer && localStorage.getItem('token') === token) {
       const merged = { ...(currentDealer || {}), ...res.data.dealer };
+      const finalStatus = merged.applicationStatus === 'APPROVED' ? 'APPROVED' : 'PENDING_REVIEW';
+      merged.applicationStatus = finalStatus;
       localStorage.setItem('ab_dealer_profile', JSON.stringify(merged));
+      if (merged.id) localStorage.setItem('ab_active_branch_id', merged.id);
       const userStr = localStorage.getItem('user');
-      if (userStr && merged.applicationStatus === 'APPROVED') {
-        const updatedUser = { ...JSON.parse(userStr), role: 'DEALER', isDealer: true, isPendingReview: false, applicationStatus: 'APPROVED' };
+      if (userStr) {
+        const updatedUser = {
+          ...JSON.parse(userStr),
+          role: finalStatus === 'APPROVED' ? 'DEALER' : 'CUSTOMER',
+          isDealer: finalStatus === 'APPROVED',
+          isPendingReview: finalStatus === 'PENDING_REVIEW',
+          applicationStatus: finalStatus
+        };
         localStorage.setItem('user', JSON.stringify(updatedUser));
         window.dispatchEvent(new CustomEvent('ab_auth_sync', { detail: { updatedUser } }));
       }
-      return { success: true, applicationStatus: merged.applicationStatus, dealer: merged };
+      return { success: true, applicationStatus: finalStatus, dealer: merged };
     }
   } catch (e) {
-    console.warn('Submission API error, approved in local cache', e);
+    console.warn('Submission API error, saved in local cache', e);
   }
 
-  return { success: true, applicationStatus: 'APPROVED', dealer: currentDealer };
+  try {
+    const userStr = localStorage.getItem('user');
+    if (userStr) {
+      const updatedUser = {
+        ...JSON.parse(userStr),
+        role: currentStatus === 'APPROVED' ? 'DEALER' : 'CUSTOMER',
+        isDealer: currentStatus === 'APPROVED',
+        isPendingReview: currentStatus === 'PENDING_REVIEW',
+        applicationStatus: currentStatus
+      };
+      localStorage.setItem('user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new CustomEvent('ab_auth_sync', { detail: { updatedUser } }));
+    }
+  } catch {}
+
+  return { success: true, applicationStatus: currentStatus, dealer: currentDealer };
 };
 
 export const discardBranchDraft = async (branchId: string) => {

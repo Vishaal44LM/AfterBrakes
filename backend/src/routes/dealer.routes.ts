@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '../utils/prisma';
 import { processDocumentOCR, validateDLNumber, validateAadhaarNumber } from '../utils/ocrService';
-import { sendInvoiceEmail } from '../utils/email';
+import { sendInvoiceEmail, sendVehicleLiveEmail } from '../utils/email';
 import { addCashfreeBeneficiary } from '../services/cashfreePayout.service';
 import { createCashfreePGOrder } from '../services/cashfreePG.service';
 import { deleteWishlistRecords, readLegacyMarketplaceRecords, readMarketplaceRecords, readWishlistRecords, updateMarketplaceVehicle, reserveMarketplaceVehicle, seedMarketplaceRecords, usesMarketplaceDatabase, writeMarketplaceChanges } from '../utils/marketplaceRecords';
@@ -617,7 +617,7 @@ router.get('/branches', authenticateDealerUser, async (req: Request, res: Respon
       shopPhoto: d.shopPhoto,
       rating: typeof d.rating === 'number' ? d.rating : 0,
       ratingCount: typeof d.ratingCount === 'number' ? d.ratingCount : 0,
-      applicationStatus: d.applicationStatus || 'APPROVED',
+      applicationStatus: d.applicationStatus || 'PENDING_REVIEW',
       vehicleCount: vehicles.length
     };
   });
@@ -1338,10 +1338,10 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
   const dealer = memoryDealers.get(dealerId);
 
   // Strictly enforce admin verification before allowing vehicle listings
-  if (!dealer || dealer.applicationStatus !== 'APPROVED') {
+  if (!dealer || (dealer.applicationStatus !== 'APPROVED' && dealer.applicationStatus !== 'PENDING_REVIEW')) {
     return res.status(403).json({
       success: false,
-      message: 'Currently under review, will let you know once its reviewed'
+      message: 'Complete your dealer onboarding before listing vehicles.'
     });
   }
 
@@ -1427,7 +1427,7 @@ router.post('/vehicles', authenticateDealerUser, async (req: Request, res: Respo
     depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
     hourlyRates: req.body.hourlyRates || undefined,
     photos: photos || [],
-    listingStatus: isDraft ? 'DRAFT' : 'APPROVED',
+    listingStatus: isDraft ? 'DRAFT' : 'PENDING_REVIEW',
     availabilityStatus: 'AVAILABLE',
     airConditioning: req.body.airConditioning || (req.body.hasAc === false ? 'No' : 'Yes'),
     hasAc: req.body.hasAc !== undefined ? Boolean(req.body.hasAc) : req.body.airConditioning !== 'No',
@@ -1597,7 +1597,7 @@ router.put('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Re
     const bikeDeliveryEnabled = current.vehicleType === 'bike' && ('deliveryOption' in updates
       ? updates.deliveryOption === 'delivery_and_pickup' : current.bikeDeliveryEnabled === true);
     const updated: InMemoryVehicle = { ...current, ...updates, bikeDeliveryEnabled, availabilityStatus: status, unavailableDates: range,
-      id: current.id, dealerId: current.dealerId, updatedAt: new Date().toISOString() };
+      listingStatus: current.listingStatus || 'PENDING_REVIEW', id: current.id, dealerId: current.dealerId, updatedAt: new Date().toISOString() };
     return { vehicle: updated };
   };
 
@@ -2404,6 +2404,26 @@ router.post('/admin/verify', async (req: Request, res: Response) => {
     dealer.identityStatus = decision === 'APPROVED' ? 'APPROVED' : 'ACTION_REQUIRED';
     if (rejectionReason) dealer.rejectionReason = rejectionReason;
     memoryDealers.set(targetId, dealer);
+    const approvedVehicleNames: string[] = [];
+    if (decision === 'APPROVED') {
+      for (const v of memoryVehicles.values()) {
+        if (v.dealerId === targetId && v.listingStatus === 'PENDING_REVIEW') {
+          v.listingStatus = 'APPROVED';
+          v.updatedAt = new Date().toISOString();
+          memoryVehicles.set(v.id, v);
+          const name = `${v.manufacturer || ''} ${v.model || ''}`.trim();
+          if (name) approvedVehicleNames.push(name);
+        }
+      }
+      if (dealer.email) {
+        void sendVehicleLiveEmail({
+          toEmail: dealer.email,
+          dealerName: dealer.ownerName || dealer.businessName || 'Partner',
+          vehicleName: approvedVehicleNames.length > 0 ? approvedVehicleNames.join(', ') : undefined,
+          shopName: dealer.businessName
+        }).catch(() => {});
+      }
+    }
     await saveStoreToDisk();
     return res.json({ success: true, dealer });
   } else if (targetType === 'vehicle') {
@@ -2412,6 +2432,18 @@ router.post('/admin/verify', async (req: Request, res: Response) => {
     vehicle.listingStatus = decision;
     memoryVehicles.set(targetId, vehicle);
     await saveStoreToDisk();
+    if (decision === 'APPROVED') {
+      const dealer = memoryDealers.get(vehicle.dealerId);
+      if (dealer?.email) {
+        const vehicleName = `${vehicle.manufacturer || ''} ${vehicle.model || ''}`.trim() || 'Vehicle';
+        void sendVehicleLiveEmail({
+          toEmail: dealer.email,
+          dealerName: dealer.ownerName || dealer.businessName || 'Partner',
+          vehicleName,
+          shopName: dealer.businessName
+        }).catch(() => {});
+      }
+    }
     return res.json({ success: true, vehicle });
   }
 
@@ -2566,31 +2598,6 @@ function toCustomerDealership(
     closedDates: dealer.closedDates || []
   };
 }
-
-router.get('/customer-view', authenticateDealerUser, (req: Request, res: Response) => {
-  res.set('Cache-Control', 'private, no-store');
-  const { userId, userEmail } = req as Request & { userId?: string; userEmail?: string };
-  if (!userId) return res.status(401).json({ message: 'Sign in to view your dealership.' });
-  if (!marketplaceAvailable()) return res.status(503).json({ message: 'The catalog is temporarily unavailable.' });
-
-  const email = userEmail?.trim().toLowerCase();
-  const approvedDealerships = Array.from(memoryDealers.values()).filter(dealer => {
-    const isLegacyOwner = (!dealer.userId || dealer.userId === 'current-user')
-      && email && dealer.email?.trim().toLowerCase() === email;
-    return dealer.applicationStatus === 'APPROVED' && (dealer.userId === userId || isLegacyOwner);
-  });
-  const activeBranchId = req.get('x-branch-id');
-  const dealership = approvedDealerships.find(dealer => dealer.id === activeBranchId)
-    ?? approvedDealerships.find(dealer => dealer.id === `dealer-${userId}`)
-    ?? approvedDealerships[0];
-  if (!dealership) return res.status(403).json({ message: 'An approved dealership is required.' });
-
-  const cars = Array.from(memoryVehicles.values())
-    .filter(vehicle => vehicle.dealerId === dealership.id && !DEMO_VEHICLE_IDS.has(vehicle.id) && isPublishedVehicle(vehicle))
-    .map(vehicle => toCustomerVehicle(vehicle, dealership, { startDate: '', endDate: '' }));
-
-  return res.json(toCustomerDealership(dealership, cars));
-});
 
 /**
  * GET /api/dealer/search & GET /api/dealers/search
@@ -2834,8 +2841,8 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
       shopPhoto: profile.shopPhoto || existing?.shopPhoto,
       rating: (profile.rating === 4.3 || existing?.rating === 4.3) ? 0 : (typeof existing?.rating === 'number' ? existing.rating : (typeof profile.rating === 'number' ? profile.rating : 0)),
       ratingCount: (profile.rating === 4.3 || existing?.rating === 4.3) ? 0 : (typeof existing?.ratingCount === 'number' ? existing.ratingCount : (typeof profile.ratingCount === 'number' ? profile.ratingCount : 0)),
-      applicationStatus: 'APPROVED',
-      identityStatus: 'APPROVED',
+      applicationStatus: existing?.applicationStatus || (profile.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (profile.applicationStatus || 'PENDING_REVIEW')),
+      identityStatus: existing?.identityStatus || 'PROCESSING',
       locationStatus: 'APPROVED',
       createdAt: existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -2854,8 +2861,8 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
           rating: isDemoBranchRating ? 0 : (typeof b.rating === 'number' ? b.rating : (existingB?.rating ?? 0)),
           ratingCount: isDemoBranchRating ? 0 : (typeof b.ratingCount === 'number' ? b.ratingCount : (existingB?.ratingCount ?? 0)),
           userId: (req as any).userId || b.userId || 'current-user',
-          applicationStatus: 'APPROVED',
-          identityStatus: 'APPROVED',
+          applicationStatus: existingB?.applicationStatus || (b.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (b.applicationStatus || 'PENDING_REVIEW')),
+          identityStatus: existingB?.identityStatus || 'PROCESSING',
           locationStatus: 'APPROVED',
           updatedAt: new Date().toISOString()
         });
@@ -2866,12 +2873,13 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
   if (Array.isArray(vehicles)) {
     for (const v of vehicles) {
       if (v && v.id && !DEMO_VEHICLE_IDS.has(v.id)) {
+        const existingVehicle = memoryVehicles.get(v.id);
         memoryVehicles.set(v.id, {
           ...v,
           dealerId: v.dealerId || dealerId,
-          bikeDeliveryEnabled: memoryVehicles.get(v.id)?.bikeDeliveryEnabled ?? (v.bikeDeliveryEnabled === true),
-          deliveryOption: memoryVehicles.get(v.id)?.deliveryOption ?? v.deliveryOption,
-          listingStatus: v.listingStatus || 'APPROVED',
+          bikeDeliveryEnabled: existingVehicle?.bikeDeliveryEnabled ?? (v.bikeDeliveryEnabled === true),
+          deliveryOption: existingVehicle?.deliveryOption ?? v.deliveryOption,
+          listingStatus: existingVehicle?.listingStatus || (v.listingStatus === 'APPROVED' ? 'PENDING_REVIEW' : (v.listingStatus || 'PENDING_REVIEW')),
           availabilityStatus: memoryVehicles.get(v.id)?.availabilityStatus ?? v.availabilityStatus ?? 'AVAILABLE',
           unavailableDates: memoryVehicles.has(v.id) ? memoryVehicles.get(v.id)?.unavailableDates
             : isRestricted(v.availabilityStatus) && validUnavailableDates(v.unavailableDates)
