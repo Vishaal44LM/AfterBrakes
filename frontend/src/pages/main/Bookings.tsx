@@ -356,15 +356,15 @@ export default function Bookings() {
                         </div>
                       );
                     })()}
-                    {/* Small red dustbin lucide icon for cancelling/deleting booking */}
+                    {/* Trash icon matching Your Rides grey button + white icon */}
                     <button
                       type="button"
                       onClick={() => setBookingToDelete(b)}
-                      className="p-1 rounded-lg text-red-500 hover:text-red-400 hover:bg-red-500/10 active:scale-95 transition-all"
+                      className="p-1.5 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white border border-gray-800 active:scale-95 transition-all"
                       title="Cancel booking"
                       aria-label="Cancel booking"
                     >
-                      <Trash2 size={13} className="text-red-500" />
+                      <Trash2 size={13} className="text-white" />
                     </button>
                   </div>
                 </div>

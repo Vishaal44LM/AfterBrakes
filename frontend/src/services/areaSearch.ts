@@ -316,3 +316,150 @@ export async function findAreas(query: string, signal?: AbortSignal): Promise<Ar
 
   return deduped;
 }
+
+const CURATED_COLLEGES: string[] = [
+  'SRM Institute of Science and Technology (Kattankulathur)',
+  'SRM Institute of Science and Technology (Ramapuram)',
+  'SRM Institute of Science and Technology (Vadapalani)',
+  'VIT Vellore (Vellore Institute of Technology)',
+  'VIT Chennai Campus',
+  'VIT-AP University, Amaravati',
+  'Anna University (CEG Campus, Guindy)',
+  'Madras Institute of Technology (MIT, Chromepet)',
+  'IIT Madras (Indian Institute of Technology Madras)',
+  'IIT Bombay',
+  'IIT Delhi',
+  'IIT Kanpur',
+  'IIT Kharagpur',
+  'IIT Roorkee',
+  'IIT Hyderabad',
+  'IIT Guwahati',
+  'NIT Trichy (National Institute of Technology Tiruchirappalli)',
+  'NIT Surathkal (NITK)',
+  'NIT Warangal',
+  'NIT Calicut',
+  'SSN College of Engineering, Kalavakkam',
+  'Sathyabama Institute of Science and Technology, Chennai',
+  'Hindustan Institute of Technology and Science (HITS), Padur',
+  'B.S. Abdur Rahman Crescent Institute of Science and Technology',
+  'Loyola College, Chennai',
+  'Madras Christian College (MCC), Tambaram',
+  'Presidency College, Chennai',
+  'Stella Maris College, Chennai',
+  'Ethiraj College for Women, Chennai',
+  'PSG College of Technology, Coimbatore',
+  'Coimbatore Institute of Technology (CIT)',
+  'Kumaraguru College of Technology (KCT), Coimbatore',
+  'Amrita Vishwa Vidyapeetham, Coimbatore',
+  'SASTRA Deemed University, Thanjavur',
+  'Karunya Institute of Technology and Sciences, Coimbatore',
+  'Saveetha Engineering College / University, Thandalam',
+  'Sri Sivasubramaniya Nadar (SSN) College of Engineering',
+  'Vel Tech Rangarajan Dr. Sagunthala R&D Institute, Avadi',
+  'Sri Sairam Engineering College, West Tambaram',
+  'Sri Venkateswara College of Engineering (SVCE), Sriperumbudur',
+  'Rajalakshmi Engineering College (REC), Thandalam',
+  'Panimalar Engineering College, Poonamallee',
+  "St. Joseph's College of Engineering, OMR Chennai",
+  'Sri Ramachandra Institute of Higher Education and Research (SRIHER)',
+  'Meenakshi Sundararajan Engineering College, Kodambakkam',
+  'Thiagarajar College of Engineering (TCE), Madurai',
+  'Vellammal Engineering College, Surapet',
+  'Bharath Institute of Higher Education and Research (BIHER)',
+  'Dr. M.G.R. Educational and Research Institute, Maduravoyal',
+  'Pondicherry University, Kalapet',
+  'Pondicherry Engineering College (Puducherry Technological University)',
+  'BITS Pilani',
+  'BITS Pilani K K Birla Goa Campus',
+  'BITS Pilani Hyderabad Campus',
+  'Manipal Institute of Technology (MAHE)',
+  'Christ University, Bengaluru',
+  'Jain University, Bengaluru',
+  'RV College of Engineering (RVCE), Bengaluru',
+  'PES University, Bengaluru',
+  'BMS College of Engineering, Bengaluru',
+  'MS Ramaiah Institute of Technology, Bengaluru',
+  'IISc Bengaluru (Indian Institute of Science)',
+  'University of Delhi (DU)',
+  'Jawaharlal Nehru University (JNU), New Delhi',
+  'Jamia Millia Islamia, New Delhi',
+  'Delhi Technological University (DTU)',
+  'Netaji Subhas University of Technology (NSUT), Delhi',
+  'IIIT Hyderabad',
+  'IIITDM Kancheepuram',
+  'University of Madras',
+  'University of Mumbai',
+  'COEP Technological University, Pune',
+  'Symbiosis International University, Pune',
+  'Savitribai Phule Pune University',
+  'Jadavpur University, Kolkata',
+  'Banaras Hindu University (BHU), Varanasi',
+  'Aligarh Muslim University (AMU)',
+  'Osmania University, Hyderabad',
+  'JNTU Hyderabad',
+  'Andhra University, Visakhapatnam',
+  'Lovely Professional University (LPU)',
+  'Chandigarh University',
+  'Thapar Institute of Engineering and Technology, Patiala',
+  'Shiv Nadar University, Chennai',
+  'Shiv Nadar University, Delhi NCR',
+  'Krea University, Sri City',
+  'Ashoka University, Sonipat',
+];
+
+const collegeCache = new Map<string, string[]>();
+
+export async function findColleges(query: string, signal?: AbortSignal): Promise<string[]> {
+  const clean = query.trim().replace(/\s+/g, ' ');
+  if (clean.length < 2) return [];
+  const key = clean.toLowerCase();
+  const hit = collegeCache.get(key);
+  if (hit) return hit;
+
+  const tokens = key.split(/\s+/).filter(Boolean);
+  const localMatches = CURATED_COLLEGES.filter((c) => {
+    const lc = c.toLowerCase();
+    return tokens.every((t) => lc.includes(t));
+  });
+
+  let remoteMatches: string[] = [];
+  if (localMatches.length < 5) {
+    try {
+      const { data } = await axios.get<NominatimItem[]>('https://nominatim.openstreetmap.org/search', {
+        params: {
+          format: 'jsonv2',
+          q: `${clean} college university`,
+          countrycodes: 'in',
+          addressdetails: 1,
+          limit: 8,
+        },
+        headers: { 'Accept-Language': 'en' },
+        signal,
+        timeout: 4000,
+      });
+      if (Array.isArray(data)) {
+        remoteMatches = data
+          .map((item) => {
+            const rawName = item.name || item.address?.amenity || item.display_name?.split(',')[0] || '';
+            const city = item.address?.city || item.address?.town || item.address?.state_district || '';
+            const trimmed = rawName.trim();
+            if (!trimmed) return '';
+            return city && !trimmed.toLowerCase().includes(city.toLowerCase()) ? `${trimmed}, ${city}` : trimmed;
+          })
+          .filter(Boolean);
+      }
+    } catch {
+      // Ignore network errors and rely on curated matches
+    }
+  }
+
+  const merged = Array.from(new Set([...localMatches, ...remoteMatches])).slice(0, 8);
+  if (merged.length > 0) {
+    if (collegeCache.size >= 60) {
+      const oldest = collegeCache.keys().next().value;
+      if (oldest) collegeCache.delete(oldest);
+    }
+    collegeCache.set(key, merged);
+  }
+  return merged;
+}

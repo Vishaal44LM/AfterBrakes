@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigation } from 'lucide-react';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import PhoneInput from '../../components/common/PhoneInput';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
@@ -7,7 +8,7 @@ import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import { uploadMediaToSupabase } from '../../utils/storageService';
-import { findAreas, type AreaSuggestion } from '../../services/areaSearch';
+import { findAreas, findColleges, type AreaSuggestion } from '../../services/areaSearch';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import {
   createPoolingRide,
@@ -61,6 +62,9 @@ export default function PoolingOnboarding() {
   // Page 1 Verification state (hydrated immediately from local cache)
   const [phone, setPhone] = useState(() => cachedProfile?.phone || '');
   const [collegeName, setCollegeName] = useState(() => cachedProfile?.collegeName || '');
+  const [collegeSuggestions, setCollegeSuggestions] = useState<string[]>([]);
+  const [isSearchingCollege, setIsSearchingCollege] = useState(false);
+  const [showCollegeSuggestions, setShowCollegeSuggestions] = useState(false);
   const [collegeIdFrontUrl, setCollegeIdFrontUrl] = useState(() => cachedProfile?.collegeIdFrontUrl || '');
   const [collegeIdBackUrl, setCollegeIdBackUrl] = useState(() => cachedProfile?.collegeIdBackUrl || '');
   const [dlUrl, setDlUrl] = useState(() => cachedProfile?.dlUrl || '');
@@ -124,6 +128,41 @@ export default function PoolingOnboarding() {
       }
     }).catch(() => {});
   }, [isAddRideMode]);
+
+  // Autocomplete search for College / University Name
+  useEffect(() => {
+    if (!showCollegeSuggestions || step !== 1) {
+      setCollegeSuggestions([]);
+      setIsSearchingCollege(false);
+      return;
+    }
+    const query = collegeName.trim();
+    if (query.length < 2) {
+      setCollegeSuggestions([]);
+      setIsSearchingCollege(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsSearchingCollege(true);
+    const timer = setTimeout(async () => {
+      try {
+        const list = await findColleges(query, controller.signal);
+        if (!controller.signal.aborted) {
+          setCollegeSuggestions(Array.from(new Set(list)));
+        }
+      } catch {
+        if (!controller.signal.aborted) setCollegeSuggestions([]);
+      } finally {
+        if (!controller.signal.aborted) setIsSearchingCollege(false);
+      }
+    }, 150);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [collegeName, showCollegeSuggestions, step]);
 
   // Autocomplete area search for From / To
   useEffect(() => {
@@ -554,7 +593,7 @@ export default function PoolingOnboarding() {
                 />
               </div>
 
-              <div>
+              <div className="relative">
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
                   College / University Name *
                 </label>
@@ -563,7 +602,12 @@ export default function PoolingOnboarding() {
                   value={collegeName}
                   onChange={(e) => {
                     setCollegeName(e.target.value);
+                    setShowCollegeSuggestions(true);
                     clearInvalid('collegeName');
+                  }}
+                  onFocus={() => setShowCollegeSuggestions(true)}
+                  onBlur={() => {
+                    setTimeout(() => setShowCollegeSuggestions(false), 160);
                   }}
                   placeholder="Enter your college or university name"
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
@@ -572,6 +616,30 @@ export default function PoolingOnboarding() {
                       : 'border border-gray-700/80 focus:border-[#2B5CE0]'
                   }`}
                 />
+                {showCollegeSuggestions && collegeName.trim().length >= 2 && (isSearchingCollege || collegeSuggestions.length > 0) && (
+                  <div className="mt-1 bg-[#111111] border border-gray-800 rounded-xl max-h-44 overflow-y-auto divide-y divide-gray-800/70 shadow-2xl">
+                    {isSearchingCollege ? (
+                      <div className="px-3 py-2 text-xs text-gray-400">Searching colleges...</div>
+                    ) : (
+                      collegeSuggestions.map((collegeOption) => (
+                        <button
+                          key={collegeOption}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setCollegeName(collegeOption);
+                            setCollegeSuggestions([]);
+                            setShowCollegeSuggestions(false);
+                            clearInvalid('collegeName');
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-[#1E1E24] transition-colors"
+                        >
+                          <div className="text-xs font-semibold text-white truncate">{collegeOption}</div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -905,9 +973,15 @@ export default function PoolingOnboarding() {
                     type="button"
                     onClick={() => void handleNearbyFrom()}
                     disabled={isLocatingFrom}
-                    className="px-2.5 py-1 rounded-lg bg-[#2B5CE0]/20 hover:bg-[#2B5CE0] text-[#60A5FA] hover:text-white text-[11px] font-bold shrink-0 transition-colors"
+                    aria-label="Use current nearby location"
+                    title="Nearby location"
+                    className="w-8 h-8 rounded-lg bg-[#2B5CE0] hover:bg-[#234ec0] text-white flex items-center justify-center shrink-0 transition-colors disabled:opacity-60 shadow-sm"
                   >
-                    {isLocatingFrom ? '…' : 'Nearby'}
+                    {isLocatingFrom ? (
+                      <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <Navigation size={15} className="text-white" strokeWidth={2.2} />
+                    )}
                   </button>
                 </div>
 
@@ -1180,7 +1254,10 @@ export default function PoolingOnboarding() {
                   )}
                 </div>
 
-                <span className="flex-1 text-center text-sm font-bold text-white pr-6 pointer-events-none">
+                <span
+                  className="flex-1 text-center text-sm font-bold text-white pr-6 pointer-events-none transition-opacity duration-75"
+                  style={{ opacity: isSubmitting ? 1 : Math.max(0, 1 - slideProgress * 1.45) }}
+                >
                   {isSubmitting ? 'Creating Ride...' : 'Slide to create ride'}
                 </span>
               </div>

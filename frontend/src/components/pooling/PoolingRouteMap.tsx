@@ -105,6 +105,54 @@ function isValidPin(pt?: MapPinPoint | null): pt is MapPinPoint {
   );
 }
 
+/**
+ * Seeds a passenger's default "Your Pickup" pin from their live location clamped onto the ride corridor.
+ * Resolves synchronously first from cached GPS coordinates, then refines with live device GPS unless cancelled.
+ */
+export async function resolveDefaultLivePickup(
+  from: MapPinPoint,
+  to: MapPinPoint,
+  onResolve: (pin: MapPinPoint) => void,
+  isCancelled: () => boolean,
+): Promise<void> {
+  if (!isValidPin(from) || !isValidPin(to) || isCancelled()) return;
+
+  const seed = getUserLiveCoordinates();
+  const initialClamped = clampPointOnWay(seed.lat, seed.lng, from, to);
+  onResolve({
+    lat: initialClamped.lat,
+    lng: initialClamped.lng,
+    address: 'Current location',
+  });
+
+  try {
+    const live = await fetchLiveUserLocation();
+    if (isCancelled() || !live || !Number.isFinite(live.lat) || !Number.isFinite(live.lng)) return;
+    const clamped = clampPointOnWay(live.lat, live.lng, from, to);
+    const samePoint =
+      Math.abs(clamped.lat - initialClamped.lat) < 0.0002 &&
+      Math.abs(clamped.lng - initialClamped.lng) < 0.0002;
+    let address = !clamped.wasClamped && live.locationName
+      ? compactGeoLabel(live.locationName, clamped.lat, clamped.lng)
+      : '';
+    if (!address) {
+      const geo = await reverseGeocodeLocation(clamped.lat, clamped.lng).catch(() => '');
+      if (isCancelled()) return;
+      address = compactGeoLabel(geo || live.locationName || '', clamped.lat, clamped.lng);
+    }
+    if (isCancelled()) return;
+    if (!samePoint || address) {
+      onResolve({
+        lat: clamped.lat,
+        lng: clamped.lng,
+        address: address || 'Your live pickup',
+      });
+    }
+  } catch {
+    // Keep cached/fallback live coordinate if device geolocation or reverse-geocode fails
+  }
+}
+
 function makePinIcon(L: any, text: string, bg: string, fg: string, border = '#FFFFFF') {
   return L.divIcon({
     className: 'pooling-map-pin',

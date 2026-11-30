@@ -483,10 +483,10 @@ function DealerVehicleCard({
             onDelete(vehicle);
           }}
           title="Delete listing"
-          className="py-2 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white transition-colors border border-gray-700 shrink-0 flex items-center justify-center active:scale-95"
+          className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white transition-colors border border-gray-800 shrink-0 flex items-center justify-center active:scale-95"
           aria-label="Delete listing"
         >
-          <Trash2 size={14} />
+          <Trash2 size={14} className="text-white" />
         </button>
       </div>
     </div>
@@ -1725,11 +1725,11 @@ export default function DealerDashboard() {
                                       e.stopPropagation();
                                       setDeletingBranch(b);
                                     }}
-                                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                    className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white border border-gray-800 transition-colors"
                                     title={`Delete ${shopName}`}
                                     aria-label={`Delete ${shopName}`}
                                   >
-                                    <Trash2 size={15} />
+                                    <Trash2 size={14} className="text-white" />
                                   </button>
                                 )}
                               </div>

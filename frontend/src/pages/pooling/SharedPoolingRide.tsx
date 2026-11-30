@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
-import PoolingRouteMap, { type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
+import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import { findAreas } from '../../services/areaSearch';
 import {
   bookPoolingRide,
@@ -39,10 +39,13 @@ export default function SharedPoolingRide() {
   const [routeFromPin, setRouteFromPin] = useState<MapPinPoint | null>(null);
   const [routeToPin, setRouteToPin] = useState<MapPinPoint | null>(null);
   const [passengerPickup, setPassengerPickup] = useState<MapPinPoint | null>(null);
+  const hasTouchedPickupRef = useRef(false);
   const [passengerDrop, setPassengerDrop] = useState<MapPinPoint | null>(null);
   const [passengerPinTarget, setPassengerPinTarget] = useState<'pickup' | 'drop'>('pickup');
 
   useEffect(() => {
+    hasTouchedPickupRef.current = false;
+    setPassengerPickup(null);
     if (!rideId) {
       setError('Invalid ride link.');
       setLoading(false);
@@ -91,6 +94,20 @@ export default function SharedPoolingRide() {
       active = false;
     };
   }, [rideId]);
+
+  useEffect(() => {
+    if (!routeFromPin || !routeToPin || hasTouchedPickupRef.current) return;
+    let cancelled = false;
+    void resolveDefaultLivePickup(
+      routeFromPin,
+      routeToPin,
+      (pin) => setPassengerPickup(pin),
+      () => cancelled || hasTouchedPickupRef.current,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [routeFromPin?.lat, routeFromPin?.lng, routeToPin?.lat, routeToPin?.lng]);
 
   const requireAuthOrRun = (action: () => void) => {
     if (!localStorage.getItem('token')) {
@@ -317,7 +334,10 @@ export default function SharedPoolingRide() {
                     activePassengerTarget={passengerPinTarget}
                     onSelectPassengerTarget={setPassengerPinTarget}
                     passengerPoint={passengerPickup}
-                    onChangePassengerPoint={(pt) => setPassengerPickup(pt)}
+                    onChangePassengerPoint={(pt) => {
+                      hasTouchedPickupRef.current = true;
+                      setPassengerPickup(pt);
+                    }}
                     passengerDropPoint={passengerDrop}
                     onChangePassengerDropPoint={(pt) => setPassengerDrop(pt)}
                     fromLabel={ride.from}
@@ -333,7 +353,10 @@ export default function SharedPoolingRide() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => setPassengerPickup(null)}
+                            onClick={() => {
+                              hasTouchedPickupRef.current = true;
+                              setPassengerPickup(null);
+                            }}
                             className="text-[11px] font-semibold text-gray-400 hover:text-white shrink-0"
                           >
                             Clear
