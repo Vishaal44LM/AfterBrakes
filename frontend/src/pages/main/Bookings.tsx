@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { knownCustomerBookings, loadCustomerBookings, notifyBookingChange, readCachedBookings, sameReservation, subscribeToBookings, type Booking } from '../../services/customerBookings';
-import { getCustomerPoolingBookings, type PoolingBooking } from '../../services/poolingService';
+import { getCustomerPoolingBookings, readCachedCustomerPoolingBookings, type PoolingBooking } from '../../services/poolingService';
+import PoolingPayModal from '../../components/pooling/PoolingPayModal';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
 import axios from 'axios';
@@ -47,7 +48,8 @@ function formatCrispAddress(raw?: string): string {
 export default function Bookings() {
   const navigate = useNavigate();
   const [bookings, setBookings] = useState(readCachedBookings);
-  const [poolingBookings, setPoolingBookings] = useState<PoolingBooking[]>([]);
+  const [poolingBookings, setPoolingBookings] = useState<PoolingBooking[]>(readCachedCustomerPoolingBookings);
+  const [payBooking, setPayBooking] = useState<PoolingBooking | null>(null);
   const [loadingBookings, setLoadingBookings] = useState(() => !knownCustomerBookings());
   const [syncError, setSyncError] = useState('');
   const active = useRef(false);
@@ -239,20 +241,29 @@ export default function Bookings() {
               </div>
 
               <div className="flex gap-2">
+                {pb.status === 'CONFIRMED' && (
+                  <button
+                    type="button"
+                    onClick={() => setPayBooking(pb)}
+                    className="flex-1 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white"
+                  >
+                    Pay ₹{pb.totalAmount}
+                  </button>
+                )}
                 {pb.hostPhone && (
                   <a
                     href={`tel:${pb.hostPhone.replace(/\s+/g, '')}`}
                     className="flex-1 py-2 rounded-xl bg-[#1C1C22] border border-gray-800 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
                   >
-                    <Phone size={12} /> Call Host
+                    <Phone size={12} /> Call
                   </a>
                 )}
                 <button
                   type="button"
                   onClick={() => navigate(`/chat?rideId=${encodeURIComponent(pb.rideId)}`)}
-                  className="flex-1 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white"
+                  className="flex-1 py-2 rounded-xl bg-[#1C1C22] hover:bg-[#25252C] border border-gray-800 text-xs font-bold text-white"
                 >
-                  Chat with Rider
+                  Chat
                 </button>
               </div>
             </div>
@@ -635,6 +646,8 @@ export default function Bookings() {
           </div>
         </div>
       )}
+
+      <PoolingPayModal booking={payBooking} onClose={() => setPayBooking(null)} />
     </div>
   );
 }

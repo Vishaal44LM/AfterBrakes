@@ -407,7 +407,8 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
             return { error: `Only ${currentRide.availableSeats} seat(s) left on this ride.` };
         }
         const updatedRide = Object.assign(Object.assign({}, currentRide), { availableSeats: currentRide.availableSeats - seatsRequested, updatedAt: new Date().toISOString() });
-        const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: currentRide.hostPhone, passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail, passengerPhone, seatsBooked: seatsRequested, pricePerSeat: currentRide.pricePerSeat, totalAmount: seatsRequested * currentRide.pricePerSeat, from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }, (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
+        const hostProfile = findPoolingProfile(currentRide.hostUserId, currentRide.hostEmail || '');
+        const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: currentRide.hostPhone }, ((hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.upiId) ? { hostUpiId: hostProfile.upiId } : {})), { passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail, passengerPhone, seatsBooked: seatsRequested, pricePerSeat: currentRide.pricePerSeat, totalAmount: seatsRequested * currentRide.pricePerSeat, from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }), (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
         return { ride: updatedRide, booking };
     };
     try {
@@ -448,6 +449,13 @@ router.get('/customer-bookings', dealer_routes_1.authenticateDealerUser, (req, r
     }
     const bookings = Array.from(poolingBookings.values())
         .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
+        .map(b => {
+        if (b.hostUpiId)
+            return b;
+        const ride = poolingRides.get(b.rideId);
+        const hp = findPoolingProfile(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || '');
+        return (hp === null || hp === void 0 ? void 0 : hp.upiId) ? Object.assign(Object.assign({}, b), { hostUpiId: hp.upiId }) : b;
+    })
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     return res.json({ success: true, bookings });
 });

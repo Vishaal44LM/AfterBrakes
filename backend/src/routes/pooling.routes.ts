@@ -60,6 +60,7 @@ export interface PoolingBooking {
   hostUserId: string;
   hostName: string;
   hostPhone?: string;
+  hostUpiId?: string;
   passengerUserId: string;
   passengerName: string;
   passengerEmail?: string;
@@ -532,6 +533,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       availableSeats: currentRide.availableSeats - seatsRequested,
       updatedAt: new Date().toISOString(),
     };
+    const hostProfile = findPoolingProfile(currentRide.hostUserId, currentRide.hostEmail || '');
     const booking: PoolingBooking = {
       id: bookingId,
       bookingReference,
@@ -539,6 +541,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       hostUserId: currentRide.hostUserId,
       hostName: currentRide.hostName,
       hostPhone: currentRide.hostPhone,
+      ...(hostProfile?.upiId ? { hostUpiId: hostProfile.upiId } : {}),
       passengerUserId: userId || userEmail,
       passengerName,
       passengerEmail: userEmail,
@@ -613,6 +616,12 @@ router.get('/customer-bookings', authenticateDealerUser, (req: Request, res: Res
   }
   const bookings = Array.from(poolingBookings.values())
     .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
+    .map(b => {
+      if (b.hostUpiId) return b;
+      const ride = poolingRides.get(b.rideId);
+      const hp = findPoolingProfile(b.hostUserId, ride?.hostEmail || '');
+      return hp?.upiId ? { ...b, hostUpiId: hp.upiId } : b;
+    })
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return res.json({ success: true, bookings });

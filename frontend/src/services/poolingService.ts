@@ -49,6 +49,7 @@ export interface PoolingBooking {
   hostUserId: string;
   hostName: string;
   hostPhone?: string;
+  hostUpiId?: string;
   passengerUserId: string;
   passengerName: string;
   passengerEmail?: string;
@@ -332,12 +333,26 @@ export const getHostPoolingBookings = async (): Promise<PoolingBooking[]> => {
   return bookings;
 };
 
+export function readCachedCustomerPoolingBookings(): PoolingBooking[] {
+  try {
+    const raw = localStorage.getItem('ab_customer_pooling_bookings');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export const getCustomerPoolingBookings = async (): Promise<PoolingBooking[]> => {
   const { data } = await axios.get(`${API_URL}/pooling/customer-bookings`, {
     headers: getAuthHeaders(),
     timeout: 10000,
   });
-  return Array.isArray(data?.bookings) ? data.bookings : [];
+  const bookings = Array.isArray(data?.bookings) ? (data.bookings as PoolingBooking[]) : [];
+  try {
+    localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(bookings));
+  } catch {}
+  return bookings;
 };
 
 export const getPoolingChats = async (): Promise<PoolingChatThread[]> => {
