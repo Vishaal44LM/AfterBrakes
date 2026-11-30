@@ -1,5 +1,3 @@
-import Tesseract from 'tesseract.js';
-
 export type DocumentVerificationType =
   | 'DRIVING_LICENCE'
   | 'AADHAAR'
@@ -165,6 +163,7 @@ export async function verifyDocumentWithOCR(
   } else {
     try {
       const prepared = await prepareImageForOCR(file);
+      const { default: Tesseract } = await import('tesseract.js');
       const res = await Tesseract.recognize(prepared, 'eng');
       text += ' ' + (res?.data?.text || '');
     } catch (e) {

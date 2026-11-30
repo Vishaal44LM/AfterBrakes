@@ -14,7 +14,23 @@ export default function Profile() {
   const [isDraggingPartner, setIsDraggingPartner] = useState(false);
   const partnerTrackRef = useRef<HTMLDivElement>(null);
   const partnerDragRef = useRef<{ pointerId: number; startX: number; progress: number } | null>(null);
+  const partnerModalOpenedAtRef = useRef<number>(0);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const openPartnerModal = () => {
+    partnerModalOpenedAtRef.current = Date.now();
+    setShowPartnerOptions(true);
+  };
+
+  useEffect(() => {
+    // Warm dashboard/legal chunks in background so secondary Partner CTAs open instantaneously too
+    const warm = setTimeout(() => {
+      void import('../dealer/DealerDashboard').catch(() => {});
+      void import('../pooling/PoolingDashboard').catch(() => {});
+      void import('./LegalPage').catch(() => {});
+    }, 100);
+    return () => clearTimeout(warm);
+  }, []);
   const setAccountDeleteOpen = useOutletContext<(open: boolean) => void>();
 
   useLayoutEffect(() => {
@@ -338,7 +354,7 @@ export default function Profile() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
                   e.preventDefault();
-                  setShowPartnerOptions(true);
+                  openPartnerModal();
                 }
               }}
               onPointerDown={(e) => {
@@ -368,12 +384,12 @@ export default function Profile() {
                   (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
                 } catch {}
                 if (!drag || drag.pointerId !== e.pointerId) return;
-                const reached = drag.progress >= 0.65;
+                const reached = drag.progress >= 0.45;
                 partnerDragRef.current = null;
                 setIsDraggingPartner(false);
                 setPartnerSlideProgress(0);
                 if (reached) {
-                  setShowPartnerOptions(true);
+                  openPartnerModal();
                 }
               }}
               onPointerCancel={() => {
@@ -562,8 +578,12 @@ export default function Profile() {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
-          onClick={() => setShowPartnerOptions(false)}
+          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 touch-manipulation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && Date.now() - partnerModalOpenedAtRef.current > 350) {
+              setShowPartnerOptions(false);
+            }
+          }}
         >
           <div
             className="bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full space-y-4 shadow-2xl"
@@ -577,7 +597,7 @@ export default function Profile() {
               <button
                 type="button"
                 onClick={() => setShowPartnerOptions(false)}
-                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 hover:text-white"
+                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 hover:text-white touch-manipulation active:scale-95 transition-transform"
               >
                 Close
               </button>
@@ -586,11 +606,11 @@ export default function Profile() {
             <div className="space-y-3">
               <button
                 type="button"
-                onClick={() => {
-                  setShowPartnerOptions(false);
+                onClick={(e) => {
+                  e.stopPropagation();
                   navigate('/dealer/onboard');
                 }}
-                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-colors flex items-center justify-between text-left"
+                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-transform active:scale-[0.985] flex items-center justify-between text-left touch-manipulation cursor-pointer"
               >
                 <div>
                   <div className="flex items-center gap-2">
@@ -610,11 +630,11 @@ export default function Profile() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setShowPartnerOptions(false);
+                onClick={(e) => {
+                  e.stopPropagation();
                   navigate('/pooling/onboard');
                 }}
-                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-colors flex items-center justify-between text-left"
+                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-transform active:scale-[0.985] flex items-center justify-between text-left touch-manipulation cursor-pointer"
               >
                 <div>
                   <div className="flex items-center gap-2">

@@ -5,6 +5,8 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
+import DealerOnboarding from './pages/dealer/DealerOnboarding';
+import PoolingOnboarding from './pages/pooling/PoolingOnboarding';
 
 const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
 const MainLayout = lazy(() => import('./layouts/MainLayout'));
@@ -15,9 +17,7 @@ const Chat = lazy(() => import('./pages/main/Chat'));
 const Profile = lazy(() => import('./pages/main/Profile'));
 const PaymentPlaceholder = lazy(() => import('./pages/main/PaymentPlaceholder'));
 const LegalPage = lazy(() => import('./pages/main/LegalPage'));
-const DealerOnboarding = lazy(() => import('./pages/dealer/DealerOnboarding'));
 const DealerDashboard = lazy(() => import('./pages/dealer/DealerDashboard'));
-const PoolingOnboarding = lazy(() => import('./pages/pooling/PoolingOnboarding'));
 const PoolingDashboard = lazy(() => import('./pages/pooling/PoolingDashboard'));
 const SharedPoolingRide = lazy(() => import('./pages/pooling/SharedPoolingRide'));
 const InvoicePreview = lazy(() => import('./pages/InvoicePreview'));
