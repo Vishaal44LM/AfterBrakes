@@ -460,7 +460,7 @@ export default function PoolingDashboard() {
 
               <button
                 type="button"
-                onClick={() => navigate('/legal')}
+                onClick={() => navigate('/pooling/legal')}
                 className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
               >
                 <div>

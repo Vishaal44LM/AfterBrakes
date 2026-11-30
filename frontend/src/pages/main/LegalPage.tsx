@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-type Side = 'customer' | 'dealer';
+type Side = 'customer' | 'dealer' | 'pooling';
 
 interface LegalPageProps {
   side?: Side;
@@ -166,6 +166,64 @@ const DEALER_TERMS_EXTRA: Section[] = [
   },
 ];
 
+const POOLING_PRIVACY_SECTIONS: Section[] = [
+  {
+    title: 'Information We Collect from Poolers & Pool Hailers',
+    content: `When you verify your pooling profile, offer a ride, or book a pool seat on After Brakes, we collect your name, university or college name, verified phone number, registered email address, UPI ID (for direct fare settlement), and vehicle details including vehicle category (Car or Bike) and Registration Certificate (RC) plate number.`,
+  },
+  {
+    title: 'Student ID, Driving Licence & Original Document Verification',
+    content: `To keep Student Pooling restricted to genuine campus commuters, poolers upload their official College/Student ID card and active Indian Driving Licence (LMV for cars; MCWG/MCWOG for two-wheelers). Uploaded proofs must be clear, uncropped original photographs/images — photocopies (xerox), screen captures, or tampered scans are rejected. Proofs are stored strictly for identity verification and safety oversight and are never used for advertising or profiling.`,
+  },
+  {
+    title: 'Admin Inspection & Account Termination Records',
+    content: `Platform administrators may review submitted Student ID cards and Driving Licences solely to confirm authenticity and community safety. If an account is found submitting invalid, forged, or non-legitimate proofs or misusing Student Pooling, administrators may permanently terminate platform access for that specific email address.`,
+  },
+  {
+    title: 'Route Coordinates & On-Route Pin Locations',
+    content: `Poolers select and pin their exact From (pickup) and To (destination) coordinates using area search and map pinpoints. When a pool hailer books a seat, their selected on-route pickup and drop coordinates are attached to the booking and converted into direct Google Maps links for the pooler's trip navigation.`,
+  },
+  {
+    title: 'UPI Fare Settlement, In-App Chat & Ride QR Sharing',
+    content: `Your listed UPI ID is revealed only to passengers with a confirmed seat booking so they can pay the exact fixed booking fare directly. In-app pooling chat is strictly limited to users who share a confirmed booking on that ride. When you share a ride via QR code or share link, publicly viewable ride details (route, date, time, seats left, host name, college, and RC plate number) are shown so fellow students can inspect and book seats.`,
+  },
+  {
+    title: 'Data Retention & Grievance Redressal',
+    content: `Your pooling profile, verification proofs, posted rides, and booking records remain active while you use the platform. You may request account deletion or contact our Grievance Officer at afterbrakes@gmail.com (Chennai, Tamil Nadu, India) under the Information Technology Act, 2000 and DPDP rules.`,
+  },
+];
+
+const POOLING_TERMS_SECTIONS: Section[] = [
+  {
+    title: 'Peer-to-Peer Student Pooling Scope',
+    content: `After Brakes Student Pooling connects verified college students offering empty seats on personal commute routes (Car Pooling: 1 to 6 seats; Bike Pooling: strictly 1 seat) with fellow students traveling along the same route. After Brakes acts strictly as a technology facilitator for non-commercial campus cost-sharing and does not operate taxis, commercial cabs, or stage-carriage transport.`,
+  },
+  {
+    title: 'Student Verification, Original Proofs & RC Plate Accuracy',
+    content: `Poolers must submit genuine, original photographs of their valid Student ID card and valid Indian Driving Licence before posting rides. Every ride listing must specify the accurate vehicle type (Car Pooling or Bike Pooling) and the exact RC plate number of the vehicle being driven. Submitting photocopies (xerox), false documents, or inaccurate vehicle plates is grounds for immediate removal and email-level account termination.`,
+  },
+  {
+    title: 'Bike Pooling Limit & Mandatory Helmet Compliance',
+    content: `Bike Pooling listings are strictly capped at 1 passenger (pillion) seat. In accordance with Section 129 of the Motor Vehicles Act, both the student rider and the pillion passenger must wear ISI/DOT-certified protective helmets throughout the journey. Tripling, overloading, or unsafe riding is strictly prohibited.`,
+  },
+  {
+    title: 'Equal Cost-Split Pricing & Fixed Direct UPI Payment',
+    content: `Poolers enter the shared trip total, which is automatically divided equally across offered seats (non-commercial travel cost sharing). Upon booking confirmation, the passenger settles the exact fixed booking total directly to the pooler's verified UPI ID using the in-app UPI QR code or payment app redirect. After Brakes charges 0% commission on student pooling and does not hold or intermediate fare payments.`,
+  },
+  {
+    title: 'Route Pinpoints, On-Route Pickup & Ride Commitment',
+    content: `Poolers must accurately pin departure and destination locations when creating a ride. Pool hailers must pin pickup and drop locations that lie reasonably along the pooler's route without forcing excessive detours. Once a seat booking is confirmed, both pooler and hailer are expected to coordinate pickup timing cleanly through confirmed-ride chat and honor the scheduled departure.`,
+  },
+  {
+    title: 'Safe Driving, Vehicle Compliance & Community Conduct',
+    content: `Vehicles used for student pooling must hold valid registration (RC), active motor insurance, and valid PUC certification. Drivers must comply with Indian traffic laws and speed limits and are strictly prohibited from driving under the influence of alcohol or intoxicating substances. Commercial taxi solicitation on student pooling listings is forbidden.`,
+  },
+  {
+    title: 'Limitation of Liability & Governing Law',
+    content: `Participation in Student Pooling is voluntary and at each member's discretion between independent student peers. To the fullest extent permitted by law, After Brakes is not liable for trip delays, cancellations, traffic incidents, or personal disputes. These Terms are governed by the laws of India with jurisdiction in Chennai, Tamil Nadu (Support: afterbrakes@gmail.com, 512, A block SIS SAFAA, Guduvanchery, 603202).`,
+  },
+];
+
 function AccordionItem({ title, content, isOpen, onToggle }: {
   title: string;
   content: string | React.ReactNode;
@@ -202,13 +260,19 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
   });
   const [openSection, setOpenSection] = useState<number | null>(0);
 
-  const privacySections = side === 'dealer'
-    ? DEALER_PRIVACY_SECTIONS
-    : PRIVACY_SECTIONS;
+  const privacySections =
+    side === 'dealer'
+      ? DEALER_PRIVACY_SECTIONS
+      : side === 'pooling'
+      ? POOLING_PRIVACY_SECTIONS
+      : PRIVACY_SECTIONS;
 
-  const termsSections = side === 'dealer'
-    ? [...TERMS_SECTIONS, ...DEALER_TERMS_EXTRA]
-    : TERMS_SECTIONS.filter(s => s.title !== 'Fuel Policy & Electric Vehicle (EV) Charging');
+  const termsSections =
+    side === 'dealer'
+      ? [...TERMS_SECTIONS, ...DEALER_TERMS_EXTRA]
+      : side === 'pooling'
+      ? POOLING_TERMS_SECTIONS
+      : TERMS_SECTIONS.filter(s => s.title !== 'Fuel Policy & Electric Vehicle (EV) Charging');
 
   const tabs = [
     { id: 'privacy' as const, label: 'Privacy' },
@@ -232,6 +296,8 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
             onClick={() => {
               if (side === 'dealer') {
                 navigate('/dealer/dashboard?tab=profile');
+              } else if (side === 'pooling' && window.history.length <= 1) {
+                navigate('/pooling/dashboard?tab=profile');
               } else {
                 navigate(-1);
               }
@@ -290,6 +356,8 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
               <p className="text-[12px] text-white leading-relaxed">
                 {side === 'dealer'
                   ? "After Brakes is committed to protecting our host and dealer partners' information. This policy explains what data we collect, our KYC verification standards, and your rights."
+                  : side === 'pooling'
+                  ? 'After Brakes Student Pooling protects verified campus commuters. This policy explains how student IDs, driving licences, route pins, UPI details, and ride chats are handled.'
                   : 'After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.'}
               </p>
             </>
@@ -297,11 +365,17 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
           {activeTab === 'terms' && (
             <>
               <span className="text-[13px] font-bold text-white block mb-2">
-                {side === 'dealer' ? 'Host & Dealer Partner Agreement' : 'Rental Terms of Service'}
+                {side === 'dealer'
+                  ? 'Host & Dealer Partner Agreement'
+                  : side === 'pooling'
+                  ? 'Student Pooling Terms of Service'
+                  : 'Rental Terms of Service'}
               </span>
               <p className="text-[12px] text-white leading-relaxed">
                 {side === 'dealer'
                   ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, and deposit handling policies.'
+                  : side === 'pooling'
+                  ? 'These terms govern offering and booking shared student car and bike rides on After Brakes, including authentic ID verification, RC plate requirements, 1-seat bike cap, and direct UPI fare splitting.'
                   : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our booking commitment policy.'}
               </p>
             </>

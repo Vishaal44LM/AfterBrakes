@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
-import { getPoolingProfile } from '../../services/poolingService';
+import { getExploreMode, getPoolingProfile } from '../../services/poolingService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 
@@ -419,7 +419,7 @@ export default function Profile() {
         <button
           onClick={(e) => {
             (e.currentTarget as HTMLButtonElement).blur();
-            navigate('/legal');
+            navigate(getExploreMode() === 'pooling' ? '/pooling/legal' : '/legal');
           }}
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
         >

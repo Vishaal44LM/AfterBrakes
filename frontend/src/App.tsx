@@ -212,6 +212,7 @@ export default function App() {
               <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
               <Route path="/legal" element={<LegalPage side="customer" />} />
               <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
+              <Route path="/pooling/legal" element={<LegalPage side="pooling" />} />
               <Route element={<NonAdminRoute><CustomerMarketplaceRoute /></NonAdminRoute>}>
                 <Route element={<MarketplaceLayout />}>
                   <Route path="/payment" element={<PaymentPlaceholder />} />
