@@ -33,7 +33,7 @@ function formatShortPoolDate(isoDate: string): string {
   if (!isoDate) return '';
   const [y, m, d] = isoDate.split('-').map(Number);
   if (!y || !m || !d) return isoDate;
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
@@ -490,24 +490,31 @@ export default function Explore() {
                         </div>
                       </div>
 
-                      {/* Price & time */}
+                      {/* Price */}
                       <div className="text-right shrink-0">
-                        <span className="text-lg font-extrabold text-white block leading-tight">
+                        <span className="text-xl font-extrabold text-white block leading-tight">
                           ₹{ride.pricePerSeat}
                         </span>
                         <span className="text-[11px] text-gray-400 block">per seat</span>
-                        <span className="text-[11px] font-semibold text-gray-300 mt-1 block">
-                          {ride.time}
-                        </span>
                       </div>
+                    </div>
+
+                    {/* Clearly visible Day, Time & Seats row */}
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-xs font-semibold text-white">
+                        {formatShortPoolDate(ride.date)} &bull; {ride.time}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-full bg-[#2B5CE0] text-white text-[11px] font-bold shrink-0">
+                        {ride.availableSeats} {ride.availableSeats === 1 ? 'seat' : 'seats'} left
+                      </span>
                     </div>
 
                     <div className="h-px bg-gray-800/80" />
 
                     <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 text-xs text-gray-400 truncate">
+                      <div className="min-w-0 text-xs text-gray-300 truncate">
                         <span className="text-white font-semibold">{ride.hostName}</span>
-                        {' '}• {formatShortPoolDate(ride.date)} • {ride.availableSeats} {ride.availableSeats === 1 ? 'seat' : 'seats'} left
+                        {' '}• <span className="capitalize">{ride.vehicleType}</span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
