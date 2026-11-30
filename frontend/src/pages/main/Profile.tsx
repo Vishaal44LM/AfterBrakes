@@ -1,15 +1,19 @@
-import { useState, useEffect, useLayoutEffect } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
 import { getExploreMode, getPoolingProfile } from '../../services/poolingService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
-import SquaredSlideSwitch, { type SlideSide } from '../../components/common/SquaredSlideSwitch';
+import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 
 export default function Profile() {
   const navigate = useNavigate();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [partnerSlide, setPartnerSlide] = useState<SlideSide>(null);
+  const [showPartnerOptions, setShowPartnerOptions] = useState(false);
+  const [partnerSlideProgress, setPartnerSlideProgress] = useState(0);
+  const [isDraggingPartner, setIsDraggingPartner] = useState(false);
+  const partnerTrackRef = useRef<HTMLDivElement>(null);
+  const partnerDragRef = useRef<{ pointerId: number; startX: number; progress: number } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const setAccountDeleteOpen = useOutletContext<(open: boolean) => void>();
 
@@ -320,11 +324,87 @@ export default function Profile() {
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
 
-        {/* Partner with After Brakes — Sliding button (Left = Rentals, Middle = default, Right = Pooling) */}
+        {/* Partner with After Brakes — Blue left-to-right slide button opening Rentals vs Pooling popup */}
         {!isDealer && !isPendingReview && (
           <>
-            <div className="w-full px-5 py-4 bg-[#141418] space-y-3">
-              <div className="flex items-center justify-between">
+            <div
+              ref={partnerTrackRef}
+              role="slider"
+              tabIndex={0}
+              aria-label="Slide right to Partner with After Brakes"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(partnerSlideProgress * 100)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setShowPartnerOptions(true);
+                }
+              }}
+              onPointerDown={(e) => {
+                try {
+                  (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+                } catch {}
+                setIsDraggingPartner(true);
+                partnerDragRef.current = {
+                  pointerId: e.pointerId,
+                  startX: e.clientX,
+                  progress: 0,
+                };
+                setPartnerSlideProgress(0);
+              }}
+              onPointerMove={(e) => {
+                const drag = partnerDragRef.current;
+                const track = partnerTrackRef.current;
+                if (!drag || drag.pointerId !== e.pointerId || !track) return;
+                const maxTravel = Math.max(120, track.clientWidth - 56);
+                const ratio = Math.max(0, Math.min(1, (e.clientX - drag.startX) / maxTravel));
+                drag.progress = ratio;
+                setPartnerSlideProgress(ratio);
+              }}
+              onPointerUp={(e) => {
+                const drag = partnerDragRef.current;
+                try {
+                  (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
+                } catch {}
+                if (!drag || drag.pointerId !== e.pointerId) return;
+                const reached = drag.progress >= 0.65;
+                partnerDragRef.current = null;
+                setIsDraggingPartner(false);
+                setPartnerSlideProgress(0);
+                if (reached) {
+                  setShowPartnerOptions(true);
+                }
+              }}
+              onPointerCancel={() => {
+                partnerDragRef.current = null;
+                setIsDraggingPartner(false);
+                setPartnerSlideProgress(0);
+              }}
+              className="w-full h-14 px-1.5 bg-[#2b5ce0] hover:bg-[#2550c0] relative flex items-center select-none touch-none overflow-hidden cursor-grab active:cursor-grabbing transition-colors focus:outline-none"
+            >
+              {/* Draggable White Thumb */}
+              <div
+                aria-hidden="true"
+                className={`w-11 h-11 rounded-xl bg-white text-[#2b5ce0] flex items-center justify-center shadow-md shrink-0 pointer-events-none z-10 ${
+                  isDraggingPartner ? 'transition-none' : 'transition-transform duration-200 ease-out'
+                }`}
+                style={{
+                  transform: `translate3d(${Math.round(
+                    partnerSlideProgress * Math.max(120, (partnerTrackRef.current?.clientWidth || 320) - 56)
+                  )}px, 0, 0)`,
+                }}
+              >
+                <span className="text-base font-extrabold leading-none">→</span>
+              </div>
+
+              {/* Fading Text & Logo */}
+              <div
+                className={`flex-1 flex items-center justify-center pr-11 pointer-events-none ${
+                  isDraggingPartner ? 'transition-none' : 'transition-opacity duration-200'
+                }`}
+                style={{ opacity: Math.max(0, 1 - partnerSlideProgress * 1.45) }}
+              >
                 <span className="text-sm font-semibold text-white flex items-center gap-2">
                   Partner with
                   <img
@@ -338,26 +418,6 @@ export default function Profile() {
                   />
                 </span>
               </div>
-              <SquaredSlideSwitch
-                leftLabel="Rentals"
-                rightLabel="Pooling"
-                value={partnerSlide}
-                onChange={(side) => {
-                  setPartnerSlide(side);
-                  if (side === 'left') {
-                    setTimeout(() => {
-                      setPartnerSlide(null);
-                      navigate('/dealer/onboard');
-                    }, 160);
-                  } else if (side === 'right') {
-                    setTimeout(() => {
-                      setPartnerSlide(null);
-                      navigate('/pooling/onboard');
-                    }, 160);
-                  }
-                }}
-                ariaLabel="Slide left to Partner for Rentals or right for Pooling"
-              />
             </div>
             <div className="h-px bg-gray-800 mx-5" />
           </>
@@ -495,6 +555,85 @@ export default function Profile() {
           label="Dealer"
           onClick={() => navigate('/dealer/dashboard?tab=listings')}
         />
+      )}
+
+      {/* Partner With Options Modal: Rentals vs Pooling */}
+      {showPartnerOptions && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+          onClick={() => setShowPartnerOptions(false)}
+        >
+          <div
+            className="bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full space-y-4 shadow-2xl"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white tracking-tight">
+                Partner with <AfterBrakesWordmark className="ml-1" />
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPartnerOptions(false)}
+                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPartnerOptions(false);
+                  navigate('/dealer/onboard');
+                }}
+                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-colors flex items-center justify-between text-left"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-bold text-white">Rentals</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
+                      Commercial Only
+                    </span>
+                  </div>
+                  <span className="text-xs text-gray-400 mt-0.5 block">
+                    List your cars &amp; bikes for daily or hourly self-drive rentals
+                  </span>
+                </div>
+                <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                  →
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPartnerOptions(false);
+                  navigate('/pooling/onboard');
+                }}
+                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-colors flex items-center justify-between text-left"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-bold text-white">Pooling</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
+                      Students Only
+                    </span>
+                  </div>
+                  <span className="text-xs text-gray-400 mt-0.5 block">
+                    Share cars &amp; bikes with fellow university/college students
+                  </span>
+                </div>
+                <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                  →
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Delete Account Confirmation Modal — no Lucide icons */}
