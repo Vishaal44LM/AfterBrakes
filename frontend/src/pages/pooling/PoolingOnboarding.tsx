@@ -77,6 +77,7 @@ export default function PoolingOnboarding() {
   const [rideDate, setRideDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [rideTime, setRideTime] = useState('11:00 AM');
   const [pricePerSeat, setPricePerSeat] = useState<number>(100);
+  const [tripTotal, setTripTotal] = useState<number>(200);
   const [showFareModal, setShowFareModal] = useState(false);
   const [draftPerSeat, setDraftPerSeat] = useState<string>('100');
   const [draftTripTotal, setDraftTripTotal] = useState<string>('200');
@@ -291,33 +292,26 @@ export default function PoolingOnboarding() {
 
   const openFareModal = () => {
     setDraftPerSeat(String(pricePerSeat));
-    setDraftTripTotal(String(pricePerSeat * seats));
+    setDraftTripTotal(String(tripTotal));
     setShowFareModal(true);
-  };
-
-  const handleDraftPerSeatChange = (raw: string) => {
-    setDraftPerSeat(raw);
-    const num = Math.max(0, parseInt(raw, 10) || 0);
-    setDraftTripTotal(String(num * seats));
-  };
-
-  const handleDraftTripTotalChange = (raw: string) => {
-    setDraftTripTotal(raw);
-    const total = Math.max(0, parseInt(raw, 10) || 0);
-    setDraftPerSeat(String(Math.max(1, Math.round(total / seats))));
   };
 
   const handleSaveFareModal = () => {
     const parsedPerSeat = parseInt(draftPerSeat, 10);
     if (Number.isFinite(parsedPerSeat) && parsedPerSeat > 0) {
       setPricePerSeat(parsedPerSeat);
-    } else {
-      const parsedTotal = parseInt(draftTripTotal, 10);
-      if (Number.isFinite(parsedTotal) && parsedTotal > 0) {
-        setPricePerSeat(Math.max(1, Math.round(parsedTotal / seats)));
-      }
+    }
+    const parsedTotal = parseInt(draftTripTotal, 10);
+    if (Number.isFinite(parsedTotal) && parsedTotal > 0) {
+      setTripTotal(parsedTotal);
     }
     setShowFareModal(false);
+  };
+
+  const handleSeatsChange = (nextSeats: number) => {
+    const clamped = Math.max(2, Math.min(6, nextSeats));
+    setSeats(clamped);
+    setTripTotal(pricePerSeat * clamped);
   };
 
   const handleSubmitRide = async () => {
@@ -887,7 +881,7 @@ export default function PoolingOnboarding() {
                   <div>
                     <span className="text-[11px] font-medium text-gray-400 block">Trip total</span>
                     <span className="text-2xl font-extrabold text-white tracking-tight mt-0.5 block">
-                      ₹{(pricePerSeat * seats).toLocaleString('en-IN')}
+                      ₹{tripTotal.toLocaleString('en-IN')}
                     </span>
                   </div>
                   <span className="text-gray-400 text-sm">›</span>
@@ -917,7 +911,7 @@ export default function PoolingOnboarding() {
                 <button
                   type="button"
                   disabled={seats <= 2}
-                  onClick={() => setSeats(prev => Math.max(2, prev - 1))}
+                  onClick={() => handleSeatsChange(seats - 1)}
                   className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
                   aria-label="Decrease seats"
                 >
@@ -932,7 +926,7 @@ export default function PoolingOnboarding() {
                 <button
                   type="button"
                   disabled={seats >= 6}
-                  onClick={() => setSeats(prev => Math.min(6, prev + 1))}
+                  onClick={() => handleSeatsChange(seats + 1)}
                   className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
                   aria-label="Increase seats"
                 >
@@ -1011,9 +1005,9 @@ export default function PoolingOnboarding() {
                 <input
                   type="number"
                   min="1"
-                  autoFocus
+                  inputMode="numeric"
                   value={draftPerSeat}
-                  onChange={(e) => handleDraftPerSeatChange(e.target.value)}
+                  onChange={(e) => setDraftPerSeat(e.target.value)}
                   className="w-full bg-[#1C1C22] border border-gray-700 focus:border-[#2B5CE0] rounded-xl px-3 py-2 text-base font-bold text-white font-mono focus:outline-none"
                 />
               </div>
@@ -1025,8 +1019,9 @@ export default function PoolingOnboarding() {
                 <input
                   type="number"
                   min="1"
+                  inputMode="numeric"
                   value={draftTripTotal}
-                  onChange={(e) => handleDraftTripTotalChange(e.target.value)}
+                  onChange={(e) => setDraftTripTotal(e.target.value)}
                   className="w-full bg-[#1C1C22] border border-gray-700 focus:border-[#2B5CE0] rounded-xl px-3 py-2 text-base font-bold text-white font-mono focus:outline-none"
                 />
               </div>
