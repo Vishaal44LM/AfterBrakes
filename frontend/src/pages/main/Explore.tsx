@@ -104,6 +104,7 @@ export default function Explore() {
   const [bookingRide, setBookingRide] = useState<PoolingRide | null>(null);
   const [routeFromPin, setRouteFromPin] = useState<MapPinPoint | null>(null);
   const [routeToPin, setRouteToPin] = useState<MapPinPoint | null>(null);
+  const [routePinLoading, setRoutePinLoading] = useState(false);
   const [passengerPickup, setPassengerPickup] = useState<MapPinPoint | null>(null);
   const [passengerDrop, setPassengerDrop] = useState<MapPinPoint | null>(null);
   const [passengerPinTarget, setPassengerPinTarget] = useState<'pickup' | 'drop'>('pickup');
@@ -127,18 +128,25 @@ export default function Explore() {
     setRouteToPin(initialTo);
 
     if (!initialFrom || !initialTo) {
+      setRoutePinLoading(true);
       void (async () => {
-        const [fRes, tRes] = await Promise.all([
-          !initialFrom ? findAreas(ride.from).catch(() => []) : Promise.resolve([]),
-          !initialTo ? findAreas(ride.to).catch(() => []) : Promise.resolve([]),
-        ]);
-        if (!initialFrom && fRes[0]) {
-          setRouteFromPin({ lat: fRes[0].lat, lng: fRes[0].lng, address: compactPlaceLabel(ride.from) });
-        }
-        if (!initialTo && tRes[0]) {
-          setRouteToPin({ lat: tRes[0].lat, lng: tRes[0].lng, address: compactPlaceLabel(ride.to) });
+        try {
+          const [fRes, tRes] = await Promise.all([
+            !initialFrom ? findAreas(ride.from).catch(() => []) : Promise.resolve([]),
+            !initialTo ? findAreas(ride.to).catch(() => []) : Promise.resolve([]),
+          ]);
+          if (!initialFrom && fRes[0]) {
+            setRouteFromPin({ lat: fRes[0].lat, lng: fRes[0].lng, address: compactPlaceLabel(ride.from) });
+          }
+          if (!initialTo && tRes[0]) {
+            setRouteToPin({ lat: tRes[0].lat, lng: tRes[0].lng, address: compactPlaceLabel(ride.to) });
+          }
+        } finally {
+          setRoutePinLoading(false);
         }
       })();
+    } else {
+      setRoutePinLoading(false);
     }
   };
 
@@ -756,7 +764,11 @@ export default function Explore() {
               </button>
             </div>
 
-            {routeFromPin && routeToPin && (
+            {routePinLoading && (!routeFromPin || !routeToPin) ? (
+              <div className="h-48 rounded-2xl border border-gray-800 bg-[#141418] flex items-center justify-center text-xs text-gray-400">
+                Loading route map…
+              </div>
+            ) : (routeFromPin || routeToPin) ? (
               <div className="space-y-2">
                 <PoolingRouteMap
                   mode="passenger"
@@ -809,7 +821,7 @@ export default function Explore() {
                   </p>
                 )}
               </div>
-            )}
+            ) : null}
 
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between">
               <div>

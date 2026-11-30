@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { reverseGeocodeLocation, getUserLiveCoordinates } from '../../services/deliveryService';
+import { fetchLiveUserLocation, reverseGeocodeLocation, getUserLiveCoordinates } from '../../services/deliveryService';
 import { useLeaflet } from '../../utils/leaflet';
 
 export interface MapPinPoint {
@@ -96,19 +96,31 @@ export function clampPointOnWay(
   };
 }
 
+function isValidPin(pt?: MapPinPoint | null): pt is MapPinPoint {
+  return Boolean(
+    pt &&
+    Number.isFinite(pt.lat) &&
+    Number.isFinite(pt.lng) &&
+    (pt.lat !== 0 || pt.lng !== 0)
+  );
+}
+
 function makePinIcon(L: any, text: string, bg: string, fg: string, border = '#FFFFFF') {
   return L.divIcon({
     className: 'pooling-map-pin',
     html: `
-      <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;">
-        <div style="background:${bg};color:${fg};padding:4px 9px;border-radius:14px;border:2px solid ${border};box-shadow:0 6px 16px rgba(0,0,0,0.45);font-size:10px;font-weight:800;font-family:Manrope,sans-serif;white-space:nowrap;">
-          ${text}
+      <div style="position:relative;width:0;height:0;">
+        <div style="position:absolute;left:0;bottom:4px;transform:translateX(-50%);display:inline-flex;flex-direction:column;align-items:center;cursor:pointer;pointer-events:auto;">
+          <div style="background:${bg};color:${fg};padding:4px 9px;border-radius:12px;border:2px solid ${border};box-shadow:0 6px 16px rgba(0,0,0,0.45);font-size:10px;font-weight:800;font-family:Manrope,sans-serif;white-space:nowrap;line-height:1.15;">
+            ${text}
+          </div>
+          <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${border};margin-top:-1px;"></div>
         </div>
-        <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${border};margin-top:-1px;"></div>
+        <div style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:9px;height:9px;border-radius:9999px;background:${bg};border:2px solid ${border};box-shadow:0 2px 6px rgba(0,0,0,0.5);"></div>
       </div>
     `,
-    iconSize: [72, 34],
-    iconAnchor: [36, 34],
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
   });
 }
 
@@ -138,9 +150,12 @@ export default function PoolingRouteMap({
   const passengerDropMarkerRef = useRef<any>(null);
   const routeLineRef = useRef<any>(null);
   const corridorLineRef = useRef<any>(null);
+  const lastFittedRouteKeyRef = useRef<string>('');
+  const skipNextAutoFitRef = useRef<boolean>(false);
   const revRef = useRef(0);
   const mapStatus = useLeaflet();
   const [clampedHint, setClampedHint] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
 
   const propsRef = useRef({
     mode,
@@ -175,6 +190,7 @@ export default function PoolingRouteMap({
 
     if (p.mode === 'host') {
       const target = explicitTarget === 'to' || explicitTarget === 'from' ? explicitTarget : p.activeHostTarget;
+      skipNextAutoFitRef.current = true;
       const immediatePoint: MapPinPoint = { lat, lng };
       if (target === 'from') p.onChangeFromPoint?.(immediatePoint);
       else p.onChangeToPoint?.(immediatePoint);
@@ -183,6 +199,7 @@ export default function PoolingRouteMap({
         const raw = await reverseGeocodeLocation(lat, lng);
         if (rev !== revRef.current) return;
         const clean = compactGeoLabel(raw, lat, lng);
+        skipNextAutoFitRef.current = true;
         if (target === 'from') p.onChangeFromPoint?.({ lat, lng, address: clean });
         else p.onChangeToPoint?.({ lat, lng, address: clean });
       } catch {
@@ -253,7 +270,21 @@ export default function PoolingRouteMap({
     });
 
     mapRef.current = map;
+    const invalidateTimer = setTimeout(() => {
+      map.invalidateSize();
+    }, 120);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      ro = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      ro.observe(containerRef.current);
+    }
+
     return () => {
+      clearTimeout(invalidateTimer);
+      ro?.disconnect();
       map.remove();
       mapRef.current = null;
       fromMarkerRef.current = null;
@@ -262,8 +293,25 @@ export default function PoolingRouteMap({
       passengerDropMarkerRef.current = null;
       routeLineRef.current = null;
       corridorLineRef.current = null;
+      lastFittedRouteKeyRef.current = '';
     };
   }, [mapStatus]);
+
+  const handleUseCurrentGps = async () => {
+    if (locatingGps) return;
+    setLocatingGps(true);
+    try {
+      const res = await fetchLiveUserLocation();
+      if (res && isValidPin(res)) {
+        await applyTapCoordinate(res.lat, res.lng);
+        mapRef.current?.panTo([res.lat, res.lng]);
+      }
+    } catch {
+      // Non-fatal GPS lookup
+    } finally {
+      setLocatingGps(false);
+    }
+  };
 
   // Synchronize pins, route line, and viewport bounds cleanly
   useEffect(() => {
@@ -271,11 +319,16 @@ export default function PoolingRouteMap({
     const map = mapRef.current;
     if (!L || !map) return;
 
+    const validFrom = isValidPin(fromPoint) ? fromPoint : null;
+    const validTo = isValidPin(toPoint) ? toPoint : null;
+    const validPassengerPickup = isValidPin(passengerPoint) ? passengerPoint : null;
+    const validPassengerDrop = isValidPin(passengerDropPoint) ? passengerDropPoint : null;
+
     // From Marker
-    if (fromPoint) {
+    if (validFrom) {
       const icon = makePinIcon(L, 'From', '#2B5CE0', '#FFFFFF');
       if (!fromMarkerRef.current) {
-        const marker = L.marker([fromPoint.lat, fromPoint.lng], {
+        const marker = L.marker([validFrom.lat, validFrom.lng], {
           icon,
           draggable: mode === 'host',
           zIndexOffset: 600,
@@ -286,8 +339,10 @@ export default function PoolingRouteMap({
         });
         fromMarkerRef.current = marker;
       } else {
-        fromMarkerRef.current.setLatLng([fromPoint.lat, fromPoint.lng]);
+        fromMarkerRef.current.setLatLng([validFrom.lat, validFrom.lng]);
         fromMarkerRef.current.setIcon(icon);
+        if (mode === 'host') fromMarkerRef.current.dragging?.enable();
+        else fromMarkerRef.current.dragging?.disable();
       }
     } else if (fromMarkerRef.current) {
       map.removeLayer(fromMarkerRef.current);
@@ -295,10 +350,10 @@ export default function PoolingRouteMap({
     }
 
     // To Marker
-    if (toPoint) {
+    if (validTo) {
       const icon = makePinIcon(L, 'To', '#111111', '#FFFFFF', '#FFFFFF');
       if (!toMarkerRef.current) {
-        const marker = L.marker([toPoint.lat, toPoint.lng], {
+        const marker = L.marker([validTo.lat, validTo.lng], {
           icon,
           draggable: mode === 'host',
           zIndexOffset: 600,
@@ -309,8 +364,10 @@ export default function PoolingRouteMap({
         });
         toMarkerRef.current = marker;
       } else {
-        toMarkerRef.current.setLatLng([toPoint.lat, toPoint.lng]);
+        toMarkerRef.current.setLatLng([validTo.lat, validTo.lng]);
         toMarkerRef.current.setIcon(icon);
+        if (mode === 'host') toMarkerRef.current.dragging?.enable();
+        else toMarkerRef.current.dragging?.disable();
       }
     } else if (toMarkerRef.current) {
       map.removeLayer(toMarkerRef.current);
@@ -326,36 +383,36 @@ export default function PoolingRouteMap({
       map.removeLayer(corridorLineRef.current);
       corridorLineRef.current = null;
     }
-    if (fromPoint && toPoint) {
+    if (validFrom && validTo) {
       corridorLineRef.current = L.polyline(
         [
-          [fromPoint.lat, fromPoint.lng],
-          [toPoint.lat, toPoint.lng],
+          [validFrom.lat, validFrom.lng],
+          [validTo.lat, validTo.lng],
         ],
         { color: '#2B5CE0', weight: 18, opacity: 0.18, interactive: false }
       ).addTo(map);
 
       routeLineRef.current = L.polyline(
         [
-          [fromPoint.lat, fromPoint.lng],
-          [toPoint.lat, toPoint.lng],
+          [validFrom.lat, validFrom.lng],
+          [validTo.lat, validTo.lng],
         ],
         { color: '#2B5CE0', weight: 3.5, dashArray: '6, 6', interactive: false }
       ).addTo(map);
     }
 
     // Passenger On-The-Way Pickup Marker
-    if (mode === 'passenger' && passengerPoint) {
+    if (mode === 'passenger' && validPassengerPickup) {
       const icon = makePinIcon(L, 'Your Pickup', '#FFFFFF', '#111827', '#2B5CE0');
       if (!passengerMarkerRef.current) {
-        const marker = L.marker([passengerPoint.lat, passengerPoint.lng], {
+        const marker = L.marker([validPassengerPickup.lat, validPassengerPickup.lng], {
           icon,
           draggable: true,
           zIndexOffset: 1000,
         }).addTo(map);
         marker.on('drag', () => {
           const p = propsRef.current;
-          if (!p.fromPoint || !p.toPoint) return;
+          if (!isValidPin(p.fromPoint) || !isValidPin(p.toPoint)) return;
           const pos = marker.getLatLng();
           const checked = clampPointOnWay(pos.lat, pos.lng, p.fromPoint, p.toPoint);
           if (checked.wasClamped) {
@@ -368,7 +425,8 @@ export default function PoolingRouteMap({
         });
         passengerMarkerRef.current = marker;
       } else {
-        passengerMarkerRef.current.setLatLng([passengerPoint.lat, passengerPoint.lng]);
+        passengerMarkerRef.current.setLatLng([validPassengerPickup.lat, validPassengerPickup.lng]);
+        passengerMarkerRef.current.setIcon(icon);
       }
     } else if (passengerMarkerRef.current) {
       map.removeLayer(passengerMarkerRef.current);
@@ -376,17 +434,17 @@ export default function PoolingRouteMap({
     }
 
     // Passenger On-The-Way Drop Marker
-    if (mode === 'passenger' && passengerDropPoint) {
+    if (mode === 'passenger' && validPassengerDrop) {
       const icon = makePinIcon(L, 'Your Drop', '#111827', '#FFFFFF', '#2B5CE0');
       if (!passengerDropMarkerRef.current) {
-        const marker = L.marker([passengerDropPoint.lat, passengerDropPoint.lng], {
+        const marker = L.marker([validPassengerDrop.lat, validPassengerDrop.lng], {
           icon,
           draggable: true,
           zIndexOffset: 990,
         }).addTo(map);
         marker.on('drag', () => {
           const p = propsRef.current;
-          if (!p.fromPoint || !p.toPoint) return;
+          if (!isValidPin(p.fromPoint) || !isValidPin(p.toPoint)) return;
           const pos = marker.getLatLng();
           const checked = clampPointOnWay(pos.lat, pos.lng, p.fromPoint, p.toPoint);
           if (checked.wasClamped) {
@@ -399,26 +457,36 @@ export default function PoolingRouteMap({
         });
         passengerDropMarkerRef.current = marker;
       } else {
-        passengerDropMarkerRef.current.setLatLng([passengerDropPoint.lat, passengerDropPoint.lng]);
+        passengerDropMarkerRef.current.setLatLng([validPassengerDrop.lat, validPassengerDrop.lng]);
+        passengerDropMarkerRef.current.setIcon(icon);
       }
     } else if (passengerDropMarkerRef.current) {
       map.removeLayer(passengerDropMarkerRef.current);
       passengerDropMarkerRef.current = null;
     }
 
-    // Fit bounds cleanly when both pins exist, else center on whichever exists
-    if (fromPoint && toPoint) {
-      const bounds = L.latLngBounds([
-        [fromPoint.lat, fromPoint.lng],
-        [toPoint.lat, toPoint.lng],
-        ...(passengerPoint ? [[passengerPoint.lat, passengerPoint.lng]] : []),
-        ...(passengerDropPoint ? [[passengerDropPoint.lat, passengerDropPoint.lng]] : []),
-      ]);
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
-    } else if (fromPoint) {
-      map.setView([fromPoint.lat, fromPoint.lng], 14);
-    } else if (toPoint) {
-      map.setView([toPoint.lat, toPoint.lng], 14);
+    // Only auto-fit viewport when the base From/To route changes externally (preserving user zoom while dropping pins)
+    const routeSignature = `${validFrom ? `${validFrom.lat.toFixed(5)},${validFrom.lng.toFixed(5)}` : ''}|${
+      validTo ? `${validTo.lat.toFixed(5)},${validTo.lng.toFixed(5)}` : ''
+    }`;
+    if (skipNextAutoFitRef.current) {
+      skipNextAutoFitRef.current = false;
+      lastFittedRouteKeyRef.current = routeSignature;
+      return;
+    }
+    if (routeSignature && routeSignature !== lastFittedRouteKeyRef.current) {
+      lastFittedRouteKeyRef.current = routeSignature;
+      if (validFrom && validTo) {
+        const bounds = L.latLngBounds([
+          [validFrom.lat, validFrom.lng],
+          [validTo.lat, validTo.lng],
+        ]);
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
+      } else if (validFrom) {
+        map.setView([validFrom.lat, validFrom.lng], 14);
+      } else if (validTo) {
+        map.setView([validTo.lat, validTo.lng], 14);
+      }
     }
   }, [mapStatus, mode, fromPoint?.lat, fromPoint?.lng, toPoint?.lat, toPoint?.lng, passengerPoint?.lat, passengerPoint?.lng, passengerDropPoint?.lat, passengerDropPoint?.lng]);
 
@@ -491,6 +559,53 @@ export default function PoolingRouteMap({
 
       <div className={`relative z-0 isolate w-full ${heightClass} rounded-2xl overflow-hidden border border-gray-800 bg-[#141418]`}>
         <div ref={containerRef} className="w-full h-full z-0" />
+        {mapStatus === 'ready' && (
+          <div className="absolute bottom-2.5 right-2.5 z-10 flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleUseCurrentGps();
+              }}
+              disabled={locatingGps}
+              title="Use current GPS location"
+              aria-label="Use current GPS location"
+              className="w-7 h-7 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 flex items-center justify-center shadow-md transition-colors disabled:opacity-50"
+            >
+              {locatingGps ? (
+                <div className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+              ) : (
+                <svg className="w-3.5 h-3.5 text-[#2B5CE0]" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="3 11 22 2 13 21 11 13 3 11" />
+                </svg>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                mapRef.current?.zoomIn();
+              }}
+              title="Zoom in"
+              aria-label="Zoom in"
+              className="w-7 h-7 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 font-bold text-xs flex items-center justify-center shadow-md transition-colors"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                mapRef.current?.zoomOut();
+              }}
+              title="Zoom out"
+              aria-label="Zoom out"
+              className="w-7 h-7 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 font-bold text-xs flex items-center justify-center shadow-md transition-colors"
+            >
+              −
+            </button>
+          </div>
+        )}
         {mapStatus === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#141418] text-xs text-gray-400">
             Loading map…

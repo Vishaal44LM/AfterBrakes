@@ -6,6 +6,7 @@ import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { setExploreMode } from '../../services/poolingService';
+import SquaredSlideSwitch from '../common/SquaredSlideSwitch';
 import carArtwork from '../../../public/assets/car-select.webp?inline';
 import bikeArtwork from '../../../public/assets/bike-select.webp?inline';
 import scooterArtwork from '../../../public/assets/scooty-select.webp?inline';
@@ -47,9 +48,6 @@ export default function SearchModal({
   }, []);
 
   const [searchMode, setSearchMode] = useState<'rentals' | 'pooling' | null>(null);
-  const sliderTrackRef = useRef<HTMLDivElement>(null);
-  const dragStartRef = useRef<{ clientX: number; baseRatio: number; moved: boolean } | null>(null);
-  const [dragRatio, setDragRatio] = useState<number | null>(null); // -1 (left/rentals) .. 0 (middle) .. 1 (right/pooling)
 
   const handleModeChange = (nextMode: 'rentals' | 'pooling' | null) => {
     setSearchMode(nextMode);
@@ -57,9 +55,6 @@ export default function SearchModal({
       setExploreMode(nextMode);
     }
   };
-
-  const modeToRatio = (mode: 'rentals' | 'pooling' | null) =>
-    mode === 'rentals' ? -1 : mode === 'pooling' ? 1 : 0;
 
   // Rentals state
   const [vehicleType, setVehicleType] = useState<'cars' | 'bikes' | null>(() => {
@@ -97,7 +92,6 @@ export default function SearchModal({
   useEffect(() => {
     if (isOpen) {
       setSearchMode(null);
-      setDragRatio(null);
     }
   }, [isOpen]);
 
@@ -310,108 +304,15 @@ export default function SearchModal({
           {/* What? — Left-top label + Squared 3-position Sliding Switch (Middle by default; Left = Rentals, Right = Pooling) */}
           <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
             <h2 className="text-lg font-bold text-white mb-2.5">What?</h2>
-            {(() => {
-              const activeRatio = dragRatio !== null ? dragRatio : modeToRatio(searchMode);
-              const thumbLeftPercent = ((activeRatio + 1) / 2) * 66.6667;
-              return (
-                <div
-                  ref={sliderTrackRef}
-                  role="group"
-                  aria-label="Slide left for Rentals or right for Pooling"
-                  onPointerDown={(e) => {
-                    try {
-                      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
-                    } catch {}
-                    const base = modeToRatio(searchMode);
-                    dragStartRef.current = {
-                      clientX: e.clientX,
-                      baseRatio: base,
-                      moved: false,
-                    };
-                    setDragRatio(base);
-                  }}
-                  onPointerMove={(e) => {
-                    const drag = dragStartRef.current;
-                    const track = sliderTrackRef.current;
-                    if (!drag || !track) return;
-                    const dx = e.clientX - drag.clientX;
-                    if (Math.abs(dx) > 6) drag.moved = true;
-                    const halfTravel = Math.max(40, track.clientWidth / 3);
-                    const nextRatio = Math.max(-1, Math.min(1, drag.baseRatio + dx / halfTravel));
-                    setDragRatio(nextRatio);
-                  }}
-                  onPointerUp={(e) => {
-                    try {
-                      (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
-                    } catch {}
-                    const drag = dragStartRef.current;
-                    const track = sliderTrackRef.current;
-                    if (!drag || !track) {
-                      dragStartRef.current = null;
-                      setDragRatio(null);
-                      return;
-                    }
-                    if (!drag.moved) {
-                      const rect = track.getBoundingClientRect();
-                      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-                      if (relX < 0.36) handleModeChange('rentals');
-                      else if (relX > 0.64) handleModeChange('pooling');
-                      else handleModeChange(null);
-                    } else {
-                      const ratio = dragRatio ?? drag.baseRatio;
-                      if (ratio <= -0.35) handleModeChange('rentals');
-                      else if (ratio >= 0.35) handleModeChange('pooling');
-                      else handleModeChange(null);
-                    }
-                    dragStartRef.current = null;
-                    setDragRatio(null);
-                  }}
-                  onPointerCancel={() => {
-                    dragStartRef.current = null;
-                    setDragRatio(null);
-                  }}
-                  className="w-full h-12 bg-[#1A1A1A] border border-gray-700 rounded-xl p-1 relative grid grid-cols-3 items-center select-none touch-none cursor-grab active:cursor-grabbing overflow-hidden"
-                >
-                  {/* Squared Sliding Bar */}
-                  <div
-                    aria-hidden="true"
-                    className={`absolute top-1 bottom-1 w-[calc(33.333%-4px)] rounded-lg bg-[#2B5CE0] shadow-md flex items-center justify-center pointer-events-none ${
-                      dragRatio !== null ? 'transition-none' : 'transition-all duration-200 ease-out'
-                    }`}
-                    style={{
-                      left: `calc(${thumbLeftPercent}% + 2px)`,
-                    }}
-                  >
-                    {Math.abs(activeRatio) < 0.35 && (
-                      <div className="flex items-center gap-1 opacity-90">
-                        <span className="w-0.5 h-3.5 rounded-full bg-white/80" />
-                        <span className="w-0.5 h-4 rounded-full bg-white" />
-                        <span className="w-0.5 h-3.5 rounded-full bg-white/80" />
-                      </div>
-                    )}
-                  </div>
-
-                  <span
-                    className={`relative z-10 text-sm font-bold text-center transition-colors pointer-events-none ${
-                      activeRatio <= -0.35 ? 'text-white' : 'text-gray-300'
-                    }`}
-                  >
-                    Rentals
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="relative z-10 text-[10px] font-semibold uppercase tracking-wider text-center text-gray-500 pointer-events-none"
-                  />
-                  <span
-                    className={`relative z-10 text-sm font-bold text-center transition-colors pointer-events-none ${
-                      activeRatio >= 0.35 ? 'text-white' : 'text-gray-300'
-                    }`}
-                  >
-                    Pooling
-                  </span>
-                </div>
-              );
-            })()}
+            <SquaredSlideSwitch
+              leftLabel="Rentals"
+              rightLabel="Pooling"
+              value={searchMode === 'rentals' ? 'left' : searchMode === 'pooling' ? 'right' : null}
+              onChange={(side) =>
+                handleModeChange(side === 'left' ? 'rentals' : side === 'right' ? 'pooling' : null)
+              }
+              ariaLabel="Slide left for Rentals or right for Pooling"
+            />
           </div>
 
           {/* Which? — Enabled only when Rentals (left) is slid */}

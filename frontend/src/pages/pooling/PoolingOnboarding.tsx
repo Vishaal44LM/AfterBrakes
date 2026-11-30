@@ -396,13 +396,24 @@ export default function PoolingOnboarding() {
     setIsSubmitting(true);
     setErrorMessage('');
     try {
+      let resolvedFromCoords = fromArea;
+      let resolvedToCoords = toArea;
+      if (!resolvedFromCoords || !resolvedToCoords) {
+        const areaTimeout = new Promise<AreaSuggestion[]>((resolve) => setTimeout(() => resolve([]), 2500));
+        const [fRes, tRes] = await Promise.all([
+          !resolvedFromCoords ? Promise.race([findAreas(fromLocation.trim()).catch(() => []), areaTimeout]) : Promise.resolve([]),
+          !resolvedToCoords ? Promise.race([findAreas(toLocation.trim()).catch(() => []), areaTimeout]) : Promise.resolve([]),
+        ]);
+        if (!resolvedFromCoords && fRes[0]) resolvedFromCoords = fRes[0];
+        if (!resolvedToCoords && tRes[0]) resolvedToCoords = tRes[0];
+      }
       await createPoolingRide({
         from: fromLocation.trim(),
         to: toLocation.trim(),
-        fromLat: fromArea?.lat,
-        fromLng: fromArea?.lng,
-        toLat: toArea?.lat,
-        toLng: toArea?.lng,
+        fromLat: resolvedFromCoords?.lat,
+        fromLng: resolvedFromCoords?.lng,
+        toLat: resolvedToCoords?.lat,
+        toLng: resolvedToCoords?.lng,
         date: rideDate,
         time: rideTime,
         vehicleType,
@@ -953,6 +964,7 @@ export default function PoolingOnboarding() {
                           if (activeField === 'from') {
                             setFromLocation(area.name);
                             setFromArea(area);
+                            if (!toArea) setMapPinTarget('to');
                           } else {
                             setToLocation(area.name);
                             setToArea(area);

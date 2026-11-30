@@ -328,8 +328,16 @@ export default function PoolingDashboard() {
             ) : (
               <div className="space-y-3">
                 {filteredBookings.map((b) => {
-                  const pickupUrl = getGmapsLocationUrl(b.pickupLat ?? b.fromLat, b.pickupLng ?? b.fromLng, b.pickupLocation || b.from);
-                  const dropUrl = getGmapsLocationUrl(b.dropLat ?? b.toLat, b.dropLng ?? b.toLng, b.dropLocation || b.to);
+                  const pLat = b.pickupLat ?? b.fromLat;
+                  const pLng = b.pickupLng ?? b.fromLng;
+                  const dLat = b.dropLat ?? b.toLat;
+                  const dLng = b.dropLng ?? b.toLng;
+                  const pickupUrl = getGmapsLocationUrl(pLat, pLng, b.pickupLocation || b.from);
+                  const dropUrl = getGmapsLocationUrl(dLat, dLng, b.dropLocation || b.to);
+                  const hasBothCoords = Number.isFinite(pLat) && Number.isFinite(pLng) && Number.isFinite(dLat) && Number.isFinite(dLng);
+                  const routeDirectionsUrl = hasBothCoords
+                    ? `https://www.google.com/maps/dir/?api=1&origin=${pLat},${pLng}&destination=${dLat},${dLng}`
+                    : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(b.pickupLocation || b.from)}&destination=${encodeURIComponent(b.dropLocation || b.to)}`;
                   return (
                   <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -367,14 +375,24 @@ export default function PoolingDashboard() {
                           <span className="text-gray-500">Drop: </span>
                           <span className="text-white font-semibold">{b.dropLocation || b.to}</span>
                         </span>
-                        <a
-                          href={dropUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded-lg bg-[#22222A] hover:bg-[#2E2E38] border border-gray-700 text-white text-[10px] font-bold shrink-0"
-                        >
-                          Maps ↗
-                        </a>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <a
+                            href={dropUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-[#22222A] hover:bg-[#2E2E38] border border-gray-700 text-white text-[10px] font-bold"
+                          >
+                            Maps ↗
+                          </a>
+                          <a
+                            href={routeDirectionsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-[#2B5CE0]/20 hover:bg-[#2B5CE0] border border-[#2B5CE0]/40 text-[#60A5FA] hover:text-white text-[10px] font-bold transition-colors"
+                          >
+                            Route ↗
+                          </a>
+                        </div>
                       </div>
                     </div>
 

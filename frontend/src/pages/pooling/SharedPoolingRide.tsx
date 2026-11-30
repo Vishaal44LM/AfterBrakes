@@ -290,34 +290,77 @@ export default function SharedPoolingRide() {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0 space-y-1.5">
                   <h3 className="text-lg font-bold text-white">Confirm Pooling Seat</h3>
-                  <p className="text-xs text-gray-400 mt-0.5">
+                  <p className="text-xs text-gray-400 truncate">
                     {ride.from} → {ride.to} &bull; {formatDateDDMMYYYY(ride.date)} &bull; {ride.time}
                   </p>
+                  {ride.rcNumber && (
+                    <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />
+                  )}
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowBookModal(false)}
-                  className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300"
+                  className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 shrink-0"
                 >
                   Close
                 </button>
               </div>
 
               {routeFromPin && routeToPin && (
-                <PoolingRouteMap
-                  mode="passenger"
-                  fromPoint={routeFromPin}
-                  toPoint={routeToPin}
-                  activePassengerTarget={passengerPinTarget}
-                  onSelectPassengerTarget={setPassengerPinTarget}
-                  passengerPoint={passengerPickup}
-                  onChangePassengerPoint={(pt) => setPassengerPickup(pt)}
-                  passengerDropPoint={passengerDrop}
-                  onChangePassengerDropPoint={(pt) => setPassengerDrop(pt)}
-                  heightClass="h-44"
-                />
+                <div className="space-y-2">
+                  <PoolingRouteMap
+                    mode="passenger"
+                    fromPoint={routeFromPin}
+                    toPoint={routeToPin}
+                    activePassengerTarget={passengerPinTarget}
+                    onSelectPassengerTarget={setPassengerPinTarget}
+                    passengerPoint={passengerPickup}
+                    onChangePassengerPoint={(pt) => setPassengerPickup(pt)}
+                    passengerDropPoint={passengerDrop}
+                    onChangePassengerDropPoint={(pt) => setPassengerDrop(pt)}
+                    fromLabel={ride.from}
+                    toLabel={ride.to}
+                    heightClass="h-44"
+                  />
+                  {(passengerPickup || passengerDrop) ? (
+                    <div className="bg-[#111111] border border-gray-800 rounded-xl px-3 py-2 text-xs space-y-1">
+                      {passengerPickup && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-gray-300 truncate">
+                            Pickup: <span className="text-white font-semibold">{passengerPickup.address || 'Pinned on route'}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPassengerPickup(null)}
+                            className="text-[11px] font-semibold text-gray-400 hover:text-white shrink-0"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                      {passengerDrop && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-gray-300 truncate">
+                            Drop: <span className="text-white font-semibold">{passengerDrop.address || 'Pinned on route'}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPassengerDrop(null)}
+                            className="text-[11px] font-semibold text-gray-400 hover:text-white shrink-0"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-gray-400 px-0.5">
+                      Tap route between From and To to mark your Pickup &amp; Drop pins.
+                    </p>
+                  )}
+                </div>
               )}
 
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between">
