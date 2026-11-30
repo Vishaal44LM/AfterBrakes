@@ -93,6 +93,7 @@ interface AddressData {
 interface IdentityData {
   legalName: string;
   phone: string;
+  upiId: string;
   dlNumber: string;
   dlFrontUrl: string;
   dlBackUrl: string;
@@ -250,6 +251,7 @@ export default function DealerOnboarding() {
   const [identityData, setIdentityData] = useState<IdentityData>({
     legalName: '',
     phone: '',
+    upiId: '',
     dlNumber: '',
     dlFrontUrl: '',
     dlBackUrl: '',
@@ -313,6 +315,7 @@ export default function DealerOnboarding() {
           ...prev,
           legalName: idData.legalName || prev.legalName,
           phone: idData.phone || prev.phone,
+          upiId: idData.upiId || prev.upiId,
           dlNumber: idData.dlNumber || prev.dlNumber,
           dlFrontUrl: idData.dlFrontUrl || prev.dlFrontUrl,
           dlBackUrl: idData.dlBackUrl || prev.dlBackUrl,
@@ -368,6 +371,7 @@ export default function DealerOnboarding() {
             ...prev,
             legalName: parsed.identityData.legalName || prev.legalName,
             phone: parsed.identityData.phone || prev.phone,
+            upiId: parsed.identityData.upiId || parsed.upiId || prev.upiId,
             dlNumber: parsed.identityData.dlNumber || prev.dlNumber,
             dlFrontUrl: parsed.identityData.dlFrontUrl || prev.dlFrontUrl,
             dlBackUrl: parsed.identityData.dlBackUrl || prev.dlBackUrl,
@@ -382,6 +386,7 @@ export default function DealerOnboarding() {
             ...prev,
             legalName: parsed.ownerName || prev.legalName,
             phone: parsed.phone || prev.phone,
+            upiId: parsed.upiId || prev.upiId,
             dlFrontUrl: parsed.dlFrontUrl || prev.dlFrontUrl || '',
             aadhaarFrontUrl: parsed.aadhaarFrontUrl || prev.aadhaarFrontUrl || '',
             consentGiven: true
@@ -435,6 +440,7 @@ export default function DealerOnboarding() {
           ...prev,
           legalName: (dealer as any).ownerName || prev.legalName,
           phone: (dealer as any).phone || prev.phone,
+          upiId: (dealer as any).upiId || prev.upiId,
           dlFrontUrl: (dealer as any).dlFrontUrl || prev.dlFrontUrl || '',
           aadhaarFrontUrl: (dealer as any).aadhaarFrontUrl || prev.aadhaarFrontUrl || '',
           consentGiven: true
@@ -764,15 +770,21 @@ export default function DealerOnboarding() {
     if (!identityData.legalName.trim()) missing.add('legalName');
     const phone = normalizeIndianPhoneNumber(identityData.phone);
     if (!phone) missing.add('phone');
+    const cleanUpi = identityData.upiId.trim();
+    if (!cleanUpi || !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(cleanUpi)) missing.add('upiId');
     if (!identityData.dlFrontUrl) missing.add('dlFrontUrl');
     if (!identityData.aadhaarFrontUrl) missing.add('aadhaarFrontUrl');
     if (!identityData.consentGiven) missing.add('consentGiven');
 
     if (missing.size > 0) {
       setInvalidFields(missing);
-      setErrorMessage(missing.has('phone') && identityData.phone.trim()
-        ? 'Enter a valid 10-digit Indian phone number.'
-        : 'Please enter all of the required fields.');
+      setErrorMessage(
+        missing.has('phone') && identityData.phone.trim()
+          ? 'Enter a valid 10-digit Indian phone number.'
+          : missing.has('upiId')
+          ? 'Enter a valid UPI ID (e.g. name@okaxis) to receive payments.'
+          : 'Please enter all of the required fields.'
+      );
       return;
     }
 
@@ -780,7 +792,7 @@ export default function DealerOnboarding() {
     setErrorMessage('');
     setIsSubmitting(true);
     try {
-      const identity = { ...identityData, phone };
+      const identity = { ...identityData, phone, upiId: cleanUpi };
       const res = await submitIdentityVerification(identity);
       localStorage.setItem('ab_dealer_identity', JSON.stringify(identity));
       setIdentityData(identity);
@@ -1437,6 +1449,21 @@ export default function DealerOnboarding() {
                   }}
                   inputClassName="bg-[#1A1A1A] border-gray-700/80"
                   hasError={invalidFields.has('phone')}
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">UPI ID *</label>
+                <input
+                  type="text"
+                  value={identityData.upiId}
+                  onChange={(e) => {
+                    setIdentityData({ ...identityData, upiId: e.target.value.trim() });
+                    clearInvalidField('upiId');
+                  }}
+                  placeholder="yourname@okaxis"
+                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${invalidFields.has('upiId') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
+                    }`}
                 />
               </div>
             </div>

@@ -29,6 +29,7 @@ export interface Booking {
   dealerEmail?: string;
   dealerName?: string;
   dealerAddress?: string;
+  dealerUpiId?: string;
 }
 
 export function readCachedBookings(): Booking[] {

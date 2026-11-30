@@ -50,6 +50,7 @@ export default function Bookings() {
   const [bookings, setBookings] = useState(readCachedBookings);
   const [poolingBookings, setPoolingBookings] = useState<PoolingBooking[]>(readCachedCustomerPoolingBookings);
   const [payBooking, setPayBooking] = useState<PoolingBooking | null>(null);
+  const [payRentalBooking, setPayRentalBooking] = useState<Booking | null>(null);
   const [loadingBookings, setLoadingBookings] = useState(() => !knownCustomerBookings());
   const [syncError, setSyncError] = useState('');
   const active = useRef(false);
@@ -246,7 +247,7 @@ export default function Bookings() {
                   <button
                     type="button"
                     onClick={() => setPayBooking(pb)}
-                    className="flex-1 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white"
+                    className="flex-1 py-2 rounded-xl bg-[#2b5ce0] hover:bg-[#2550c0] text-xs font-bold text-white transition-colors"
                   >
                     Pay ₹{pb.totalAmount}
                   </button>
@@ -490,6 +491,16 @@ export default function Bookings() {
                   </div>
 
                   {/* Compact Action Buttons */}
+                  {computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status) !== 'CANCELLED' && (
+                    <button
+                      type="button"
+                      onClick={() => setPayRentalBooking(b)}
+                      className="w-full bg-[#2b5ce0] hover:bg-[#2550c0] text-white text-xs font-bold py-2.5 px-3 rounded-xl transition-colors active:scale-[0.99] shadow-sm"
+                    >
+                      Pay ₹{Math.max(1, Math.round(b.estimatedTotal)).toLocaleString('en-IN')}
+                    </button>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -648,7 +659,14 @@ export default function Bookings() {
         </div>
       )}
 
-      <PoolingPayModal booking={payBooking} onClose={() => setPayBooking(null)} />
+      <PoolingPayModal
+        booking={payBooking}
+        rentalBooking={payRentalBooking}
+        onClose={() => {
+          setPayBooking(null);
+          setPayRentalBooking(null);
+        }}
+      />
     </div>
   );
 }

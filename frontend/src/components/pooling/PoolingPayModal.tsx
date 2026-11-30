@@ -1,27 +1,53 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import type { PoolingBooking } from '../../services/poolingService';
+import type { Booking } from '../../services/customerBookings';
 
 interface PoolingPayModalProps {
-  booking: PoolingBooking | null;
+  booking?: PoolingBooking | null;
+  rentalBooking?: Booking | null;
   onClose: () => void;
 }
 
-export default function PoolingPayModal({ booking, onClose }: PoolingPayModalProps) {
+export default function PoolingPayModal({ booking, rentalBooking, onClose }: PoolingPayModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const upiId = (booking?.hostUpiId || '').trim();
-  const fixedAmount = booking ? Math.max(1, Math.round(booking.totalAmount)).toFixed(2) : '0.00';
+  const isRental = !booking && Boolean(rentalBooking);
+  const payeeName = booking
+    ? booking.hostName
+    : rentalBooking?.dealerName || rentalBooking?.car?.dealerName || 'After Brakes Partner';
+  const upiId = (
+    booking?.hostUpiId ||
+    rentalBooking?.dealerUpiId ||
+    rentalBooking?.car?.dealerUpiId ||
+    ''
+  ).trim();
+  const rawAmount = booking ? booking.totalAmount : (rentalBooking?.estimatedTotal ?? 0);
+  const fixedAmountNum = Math.max(1, Math.round(rawAmount || 0));
+  const fixedAmount = fixedAmountNum.toFixed(2);
+  const reference = booking
+    ? booking.bookingReference
+    : (rentalBooking?.bookingReference || rentalBooking?.id || 'AB-RENTAL');
 
-  const upiParams = booking && upiId
+  const subtitle = booking
+    ? `${booking.from} → ${booking.to} • ${booking.seatsBooked} ${booking.seatsBooked === 1 ? 'seat' : 'seats'}`
+    : rentalBooking
+    ? `${rentalBooking.car?.manufacturer || ''} ${rentalBooking.car?.model || ''} • ${rentalBooking.durationDays} ${rentalBooking.durationDays === 1 ? 'Day' : 'Days'}`.trim()
+    : '';
+
+  const fareDetailText = booking
+    ? `${booking.seatsBooked} × ₹${booking.pricePerSeat} • Locked amount`
+    : 'Total rental • Locked amount';
+
+  const upiParams = (booking || rentalBooking) && upiId
     ? new URLSearchParams({
         pa: upiId,
-        pn: booking.hostName || 'After Brakes Pool',
+        pn: payeeName || 'After Brakes',
         am: fixedAmount,
         cu: 'INR',
-        tn: `After Brakes Pool ${booking.bookingReference}`,
-        tr: booking.bookingReference,
+        tn: `After Brakes ${isRental ? 'Rental' : 'Pool'} ${reference}`,
+        tr: reference,
       }).toString()
     : '';
 
@@ -53,9 +79,9 @@ export default function PoolingPayModal({ booking, onClose }: PoolingPayModalPro
 
   useEffect(() => {
     setCopied(false);
-  }, [booking?.id]);
+  }, [booking?.id, rentalBooking?.id]);
 
-  if (!booking) return null;
+  if (!booking && !rentalBooking) return null;
 
   const handleCopyUpi = async () => {
     if (!upiId) return;
@@ -72,8 +98,8 @@ export default function PoolingPayModal({ booking, onClose }: PoolingPayModalPro
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Pay pool fare"
-      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+      aria-label="Pay fare via UPI"
+      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -85,10 +111,8 @@ export default function PoolingPayModal({ booking, onClose }: PoolingPayModalPro
 
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold text-white tracking-tight">Pay {booking.hostName}</h2>
-            <p className="text-xs text-gray-400 truncate mt-0.5">
-              {booking.from} → {booking.to} &bull; {booking.seatsBooked} {booking.seatsBooked === 1 ? 'seat' : 'seats'}
-            </p>
+            <h2 className="text-xl font-bold text-white tracking-tight">Pay {payeeName}</h2>
+            <p className="text-xs text-gray-400 truncate mt-0.5">{subtitle}</p>
           </div>
           <button
             type="button"
@@ -105,19 +129,21 @@ export default function PoolingPayModal({ booking, onClose }: PoolingPayModalPro
             <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block">
               Fixed Fare
             </span>
-            <span className="text-xs text-gray-400">
-              {booking.seatsBooked} × ₹{booking.pricePerSeat} &bull; Locked amount
-            </span>
+            <span className="text-xs text-gray-400">{fareDetailText}</span>
           </div>
           <span className="text-2xl font-extrabold text-white tracking-tight">
-            ₹{booking.totalAmount.toLocaleString('en-IN')}
+            ₹{fixedAmountNum.toLocaleString('en-IN')}
           </span>
         </div>
 
         {!upiId ? (
           <div className="bg-[#111111] border border-gray-800 rounded-2xl p-5 text-center space-y-2">
             <p className="text-sm font-bold text-white">UPI ID unavailable</p>
-            <p className="text-xs text-gray-400">Message the rider in Chat for their UPI details.</p>
+            <p className="text-xs text-gray-400">
+              {isRental
+                ? 'Contact the dealer host directly to pay via UPI at handover.'
+                : 'Message the rider in Chat for their UPI details.'}
+            </p>
           </div>
         ) : (
           <>
@@ -174,7 +200,7 @@ export default function PoolingPayModal({ booking, onClose }: PoolingPayModalPro
                 href={genericUpiUri}
                 className="block w-full py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-center text-sm font-bold text-white transition-colors shadow-md"
               >
-                Pay ₹{booking.totalAmount.toLocaleString('en-IN')} via UPI App
+                Pay ₹{fixedAmountNum.toLocaleString('en-IN')} via UPI App
               </a>
             </div>
           </>

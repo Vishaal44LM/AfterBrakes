@@ -8,6 +8,7 @@ export interface DealerProfile {
   businessName: string;
   ownerName?: string;
   phone?: string;
+  upiId?: string;
   email?: string;
   country: string;
   timingFrom?: string;
@@ -496,6 +497,7 @@ export const saveBusinessAddress = async (address: {
 export const submitIdentityVerification = async (data: {
   legalName: string;
   phone: string;
+  upiId?: string;
   dlNumber?: string;
   dlFrontUrl: string;
   dlBackUrl?: string;
@@ -512,6 +514,7 @@ export const submitIdentityVerification = async (data: {
       p.identityData = data;
       p.ownerName = data.legalName;
       p.phone = data.phone;
+      if (data.upiId) p.upiId = data.upiId;
       p.dlFrontUrl = data.dlFrontUrl;
       p.aadhaarFrontUrl = data.aadhaarFrontUrl;
       p.identityStatus = 'APPROVED';

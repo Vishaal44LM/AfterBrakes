@@ -144,8 +144,37 @@ export default function SquaredSlideSwitch({
       </span>
       <span
         aria-hidden="true"
-        className="relative z-10 pointer-events-none"
-      />
+        className="relative z-10 flex items-center justify-center pointer-events-none"
+      >
+        {activeRatio <= -0.28 && (
+          <svg
+            className="w-4 h-4 text-white"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
+        )}
+        {activeRatio >= 0.28 && (
+          <svg
+            className="w-4 h-4 text-white"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <line x1="5" y1="12" x2="19" y2="12" />
+            <polyline points="12 5 19 12 12 19" />
+          </svg>
+        )}
+      </span>
       <span
         className={`relative z-10 text-sm font-bold text-center transition-colors pointer-events-none ${
           activeRatio >= 0.28 ? 'text-white' : 'text-gray-300'

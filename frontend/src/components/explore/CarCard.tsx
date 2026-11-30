@@ -24,6 +24,7 @@ export interface Car {
   dealerAddress?: string;
   dealerPhone?: string;
   dealerEmail?: string;
+  dealerUpiId?: string;
   dealerTimingFrom?: string;
   dealerTimingTo?: string;
   dealerShopTimings?: string;

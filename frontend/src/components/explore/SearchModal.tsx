@@ -315,7 +315,8 @@ export default function SearchModal({
             />
           </div>
 
-          {/* Which? — Enabled only when Rentals (left) is slid */}
+          {/* Which? — Hidden in Pooling, dimmed in neutral middle, enabled when Rentals (left) is slid */}
+          {searchMode !== 'pooling' && (
           <div
             aria-disabled={!isRentalsSelected}
             className={`bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 transition-opacity ${
@@ -381,6 +382,7 @@ export default function SearchModal({
               </button>
             </div>
           </div>
+          )}
 
           {searchMode === 'pooling' ? (
             /* Where? (Pooling — From & To alone + old Nearby button) */

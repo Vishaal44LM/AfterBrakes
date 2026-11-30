@@ -862,7 +862,7 @@ router.post(['/closed-dates', '/calendar/closed-dates'], exports.authenticateDea
 router.post('/onboarding/identity', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b;
     const userId = req.userId;
-    const { legalName, phone, dlNumber, dlFrontUrl, dlBackUrl, aadhaarNumber, aadhaarFrontUrl, aadhaarBackUrl, consentGiven } = req.body;
+    const { legalName, phone, upiId, dlNumber, dlFrontUrl, dlBackUrl, aadhaarNumber, aadhaarFrontUrl, aadhaarBackUrl, consentGiven } = req.body;
     if (!consentGiven) {
         return res.status(400).json({
             success: false,
@@ -875,6 +875,13 @@ router.post('/onboarding/identity', exports.authenticateDealerUser, (req, res) =
             message: 'Full legal name, phone, and front images of both Driving Licence and Aadhaar are required.'
         });
     }
+    const cleanUpi = String(upiId || '').trim();
+    if (cleanUpi && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(cleanUpi)) {
+        return res.status(400).json({
+            success: false,
+            message: 'Please enter a valid UPI ID (e.g. name@okaxis).'
+        });
+    }
     // Run OCR verification pipeline on both documents
     const dlResult = yield (0, ocrService_1.processDocumentOCR)('DRIVING_LICENCE', dlFrontUrl, legalName, dlNumber);
     const aadhaarResult = yield (0, ocrService_1.processDocumentOCR)('AADHAAR', aadhaarFrontUrl, legalName, aadhaarNumber);
@@ -885,8 +892,11 @@ router.post('/onboarding/identity', exports.authenticateDealerUser, (req, res) =
     if (dealer) {
         dealer.ownerName = legalName;
         dealer.phone = phone;
+        if (cleanUpi)
+            dealer.upiId = cleanUpi;
         dealer.identityStatus = overallIdentityStatus;
         dealer.legalName = legalName;
+        dealer.upiId = cleanUpi || dealer.upiId;
         dealer.dlNumber = dlNumber;
         dealer.dlFrontUrl = dlFrontUrl;
         dealer.dlBackUrl = dlBackUrl;
@@ -1782,9 +1792,10 @@ router.get('/customer/bookings', exports.authenticateDealerUser, (req, res) => {
             rcNumber: vehicle.rcNumber, vehicleType: vehicle.vehicleType, dealerId: booking.dealerId,
             dealerName: (dealer === null || dealer === void 0 ? void 0 : dealer.businessName) || booking.dealerName, dealerAddress: (dealer === null || dealer === void 0 ? void 0 : dealer.fullAddress) || booking.dealerAddress,
             dealerPhone: (dealer === null || dealer === void 0 ? void 0 : dealer.phone) || booking.dealerPhone, dealerEmail: (dealer === null || dealer === void 0 ? void 0 : dealer.email) || booking.dealerEmail,
+            dealerUpiId: (dealer === null || dealer === void 0 ? void 0 : dealer.upiId) || booking.dealerUpiId,
             dealerCoordinates: dealer ? { lat: dealer.latitude, lng: dealer.longitude } : undefined,
         } : vehicleSnapshot || { id: booking.vehicleId, manufacturer: 'Rental', dealerId: booking.dealerId, dealerName: booking.dealerName, photos: [] };
-        return Object.assign(Object.assign({}, booking), { car, bookingDate: booking.createdAt, deliveryLocation: booking.deliveryAddress ? { address: booking.deliveryAddress, lat: booking.deliveryLat, lng: booking.deliveryLng } : null, pickupLocation: booking.pickupAddress ? { address: booking.pickupAddress, lat: booking.pickupLat, lng: booking.pickupLng } : null });
+        return Object.assign(Object.assign({}, booking), { dealerUpiId: booking.dealerUpiId || (dealer === null || dealer === void 0 ? void 0 : dealer.upiId), car, bookingDate: booking.createdAt, deliveryLocation: booking.deliveryAddress ? { address: booking.deliveryAddress, lat: booking.deliveryLat, lng: booking.deliveryLng } : null, pickupLocation: booking.pickupAddress ? { address: booking.pickupAddress, lat: booking.pickupLat, lng: booking.pickupLng } : null });
     });
     res.set('Cache-Control', 'private, no-store');
     return res.json({ success: true, bookings });
@@ -1850,6 +1861,7 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
         dealerEmail: dealer === null || dealer === void 0 ? void 0 : dealer.email,
         dealerName: dealer === null || dealer === void 0 ? void 0 : dealer.businessName,
         dealerAddress: dealer === null || dealer === void 0 ? void 0 : dealer.fullAddress,
+        dealerUpiId: dealer === null || dealer === void 0 ? void 0 : dealer.upiId,
         paymentMethod: 'AT_HANDOVER',
         paymentStatus: 'PENDING',
         isHourly: Boolean(req.body.isHourly),
@@ -1872,6 +1884,7 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
             dealerId: vehicle.dealerId,
             dealerPhone: dealer === null || dealer === void 0 ? void 0 : dealer.phone,
             dealerEmail: dealer === null || dealer === void 0 ? void 0 : dealer.email,
+            dealerUpiId: dealer === null || dealer === void 0 ? void 0 : dealer.upiId,
             dealerAddress: dealer === null || dealer === void 0 ? void 0 : dealer.fullAddress,
             dealerCoordinates: dealer ? { lat: dealer.latitude, lng: dealer.longitude } : undefined,
         } : undefined,
@@ -2200,7 +2213,7 @@ router.post('/rate', handleRateDealer);
 router.post('/:id/rate', handleRateDealer);
 function toCustomerVehicle(v, dealer, dates) {
     var _a, _b;
-    return Object.assign(Object.assign({ id: v.id, vehicleType: v.vehicleType || 'car', cc: v.cc || '', manufacturer: v.manufacturer, model: v.model, variant: v.variant || '', year: v.year, fuelType: v.fuelType, transmission: v.transmission, seats: v.seats, airConditioning: v.airConditioning || (v.hasAc !== false ? 'Yes' : 'No'), hasAc: v.hasAc !== undefined ? Boolean(v.hasAc) : v.airConditioning !== 'No', pricePerDay: v.pricePerDay, discountedPrice: Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined, rcNumber: v.rcNumber || '', plateNumber: v.rcNumber || '', availabilityStatus: v.availabilityStatus || 'AVAILABLE', unavailableDates: (_a = v.unavailableDates) !== null && _a !== void 0 ? _a : null, bikeDeliveryEnabled: v.bikeDeliveryEnabled === true, deliveryOption: v.vehicleType === 'bike' && !v.bikeDeliveryEnabled ? 'self_pickup' : v.deliveryOption || 'delivery_and_pickup', isSanitized: (_b = v.isSanitized) !== null && _b !== void 0 ? _b : true, sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked', dealerName: dealer.businessName, dealerId: dealer.id, dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude }, dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202', dealerTimingFrom: dealer.timingFrom || '9:00 AM', dealerTimingTo: dealer.timingTo || '9:00 PM', dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`, dealerClosedDates: dealer.closedDates || [] }, vehicleAvailability(v.id, dates)), { depositAmount: v.depositAmount ? Number(v.depositAmount) : 0, hourlyRates: v.hourlyRates || undefined, photos: v.photos && v.photos.length > 0 ? v.photos : [
+    return Object.assign(Object.assign({ id: v.id, vehicleType: v.vehicleType || 'car', cc: v.cc || '', manufacturer: v.manufacturer, model: v.model, variant: v.variant || '', year: v.year, fuelType: v.fuelType, transmission: v.transmission, seats: v.seats, airConditioning: v.airConditioning || (v.hasAc !== false ? 'Yes' : 'No'), hasAc: v.hasAc !== undefined ? Boolean(v.hasAc) : v.airConditioning !== 'No', pricePerDay: v.pricePerDay, discountedPrice: Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined, rcNumber: v.rcNumber || '', plateNumber: v.rcNumber || '', availabilityStatus: v.availabilityStatus || 'AVAILABLE', unavailableDates: (_a = v.unavailableDates) !== null && _a !== void 0 ? _a : null, bikeDeliveryEnabled: v.bikeDeliveryEnabled === true, deliveryOption: v.vehicleType === 'bike' && !v.bikeDeliveryEnabled ? 'self_pickup' : v.deliveryOption || 'delivery_and_pickup', isSanitized: (_b = v.isSanitized) !== null && _b !== void 0 ? _b : true, sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked', dealerName: dealer.businessName, dealerId: dealer.id, dealerUpiId: dealer.upiId, dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude }, dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202', dealerTimingFrom: dealer.timingFrom || '9:00 AM', dealerTimingTo: dealer.timingTo || '9:00 PM', dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`, dealerClosedDates: dealer.closedDates || [] }, vehicleAvailability(v.id, dates)), { depositAmount: v.depositAmount ? Number(v.depositAmount) : 0, hourlyRates: v.hourlyRates || undefined, photos: v.photos && v.photos.length > 0 ? v.photos : [
             'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
         ] });
 }

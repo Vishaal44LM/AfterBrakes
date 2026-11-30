@@ -23,6 +23,7 @@ export interface InMemoryDealer {
   businessName: string;
   ownerName?: string;
   phone?: string;
+  upiId?: string;
   email?: string;
   country: string;
   timingFrom?: string;
@@ -136,6 +137,7 @@ export interface InMemoryBooking {
   dealerEmail?: string;
   dealerName?: string;
   dealerAddress?: string;
+  dealerUpiId?: string;
   paymentMethod?: string;
   paymentStatus?: 'PAID' | 'PENDING' | 'FAILED';
   paymentId?: string;
@@ -1120,6 +1122,7 @@ router.post('/onboarding/identity', authenticateDealerUser, async (req: Request,
   const {
     legalName,
     phone,
+    upiId,
     dlNumber,
     dlFrontUrl,
     dlBackUrl,
@@ -1142,6 +1145,13 @@ router.post('/onboarding/identity', authenticateDealerUser, async (req: Request,
       message: 'Full legal name, phone, and front images of both Driving Licence and Aadhaar are required.'
     });
   }
+  const cleanUpi = String(upiId || '').trim();
+  if (cleanUpi && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(cleanUpi)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please enter a valid UPI ID (e.g. name@okaxis).'
+    });
+  }
 
   // Run OCR verification pipeline on both documents
   const dlResult = await processDocumentOCR('DRIVING_LICENCE', dlFrontUrl, legalName, dlNumber);
@@ -1155,8 +1165,10 @@ router.post('/onboarding/identity', authenticateDealerUser, async (req: Request,
   if (dealer) {
     dealer.ownerName = legalName;
     dealer.phone = phone;
+    if (cleanUpi) dealer.upiId = cleanUpi;
     dealer.identityStatus = overallIdentityStatus;
     (dealer as any).legalName = legalName;
+    (dealer as any).upiId = cleanUpi || (dealer as any).upiId;
     (dealer as any).dlNumber = dlNumber;
     (dealer as any).dlFrontUrl = dlFrontUrl;
     (dealer as any).dlBackUrl = dlBackUrl;
@@ -2072,10 +2084,12 @@ router.get('/customer/bookings', authenticateDealerUser, (req, res) => {
         rcNumber: vehicle.rcNumber, vehicleType: vehicle.vehicleType, dealerId: booking.dealerId,
         dealerName: dealer?.businessName || booking.dealerName, dealerAddress: dealer?.fullAddress || booking.dealerAddress,
         dealerPhone: dealer?.phone || booking.dealerPhone, dealerEmail: dealer?.email || booking.dealerEmail,
+        dealerUpiId: dealer?.upiId || booking.dealerUpiId,
         dealerCoordinates: dealer ? { lat: dealer.latitude, lng: dealer.longitude } : undefined,
       } : vehicleSnapshot || { id: booking.vehicleId, manufacturer: 'Rental', dealerId: booking.dealerId, dealerName: booking.dealerName, photos: [] };
       return {
         ...booking,
+        dealerUpiId: booking.dealerUpiId || dealer?.upiId,
         car,
         bookingDate: booking.createdAt,
         deliveryLocation: booking.deliveryAddress ? { address: booking.deliveryAddress, lat: booking.deliveryLat, lng: booking.deliveryLng } : null,
@@ -2167,6 +2181,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     dealerEmail: dealer?.email,
     dealerName: dealer?.businessName,
     dealerAddress: dealer?.fullAddress,
+    dealerUpiId: dealer?.upiId,
     paymentMethod: 'AT_HANDOVER',
     paymentStatus: 'PENDING',
     isHourly: Boolean(req.body.isHourly),
@@ -2189,6 +2204,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
       dealerId: vehicle.dealerId,
       dealerPhone: dealer?.phone,
       dealerEmail: dealer?.email,
+      dealerUpiId: dealer?.upiId,
       dealerAddress: dealer?.fullAddress,
       dealerCoordinates: dealer ? { lat: dealer.latitude, lng: dealer.longitude } : undefined,
     } : undefined,
@@ -2556,6 +2572,7 @@ function toCustomerVehicle(v: InMemoryVehicle, dealer: InMemoryDealer, dates: Re
     sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
     dealerName: dealer.businessName,
     dealerId: dealer.id,
+    dealerUpiId: dealer.upiId,
     dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
     dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
     dealerTimingFrom: dealer.timingFrom || '9:00 AM',
