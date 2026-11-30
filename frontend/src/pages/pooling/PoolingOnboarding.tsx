@@ -133,7 +133,7 @@ export default function PoolingOnboarding() {
     }
     const query = (activeField === 'from' ? fromLocation : toLocation).trim();
     const selected = activeField === 'from' ? fromArea : toArea;
-    if (query.length < 3 || selected?.name === query) {
+    if (query.length < 2 || selected?.name === query) {
       setSuggestions([]);
       setIsSearchingArea(false);
       return;
@@ -152,7 +152,7 @@ export default function PoolingOnboarding() {
       } finally {
         if (!controller.signal.aborted) setIsSearchingArea(false);
       }
-    }, 280);
+    }, 180);
 
     return () => {
       clearTimeout(timer);
@@ -951,8 +951,8 @@ export default function PoolingOnboarding() {
               </div>
 
               {/* Area Dropdown Suggestions */}
-              {activeField && (activeField === 'from' ? fromLocation : toLocation).trim().length >= 3 && (isSearchingArea || suggestions.length > 0) && (
-                <div className="bg-[#18181C] border border-gray-700 rounded-xl max-h-44 overflow-y-auto divide-y divide-gray-800">
+              {activeField && (activeField === 'from' ? fromLocation : toLocation).trim().length >= 2 && (isSearchingArea || suggestions.length > 0) && (
+                <div className="bg-[#18181C] border border-gray-700 rounded-xl max-h-48 overflow-y-auto divide-y divide-gray-800">
                   {isSearchingArea ? (
                     <div className="px-3 py-2.5 text-xs text-gray-400">Searching locations…</div>
                   ) : (
@@ -972,9 +972,12 @@ export default function PoolingOnboarding() {
                           setActiveField(null);
                           setSuggestions([]);
                         }}
-                        className="w-full text-left px-3 py-2.5 text-xs text-gray-200 hover:bg-[#222226]"
+                        className="w-full text-left px-3 py-2.5 hover:bg-[#222226]"
                       >
-                        {area.name}
+                        <span className="text-xs font-semibold text-white block truncate">{area.name}</span>
+                        {area.address && area.address !== area.name && (
+                          <span className="text-[10px] text-gray-400 block truncate">{area.address}</span>
+                        )}
                       </button>
                     ))
                   )}

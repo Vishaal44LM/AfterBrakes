@@ -98,7 +98,7 @@ export default function SearchModal({
   // Rentals location suggestions
   useEffect(() => {
     const query = location.trim();
-    if (!isOpen || searchMode !== 'rentals' || !showSuggestions || query.length < 3 || selectedArea?.name === location) {
+    if (!isOpen || searchMode !== 'rentals' || !showSuggestions || query.length < 2 || selectedArea?.name === location) {
       setIsSearching(false);
       return;
     }
@@ -117,7 +117,7 @@ export default function SearchModal({
       } finally {
         if (!request.signal.aborted) setIsSearching(false);
       }
-    }, 300);
+    }, 180);
 
     return () => {
       clearTimeout(timer);
@@ -134,7 +134,7 @@ export default function SearchModal({
     const rawValue = activePoolField === 'from' ? fromLocation : toLocation;
     const selected = activePoolField === 'from' ? fromArea : toArea;
     const query = rawValue.trim();
-    if (query.length < 3 || selected?.name === rawValue) {
+    if (query.length < 2 || selected?.name === rawValue) {
       setIsSearchingPool(false);
       return;
     }
@@ -153,7 +153,7 @@ export default function SearchModal({
       } finally {
         if (!request.signal.aborted) setIsSearchingPool(false);
       }
-    }, 300);
+    }, 180);
 
     return () => {
       clearTimeout(timer);
@@ -408,8 +408,8 @@ export default function SearchModal({
                   className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
                 />
 
-                {activePoolField === 'from' && fromLocation.trim().length >= 3 && fromArea?.name !== fromLocation && (
-                  <div className="absolute z-20 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-44 overflow-y-auto">
+                {activePoolField === 'from' && fromLocation.trim().length >= 2 && fromArea?.name !== fromLocation && (
+                  <div className="absolute z-30 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {isSearchingPool ? (
                       <div className="px-4 py-2.5 text-xs text-gray-400 flex items-center gap-2">
                         <div className="w-3.5 h-3.5 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
@@ -427,9 +427,12 @@ export default function SearchModal({
                             setFromArea(city);
                             setActivePoolField(null);
                           }}
-                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-xs font-medium text-gray-200"
+                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0"
                         >
-                          {city.name}
+                          <span className="text-xs font-semibold text-white block truncate">{city.name}</span>
+                          {city.address && city.address !== city.name && (
+                            <span className="text-[10px] text-gray-400 block truncate">{city.address}</span>
+                          )}
                         </button>
                       ))
                     ) : (
@@ -456,8 +459,8 @@ export default function SearchModal({
                   className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
                 />
 
-                {activePoolField === 'to' && toLocation.trim().length >= 3 && toArea?.name !== toLocation && (
-                  <div className="absolute z-20 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-44 overflow-y-auto">
+                {activePoolField === 'to' && toLocation.trim().length >= 2 && toArea?.name !== toLocation && (
+                  <div className="absolute z-30 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-48 overflow-y-auto">
                     {isSearchingPool ? (
                       <div className="px-4 py-2.5 text-xs text-gray-400 flex items-center gap-2">
                         <div className="w-3.5 h-3.5 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
@@ -475,9 +478,12 @@ export default function SearchModal({
                             setToArea(city);
                             setActivePoolField(null);
                           }}
-                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-xs font-medium text-gray-200"
+                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0"
                         >
-                          {city.name}
+                          <span className="text-xs font-semibold text-white block truncate">{city.name}</span>
+                          {city.address && city.address !== city.name && (
+                            <span className="text-[10px] text-gray-400 block truncate">{city.address}</span>
+                          )}
                         </button>
                       ))
                     ) : (
@@ -531,14 +537,14 @@ export default function SearchModal({
                     setSelectedArea(null);
                     setSuggestions([]);
                     setSuggestionError(false);
-                    setIsSearching(e.target.value.trim().length >= 3);
+                    setIsSearching(e.target.value.trim().length >= 2);
                     setShowSuggestions(true);
                   }}
                   onFocus={() => setShowSuggestions(true)}
                   className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
                 />
 
-                {isRentalsSelected && showSuggestions && location.trim().length >= 3 && selectedArea?.name !== location && (
+                {isRentalsSelected && showSuggestions && location.trim().length >= 2 && selectedArea?.name !== location && (
                   <div className="absolute z-10 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-56 overflow-y-auto">
                     {isSearching ? (
                       <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-2">

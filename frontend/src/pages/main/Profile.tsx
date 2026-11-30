@@ -600,7 +600,7 @@ export default function Profile() {
                     </span>
                   </div>
                   <span className="text-xs text-gray-400 mt-0.5 block">
-                    List your cars &amp; bikes for daily or hourly self-drive rentals
+                    Only commercial vehicle rental operators can list their vehicles
                   </span>
                 </div>
                 <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
