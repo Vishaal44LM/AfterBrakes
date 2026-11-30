@@ -411,7 +411,7 @@ export default function Profile() {
               <div>
                 <span className="text-sm font-semibold text-white flex items-center gap-2">
                   Pooling Dashboard
-                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#2b5ce0]/20 text-[#608afa] border border-[#2b5ce0]/40">
+                  <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
                     Students Only
                   </span>
                 </span>
@@ -552,7 +552,12 @@ export default function Profile() {
                 className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-colors flex items-center justify-between text-left"
               >
                 <div>
-                  <span className="text-base font-bold text-white block">Rentals</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-bold text-white">Rentals</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
+                      Commercial Only
+                    </span>
+                  </div>
                   <span className="text-xs text-gray-400 mt-0.5 block">
                     List your cars &amp; bikes for daily or hourly self-drive rentals
                   </span>
@@ -573,8 +578,8 @@ export default function Profile() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-base font-bold text-white">Pooling</span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#608afa] border border-[#2B5CE0]/40">
-                      College Students
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
+                      Students Only
                     </span>
                   </div>
                   <span className="text-xs text-gray-400 mt-0.5 block">

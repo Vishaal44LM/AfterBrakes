@@ -417,13 +417,18 @@ export default function Explore() {
           </div>
         ) : searchMode === 'pooling' ? (
           <div className="space-y-4">
-            <div className="mb-2">
-              <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">
-                Student Pooling Rides
+            <div className="mb-2 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">
+                  Student Pooling Rides
+                </span>
+                <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
+                  {poolFrom} → {poolTo}
+                </h2>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white text-[10px] font-bold uppercase tracking-wider shrink-0 shadow-sm mt-0.5">
+                Students Only
               </span>
-              <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
-                {poolFrom} → {poolTo}
-              </h2>
             </div>
 
             {poolError && (
@@ -520,9 +525,14 @@ export default function Explore() {
                   <ExploreResultsSkeleton />
                 ) : (
                   <>
-                    <div className="mb-4">
-                      <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Available near</span>
-                      <h2 className="text-base sm:text-lg font-bold text-white leading-snug">{location}</h2>
+                    <div className="mb-4 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">Available near</span>
+                        <h2 className="text-base sm:text-lg font-bold text-white leading-snug">{location}</h2>
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white text-[10px] font-bold uppercase tracking-wider shrink-0 shadow-sm mt-0.5">
+                        Commercial Only
+                      </span>
                     </div>
                     
                     {searchError && (

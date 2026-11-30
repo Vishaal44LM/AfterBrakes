@@ -361,7 +361,7 @@ export default function PoolingOnboarding() {
         >
           Exit
         </button>
-        <span className="px-3 py-1 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/30 text-[11px] font-bold text-[#60A5FA]">
+        <span className="px-3 py-1 rounded-full bg-[#2B5CE0] text-white text-[10px] uppercase tracking-wider font-bold shadow-sm">
           Students Only
         </span>
       </div>
