@@ -91,6 +91,8 @@ export default function Explore() {
   const [routeFromPin, setRouteFromPin] = useState<MapPinPoint | null>(null);
   const [routeToPin, setRouteToPin] = useState<MapPinPoint | null>(null);
   const [passengerPickup, setPassengerPickup] = useState<MapPinPoint | null>(null);
+  const [passengerDrop, setPassengerDrop] = useState<MapPinPoint | null>(null);
+  const [passengerPinTarget, setPassengerPinTarget] = useState<'pickup' | 'drop'>('pickup');
   const [seatCount, setSeatCount] = useState(1);
   const [bookingSeatLoading, setBookingSeatLoading] = useState(false);
   const [bookingSeatError, setBookingSeatError] = useState('');
@@ -100,6 +102,8 @@ export default function Explore() {
     setSeatCount(1);
     setBookingSeatError('');
     setPassengerPickup(null);
+    setPassengerDrop(null);
+    setPassengerPinTarget('pickup');
 
     const hasFrom = Number.isFinite(ride.fromLat) && Number.isFinite(ride.fromLng);
     const hasTo = Number.isFinite(ride.toLat) && Number.isFinite(ride.toLng);
@@ -231,16 +235,27 @@ export default function Explore() {
     setBookingSeatLoading(true);
     setBookingSeatError('');
     try {
+      const resolvedPickup = passengerPickup || routeFromPin;
+      const resolvedDrop = passengerDrop || routeToPin;
       const { ride: updatedRide } = await bookPoolingRide(
         bookingRide.id,
         seatCount,
-        passengerPickup
-          ? {
-              location: passengerPickup.address || 'Pinned along route',
-              lat: passengerPickup.lat,
-              lng: passengerPickup.lng,
-            }
-          : undefined
+        {
+          ...(resolvedPickup
+            ? {
+                pickupLocation: resolvedPickup.address || compactPlaceLabel(bookingRide.from),
+                pickupLat: resolvedPickup.lat,
+                pickupLng: resolvedPickup.lng,
+              }
+            : { pickupLocation: compactPlaceLabel(bookingRide.from) }),
+          ...(resolvedDrop
+            ? {
+                dropLocation: resolvedDrop.address || compactPlaceLabel(bookingRide.to),
+                dropLat: resolvedDrop.lat,
+                dropLng: resolvedDrop.lng,
+              }
+            : { dropLocation: compactPlaceLabel(bookingRide.to) }),
+        }
       );
       setPoolRides(prev => prev.map(r => (r.id === updatedRide.id ? updatedRide : r)).filter(r => r.availableSeats > 0));
       setBookingRide(null);
@@ -709,28 +724,50 @@ export default function Explore() {
                   mode="passenger"
                   fromPoint={routeFromPin}
                   toPoint={routeToPin}
+                  activePassengerTarget={passengerPinTarget}
+                  onSelectPassengerTarget={setPassengerPinTarget}
                   passengerPoint={passengerPickup}
                   onChangePassengerPoint={(pt) => setPassengerPickup(pt)}
+                  passengerDropPoint={passengerDrop}
+                  onChangePassengerDropPoint={(pt) => setPassengerDrop(pt)}
                   fromLabel={compactPlaceLabel(bookingRide.from)}
                   toLabel={compactPlaceLabel(bookingRide.to)}
                   heightClass="h-48"
                 />
-                {passengerPickup ? (
-                  <div className="flex items-center justify-between bg-[#111111] border border-gray-800 rounded-xl px-3 py-2 text-xs">
-                    <span className="text-gray-300 truncate">
-                      Pickup: <span className="text-white font-semibold">{passengerPickup.address || 'Pinned on route'}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPassengerPickup(null)}
-                      className="text-[11px] font-semibold text-gray-400 hover:text-white ml-2 shrink-0"
-                    >
-                      Clear
-                    </button>
+                {(passengerPickup || passengerDrop) ? (
+                  <div className="bg-[#111111] border border-gray-800 rounded-xl px-3 py-2 text-xs space-y-1">
+                    {passengerPickup && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-gray-300 truncate">
+                          Pickup: <span className="text-white font-semibold">{passengerPickup.address || 'Pinned on route'}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPassengerPickup(null)}
+                          className="text-[11px] font-semibold text-gray-400 hover:text-white shrink-0"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
+                    {passengerDrop && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-gray-300 truncate">
+                          Drop: <span className="text-white font-semibold">{passengerDrop.address || 'Pinned on route'}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPassengerDrop(null)}
+                          className="text-[11px] font-semibold text-gray-400 hover:text-white shrink-0"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[11px] text-gray-400 px-0.5">
-                    Tap anywhere along the route between From and To to mark your pickup point.
+                    Tap route between From and To to mark your Pickup &amp; Drop pins.
                   </p>
                 )}
               </div>

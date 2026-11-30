@@ -16,8 +16,12 @@ interface PoolingRouteMapProps {
   onSelectHostTarget?: (target: 'from' | 'to') => void;
   onChangeFromPoint?: (point: MapPinPoint) => void;
   onChangeToPoint?: (point: MapPinPoint) => void;
+  activePassengerTarget?: 'pickup' | 'drop';
+  onSelectPassengerTarget?: (target: 'pickup' | 'drop') => void;
   passengerPoint?: MapPinPoint | null;
   onChangePassengerPoint?: (point: MapPinPoint, wasClamped: boolean) => void;
+  passengerDropPoint?: MapPinPoint | null;
+  onChangePassengerDropPoint?: (point: MapPinPoint, wasClamped: boolean) => void;
   fromLabel?: string;
   toLabel?: string;
   heightClass?: string;
@@ -116,8 +120,12 @@ export default function PoolingRouteMap({
   onSelectHostTarget,
   onChangeFromPoint,
   onChangeToPoint,
+  activePassengerTarget = 'pickup',
+  onSelectPassengerTarget,
   passengerPoint,
   onChangePassengerPoint,
+  passengerDropPoint,
+  onChangePassengerDropPoint,
   fromLabel,
   toLabel,
   heightClass = 'h-48',
@@ -127,6 +135,7 @@ export default function PoolingRouteMap({
   const fromMarkerRef = useRef<any>(null);
   const toMarkerRef = useRef<any>(null);
   const passengerMarkerRef = useRef<any>(null);
+  const passengerDropMarkerRef = useRef<any>(null);
   const routeLineRef = useRef<any>(null);
   const corridorLineRef = useRef<any>(null);
   const revRef = useRef(0);
@@ -138,21 +147,29 @@ export default function PoolingRouteMap({
     fromPoint,
     toPoint,
     activeHostTarget,
+    activePassengerTarget,
     onChangeFromPoint,
     onChangeToPoint,
     onChangePassengerPoint,
+    onChangePassengerDropPoint,
   });
   propsRef.current = {
     mode,
     fromPoint,
     toPoint,
     activeHostTarget,
+    activePassengerTarget,
     onChangeFromPoint,
     onChangeToPoint,
     onChangePassengerPoint,
+    onChangePassengerDropPoint,
   };
 
-  const applyTapCoordinate = async (lat: number, lng: number, explicitTarget?: 'from' | 'to' | 'passenger') => {
+  const applyTapCoordinate = async (
+    lat: number,
+    lng: number,
+    explicitTarget?: 'from' | 'to' | 'pickup' | 'drop'
+  ) => {
     const p = propsRef.current;
     const rev = ++revRef.current;
 
@@ -175,19 +192,40 @@ export default function PoolingRouteMap({
     }
 
     if (p.mode === 'passenger' && p.fromPoint && p.toPoint) {
+      const target =
+        explicitTarget === 'pickup' || explicitTarget === 'drop'
+          ? explicitTarget
+          : p.activePassengerTarget;
       const clamped = clampPointOnWay(lat, lng, p.fromPoint, p.toPoint);
       setClampedHint(clamped.wasClamped);
-      if (passengerMarkerRef.current) {
-        passengerMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
-      }
-      p.onChangePassengerPoint?.({ lat: clamped.lat, lng: clamped.lng }, clamped.wasClamped);
-      try {
-        const raw = await reverseGeocodeLocation(clamped.lat, clamped.lng);
-        if (rev !== revRef.current) return;
-        const clean = compactGeoLabel(raw, clamped.lat, clamped.lng);
-        p.onChangePassengerPoint?.({ lat: clamped.lat, lng: clamped.lng, address: clean }, clamped.wasClamped);
-      } catch {
-        // Keep clamped coords
+
+      const fallbackCoordLabel = `${clamped.lat.toFixed(4)}, ${clamped.lng.toFixed(4)}`;
+      if (target === 'drop' && p.onChangePassengerDropPoint) {
+        if (passengerDropMarkerRef.current) {
+          passengerDropMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+        }
+        p.onChangePassengerDropPoint({ lat: clamped.lat, lng: clamped.lng, address: fallbackCoordLabel }, clamped.wasClamped);
+        try {
+          const raw = await reverseGeocodeLocation(clamped.lat, clamped.lng);
+          if (rev !== revRef.current) return;
+          const clean = compactGeoLabel(raw, clamped.lat, clamped.lng);
+          p.onChangePassengerDropPoint({ lat: clamped.lat, lng: clamped.lng, address: clean }, clamped.wasClamped);
+        } catch {
+          // Keep clamped coords
+        }
+      } else {
+        if (passengerMarkerRef.current) {
+          passengerMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
+        }
+        p.onChangePassengerPoint?.({ lat: clamped.lat, lng: clamped.lng, address: fallbackCoordLabel }, clamped.wasClamped);
+        try {
+          const raw = await reverseGeocodeLocation(clamped.lat, clamped.lng);
+          if (rev !== revRef.current) return;
+          const clean = compactGeoLabel(raw, clamped.lat, clamped.lng);
+          p.onChangePassengerPoint?.({ lat: clamped.lat, lng: clamped.lng, address: clean }, clamped.wasClamped);
+        } catch {
+          // Keep clamped coords
+        }
       }
     }
   };
@@ -221,6 +259,7 @@ export default function PoolingRouteMap({
       fromMarkerRef.current = null;
       toMarkerRef.current = null;
       passengerMarkerRef.current = null;
+      passengerDropMarkerRef.current = null;
       routeLineRef.current = null;
       corridorLineRef.current = null;
     };
@@ -325,7 +364,7 @@ export default function PoolingRouteMap({
         });
         marker.on('dragend', () => {
           const pos = marker.getLatLng();
-          void applyTapCoordinate(pos.lat, pos.lng, 'passenger');
+          void applyTapCoordinate(pos.lat, pos.lng, 'pickup');
         });
         passengerMarkerRef.current = marker;
       } else {
@@ -336,12 +375,44 @@ export default function PoolingRouteMap({
       passengerMarkerRef.current = null;
     }
 
+    // Passenger On-The-Way Drop Marker
+    if (mode === 'passenger' && passengerDropPoint) {
+      const icon = makePinIcon(L, 'Your Drop', '#111827', '#FFFFFF', '#2B5CE0');
+      if (!passengerDropMarkerRef.current) {
+        const marker = L.marker([passengerDropPoint.lat, passengerDropPoint.lng], {
+          icon,
+          draggable: true,
+          zIndexOffset: 990,
+        }).addTo(map);
+        marker.on('drag', () => {
+          const p = propsRef.current;
+          if (!p.fromPoint || !p.toPoint) return;
+          const pos = marker.getLatLng();
+          const checked = clampPointOnWay(pos.lat, pos.lng, p.fromPoint, p.toPoint);
+          if (checked.wasClamped) {
+            marker.setLatLng([checked.lat, checked.lng]);
+          }
+        });
+        marker.on('dragend', () => {
+          const pos = marker.getLatLng();
+          void applyTapCoordinate(pos.lat, pos.lng, 'drop');
+        });
+        passengerDropMarkerRef.current = marker;
+      } else {
+        passengerDropMarkerRef.current.setLatLng([passengerDropPoint.lat, passengerDropPoint.lng]);
+      }
+    } else if (passengerDropMarkerRef.current) {
+      map.removeLayer(passengerDropMarkerRef.current);
+      passengerDropMarkerRef.current = null;
+    }
+
     // Fit bounds cleanly when both pins exist, else center on whichever exists
     if (fromPoint && toPoint) {
       const bounds = L.latLngBounds([
         [fromPoint.lat, fromPoint.lng],
         [toPoint.lat, toPoint.lng],
         ...(passengerPoint ? [[passengerPoint.lat, passengerPoint.lng]] : []),
+        ...(passengerDropPoint ? [[passengerDropPoint.lat, passengerDropPoint.lng]] : []),
       ]);
       map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
     } else if (fromPoint) {
@@ -349,7 +420,7 @@ export default function PoolingRouteMap({
     } else if (toPoint) {
       map.setView([toPoint.lat, toPoint.lng], 14);
     }
-  }, [mapStatus, mode, fromPoint?.lat, fromPoint?.lng, toPoint?.lat, toPoint?.lng, passengerPoint?.lat, passengerPoint?.lng]);
+  }, [mapStatus, mode, fromPoint?.lat, fromPoint?.lng, toPoint?.lat, toPoint?.lng, passengerPoint?.lat, passengerPoint?.lng, passengerDropPoint?.lat, passengerDropPoint?.lng]);
 
   return (
     <div className="space-y-2">
@@ -379,7 +450,35 @@ export default function PoolingRouteMap({
         </div>
       )}
 
-      {mode === 'passenger' && (fromLabel || toLabel) && (
+      {mode === 'passenger' && onChangePassengerDropPoint && (
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex p-0.5 bg-[#111111] border border-gray-800 rounded-xl">
+            <button
+              type="button"
+              onClick={() => onSelectPassengerTarget?.('pickup')}
+              className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                activePassengerTarget === 'pickup' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Pin Pickup
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectPassengerTarget?.('drop')}
+              className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                activePassengerTarget === 'drop' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Pin Drop
+            </button>
+          </div>
+          <span className="text-[11px] text-[#60A5FA] font-semibold">
+            {clampedHint ? 'Kept on route' : 'Tap route'}
+          </span>
+        </div>
+      )}
+
+      {mode === 'passenger' && !onChangePassengerDropPoint && (fromLabel || toLabel) && (
         <div className="flex items-center justify-between text-[11px] text-gray-300 px-0.5">
           <span className="truncate font-semibold">
             {fromLabel || 'From'} → {toLabel || 'To'}

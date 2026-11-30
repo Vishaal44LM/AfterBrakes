@@ -14,6 +14,7 @@ import {
   type PoolingRide,
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { getGmapsLocationUrl } from '../../utils/maps';
 import PoolingChatView from '../../components/pooling/PoolingChatView';
 import RideShareModal from '../../components/pooling/RideShareModal';
 
@@ -312,7 +313,10 @@ export default function PoolingDashboard() {
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredBookings.map((b) => (
+                {filteredBookings.map((b) => {
+                  const pickupUrl = getGmapsLocationUrl(b.pickupLat ?? b.fromLat, b.pickupLng ?? b.fromLng, b.pickupLocation || b.from);
+                  const dropUrl = getGmapsLocationUrl(b.dropLat ?? b.toLat, b.dropLng ?? b.toLng, b.dropLocation || b.to);
+                  return (
                   <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-white">{b.bookingReference}</span>
@@ -323,11 +327,41 @@ export default function PoolingDashboard() {
                     <div>
                       <p className="text-sm font-bold text-white">{b.from} → {b.to}</p>
                       <p className="text-gray-400 mt-0.5">{formatDateDDMMYYYY(b.date)} &bull; {b.time}</p>
-                      {b.pickupLocation && (
-                        <p className="text-[#60A5FA] mt-1 font-medium">Pickup pin: {b.pickupLocation}</p>
-                      )}
                     </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-gray-800/80">
+
+                    <div className="bg-[#16161B] border border-gray-800 rounded-xl p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-gray-300 truncate">
+                          <span className="text-gray-500">Pickup: </span>
+                          <span className="text-white font-semibold">{b.pickupLocation || b.from}</span>
+                        </span>
+                        <a
+                          href={pickupUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[10px] font-bold shrink-0"
+                        >
+                          Maps ↗
+                        </a>
+                      </div>
+                      <div className="h-px bg-gray-800/80" />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-gray-300 truncate">
+                          <span className="text-gray-500">Drop: </span>
+                          <span className="text-white font-semibold">{b.dropLocation || b.to}</span>
+                        </span>
+                        <a
+                          href={dropUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1 rounded-lg bg-[#22222A] hover:bg-[#2E2E38] border border-gray-700 text-white text-[10px] font-bold shrink-0"
+                        >
+                          Maps ↗
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
                       <div>
                         <span className="text-gray-400">Passenger: </span>
                         <span className="text-white font-semibold">{b.passengerName}</span>
@@ -355,7 +389,8 @@ export default function PoolingDashboard() {
                       </button>
                     </div>
                   </div>
-                ))}
+                );
+                })}
               </div>
             )}
           </div>

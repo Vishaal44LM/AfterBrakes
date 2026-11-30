@@ -73,9 +73,16 @@ export interface PoolingBooking {
   time: string;
   collegeName: string;
   vehicleType: 'car' | 'bike';
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
   pickupLocation?: string;
   pickupLat?: number;
   pickupLng?: number;
+  dropLocation?: string;
+  dropLat?: number;
+  dropLng?: number;
   status: 'CONFIRMED' | 'CANCELLED';
   createdAt: string;
 }
@@ -504,6 +511,9 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
   const pickupLocation = String(req.body?.pickupLocation || '').trim();
   const pickupLat = Number.isFinite(Number(req.body?.pickupLat)) ? Number(req.body?.pickupLat) : undefined;
   const pickupLng = Number.isFinite(Number(req.body?.pickupLng)) ? Number(req.body?.pickupLng) : undefined;
+  const dropLocation = String(req.body?.dropLocation || '').trim();
+  const dropLat = Number.isFinite(Number(req.body?.dropLat)) ? Number(req.body?.dropLat) : undefined;
+  const dropLng = Number.isFinite(Number(req.body?.dropLng)) ? Number(req.body?.dropLng) : undefined;
   const bookingId = `pbook-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const bookingReference = `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 
@@ -542,9 +552,16 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       time: currentRide.time,
       collegeName: currentRide.collegeName,
       vehicleType: currentRide.vehicleType,
+      ...(currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {}),
+      ...(currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {}),
+      ...(currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {}),
+      ...(currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {}),
       ...(pickupLocation ? { pickupLocation } : {}),
       ...(pickupLat !== undefined ? { pickupLat } : {}),
       ...(pickupLng !== undefined ? { pickupLng } : {}),
+      ...(dropLocation ? { dropLocation } : {}),
+      ...(dropLat !== undefined ? { dropLat } : {}),
+      ...(dropLng !== undefined ? { dropLng } : {}),
       status: 'CONFIRMED',
       createdAt: new Date().toISOString(),
     };

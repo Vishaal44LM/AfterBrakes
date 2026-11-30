@@ -62,9 +62,16 @@ export interface PoolingBooking {
   time: string;
   collegeName: string;
   vehicleType: 'car' | 'bike';
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
   pickupLocation?: string;
   pickupLat?: number;
   pickupLng?: number;
+  dropLocation?: string;
+  dropLat?: number;
+  dropLng?: number;
   status: 'CONFIRMED' | 'CANCELLED';
   createdAt: string;
 }
@@ -274,7 +281,14 @@ export const getPoolingRideById = async (rideId: string): Promise<PoolingRide | 
 export const bookPoolingRide = async (
   rideId: string,
   seats: number,
-  pickup?: { location?: string; lat?: number; lng?: number }
+  points?: {
+    pickupLocation?: string;
+    pickupLat?: number;
+    pickupLng?: number;
+    dropLocation?: string;
+    dropLat?: number;
+    dropLng?: number;
+  }
 ): Promise<{ booking: PoolingBooking; ride: PoolingRide }> => {
   let passengerName = 'Student';
   let passengerPhone = '';
@@ -291,9 +305,12 @@ export const bookPoolingRide = async (
       seats,
       passengerName,
       passengerPhone,
-      ...(pickup?.location ? { pickupLocation: pickup.location } : {}),
-      ...(pickup?.lat !== undefined ? { pickupLat: pickup.lat } : {}),
-      ...(pickup?.lng !== undefined ? { pickupLng: pickup.lng } : {}),
+      ...(points?.pickupLocation ? { pickupLocation: points.pickupLocation } : {}),
+      ...(points?.pickupLat !== undefined ? { pickupLat: points.pickupLat } : {}),
+      ...(points?.pickupLng !== undefined ? { pickupLng: points.pickupLng } : {}),
+      ...(points?.dropLocation ? { dropLocation: points.dropLocation } : {}),
+      ...(points?.dropLat !== undefined ? { dropLat: points.dropLat } : {}),
+      ...(points?.dropLng !== undefined ? { dropLng: points.dropLng } : {}),
     },
     { headers: getAuthHeaders(), timeout: 15000 }
   );

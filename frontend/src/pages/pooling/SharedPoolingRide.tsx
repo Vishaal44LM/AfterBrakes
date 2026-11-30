@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
+import PoolingRouteMap, { type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
+import { findAreas } from '../../services/areaSearch';
 import {
   bookPoolingRide,
   getPoolingRideById,
@@ -32,6 +34,11 @@ export default function SharedPoolingRide() {
   const [showBookModal, setShowBookModal] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [bookingError, setBookingError] = useState('');
+  const [routeFromPin, setRouteFromPin] = useState<MapPinPoint | null>(null);
+  const [routeToPin, setRouteToPin] = useState<MapPinPoint | null>(null);
+  const [passengerPickup, setPassengerPickup] = useState<MapPinPoint | null>(null);
+  const [passengerDrop, setPassengerDrop] = useState<MapPinPoint | null>(null);
+  const [passengerPinTarget, setPassengerPinTarget] = useState<'pickup' | 'drop'>('pickup');
 
   useEffect(() => {
     if (!rideId) {
@@ -48,6 +55,28 @@ export default function SharedPoolingRide() {
           setError('This pooling ride is no longer available.');
         } else {
           setRide(found);
+          const initFrom = Number.isFinite(found.fromLat) && Number.isFinite(found.fromLng)
+            ? { lat: found.fromLat!, lng: found.fromLng!, address: found.from }
+            : null;
+          const initTo = Number.isFinite(found.toLat) && Number.isFinite(found.toLng)
+            ? { lat: found.toLat!, lng: found.toLng!, address: found.to }
+            : null;
+          setRouteFromPin(initFrom);
+          setRouteToPin(initTo);
+          if (!initFrom || !initTo) {
+            void (async () => {
+              const [fRes, tRes] = await Promise.all([
+                !initFrom ? findAreas(found.from).catch(() => []) : Promise.resolve([]),
+                !initTo ? findAreas(found.to).catch(() => []) : Promise.resolve([]),
+              ]);
+              if (active && !initFrom && fRes[0]) {
+                setRouteFromPin({ lat: fRes[0].lat, lng: fRes[0].lng, address: found.from });
+              }
+              if (active && !initTo && tRes[0]) {
+                setRouteToPin({ lat: tRes[0].lat, lng: tRes[0].lng, address: found.to });
+              }
+            })();
+          }
         }
       })
       .catch(() => {
@@ -85,7 +114,24 @@ export default function SharedPoolingRide() {
     setBookingLoading(true);
     setBookingError('');
     try {
-      const { ride: updated } = await bookPoolingRide(ride.id, seatCount);
+      const resolvedPickup = passengerPickup || routeFromPin;
+      const resolvedDrop = passengerDrop || routeToPin;
+      const { ride: updated } = await bookPoolingRide(ride.id, seatCount, {
+        ...(resolvedPickup
+          ? {
+              pickupLocation: resolvedPickup.address || ride.from,
+              pickupLat: resolvedPickup.lat,
+              pickupLng: resolvedPickup.lng,
+            }
+          : { pickupLocation: ride.from }),
+        ...(resolvedDrop
+          ? {
+              dropLocation: resolvedDrop.address || ride.to,
+              dropLat: resolvedDrop.lat,
+              dropLng: resolvedDrop.lng,
+            }
+          : { dropLocation: ride.to }),
+      });
       setRide(updated);
       setShowBookModal(false);
       navigate('/bookings');
@@ -211,26 +257,41 @@ export default function SharedPoolingRide() {
           className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
           onClick={() => setShowBookModal(false)}
         >
-          <div
-            className="w-full max-w-md bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl"
-            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-lg font-bold text-white">Confirm Pooling Seat</h3>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {ride.from} → {ride.to} &bull; {formatDateDDMMYYYY(ride.date)} &bull; {ride.time}
-                </p>
+            <div
+              className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl"
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-lg font-bold text-white">Confirm Pooling Seat</h3>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {ride.from} → {ride.to} &bull; {formatDateDDMMYYYY(ride.date)} &bull; {ride.time}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBookModal(false)}
+                  className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300"
+                >
+                  Close
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowBookModal(false)}
-                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300"
-              >
-                Close
-              </button>
-            </div>
+
+              {routeFromPin && routeToPin && (
+                <PoolingRouteMap
+                  mode="passenger"
+                  fromPoint={routeFromPin}
+                  toPoint={routeToPin}
+                  activePassengerTarget={passengerPinTarget}
+                  onSelectPassengerTarget={setPassengerPinTarget}
+                  passengerPoint={passengerPickup}
+                  onChangePassengerPoint={(pt) => setPassengerPickup(pt)}
+                  passengerDropPoint={passengerDrop}
+                  onChangePassengerDropPoint={(pt) => setPassengerDrop(pt)}
+                  heightClass="h-44"
+                />
+              )}
 
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between">
               <div>
