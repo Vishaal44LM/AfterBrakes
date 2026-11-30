@@ -200,6 +200,12 @@ export default function Auth() {
           res.data?.isPendingReview ||
           res.data?.applicationStatus === 'PENDING_REVIEW'
         );
+        const postAuthRedirect = sessionStorage.getItem('ab_post_auth_redirect');
+        if (postAuthRedirect && !isOnboarded) {
+          sessionStorage.removeItem('ab_post_auth_redirect');
+          navigate(postAuthRedirect, { replace: true });
+          return;
+        }
         navigate(isOnboarded ? '/dealer/dashboard?tab=listings' : '/explore', { replace: true });
       }).catch(() => {
         navigate('/explore', { replace: true });
@@ -277,6 +283,12 @@ export default function Auth() {
       } catch {}
       if (verifiedEmail.toLowerCase() === 'afterbrakes@gmail.com') {
         navigate('/admin', { replace: true });
+        return;
+      }
+      const postAuthRedirect = sessionStorage.getItem('ab_post_auth_redirect');
+      if (postAuthRedirect) {
+        sessionStorage.removeItem('ab_post_auth_redirect');
+        navigate(postAuthRedirect, { replace: true });
         return;
       }
       navigate(isDealer || isPendingReview ? '/dealer/dashboard?tab=listings' : '/explore', { replace: true });

@@ -245,6 +245,13 @@ export const searchPoolingRides = async (params: {
   return Array.isArray(data?.rides) ? data.rides : [];
 };
 
+export const getPoolingRideById = async (rideId: string): Promise<PoolingRide | null> => {
+  const { data } = await axios.get(`${API_URL}/pooling/rides/${encodeURIComponent(rideId)}`, {
+    timeout: 10000,
+  });
+  return data?.ride || null;
+};
+
 export const bookPoolingRide = async (rideId: string, seats: number): Promise<{ booking: PoolingBooking; ride: PoolingRide }> => {
   let passengerName = 'Student';
   let passengerPhone = '';

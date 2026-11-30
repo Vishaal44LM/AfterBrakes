@@ -112,23 +112,9 @@ export default function Profile() {
     }
   };
 
-  const checkHasVerifiedStatus = (): boolean => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return true;
-      const userStr = localStorage.getItem('user');
-      if (!userStr) return false;
-      const u = JSON.parse(userStr);
-      return u?.applicationStatus !== undefined;
-    } catch {
-      return false;
-    }
-  };
-
   const [isDealer, setIsDealer] = useState<boolean>(() => checkIsDealerLocally());
   const [isPendingReview, setIsPendingReview] = useState<boolean>(() => checkIsPendingLocally());
   const [isAdmin, setIsAdmin] = useState<boolean>(() => checkIsAdminLocally());
-  const [hasVerifiedStatus, setHasVerifiedStatus] = useState<boolean>(() => checkHasVerifiedStatus());
   const [hasPoolingProfile, setHasPoolingProfile] = useState<boolean>(() => {
     try {
       const raw = localStorage.getItem('ab_pooling_profile');
@@ -149,7 +135,6 @@ export default function Profile() {
       setIsDealer(checkIsDealerLocally());
       setIsPendingReview(checkIsPendingLocally());
       setIsAdmin(checkIsAdminLocally());
-      setHasVerifiedStatus(true);
       try {
         const u = localStorage.getItem('user');
         if (u) {
@@ -243,10 +228,8 @@ export default function Profile() {
             localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
           } catch {}
         }
-        setHasVerifiedStatus(true);
       }).catch((e) => {
         console.warn('Profile fetch notice:', e?.message || e);
-        setHasVerifiedStatus(true);
       });
     }
 
@@ -277,9 +260,7 @@ export default function Profile() {
           localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
         } catch {}
       }
-      setHasVerifiedStatus(true);
     }).catch(() => {
-      setHasVerifiedStatus(true);
       if (!checkIsDealerLocally()) {
         setIsDealer(false);
       }
@@ -339,19 +320,8 @@ export default function Profile() {
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
 
-        {/* Loading placeholder while eagerly verifying dealer/review status */}
-        {!isDealer && !isPendingReview && !hasVerifiedStatus && (
-          <>
-            <div className="w-full px-5 py-4 bg-[#141414] animate-pulse flex items-center justify-between">
-              <div className="h-5 w-36 bg-gray-800/80 rounded"></div>
-              <div className="h-4 w-4 bg-gray-800/80 rounded"></div>
-            </div>
-            <div className="h-px bg-gray-800 mx-5" />
-          </>
-        )}
-
-        {/* Partner with After Brakes — verified customer render */}
-        {!isDealer && !isPendingReview && hasVerifiedStatus && (
+        {/* Partner with After Brakes — render immediately for customers (zero skeleton flash) */}
+        {!isDealer && !isPendingReview && (
           <>
             <button
               onClick={(e) => {
@@ -364,9 +334,8 @@ export default function Profile() {
                 Partner with
                 <img
                   src="/logo-cropped.webp"
-                  decoding="async"
+                  decoding="sync"
                   alt="After Brakes"
-                  loading="lazy"
                   className="h-7 w-auto object-contain inline-block"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = '/logo-icon.png';
@@ -527,12 +496,9 @@ export default function Profile() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-white tracking-tight">
-                  Partner with <AfterBrakesWordmark className="ml-1" />
-                </h3>
-                <p className="text-xs text-gray-400 mt-0.5">Choose how you want to host vehicles</p>
-              </div>
+              <h3 className="text-lg font-bold text-white tracking-tight">
+                Partner with <AfterBrakesWordmark className="ml-1" />
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowPartnerOptions(false)}

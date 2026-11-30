@@ -22,6 +22,11 @@ const DEFAULT_TIME_OPTIONS = [
   '09:00 PM', '09:30 PM', '10:00 PM',
 ];
 
+function getLocalTodayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 function formatRideDateLabel(isoDate: string): string {
   if (!isoDate) return 'Select date';
   const [y, m, d] = isoDate.split('-').map(Number);
@@ -74,7 +79,7 @@ export default function PoolingOnboarding() {
   const [isLocatingFrom, setIsLocatingFrom] = useState(false);
 
   const [vehicleType, setVehicleType] = useState<'car' | 'bike'>('car');
-  const [rideDate, setRideDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
   const [pricePerSeat, setPricePerSeat] = useState<number>(100);
   const [tripTotal, setTripTotal] = useState<number>(200);
@@ -328,6 +333,14 @@ export default function PoolingOnboarding() {
       setErrorMessage('Please select departure date and time.');
       return;
     }
+    const todayLocal = getLocalTodayIso();
+    if (rideDate < todayLocal) {
+      slideProgressRef.current = 0;
+      setSlideProgress(0);
+      setRideDate(todayLocal);
+      setErrorMessage('Past dates cannot be selected.');
+      return;
+    }
     if (!pricePerSeat || pricePerSeat <= 0) {
       slideProgressRef.current = 0;
       setSlideProgress(0);
@@ -412,7 +425,7 @@ export default function PoolingOnboarding() {
     }
   };
 
-  const todayMin = new Date().toISOString().slice(0, 10);
+  const todayMin = getLocalTodayIso();
 
   return (
     <div
@@ -449,9 +462,6 @@ export default function PoolingOnboarding() {
               </h1>
               <p className="text-sm font-semibold text-gray-200 pt-0.5">
                 Complete your Verification
-              </p>
-              <p className="text-xs text-gray-400">
-                Exclusively for verified university &amp; college students sharing campus commutes.
               </p>
             </div>
 
@@ -844,7 +854,16 @@ export default function PoolingOnboarding() {
                       type="date"
                       min={todayMin}
                       value={rideDate}
-                      onChange={(e) => setRideDate(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (!val || val < todayMin) {
+                          setRideDate(todayMin);
+                          setErrorMessage('Past dates cannot be selected.');
+                          return;
+                        }
+                        setErrorMessage('');
+                        setRideDate(val);
+                      }}
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer [color-scheme:dark]"
                       aria-label="Select departure date"
                     />

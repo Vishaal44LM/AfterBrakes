@@ -19,6 +19,7 @@ const DealerOnboarding = lazy(() => import('./pages/dealer/DealerOnboarding'));
 const DealerDashboard = lazy(() => import('./pages/dealer/DealerDashboard'));
 const PoolingOnboarding = lazy(() => import('./pages/pooling/PoolingOnboarding'));
 const PoolingDashboard = lazy(() => import('./pages/pooling/PoolingDashboard'));
+const SharedPoolingRide = lazy(() => import('./pages/pooling/SharedPoolingRide'));
 const InvoicePreview = lazy(() => import('./pages/InvoicePreview'));
 const AdminPortal = lazy(() => import('./pages/admin/AdminPortal'));
 
@@ -199,6 +200,7 @@ export default function App() {
               <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
               <Route path="/pooling/onboard" element={<NonAdminRoute><ProtectedRoute><PoolingOnboarding /></ProtectedRoute></NonAdminRoute>} />
               <Route path="/pooling/dashboard" element={<NonAdminRoute><ProtectedRoute><PoolingDashboard /></ProtectedRoute></NonAdminRoute>} />
+              <Route path="/pooling/ride/:rideId" element={<NonAdminRoute><SharedPoolingRide /></NonAdminRoute>} />
               <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
               <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
               <Route path="/legal" element={<LegalPage side="customer" />} />

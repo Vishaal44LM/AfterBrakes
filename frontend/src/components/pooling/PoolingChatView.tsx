@@ -214,14 +214,7 @@ export default function PoolingChatView({
   return (
     <div className="space-y-4">
       <div className="w-full mb-2 flex items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Pooling Chat</h1>
-          <p className="text-xs text-gray-400 mt-0.5">
-            {mode === 'host'
-              ? 'Chat with fellow students requesting seats on your rides'
-              : 'Select a ride to message the student rider'}
-          </p>
-        </div>
+        <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Pooling Chat</h1>
         {mode === 'customer' && availableRides.length > 0 && (
           <button
             type="button"

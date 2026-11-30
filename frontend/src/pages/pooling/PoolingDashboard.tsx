@@ -14,6 +14,7 @@ import {
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import PoolingChatView from '../../components/pooling/PoolingChatView';
+import RideShareModal from '../../components/pooling/RideShareModal';
 
 type PoolingTab = 'listings' | 'bookings' | 'chat' | 'profile';
 
@@ -46,6 +47,7 @@ export default function PoolingDashboard() {
   const [loading, setLoading] = useState(() => readCachedMyRides().length === 0);
   const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
   const [rideToDelete, setRideToDelete] = useState<PoolingRide | null>(null);
+  const [shareRide, setShareRide] = useState<PoolingRide | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [chatTarget, setChatTarget] = useState<{ rideId?: string; participantId?: string }>({});
 
@@ -118,12 +120,7 @@ export default function PoolingDashboard() {
         {activeTab === 'listings' && (
           <div className="space-y-4">
             <div className="w-full mb-5 flex justify-between items-center gap-2">
-              <div>
-                <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Rides</h1>
-                {profile?.collegeName && (
-                  <p className="text-xs text-gray-400 mt-0.5 truncate max-w-[210px]">{profile.collegeName}</p>
-                )}
-              </div>
+              <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Rides</h1>
               <button
                 type="button"
                 onClick={() => navigate('/pooling/onboard?mode=addRide')}
@@ -156,7 +153,8 @@ export default function PoolingDashboard() {
                 {rides.map((ride) => (
                   <div
                     key={ride.id}
-                    className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm flex items-stretch justify-between gap-4"
+                    onClick={() => setShareRide(ride)}
+                    className="bg-[#111111] border border-gray-800 hover:border-gray-700 rounded-2xl p-4 shadow-sm flex items-stretch justify-between gap-4 cursor-pointer transition-colors"
                   >
                     {/* Left: Route timeline + short date */}
                     <div className="min-w-0 flex-1 flex flex-col justify-between gap-3">
@@ -252,7 +250,10 @@ export default function PoolingDashboard() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => setRideToDelete(ride)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRideToDelete(ride);
+                          }}
                           className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-red-500/15 text-gray-300 hover:text-red-400 border border-gray-800 transition-colors shrink-0"
                           title="Delete ride"
                           aria-label="Delete ride"
@@ -543,6 +544,8 @@ export default function PoolingDashboard() {
           </ul>
         </div>
       </nav>
+
+      <RideShareModal ride={shareRide} onClose={() => setShareRide(null)} />
     </div>
   );
 }

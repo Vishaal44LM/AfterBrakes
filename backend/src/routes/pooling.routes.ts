@@ -360,6 +360,12 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
   if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
     return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
   }
+  const cleanDate = String(date).slice(0, 10);
+  const nowLocal = new Date();
+  const localToday = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+  if (cleanDate < localToday) {
+    return res.status(400).json({ success: false, message: 'Past dates cannot be selected for a ride.' });
+  }
   const seatsNum = Number(totalSeats);
   if (!Number.isFinite(seatsNum) || seatsNum < 2 || seatsNum > 6) {
     return res.status(400).json({ success: false, message: 'Seats offered must be between 2 and 6.' });
@@ -454,6 +460,23 @@ router.get('/rides/search', (req: Request, res: Response) => {
     .sort((a, b) => a.date.localeCompare(b.date) || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return res.json({ success: true, rides });
+});
+
+// GET /api/pooling/rides/:id (Public share lookup by QR / link)
+router.get('/rides/:id', async (req: Request, res: Response) => {
+  const rideId = String(req.params.id || '').trim();
+  if (!rideId) {
+    return res.status(400).json({ success: false, message: 'Ride ID is required.' });
+  }
+  let ride = poolingRides.get(rideId);
+  if (!ride) {
+    await refreshPoolingStore();
+    ride = poolingRides.get(rideId);
+  }
+  if (!ride || ride.status !== 'ACTIVE') {
+    return res.status(404).json({ success: false, message: 'Pooling ride not found.' });
+  }
+  return res.json({ success: true, ride });
 });
 
 // POST /api/pooling/rides/:id/book
