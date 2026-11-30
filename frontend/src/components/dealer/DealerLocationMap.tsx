@@ -210,7 +210,7 @@ export default function DealerLocationMap({
   };
 
   return (
-    <div className="relative w-full h-[340px] rounded-2xl overflow-hidden border border-gray-700/80 shadow-lg bg-[#181818]">
+    <div className="relative z-0 isolate w-full h-[340px] rounded-2xl overflow-hidden border border-gray-700/80 shadow-lg bg-[#181818]">
       {/* Map Canvas */}
       <div ref={mapContainerRef} className="w-full h-full z-0" />
       {mapStatus !== 'ready' && (

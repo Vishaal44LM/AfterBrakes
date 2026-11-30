@@ -714,7 +714,7 @@ export default function DeliveryMap({
       </div>
 
       {/* Map Box */}
-      <div className={`relative w-full ${isExpanded ? 'h-[420px]' : 'h-64 sm:h-72'} rounded-3xl overflow-hidden border border-gray-700/80 shadow-xl bg-[#1A1A1A]`}>
+      <div className={`relative z-0 isolate w-full ${isExpanded ? 'h-[420px]' : 'h-64 sm:h-72'} rounded-3xl overflow-hidden border border-gray-700/80 shadow-xl bg-[#1A1A1A]`}>
         <div ref={mapContainerRef} className="w-full h-full z-0" />
         {mapStatus !== 'ready' && (
           <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-gray-300">

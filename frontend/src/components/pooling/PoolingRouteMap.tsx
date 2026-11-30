@@ -423,7 +423,7 @@ export default function PoolingRouteMap({
   }, [mapStatus, mode, fromPoint?.lat, fromPoint?.lng, toPoint?.lat, toPoint?.lng, passengerPoint?.lat, passengerPoint?.lng, passengerDropPoint?.lat, passengerDropPoint?.lng]);
 
   return (
-    <div className="space-y-2">
+    <div className="relative z-0 isolate space-y-2">
       {mode === 'host' && (
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex p-0.5 bg-[#111111] border border-gray-800 rounded-xl">
@@ -489,8 +489,8 @@ export default function PoolingRouteMap({
         </div>
       )}
 
-      <div className={`relative w-full ${heightClass} rounded-2xl overflow-hidden border border-gray-800 bg-[#141418]`}>
-        <div ref={containerRef} className="w-full h-full" />
+      <div className={`relative z-0 isolate w-full ${heightClass} rounded-2xl overflow-hidden border border-gray-800 bg-[#141418]`}>
+        <div ref={containerRef} className="w-full h-full z-0" />
         {mapStatus === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#141418] text-xs text-gray-400">
             Loading map…

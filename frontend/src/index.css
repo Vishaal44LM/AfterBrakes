@@ -112,6 +112,12 @@
   }
 }
 
+/* Keep Leaflet internal panes (z-200..1000) isolated inside their map container so they never overlap modals or cards */
+.leaflet-container {
+  isolation: isolate;
+  z-index: 0 !important;
+}
+
 /* Google Maps style pulsating live location dot */
 @keyframes gmapsPulse {
   0% {

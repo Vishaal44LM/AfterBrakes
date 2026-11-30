@@ -5,7 +5,7 @@ import { Navigation } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
-import { getExploreMode, setExploreMode } from '../../services/poolingService';
+import { setExploreMode } from '../../services/poolingService';
 import carArtwork from '../../../public/assets/car-select.webp?inline';
 import bikeArtwork from '../../../public/assets/bike-select.webp?inline';
 import scooterArtwork from '../../../public/assets/scooty-select.webp?inline';
@@ -46,13 +46,20 @@ export default function SearchModal({
     }
   }, []);
 
-  const [searchMode, setSearchMode] = useState<'rentals' | 'pooling'>(() => getExploreMode());
-  const modeDragStartX = useRef<number | null>(null);
+  const [searchMode, setSearchMode] = useState<'rentals' | 'pooling' | null>(null);
+  const sliderTrackRef = useRef<HTMLDivElement>(null);
+  const dragStartRef = useRef<{ clientX: number; baseRatio: number; moved: boolean } | null>(null);
+  const [dragRatio, setDragRatio] = useState<number | null>(null); // -1 (left/rentals) .. 0 (middle) .. 1 (right/pooling)
 
-  const handleModeChange = (nextMode: 'rentals' | 'pooling') => {
+  const handleModeChange = (nextMode: 'rentals' | 'pooling' | null) => {
     setSearchMode(nextMode);
-    setExploreMode(nextMode);
+    if (nextMode) {
+      setExploreMode(nextMode);
+    }
   };
+
+  const modeToRatio = (mode: 'rentals' | 'pooling' | null) =>
+    mode === 'rentals' ? -1 : mode === 'pooling' ? 1 : 0;
 
   // Rentals state
   const [vehicleType, setVehicleType] = useState<'cars' | 'bikes' | null>(() => {
@@ -86,10 +93,11 @@ export default function SearchModal({
 
   const formatDateDisplay = (dateStr: string) => formatDateDDMMYYYY(dateStr);
 
-  // Sync mode when modal opens
+  // Reset What? slider to middle by default whenever modal opens
   useEffect(() => {
     if (isOpen) {
-      setSearchMode(getExploreMode());
+      setSearchMode(null);
+      setDragRatio(null);
     }
   }, [isOpen]);
 
@@ -208,7 +216,13 @@ export default function SearchModal({
   const isPoolingWhenValid = Boolean(poolDate);
   const isPoolingValid = isPoolingWhereValid && isPoolingWhenValid;
 
-  const isFormValid = searchMode === 'pooling' ? isPoolingValid : isRentalsValid;
+  const isRentalsSelected = searchMode === 'rentals';
+  const isFormValid =
+    searchMode === 'pooling'
+      ? isPoolingValid
+      : searchMode === 'rentals'
+      ? isRentalsValid
+      : false;
 
   const handleSearch = () => {
     if (searchMode === 'pooling') {
@@ -293,245 +307,203 @@ export default function SearchModal({
         </div>
 
         <div className="p-3.5 sm:p-4 overflow-y-auto flex-1 space-y-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-          {/* What? — Centered Slide Toggle: Rentals (left) vs Pooling (right) */}
+          {/* What? — Left-top label + Squared 3-position Sliding Switch (Middle by default; Left = Rentals, Right = Pooling) */}
           <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
-            <h2 className="text-lg font-bold text-white mb-2.5 text-center">What?</h2>
-            <div
-              role="group"
-              aria-label="Choose Rentals or Pooling"
-              onMouseDown={(e) => {
-                modeDragStartX.current = e.clientX;
-              }}
-              onMouseUp={(e) => {
-                if (modeDragStartX.current !== null) {
-                  const delta = e.clientX - modeDragStartX.current;
-                  if (delta > 24) handleModeChange('pooling');
-                  else if (delta < -24) handleModeChange('rentals');
-                }
-                modeDragStartX.current = null;
-              }}
-              onTouchStart={(e) => {
-                modeDragStartX.current = e.touches[0]?.clientX ?? null;
-              }}
-              onTouchEnd={(e) => {
-                const endX = e.changedTouches[0]?.clientX;
-                if (modeDragStartX.current !== null && endX !== undefined) {
-                  const delta = endX - modeDragStartX.current;
-                  if (delta > 24) handleModeChange('pooling');
-                  else if (delta < -24) handleModeChange('rentals');
-                }
-                modeDragStartX.current = null;
-              }}
-              className="mx-auto w-full max-w-[280px] bg-[#1A1A1A] border border-gray-700 rounded-full p-1 relative flex items-center select-none touch-pan-y"
-            >
-              {/* Sliding Blue Thumb */}
-              <div
-                aria-hidden="true"
-                className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[#2B5CE0] shadow-md transition-transform duration-200 ease-out ${
-                  searchMode === 'pooling' ? 'translate-x-full' : 'translate-x-0'
-                }`}
-              />
+            <h2 className="text-lg font-bold text-white mb-2.5">What?</h2>
+            {(() => {
+              const activeRatio = dragRatio !== null ? dragRatio : modeToRatio(searchMode);
+              const thumbLeftPercent = ((activeRatio + 1) / 2) * 66.6667;
+              return (
+                <div
+                  ref={sliderTrackRef}
+                  role="group"
+                  aria-label="Slide left for Rentals or right for Pooling"
+                  onPointerDown={(e) => {
+                    try {
+                      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+                    } catch {}
+                    const base = modeToRatio(searchMode);
+                    dragStartRef.current = {
+                      clientX: e.clientX,
+                      baseRatio: base,
+                      moved: false,
+                    };
+                    setDragRatio(base);
+                  }}
+                  onPointerMove={(e) => {
+                    const drag = dragStartRef.current;
+                    const track = sliderTrackRef.current;
+                    if (!drag || !track) return;
+                    const dx = e.clientX - drag.clientX;
+                    if (Math.abs(dx) > 6) drag.moved = true;
+                    const halfTravel = Math.max(40, track.clientWidth / 3);
+                    const nextRatio = Math.max(-1, Math.min(1, drag.baseRatio + dx / halfTravel));
+                    setDragRatio(nextRatio);
+                  }}
+                  onPointerUp={(e) => {
+                    try {
+                      (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
+                    } catch {}
+                    const drag = dragStartRef.current;
+                    const track = sliderTrackRef.current;
+                    if (!drag || !track) {
+                      dragStartRef.current = null;
+                      setDragRatio(null);
+                      return;
+                    }
+                    if (!drag.moved) {
+                      const rect = track.getBoundingClientRect();
+                      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+                      if (relX < 0.36) handleModeChange('rentals');
+                      else if (relX > 0.64) handleModeChange('pooling');
+                      else handleModeChange(null);
+                    } else {
+                      const ratio = dragRatio ?? drag.baseRatio;
+                      if (ratio <= -0.35) handleModeChange('rentals');
+                      else if (ratio >= 0.35) handleModeChange('pooling');
+                      else handleModeChange(null);
+                    }
+                    dragStartRef.current = null;
+                    setDragRatio(null);
+                  }}
+                  onPointerCancel={() => {
+                    dragStartRef.current = null;
+                    setDragRatio(null);
+                  }}
+                  className="w-full h-12 bg-[#1A1A1A] border border-gray-700 rounded-xl p-1 relative grid grid-cols-3 items-center select-none touch-none cursor-grab active:cursor-grabbing overflow-hidden"
+                >
+                  {/* Squared Sliding Bar */}
+                  <div
+                    aria-hidden="true"
+                    className={`absolute top-1 bottom-1 w-[calc(33.333%-4px)] rounded-lg bg-[#2B5CE0] shadow-md flex items-center justify-center pointer-events-none ${
+                      dragRatio !== null ? 'transition-none' : 'transition-all duration-200 ease-out'
+                    }`}
+                    style={{
+                      left: `calc(${thumbLeftPercent}% + 2px)`,
+                    }}
+                  >
+                    {Math.abs(activeRatio) < 0.35 && (
+                      <div className="flex items-center gap-1 opacity-90">
+                        <span className="w-0.5 h-3.5 rounded-full bg-white/80" />
+                        <span className="w-0.5 h-4 rounded-full bg-white" />
+                        <span className="w-0.5 h-3.5 rounded-full bg-white/80" />
+                      </div>
+                    )}
+                  </div>
+
+                  <span
+                    className={`relative z-10 text-sm font-bold text-center transition-colors pointer-events-none ${
+                      activeRatio <= -0.35 ? 'text-white' : 'text-gray-300'
+                    }`}
+                  >
+                    Rentals
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="relative z-10 text-[10px] font-semibold uppercase tracking-wider text-center text-gray-500 pointer-events-none"
+                  />
+                  <span
+                    className={`relative z-10 text-sm font-bold text-center transition-colors pointer-events-none ${
+                      activeRatio >= 0.35 ? 'text-white' : 'text-gray-300'
+                    }`}
+                  >
+                    Pooling
+                  </span>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Which? — Enabled only when Rentals (left) is slid */}
+          <div
+            aria-disabled={!isRentalsSelected}
+            className={`bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 transition-opacity ${
+              isRentalsSelected ? 'opacity-100' : 'opacity-35 pointer-events-none select-none'
+            }`}
+          >
+            <h2 className="text-lg font-bold text-white mb-2.5">Which?</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {/* Cars Option */}
               <button
                 type="button"
-                onClick={() => handleModeChange('rentals')}
-                className={`relative z-10 flex-1 py-2.5 text-sm font-bold text-center rounded-full transition-colors cursor-pointer ${
-                  searchMode === 'rentals' ? 'text-white' : 'text-gray-400 hover:text-white'
+                disabled={!isRentalsSelected}
+                onClick={() => {
+                  setVehicleType('cars');
+                  localStorage.setItem('ab_search_vehicle_type', 'cars');
+                  sessionStorage.setItem('explore_vehicle_type', 'cars');
+                }}
+                className={`h-20 sm:h-24 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center overflow-hidden group ${
+                  isRentalsSelected && vehicleType === 'cars'
+                    ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
+                    : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
                 }`}
               >
-                Rentals
+                <div className="w-full h-full flex items-center justify-center overflow-hidden">
+                  <img
+                    src={carArtwork}
+                    alt="Cars"
+                    decoding="async"
+                    className="w-auto h-full max-h-[72px] sm:max-h-[84px] object-contain filter drop-shadow-md transform scale-[1.38] sm:scale-[1.42] transition-transform"
+                  />
+                </div>
               </button>
+
+              {/* Bikes Option with Bike and Scooty together */}
               <button
                 type="button"
-                onClick={() => handleModeChange('pooling')}
-                className={`relative z-10 flex-1 py-2.5 text-sm font-bold text-center rounded-full transition-colors cursor-pointer ${
-                  searchMode === 'pooling' ? 'text-white' : 'text-gray-400 hover:text-white'
+                disabled={!isRentalsSelected}
+                onClick={() => {
+                  setVehicleType('bikes');
+                  localStorage.setItem('ab_search_vehicle_type', 'bikes');
+                  sessionStorage.setItem('explore_vehicle_type', 'bikes');
+                }}
+                className={`h-20 sm:h-24 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
+                  isRentalsSelected && vehicleType === 'bikes'
+                    ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
+                    : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
                 }`}
               >
-                Pooling
+                <div className="w-full h-full flex items-center justify-center gap-2 p-1">
+                  <img
+                    src={bikeArtwork}
+                    alt="Bike"
+                    decoding="async"
+                    className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
+                  />
+                  <img
+                    src={scooterArtwork}
+                    alt="Scooty"
+                    decoding="async"
+                    className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
+                  />
+                </div>
               </button>
             </div>
           </div>
 
-          {searchMode === 'rentals' ? (
-            <>
-              {/* Which? - Vehicle Type Selection (Car and Bike images) */}
-              <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
-                <h2 className="text-lg font-bold text-white mb-2.5">Which?</h2>
-                <div className="grid grid-cols-2 gap-3">
-                  {/* Cars Option */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVehicleType('cars');
-                      localStorage.setItem('ab_search_vehicle_type', 'cars');
-                      sessionStorage.setItem('explore_vehicle_type', 'cars');
-                    }}
-                    className={`h-20 sm:h-24 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center overflow-hidden group ${
-                      vehicleType === 'cars'
-                        ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
-                        : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
-                    }`}
-                  >
-                    <div className="w-full h-full flex items-center justify-center overflow-hidden">
-                      <img
-                        src={carArtwork}
-                        alt="Cars"
-                        decoding="async"
-                        className="w-auto h-full max-h-[72px] sm:max-h-[84px] object-contain filter drop-shadow-md transform scale-[1.38] sm:scale-[1.42] transition-transform"
-                      />
-                    </div>
-                  </button>
-
-                  {/* Bikes Option with Bike and Scooty together */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVehicleType('bikes');
-                      localStorage.setItem('ab_search_vehicle_type', 'bikes');
-                      sessionStorage.setItem('explore_vehicle_type', 'bikes');
-                    }}
-                    className={`h-20 sm:h-24 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
-                      vehicleType === 'bikes'
-                        ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
-                        : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
-                    }`}
-                  >
-                    <div className="w-full h-full flex items-center justify-center gap-2 p-1">
-                      <img
-                        src={bikeArtwork}
-                        alt="Bike"
-                        decoding="async"
-                        className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
-                      />
-                      <img
-                        src={scooterArtwork}
-                        alt="Scooty"
-                        decoding="async"
-                        className="max-h-14 sm:max-h-16 max-w-[48%] object-contain filter drop-shadow-md"
-                      />
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {/* Where? (Rentals) */}
-              <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
-                <h2 className="text-lg font-bold text-white mb-2.5">Where?</h2>
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="Search"
-                    value={location}
-                    onChange={e => {
-                      locationRevision.current++;
-                      setIsLocating(false);
-                      setLocation(e.target.value);
-                      setSelectedArea(null);
-                      setSuggestions([]);
-                      setSuggestionError(false);
-                      setIsSearching(e.target.value.trim().length >= 3);
-                      setShowSuggestions(true);
-                    }}
-                    onFocus={() => setShowSuggestions(true)}
-                    className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
-                  />
-
-                  {showSuggestions && location.trim().length >= 3 && selectedArea?.name !== location && (
-                    <div className="absolute z-10 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-56 overflow-y-auto">
-                      {isSearching ? (
-                        <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
-                          <div className="w-4 h-4 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
-                          Searching areas...
-                        </div>
-                      ) : suggestionError ? (
-                        <div className="px-4 py-3 text-sm text-gray-400">Suggestions are unavailable. You can still search.</div>
-                      ) : suggestions.length > 0 ? (
-                        suggestions.map(city => (
-                          <button
-                            key={city.name}
-                            type="button"
-                            onClick={() => {
-                              locationRevision.current++;
-                              setIsLocating(false);
-                              setLocation(city.name);
-                              setSelectedArea(city);
-                              setShowSuggestions(false);
-                            }}
-                            className="w-full text-left px-4 py-3 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-sm font-medium text-gray-200"
-                          >
-                            {city.name}
-                          </button>
-                        ))
-                      ) : (
-                        <div className="px-4 py-3 text-sm text-gray-400">No matching areas found</div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-3">
-                  <button
-                    type="button"
-                    onClick={handleNearby}
-                    disabled={isLocating}
-                    className="flex items-center gap-4 w-full p-2.5 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
-                  >
-                    <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-black/40">
-                      {isLocating ? (
-                        <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                      ) : (
-                        <Navigation size={20} className="text-white" strokeWidth={2.2} />
-                      )}
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-white">Nearby location</h3>
-                      <p className="text-sm text-gray-400">{isLocating ? 'Locating your device...' : "Find what's around you"}</p>
-                    </div>
-                  </button>
-                </div>
-              </div>
-            </>
-          ) : (
-            /* Where? (Pooling — From with compact Nearby button, To, and Students Only tag) */
+          {searchMode === 'pooling' ? (
+            /* Where? (Pooling — From & To alone + old Nearby button) */
             <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-white">Where?</h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white text-[10px] font-bold uppercase tracking-wider">
-                  Students Only
-                </span>
-              </div>
+              <h2 className="text-lg font-bold text-white">Where?</h2>
 
-              {/* From Input + Compact Nearby Pill */}
+              {/* From Input */}
               <div className="relative">
-                <div className="flex items-center gap-2 bg-[#1A1A1A] border border-gray-700 focus-within:border-[#2b5ce0] rounded-2xl px-3.5 py-2 transition-colors">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 shrink-0 w-9">
-                    From
-                  </span>
-                  <input
-                    type="text"
-                    placeholder="Pickup or college"
-                    value={fromLocation}
-                    onChange={e => {
-                      locationRevision.current++;
-                      setIsLocatingFrom(false);
-                      setFromLocation(e.target.value);
-                      setFromArea(null);
-                      setPoolSuggestions([]);
-                      setPoolSuggestionError(false);
-                      setActivePoolField('from');
-                    }}
-                    onFocus={() => setActivePoolField('from')}
-                    className="w-full bg-transparent text-sm text-white placeholder-gray-500 focus:outline-none font-medium"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleNearbyFrom}
-                    disabled={isLocatingFrom}
-                    className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#234ec0] text-white text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
-                  >
-                    {isLocatingFrom ? '…' : 'Nearby'}
-                  </button>
-                </div>
+                <input
+                  type="text"
+                  placeholder="From"
+                  value={fromLocation}
+                  onChange={e => {
+                    locationRevision.current++;
+                    setIsLocatingFrom(false);
+                    setFromLocation(e.target.value);
+                    setFromArea(null);
+                    setPoolSuggestions([]);
+                    setPoolSuggestionError(false);
+                    setActivePoolField('from');
+                  }}
+                  onFocus={() => setActivePoolField('from')}
+                  className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
+                />
 
                 {activePoolField === 'from' && fromLocation.trim().length >= 3 && fromArea?.name !== fromLocation && (
                   <div className="absolute z-20 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-44 overflow-y-auto">
@@ -566,25 +538,20 @@ export default function SearchModal({
 
               {/* To Input */}
               <div className="relative">
-                <div className="flex items-center gap-2 bg-[#1A1A1A] border border-gray-700 focus-within:border-[#2b5ce0] rounded-2xl px-3.5 py-2 transition-colors">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 shrink-0 w-9">
-                    To
-                  </span>
-                  <input
-                    type="text"
-                    placeholder="Destination or college"
-                    value={toLocation}
-                    onChange={e => {
-                      setToLocation(e.target.value);
-                      setToArea(null);
-                      setPoolSuggestions([]);
-                      setPoolSuggestionError(false);
-                      setActivePoolField('to');
-                    }}
-                    onFocus={() => setActivePoolField('to')}
-                    className="w-full bg-transparent text-sm text-white placeholder-gray-500 focus:outline-none font-medium"
-                  />
-                </div>
+                <input
+                  type="text"
+                  placeholder="To"
+                  value={toLocation}
+                  onChange={e => {
+                    setToLocation(e.target.value);
+                    setToArea(null);
+                    setPoolSuggestions([]);
+                    setPoolSuggestionError(false);
+                    setActivePoolField('to');
+                  }}
+                  onFocus={() => setActivePoolField('to')}
+                  className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
+                />
 
                 {activePoolField === 'to' && toLocation.trim().length >= 3 && toArea?.name !== toLocation && (
                   <div className="absolute z-20 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-44 overflow-y-auto">
@@ -616,11 +583,121 @@ export default function SearchModal({
                   </div>
                 )}
               </div>
+
+              {/* Old Nearby Button */}
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={handleNearbyFrom}
+                  disabled={isLocatingFrom}
+                  className="flex items-center gap-4 w-full p-2.5 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
+                >
+                  <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-black/40">
+                    {isLocatingFrom ? (
+                      <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <Navigation size={20} className="text-white" strokeWidth={2.2} />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-white">Nearby location</h3>
+                    <p className="text-sm text-gray-400">{isLocatingFrom ? 'Locating your device...' : "Find what's around you"}</p>
+                  </div>
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* Where? (Rentals — Search + Nearby; dimmed until left-slid) */
+            <div
+              aria-disabled={!isRentalsSelected}
+              className={`bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 transition-opacity ${
+                isRentalsSelected ? 'opacity-100' : 'opacity-35 pointer-events-none select-none'
+              }`}
+            >
+              <h2 className="text-lg font-bold text-white mb-2.5">Where?</h2>
+              <div className="relative">
+                <input
+                  type="text"
+                  disabled={!isRentalsSelected}
+                  placeholder="Search"
+                  value={location}
+                  onChange={e => {
+                    locationRevision.current++;
+                    setIsLocating(false);
+                    setLocation(e.target.value);
+                    setSelectedArea(null);
+                    setSuggestions([]);
+                    setSuggestionError(false);
+                    setIsSearching(e.target.value.trim().length >= 3);
+                    setShowSuggestions(true);
+                  }}
+                  onFocus={() => setShowSuggestions(true)}
+                  className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
+                />
+
+                {isRentalsSelected && showSuggestions && location.trim().length >= 3 && selectedArea?.name !== location && (
+                  <div className="absolute z-10 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-56 overflow-y-auto">
+                    {isSearching ? (
+                      <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
+                        <div className="w-4 h-4 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
+                        Searching areas...
+                      </div>
+                    ) : suggestionError ? (
+                      <div className="px-4 py-3 text-sm text-gray-400">Suggestions are unavailable. You can still search.</div>
+                    ) : suggestions.length > 0 ? (
+                      suggestions.map(city => (
+                        <button
+                          key={city.name}
+                          type="button"
+                          onClick={() => {
+                            locationRevision.current++;
+                            setIsLocating(false);
+                            setLocation(city.name);
+                            setSelectedArea(city);
+                            setShowSuggestions(false);
+                          }}
+                          className="w-full text-left px-4 py-3 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-sm font-medium text-gray-200"
+                        >
+                          {city.name}
+                        </button>
+                      ))
+                    ) : (
+                      <div className="px-4 py-3 text-sm text-gray-400">No matching areas found</div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-3">
+                <button
+                  type="button"
+                  disabled={!isRentalsSelected || isLocating}
+                  onClick={handleNearby}
+                  className="flex items-center gap-4 w-full p-2.5 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
+                >
+                  <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-black/40">
+                    {isLocating ? (
+                      <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <Navigation size={20} className="text-white" strokeWidth={2.2} />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-white">Nearby location</h3>
+                    <p className="text-sm text-gray-400">{isLocating ? 'Locating your device...' : "Find what's around you"}</p>
+                  </div>
+                </button>
+              </div>
             </div>
           )}
 
           {/* When? Card */}
-          <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
+          <div
+            aria-disabled={searchMode === null}
+            className={`bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 transition-opacity ${
+              searchMode === null ? 'opacity-35 pointer-events-none select-none' : 'opacity-100'
+            }`}
+          >
             <div className="flex justify-between items-center mb-2.5">
               <h2 className="text-lg font-bold text-white">When?</h2>
               {(searchMode === 'pooling' ? poolDate : startDate) && (
@@ -803,7 +880,9 @@ export default function SearchModal({
 
         <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex items-center justify-between gap-3">
           <div className="text-xs text-gray-400 truncate flex-1 min-w-0 pr-2">
-            {searchMode === 'pooling' ? (
+            {searchMode === null ? (
+              <span className="text-white font-medium">Slide What? left or right</span>
+            ) : searchMode === 'pooling' ? (
               !isPoolingWhereValid ? (
                 <span className="text-white font-medium">Enter From &amp; To</span>
               ) : !isPoolingWhenValid ? (
@@ -839,7 +918,9 @@ export default function SearchModal({
             }`}
             aria-disabled={!isFormValid}
           >
-            {searchMode === 'pooling'
+            {searchMode === null
+              ? 'Search'
+              : searchMode === 'pooling'
               ? 'Search Rides'
               : `Search ${vehicleType === 'bikes' ? 'Bikes' : vehicleType === 'cars' ? 'Cars' : 'Vehicles'}`}
           </button>

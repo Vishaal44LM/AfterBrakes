@@ -823,7 +823,7 @@ export default function PoolingOnboarding() {
                           setSeats(2);
                         }
                       }}
-                      className="w-full appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
+                      className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3.5 pr-9 py-2 leading-normal font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
                     >
                       <option value="car">Car Pooling</option>
                       <option value="bike">Bike Pooling</option>
@@ -860,7 +860,7 @@ export default function PoolingOnboarding() {
                     }}
                     placeholder="TN 01 AW 8472"
                     maxLength={16}
-                    className="w-full bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                    className="w-full h-11 bg-[#1A1A1A] border border-gray-700 rounded-xl px-3.5 py-2 leading-normal text-white font-mono uppercase placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
                   />
                 </div>
               </div>
@@ -1012,7 +1012,7 @@ export default function PoolingOnboarding() {
                   <select
                     value={rideTime}
                     onChange={(e) => setRideTime(e.target.value)}
-                    className="appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
+                    className="h-10 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-1.5 leading-normal font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
                   >
                     {DEFAULT_TIME_OPTIONS.map((t) => (
                       <option key={t} value={t}>{t}</option>
@@ -1177,7 +1177,7 @@ export default function PoolingOnboarding() {
       {/* Minimal Fare Edit Modal Popup (Both Per Seat & Trip Total) */}
       {showFareModal && (
         <div
-          className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5"
+          className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5"
           onClick={() => setShowFareModal(false)}
         >
           <div
