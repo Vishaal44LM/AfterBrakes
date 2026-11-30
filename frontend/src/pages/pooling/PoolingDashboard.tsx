@@ -249,9 +249,21 @@ export default function PoolingDashboard() {
                       </div>
 
                       <div className="flex items-center gap-2 pt-2">
-                        <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] text-[10px] font-bold whitespace-nowrap">
-                          {ride.availableSeats}/{ride.totalSeats} seats
-                        </span>
+                        {(() => {
+                          const bookedSeats = Math.max(0, ride.totalSeats - ride.availableSeats);
+                          if (bookedSeats > 0) {
+                            return (
+                              <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] text-[10px] font-bold whitespace-nowrap">
+                                {bookedSeats}/{ride.totalSeats} booked
+                              </span>
+                            );
+                          }
+                          return (
+                            <span className="px-2 py-0.5 rounded-full bg-[#1C1C22] border border-gray-800 text-gray-300 text-[10px] font-semibold whitespace-nowrap">
+                              {ride.totalSeats} {ride.totalSeats === 1 ? 'seat' : 'seats'} open
+                            </span>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={(e) => {

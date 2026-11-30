@@ -50,7 +50,8 @@ export const searchDealers = async (
     if (Number.isFinite(lat) && Number.isFinite(lng)) coords = { lat, lng };
   }
   if (!coords && location.trim().length >= 2) {
-    const nearby = await findAreas(location, signal).catch(() => []);
+    const areaTimeout = new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 3000));
+    const nearby = await Promise.race([findAreas(location, signal).catch(() => []), areaTimeout]);
     if (signal?.aborted) return [];
     if (nearby[0]) {
       coords = { lat: nearby[0].lat, lng: nearby[0].lng };
@@ -119,7 +120,7 @@ export const searchDealers = async (
         ...filters
       },
       signal,
-      timeout: 20_000,
+      timeout: 12_000,
     });
 
     if (!Array.isArray(response.data)) throw new Error('Invalid dealer list');

@@ -1,4 +1,4 @@
-import { lazy, startTransition, Suspense, useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
@@ -39,10 +39,22 @@ function formatShortPoolDate(isoDate: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+function formatPoolDateBox(isoDate: string): { weekday: string; dayMonth: string } | null {
+  if (!isoDate) return null;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const dt = new Date(y, m - 1, d);
+  return {
+    weekday: dt.toLocaleDateString('en-GB', { weekday: 'short' }),
+    dayMonth: dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+  };
+}
+
 const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
 
 // Keep the current tab's catalog available across route changes.
 let recentDealers: Dealer[] | undefined;
+let recentPoolRides: PoolingRide[] | undefined;
 
 export default function Explore() {
   const navigate = useNavigate();
@@ -77,16 +89,17 @@ export default function Explore() {
   const [loading, setLoading] = useState(false);
   const searchRequest = useRef<AbortController | null>(null);
   const [searchError, setSearchError] = useState(false);
-  const showSkeleton = useDelayedLoading(loading, 300);
+  const showSkeleton = useDelayedLoading(loading && dealers.length === 0, 250);
   const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
 
   // Pooling search state
   const [poolFrom, setPoolFrom] = useState(() => sessionStorage.getItem('explore_pool_from') || '');
   const [poolTo, setPoolTo] = useState(() => sessionStorage.getItem('explore_pool_to') || '');
   const [poolDate, setPoolDate] = useState(() => sessionStorage.getItem('explore_pool_date') || '');
-  const [poolRides, setPoolRides] = useState<PoolingRide[]>([]);
+  const [poolRides, setPoolRides] = useState<PoolingRide[]>(() => recentPoolRides ?? []);
   const [poolLoading, setPoolLoading] = useState(false);
   const [poolError, setPoolError] = useState(false);
+  const showPoolSkeleton = useDelayedLoading(poolLoading && poolRides.length === 0, 250);
   const [hasSearchedPooling, setHasSearchedPooling] = useState(() => sessionStorage.getItem('explore_hasSearchedPooling') === 'true');
   const [bookingRide, setBookingRide] = useState<PoolingRide | null>(null);
   const [routeFromPin, setRouteFromPin] = useState<MapPinPoint | null>(null);
@@ -154,15 +167,16 @@ export default function Explore() {
     setSearchError(false);
     try {
       const results = await searchDealers(loc, start, end, activeFilters, coords, request.signal);
-      if (request.signal.aborted) return;
+      if (request.signal.aborted || searchRequest.current !== request) return;
       recentDealers = results;
-      startTransition(() => {
-        setDealers(results);
-        setLoading(false);
-      });
+      setDealers(results);
     } catch {
-      if (!request.signal.aborted) {
+      if (!request.signal.aborted && searchRequest.current === request) {
         setSearchError(true);
+      }
+    } finally {
+      if (searchRequest.current === request) {
+        searchRequest.current = null;
         setLoading(false);
       }
     }
@@ -170,11 +184,17 @@ export default function Explore() {
 
   useEffect(() => {
     if (searchMode === 'pooling' && poolFrom && poolTo && poolDate && hasSearchedPooling) {
-      void loadPoolingResults(poolFrom, poolTo, poolDate);
+      void loadPoolingResults(poolFrom, poolTo, poolDate, undefined, undefined, recentPoolRides !== undefined);
     } else if (location && startDate && endDate && hasSearched) {
       void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, recentDealers !== undefined);
     }
-    return () => searchRequest.current?.abort();
+    return () => {
+      const pending = searchRequest.current;
+      searchRequest.current = null;
+      pending?.abort();
+      setLoading(false);
+      setPoolLoading(false);
+    };
   }, []);
 
   useEffect(() => {
@@ -200,11 +220,12 @@ export default function Explore() {
     date: string,
     fromCoords?: { lat: number; lng: number },
     toCoords?: { lat: number; lng: number },
+    background = false,
   ) {
     searchRequest.current?.abort();
     const request = new AbortController();
     searchRequest.current = request;
-    setPoolLoading(true);
+    if (!background) setPoolLoading(true);
     setPoolError(false);
     try {
       const rides = await searchPoolingRides(
@@ -219,13 +240,17 @@ export default function Explore() {
         },
         request.signal
       );
-      if (!request.signal.aborted) {
+      if (!request.signal.aborted && searchRequest.current === request) {
+        recentPoolRides = rides;
         setPoolRides(rides);
-        setPoolLoading(false);
       }
     } catch {
-      if (!request.signal.aborted) {
+      if (!request.signal.aborted && searchRequest.current === request) {
         setPoolError(true);
+      }
+    } finally {
+      if (searchRequest.current === request) {
+        searchRequest.current = null;
         setPoolLoading(false);
       }
     }
@@ -356,20 +381,46 @@ export default function Explore() {
         >
           <div className="max-w-md mx-auto w-full space-y-2 sm:space-y-0">
             {searchMode === 'pooling' ? (
-              /* Compact Pooling Header Pill — NO filters button near search bar */
+              /* Boxy Pooling Header Bar showing From, To, and Day Date Month */
               <div className="flex items-center justify-center">
                 <button
                   onClick={openSearch}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-3.5 py-1.5 flex items-center justify-between gap-2.5 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-11 min-w-0 max-w-sm w-full cursor-pointer"
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] min-w-0 max-w-md w-full cursor-pointer text-left"
                 >
-                  <span className="text-white font-semibold text-xs truncate">
-                    {poolFrom && poolTo ? `${compactPlaceLabel(poolFrom)} → ${compactPlaceLabel(poolTo)}` : 'Search Pooling'}
-                  </span>
-                  {poolDate && (
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shrink-0">
-                      {formatShortPoolDate(poolDate)}
-                    </span>
-                  )}
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    {poolFrom && poolTo ? (
+                      <>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                          <span className="text-white font-bold text-xs truncate">
+                            {compactPlaceLabel(poolFrom)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[10px] text-gray-400 leading-none shrink-0">→</span>
+                          <span className="text-gray-300 font-semibold text-xs truncate">
+                            {compactPlaceLabel(poolTo)}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-white font-semibold text-xs">Search Pooling</span>
+                    )}
+                  </div>
+                  {(() => {
+                    const box = formatPoolDateBox(poolDate);
+                    if (!box) return null;
+                    return (
+                      <div className="px-2.5 py-1 rounded-xl bg-[#2B5CE0] text-white shrink-0 text-center leading-tight">
+                        <span className="text-[10px] font-bold uppercase tracking-wider opacity-90 block">
+                          {box.weekday}
+                        </span>
+                        <span className="text-xs font-extrabold whitespace-nowrap block">
+                          {box.dayMonth}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </button>
               </div>
             ) : !location || !startDate || !endDate ? (
@@ -486,10 +537,6 @@ export default function Explore() {
           </div>
         ) : searchMode === 'pooling' ? (
           <div className="space-y-4">
-            <h2 className="text-base sm:text-lg font-bold text-white leading-snug truncate">
-              {compactPlaceLabel(poolFrom)} → {compactPlaceLabel(poolTo)}
-            </h2>
-
             {poolError && (
               <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-gray-700 px-3 py-2 text-sm text-gray-300">
                 Could not load pooling rides.
@@ -499,9 +546,9 @@ export default function Explore() {
               </div>
             )}
 
-            {poolLoading ? (
+            {showPoolSkeleton ? (
               <ExploreResultsSkeleton />
-            ) : poolRides.length === 0 ? (
+            ) : poolLoading && poolRides.length === 0 ? null : poolRides.length === 0 ? (
               <div className="text-center bg-[#2A2A2A] rounded-2xl py-8 px-6 border border-gray-700 max-w-md mx-auto">
                 <h3 className="text-xl font-bold mb-2 text-white">No pooling rides found</h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
@@ -564,28 +611,20 @@ export default function Explore() {
 
                     <div className="h-px bg-gray-800/80" />
 
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 text-xs text-gray-300 truncate">
-                        <span className="text-white font-semibold">{ride.hostName}</span>
-                        {' '}• <span className="capitalize">{ride.vehicleType}</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="text-xs text-gray-300 truncate">
+                          <span className="text-white font-semibold">{ride.hostName}</span>
+                          {' '}• <span className="capitalize">{ride.vehicleType}</span>
+                        </div>
+                        {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
                       </div>
-                      {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => openRideModal(ride)}
-                        className="py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
+                        className="px-7 py-2.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-sm font-extrabold uppercase tracking-wide text-white transition-colors shrink-0 shadow-sm"
                       >
-                        Map
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openRideModal(ride)}
-                        className="py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white transition-colors"
-                      >
-                        Book
+                        BOOK
                       </button>
                     </div>
                   </div>
