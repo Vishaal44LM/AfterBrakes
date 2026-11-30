@@ -5,6 +5,7 @@ import { prisma } from '../utils/prisma';
 import { generateToken } from '../utils/jwt';
 import { sendOTP } from '../utils/email';
 import { findDealerForUser } from '../routes/dealer.routes';
+import { ensureTerminatedEmailsLoaded, isAccountTerminated } from '../routes/pooling.routes';
 
 const OTP_COOLDOWN_MS = 60 * 1000; // 1 minute
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
@@ -176,6 +177,12 @@ export const requestOTP = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
+    await ensureTerminatedEmailsLoaded().catch(() => {});
+    if (isAccountTerminated(cleanEmail)) {
+      res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
+      return;
+    }
+
     try {
       const { previewUrl } = await generateAndSendOTP(cleanEmail, undefined, true);
       res.status(200).json({ 
@@ -204,6 +211,12 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
 
     if (!cleanEmail || !cleanOtp) {
       res.status(400).json({ message: 'Email and OTP are required' });
+      return;
+    }
+
+    await ensureTerminatedEmailsLoaded().catch(() => {});
+    if (isAccountTerminated(cleanEmail)) {
+      res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
       return;
     }
 

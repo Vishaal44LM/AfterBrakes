@@ -12,6 +12,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.isAccountTerminated = isAccountTerminated;
+exports.ensureTerminatedEmailsLoaded = ensureTerminatedEmailsLoaded;
+exports.getAdminPoolingMembers = getAdminPoolingMembers;
+exports.terminatePoolingAccountByEmail = terminatePoolingAccountByEmail;
 const express_1 = require("express");
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
@@ -22,6 +26,7 @@ const poolingProfiles = new Map();
 const poolingRides = new Map();
 const poolingBookings = new Map();
 const poolingChats = new Map();
+const terminatedEmails = new Set();
 const DATA_FILE = path_1.default.join(__dirname, '../../pooling_store.json');
 function loadLocalStore() {
     try {
@@ -35,6 +40,11 @@ function loadLocalStore() {
                 raw.bookings.forEach(([k, v]) => poolingBookings.set(k, v));
             if (Array.isArray(raw.chats))
                 raw.chats.forEach(([k, v]) => poolingChats.set(k, v));
+            if (Array.isArray(raw.terminatedEmails))
+                raw.terminatedEmails.forEach((em) => {
+                    if (typeof em === 'string' && em.trim())
+                        terminatedEmails.add(em.trim().toLowerCase());
+                });
         }
     }
     catch (err) {
@@ -49,6 +59,7 @@ function writeLocalStore() {
             rides: Array.from(poolingRides.entries()),
             bookings: Array.from(poolingBookings.entries()),
             chats: Array.from(poolingChats.entries()),
+            terminatedEmails: Array.from(terminatedEmails.values()),
         }, null, 2));
     }
     catch (err) {
@@ -61,6 +72,7 @@ function currentPoolingRecords() {
         ...Array.from(poolingRides, ([id, data]) => ({ scope: 'pooling_ride', id, data })),
         ...Array.from(poolingBookings, ([id, data]) => ({ scope: 'pooling_booking', id, data })),
         ...Array.from(poolingChats, ([id, data]) => ({ scope: 'pooling_chat', id, data })),
+        ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked', id: email, data: { email } })),
     ];
 }
 const recordKey = ({ scope, id }) => `${scope}:${id}`;
@@ -86,6 +98,7 @@ function refreshPoolingStore() {
             poolingRides.clear();
             poolingBookings.clear();
             poolingChats.clear();
+            terminatedEmails.clear();
             for (const { scope, id, data } of records) {
                 if (scope === 'pooling_profile')
                     poolingProfiles.set(id, data);
@@ -95,6 +108,8 @@ function refreshPoolingStore() {
                     poolingBookings.set(id, data);
                 if (scope === 'pooling_chat')
                     poolingChats.set(id, data);
+                if (scope === 'pooling_blocked')
+                    terminatedEmails.add(String((data === null || data === void 0 ? void 0 : data.email) || id).trim().toLowerCase());
             }
             persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
             lastRefresh = Date.now();
@@ -624,4 +639,73 @@ router.post('/chats/:rideId/messages', dealer_routes_1.authenticateDealerUser, (
     void savePoolingStore();
     return res.json({ success: true, message: msg, thread });
 }));
+function isAccountTerminated(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    return Boolean(clean && terminatedEmails.has(clean));
+}
+function ensureTerminatedEmailsLoaded() {
+    return __awaiter(this, void 0, void 0, function* () {
+        yield refreshPoolingStore();
+    });
+}
+function getAdminPoolingMembers() {
+    return __awaiter(this, void 0, void 0, function* () {
+        yield refreshPoolingStore();
+        const rideCounts = new Map();
+        for (const ride of poolingRides.values()) {
+            const emailKey = (ride.hostEmail || '').trim().toLowerCase();
+            if (emailKey)
+                rideCounts.set(emailKey, (rideCounts.get(emailKey) || 0) + 1);
+            if (ride.hostUserId)
+                rideCounts.set(ride.hostUserId, (rideCounts.get(ride.hostUserId) || 0) + 1);
+        }
+        return Array.from(poolingProfiles.values())
+            .map(p => {
+            var _a, _b;
+            const emailKey = (p.email || '').trim().toLowerCase();
+            return Object.assign(Object.assign({}, p), { ridesCount: (_b = (_a = (emailKey ? rideCounts.get(emailKey) : undefined)) !== null && _a !== void 0 ? _a : rideCounts.get(p.userId)) !== null && _b !== void 0 ? _b : 0 });
+        })
+            .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+    });
+}
+function terminatePoolingAccountByEmail(email, userId, profileId) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a, _b, _c, _d;
+        yield refreshPoolingStore();
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        if (cleanEmail) {
+            terminatedEmails.add(cleanEmail);
+        }
+        for (const [k, p] of poolingProfiles.entries()) {
+            if ((profileId && p.id === profileId) ||
+                (cleanEmail && ((_a = p.email) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase()) === cleanEmail) ||
+                (userId && p.userId === userId)) {
+                poolingProfiles.delete(k);
+            }
+        }
+        const purgedRideIds = new Set();
+        for (const [k, r] of poolingRides.entries()) {
+            if ((cleanEmail && ((_b = r.hostEmail) === null || _b === void 0 ? void 0 : _b.trim().toLowerCase()) === cleanEmail) || (userId && r.hostUserId === userId)) {
+                poolingRides.delete(k);
+                purgedRideIds.add(r.id);
+            }
+        }
+        for (const [k, c] of poolingChats.entries()) {
+            if (purgedRideIds.has(c.rideId) ||
+                (cleanEmail && ((_c = c.passengerEmail) === null || _c === void 0 ? void 0 : _c.trim().toLowerCase()) === cleanEmail) ||
+                (userId && (c.hostUserId === userId || c.passengerUserId === userId))) {
+                poolingChats.delete(k);
+            }
+        }
+        for (const [k, b] of poolingBookings.entries()) {
+            if (purgedRideIds.has(b.rideId) ||
+                (cleanEmail && ((_d = b.passengerEmail) === null || _d === void 0 ? void 0 : _d.trim().toLowerCase()) === cleanEmail) ||
+                (userId && (b.hostUserId === userId || b.passengerUserId === userId))) {
+                poolingBookings.delete(k);
+            }
+        }
+        lastRefresh = Date.now();
+        yield savePoolingStore();
+    });
+}
 exports.default = router;

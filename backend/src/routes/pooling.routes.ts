@@ -121,6 +121,7 @@ const poolingProfiles = new Map<string, PoolingProfile>();
 const poolingRides = new Map<string, PoolingRide>();
 const poolingBookings = new Map<string, PoolingBooking>();
 const poolingChats = new Map<string, PoolingChatThread>();
+const terminatedEmails = new Set<string>();
 
 const DATA_FILE = path.join(__dirname, '../../pooling_store.json');
 
@@ -132,6 +133,9 @@ function loadLocalStore() {
       if (Array.isArray(raw.rides)) raw.rides.forEach(([k, v]: [string, PoolingRide]) => poolingRides.set(k, v));
       if (Array.isArray(raw.bookings)) raw.bookings.forEach(([k, v]: [string, PoolingBooking]) => poolingBookings.set(k, v));
       if (Array.isArray(raw.chats)) raw.chats.forEach(([k, v]: [string, PoolingChatThread]) => poolingChats.set(k, v));
+      if (Array.isArray(raw.terminatedEmails)) raw.terminatedEmails.forEach((em: string) => {
+        if (typeof em === 'string' && em.trim()) terminatedEmails.add(em.trim().toLowerCase());
+      });
     }
   } catch (err) {
     console.warn('[Pooling] Local store load notice:', err);
@@ -149,6 +153,7 @@ function writeLocalStore() {
           rides: Array.from(poolingRides.entries()),
           bookings: Array.from(poolingBookings.entries()),
           chats: Array.from(poolingChats.entries()),
+          terminatedEmails: Array.from(terminatedEmails.values()),
         },
         null,
         2
@@ -165,6 +170,7 @@ function currentPoolingRecords(): MarketplaceRecord[] {
     ...Array.from(poolingRides, ([id, data]) => ({ scope: 'pooling_ride' as const, id, data })),
     ...Array.from(poolingBookings, ([id, data]) => ({ scope: 'pooling_booking' as const, id, data })),
     ...Array.from(poolingChats, ([id, data]) => ({ scope: 'pooling_chat' as const, id, data })),
+    ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked' as const, id: email, data: { email } })),
   ];
 }
 
@@ -189,11 +195,13 @@ async function refreshPoolingStore() {
     poolingRides.clear();
     poolingBookings.clear();
     poolingChats.clear();
+    terminatedEmails.clear();
     for (const { scope, id, data } of records) {
       if (scope === 'pooling_profile') poolingProfiles.set(id, data as PoolingProfile);
       if (scope === 'pooling_ride') poolingRides.set(id, data as PoolingRide);
       if (scope === 'pooling_booking') poolingBookings.set(id, data as PoolingBooking);
       if (scope === 'pooling_chat') poolingChats.set(id, data as PoolingChatThread);
+      if (scope === 'pooling_blocked') terminatedEmails.add(String((data as any)?.email || id).trim().toLowerCase());
     }
     persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
     lastRefresh = Date.now();
@@ -811,5 +819,82 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
 
   return res.json({ success: true, message: msg, thread });
 });
+
+export function isAccountTerminated(email?: string): boolean {
+  const clean = String(email || '').trim().toLowerCase();
+  return Boolean(clean && terminatedEmails.has(clean));
+}
+
+export async function ensureTerminatedEmailsLoaded(): Promise<void> {
+  await refreshPoolingStore();
+}
+
+export async function getAdminPoolingMembers() {
+  await refreshPoolingStore();
+  const rideCounts = new Map<string, number>();
+  for (const ride of poolingRides.values()) {
+    const emailKey = (ride.hostEmail || '').trim().toLowerCase();
+    if (emailKey) rideCounts.set(emailKey, (rideCounts.get(emailKey) || 0) + 1);
+    if (ride.hostUserId) rideCounts.set(ride.hostUserId, (rideCounts.get(ride.hostUserId) || 0) + 1);
+  }
+  return Array.from(poolingProfiles.values())
+    .map(p => {
+      const emailKey = (p.email || '').trim().toLowerCase();
+      return {
+        ...p,
+        ridesCount: (emailKey ? rideCounts.get(emailKey) : undefined) ?? rideCounts.get(p.userId) ?? 0,
+      };
+    })
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+}
+
+export async function terminatePoolingAccountByEmail(email: string, userId?: string, profileId?: string) {
+  await refreshPoolingStore();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (cleanEmail) {
+    terminatedEmails.add(cleanEmail);
+  }
+
+  for (const [k, p] of poolingProfiles.entries()) {
+    if (
+      (profileId && p.id === profileId) ||
+      (cleanEmail && p.email?.trim().toLowerCase() === cleanEmail) ||
+      (userId && p.userId === userId)
+    ) {
+      poolingProfiles.delete(k);
+    }
+  }
+
+  const purgedRideIds = new Set<string>();
+  for (const [k, r] of poolingRides.entries()) {
+    if ((cleanEmail && r.hostEmail?.trim().toLowerCase() === cleanEmail) || (userId && r.hostUserId === userId)) {
+      poolingRides.delete(k);
+      purgedRideIds.add(r.id);
+    }
+  }
+
+  for (const [k, c] of poolingChats.entries()) {
+    if (
+      purgedRideIds.has(c.rideId) ||
+      (cleanEmail && c.passengerEmail?.trim().toLowerCase() === cleanEmail) ||
+      (userId && (c.hostUserId === userId || c.passengerUserId === userId))
+    ) {
+      poolingChats.delete(k);
+    }
+  }
+
+  for (const [k, b] of poolingBookings.entries()) {
+    if (
+      purgedRideIds.has(b.rideId) ||
+      (cleanEmail && b.passengerEmail?.trim().toLowerCase() === cleanEmail) ||
+      (userId && (b.hostUserId === userId || b.passengerUserId === userId))
+    ) {
+      poolingBookings.delete(k);
+    }
+  }
+
+  lastRefresh = Date.now();
+  await savePoolingStore();
+}
 
 export default router;

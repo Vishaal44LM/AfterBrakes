@@ -104,6 +104,21 @@ interface AdminStats {
   totalRevenue: number;
 }
 
+interface AdminPoolingMember {
+  id: string;
+  userId: string;
+  email?: string;
+  name?: string;
+  phone: string;
+  collegeName: string;
+  collegeIdFrontUrl: string;
+  collegeIdBackUrl: string;
+  dlUrl: string;
+  upiId: string;
+  ridesCount?: number;
+  createdAt?: string;
+}
+
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
 
 export default function AdminPortal() {
@@ -121,7 +136,7 @@ export default function AdminPortal() {
 
   const isAuthorized = userEmail === ADMIN_EMAIL;
 
-  const [activeTab, setActiveTab] = useState<'dealers' | 'invoices' | 'customers' | 'vehicles'>('dealers');
+  const [activeTab, setActiveTab] = useState<'dealers' | 'invoices' | 'customers' | 'vehicles' | 'pooling'>('dealers');
   const [dealerFilter, setDealerFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
 
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -129,6 +144,9 @@ export default function AdminPortal() {
   const [customers, setCustomers] = useState<AdminCustomer[]>([]);
   const [invoices, setInvoices] = useState<AdminInvoice[]>([]);
   const [vehicles, setVehicles] = useState<AdminVehicle[]>([]);
+  const [poolingMembers, setPoolingMembers] = useState<AdminPoolingMember[]>([]);
+  const [terminateTarget, setTerminateTarget] = useState<AdminPoolingMember | null>(null);
+  const [terminating, setTerminating] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -192,9 +210,24 @@ export default function AdminPortal() {
       if (customersRes.data?.customers) setCustomers(customersRes.data.customers);
       if (invoicesRes.data?.invoices) setInvoices(invoicesRes.data.invoices);
 
-      // Fetch vehicles separately (non-blocking)
+      // Fetch vehicles and pooling members separately (non-blocking)
       axios.get(`${apiBase}/admin/vehicles`, config)
         .then(r => { if (r.data?.vehicles) setVehicles(r.data.vehicles); })
+        .catch(() => {});
+
+      axios.get(`${apiBase}/admin/pooling`, config)
+        .then(r => {
+          const members: AdminPoolingMember[] = r.data?.members || [];
+          setPoolingMembers(members);
+          members.forEach((m) => {
+            [m.collegeIdFrontUrl, m.collegeIdBackUrl, m.dlUrl].filter(Boolean).forEach((u) => {
+              if (!u.toLowerCase().endsWith('.pdf') && !u.includes('application/pdf')) {
+                const img = new Image();
+                img.src = u;
+              }
+            });
+          });
+        })
         .catch(() => {});
     } catch (err) {
       console.warn('Admin portal data load error:', err);
@@ -295,6 +328,34 @@ export default function AdminPortal() {
       alert(err.response?.data?.message || 'Failed to reject vehicle.');
     } finally {
       setActionLoadingId(null);
+    }
+  };
+
+  const handleConfirmTerminatePooling = async () => {
+    if (!terminateTarget?.email || terminating) return;
+    setTerminating(true);
+    try {
+      const targetEmail = terminateTarget.email.trim().toLowerCase();
+      const res = await axios.post(
+        `${apiBase}/admin/pooling/terminate`,
+        {
+          email: targetEmail,
+          userId: terminateTarget.userId,
+          profileId: terminateTarget.id,
+        },
+        { ...getHeaders(), timeout: 8000 }
+      );
+      if (res.data?.success) {
+        setPoolingMembers(prev =>
+          prev.filter(m => m.id !== terminateTarget.id && m.email?.trim().toLowerCase() !== targetEmail)
+        );
+        setCustomers(prev => prev.filter(c => c.email.trim().toLowerCase() !== targetEmail));
+        setTerminateTarget(null);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to terminate account.');
+    } finally {
+      setTerminating(false);
     }
   };
 
@@ -460,10 +521,10 @@ export default function AdminPortal() {
       </div>
 
       {/* Main Tabs Navigation */}
-      <div className="w-full flex bg-[#111111] border border-gray-800 rounded-2xl p-1 mb-5 shadow-sm gap-0.5">
+      <div className="w-full flex overflow-x-auto scrollbar-none bg-[#111111] border border-gray-800 rounded-2xl p-1 mb-5 shadow-sm gap-1">
         <button
           onClick={() => setActiveTab('dealers')}
-          className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors ${
+          className={`flex-1 min-w-[78px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
             activeTab === 'dealers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
@@ -471,15 +532,23 @@ export default function AdminPortal() {
         </button>
         <button
           onClick={() => setActiveTab('vehicles')}
-          className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors ${
+          className={`flex-1 min-w-[78px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
             activeTab === 'vehicles' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
           Vehicles ({vehicles.length})
         </button>
         <button
+          onClick={() => setActiveTab('pooling')}
+          className={`flex-1 min-w-[78px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
+            activeTab === 'pooling' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
+          }`}
+        >
+          Pooling ({poolingMembers.length})
+        </button>
+        <button
           onClick={() => setActiveTab('invoices')}
-          className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors ${
+          className={`flex-1 min-w-[78px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
             activeTab === 'invoices' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
@@ -487,7 +556,7 @@ export default function AdminPortal() {
         </button>
         <button
           onClick={() => setActiveTab('customers')}
-          className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors ${
+          className={`flex-1 min-w-[84px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
             activeTab === 'customers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
           }`}
         >
@@ -920,6 +989,92 @@ export default function AdminPortal() {
             </div>
           )}
 
+          {/* TAB: POOLING (ID Proofs inspection + email termination only, no approval workflow) */}
+          {activeTab === 'pooling' && (
+            <div className="w-full space-y-3.5">
+              {poolingMembers.length === 0 ? (
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
+                  No student pooling accounts found.
+                </div>
+              ) : (
+                poolingMembers.map((member) => (
+                  <div
+                    key={member.id}
+                    className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-base font-bold text-white tracking-tight truncate">
+                          {member.name || 'Student Pooler'}
+                        </h3>
+                        <p className="text-xs text-gray-300 mt-0.5 truncate">{member.collegeName}</p>
+                        {member.email && (
+                          <p className="text-[11px] text-white/90 font-mono mt-1 break-all">{member.email}</p>
+                        )}
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold shrink-0">
+                        {member.ridesCount ?? 0} {member.ridesCount === 1 ? 'ride' : 'rides'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-300">
+                      <span>Phone: <span className="text-white font-semibold">{member.phone || '—'}</span></span>
+                      <span>UPI: <span className="text-white font-mono">{member.upiId || '—'}</span></span>
+                    </div>
+
+                    <div className="bg-[#16161B] rounded-xl p-3 border border-gray-800/80 space-y-2">
+                      <span className="text-[10px] uppercase tracking-wider text-gray-400 font-bold block">
+                        Submitted ID Proofs
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {member.collegeIdFrontUrl && (
+                          <button
+                            type="button"
+                            onClick={() => openDocument(member.collegeIdFrontUrl, `${member.name || member.email} - College ID Front`)}
+                            className="py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                          >
+                            <FileText className="w-3 h-3 shrink-0" />
+                            <span>ID Front</span>
+                          </button>
+                        )}
+                        {member.collegeIdBackUrl && (
+                          <button
+                            type="button"
+                            onClick={() => openDocument(member.collegeIdBackUrl, `${member.name || member.email} - College ID Back`)}
+                            className="py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                          >
+                            <FileText className="w-3 h-3 shrink-0" />
+                            <span>ID Back</span>
+                          </button>
+                        )}
+                        {member.dlUrl && (
+                          <button
+                            type="button"
+                            onClick={() => openDocument(member.dlUrl, `${member.name || member.email} - Driving Licence`)}
+                            className="py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                          >
+                            <FileText className="w-3 h-3 shrink-0" />
+                            <span>Licence</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {member.email && (
+                      <button
+                        type="button"
+                        onClick={() => setTerminateTarget(member)}
+                        className="w-full py-2.5 rounded-xl bg-red-600/15 hover:bg-red-600 border border-red-500/40 text-red-200 hover:text-white text-xs font-bold transition-colors"
+                      >
+                        Terminate Account ({member.email})
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
           {/* TAB 3: CUSTOMERS */}
           {activeTab === 'customers' && (
             <div className="w-full space-y-3">
@@ -1052,6 +1207,37 @@ export default function AdminPortal() {
                 className="px-4 py-2 bg-[#18181C] hover:bg-[#222226] text-white text-xs font-semibold rounded-lg border border-gray-800 transition-colors"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Terminate Account Confirmation Modal */}
+      {terminateTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="bg-[#141418] border border-gray-800 rounded-2xl p-5 max-w-xs w-full space-y-3.5 text-center shadow-2xl">
+            <h3 className="text-base font-bold text-white">Terminate Account?</h3>
+            <p className="text-xs text-gray-300 leading-relaxed">
+              This will permanently terminate{' '}
+              <span className="font-mono font-bold text-white break-all">{terminateTarget.email}</span>{' '}
+              and remove all of its pooled rides and access.
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={terminating}
+                onClick={() => setTerminateTarget(null)}
+                className="py-2.5 rounded-xl border border-gray-700 text-xs font-semibold text-gray-300 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={terminating}
+                onClick={() => void handleConfirmTerminatePooling()}
+                className="py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {terminating ? 'Terminating...' : 'Terminate'}
               </button>
             </div>
           </div>

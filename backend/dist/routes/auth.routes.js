@@ -51,6 +51,7 @@ const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importStar(require("../utils/passport"));
 const prisma_1 = require("../utils/prisma");
 const dealer_routes_1 = require("./dealer.routes");
+const pooling_routes_1 = require("./pooling.routes");
 const router = (0, express_1.Router)();
 function getFrontendUrl(req) {
     var _a;
@@ -107,6 +108,10 @@ router.post('/google/exchange', (req, res) => __awaiter(void 0, void 0, void 0, 
     }
     try {
         const user = yield (0, passport_1.exchangeGooglePopupCode)(code, origin);
+        yield (0, pooling_routes_1.ensureTerminatedEmailsLoaded)().catch(() => { });
+        if ((0, pooling_routes_1.isAccountTerminated)(user.email)) {
+            return res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
+        }
         (0, auth_controller_1.saveUserToStore)(user.id, user.email, (_b = user.name) !== null && _b !== void 0 ? _b : undefined);
         yield (0, auth_controller_1.generateAndSendOTP)(user.email, user.id, true, true);
         return res.json({ email: user.email, name: user.name });
@@ -150,6 +155,10 @@ router.get('/google/callback', (req, res, next) => {
         return res.redirect(`${frontendUrl}/auth?error=UserNotFound`);
     }
     try {
+        yield (0, pooling_routes_1.ensureTerminatedEmailsLoaded)().catch(() => { });
+        if ((0, pooling_routes_1.isAccountTerminated)(user.email)) {
+            return res.redirect(`${frontendUrl}/auth?error=AccountTerminated`);
+        }
         // Save user to store for fallback lookups
         (0, auth_controller_1.saveUserToStore)(user.id, user.email, user.name);
         // Instantly generate 6-digit OTP code and dispatch email asynchronously
@@ -175,6 +184,10 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
         const cleanEmail = (email || '').trim().toLowerCase();
+        yield (0, pooling_routes_1.ensureTerminatedEmailsLoaded)().catch(() => { });
+        if ((0, pooling_routes_1.isAccountTerminated)(cleanEmail)) {
+            return res.status(403).json({ message: 'This account has been terminated.' });
+        }
         let name;
         try {
             const dbUser = yield prisma_1.prisma.user.findUnique({ where: { email } }).catch(() => null);

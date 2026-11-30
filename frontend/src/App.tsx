@@ -135,7 +135,14 @@ function SessionSync() {
     fetch(`${API_URL}/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: request.signal,
-    }).then(response => response.ok ? response.json() : null).then(authData => {
+    }).then(response => {
+      if (response.status === 403 && !request.signal.aborted) {
+        try { localStorage.clear(); sessionStorage.clear(); } catch {}
+        window.location.href = '/auth?error=AccountTerminated';
+        return null;
+      }
+      return response.ok ? response.json() : null;
+    }).then(authData => {
       if (!authData || request.signal.aborted || localStorage.getItem('token') !== token) return;
       const isApproved = Boolean(authData.isDealer && authData.applicationStatus === 'APPROVED');
       const isPending = Boolean(authData.isPendingReview || authData.applicationStatus === 'PENDING_REVIEW');

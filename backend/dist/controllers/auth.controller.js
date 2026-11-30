@@ -19,6 +19,7 @@ const prisma_1 = require("../utils/prisma");
 const jwt_1 = require("../utils/jwt");
 const email_1 = require("../utils/email");
 const dealer_routes_1 = require("../routes/dealer.routes");
+const pooling_routes_1 = require("../routes/pooling.routes");
 const OTP_COOLDOWN_MS = 60 * 1000; // 1 minute
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 const DATA_DIR = path_1.default.resolve(__dirname, '../../data');
@@ -179,6 +180,11 @@ const requestOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () 
             res.status(400).json({ message: 'Please enter a valid email address' });
             return;
         }
+        yield (0, pooling_routes_1.ensureTerminatedEmailsLoaded)().catch(() => { });
+        if ((0, pooling_routes_1.isAccountTerminated)(cleanEmail)) {
+            res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
+            return;
+        }
         try {
             const { previewUrl } = yield (0, exports.generateAndSendOTP)(cleanEmail, undefined, true);
             res.status(200).json({
@@ -209,6 +215,11 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         const cleanOtp = String(otp || '').trim();
         if (!cleanEmail || !cleanOtp) {
             res.status(400).json({ message: 'Email and OTP are required' });
+            return;
+        }
+        yield (0, pooling_routes_1.ensureTerminatedEmailsLoaded)().catch(() => { });
+        if ((0, pooling_routes_1.isAccountTerminated)(cleanEmail)) {
+            res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
             return;
         }
         let isValid = false;

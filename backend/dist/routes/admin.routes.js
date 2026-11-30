@@ -18,6 +18,8 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const prisma_1 = require("../utils/prisma");
 const email_1 = require("../utils/email");
 const dealer_routes_1 = require("./dealer.routes");
+const auth_controller_1 = require("../controllers/auth.controller");
+const pooling_routes_1 = require("./pooling.routes");
 const router = (0, express_1.Router)();
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
 // Fast query timeout helper to ensure admin requests never hang
@@ -664,6 +666,45 @@ router.get('/vehicles', (req, res) => __awaiter(void 0, void 0, void 0, function
     }
     catch (err) {
         return res.status(500).json({ success: false, message: err.message || 'Error fetching vehicles' });
+    }
+}));
+/**
+ * GET /api/admin/pooling
+ * View verified pooling members & their submitted ID proofs (no approval step)
+ */
+router.get('/pooling', (_req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const members = yield (0, pooling_routes_1.getAdminPoolingMembers)();
+        return res.json({ success: true, members });
+    }
+    catch (err) {
+        return res.status(500).json({ success: false, message: err.message || 'Error fetching pooling accounts' });
+    }
+}));
+/**
+ * POST /api/admin/pooling/terminate
+ * Terminates a pooling user's account strictly for that specific email ID
+ */
+router.post('/pooling/terminate', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b, _c;
+    const email = String(((_a = req.body) === null || _a === void 0 ? void 0 : _a.email) || '').trim().toLowerCase();
+    const userId = String(((_b = req.body) === null || _b === void 0 ? void 0 : _b.userId) || '').trim() || undefined;
+    const profileId = String(((_c = req.body) === null || _c === void 0 ? void 0 : _c.profileId) || '').trim() || undefined;
+    if (!email) {
+        return res.status(400).json({ success: false, message: 'Email address is required to terminate account.' });
+    }
+    if (email === ADMIN_EMAIL) {
+        return res.status(403).json({ success: false, message: 'Cannot terminate admin account.' });
+    }
+    try {
+        yield (0, pooling_routes_1.terminatePoolingAccountByEmail)(email, userId, profileId);
+        (0, auth_controller_1.deleteUserFromStore)(userId, email);
+        yield (0, dealer_routes_1.purgeDealerAndUserData)(userId || '', email, true);
+        yield (0, dealer_routes_1.clearCustomerWishlist)(email);
+        return res.json({ success: true, message: `Account (${email}) terminated permanently.` });
+    }
+    catch (err) {
+        return res.status(500).json({ success: false, message: err.message || 'Error terminating account' });
     }
 }));
 exports.default = router;

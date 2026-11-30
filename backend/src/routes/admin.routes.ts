@@ -8,9 +8,13 @@ import {
   memoryBookings, 
   saveStoreToDisk,
   refreshMarketplace,
+  clearCustomerWishlist,
+  purgeDealerAndUserData,
   InMemoryDealer,
   InMemoryBooking
 } from './dealer.routes';
+import { deleteUserFromStore } from '../controllers/auth.controller';
+import { getAdminPoolingMembers, terminatePoolingAccountByEmail } from './pooling.routes';
 
 const router = Router();
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
@@ -699,6 +703,47 @@ router.get('/vehicles', async (req: Request, res: Response) => {
     return res.json({ success: true, vehicles });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Error fetching vehicles' });
+  }
+});
+
+/**
+ * GET /api/admin/pooling
+ * View verified pooling members & their submitted ID proofs (no approval step)
+ */
+router.get('/pooling', async (_req: Request, res: Response) => {
+  try {
+    const members = await getAdminPoolingMembers();
+    return res.json({ success: true, members });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error fetching pooling accounts' });
+  }
+});
+
+/**
+ * POST /api/admin/pooling/terminate
+ * Terminates a pooling user's account strictly for that specific email ID
+ */
+router.post('/pooling/terminate', async (req: Request, res: Response) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const userId = String(req.body?.userId || '').trim() || undefined;
+  const profileId = String(req.body?.profileId || '').trim() || undefined;
+
+  if (!email) {
+    return res.status(400).json({ success: false, message: 'Email address is required to terminate account.' });
+  }
+  if (email === ADMIN_EMAIL) {
+    return res.status(403).json({ success: false, message: 'Cannot terminate admin account.' });
+  }
+
+  try {
+    await terminatePoolingAccountByEmail(email, userId, profileId);
+    deleteUserFromStore(userId, email);
+    await purgeDealerAndUserData(userId || '', email, true);
+    await clearCustomerWishlist(email);
+
+    return res.json({ success: true, message: `Account (${email}) terminated permanently.` });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Error terminating account' });
   }
 });
 

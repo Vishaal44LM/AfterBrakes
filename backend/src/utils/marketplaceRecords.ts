@@ -1,7 +1,7 @@
 import { prisma } from './prisma';
 
 export const usesMarketplaceDatabase = Boolean(process.env.DATABASE_URL);
-type RecordScope = 'dealer' | 'vehicle' | 'booking' | 'pooling_profile' | 'pooling_ride' | 'pooling_booking' | 'pooling_chat' | `wishlist:${string}`;
+type RecordScope = 'dealer' | 'vehicle' | 'booking' | 'pooling_profile' | 'pooling_ride' | 'pooling_booking' | 'pooling_chat' | 'pooling_blocked' | `wishlist:${string}`;
 export type MarketplaceRecord = { scope: RecordScope; id: string; data: object };
 export type MarketplaceChange = { scope: RecordScope; id: string; data: object | null };
 
@@ -32,7 +32,7 @@ export async function readMarketplaceRecords() {
 
 export async function readPoolingRecords() {
   await ensureTable();
-  return prisma.$queryRaw<MarketplaceRecord[]>`SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope IN ('pooling_profile', 'pooling_ride', 'pooling_booking', 'pooling_chat')`;
+  return prisma.$queryRaw<MarketplaceRecord[]>`SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope IN ('pooling_profile', 'pooling_ride', 'pooling_booking', 'pooling_chat', 'pooling_blocked')`;
 }
 
 export async function readLegacyMarketplaceRecords(): Promise<MarketplaceRecord[]> {

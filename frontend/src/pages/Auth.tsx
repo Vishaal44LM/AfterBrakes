@@ -217,6 +217,7 @@ export default function Auth() {
       let errorMsg = 'Google Login Failed. Please try again.';
       if (urlError === 'UserNotFound') errorMsg = 'Could not find your account. Please try again.';
       if (urlError === 'TokenGenerationFailed') errorMsg = 'Authentication error. Please try again.';
+      if (urlError === 'AccountTerminated') errorMsg = 'This account has been terminated by After Brakes Admin.';
       setError(errorMsg);
     }
   }, []);

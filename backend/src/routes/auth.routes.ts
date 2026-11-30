@@ -5,6 +5,7 @@ import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
+import { ensureTerminatedEmailsLoaded, isAccountTerminated } from './pooling.routes';
 
 const router = Router();
 
@@ -63,6 +64,10 @@ router.post('/google/exchange', async (req, res) => {
 
   try {
     const user = await exchangeGooglePopupCode(code, origin);
+    await ensureTerminatedEmailsLoaded().catch(() => {});
+    if (isAccountTerminated(user.email)) {
+      return res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
+    }
     saveUserToStore(user.id, user.email, user.name ?? undefined);
     await generateAndSendOTP(user.email, user.id, true, true);
     return res.json({ email: user.email, name: user.name });
@@ -114,6 +119,10 @@ router.get(
     }
 
     try {
+      await ensureTerminatedEmailsLoaded().catch(() => {});
+      if (isAccountTerminated(user.email)) {
+        return res.redirect(`${frontendUrl}/auth?error=AccountTerminated`);
+      }
       // Save user to store for fallback lookups
       saveUserToStore(user.id, user.email, user.name);
 
@@ -145,6 +154,10 @@ router.get('/me', async (req, res) => {
     const email = decoded.email || getVerifiedEmailForUser(decoded.id);
 
     const cleanEmail = (email || '').trim().toLowerCase();
+    await ensureTerminatedEmailsLoaded().catch(() => {});
+    if (isAccountTerminated(cleanEmail)) {
+      return res.status(403).json({ message: 'This account has been terminated.' });
+    }
 
     let name: string | undefined;
     try {
