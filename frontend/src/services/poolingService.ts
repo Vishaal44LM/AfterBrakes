@@ -97,6 +97,7 @@ export interface PoolingChatThread {
   rideDate: string;
   rideTime: string;
   vehicleType: 'car' | 'bike';
+  rcNumber?: string;
   pricePerSeat: number;
   hostUserId: string;
   hostName: string;
@@ -321,7 +322,12 @@ export const bookPoolingRide = async (
   if (!data?.success || !data.booking) {
     throw new Error(data?.message || 'Could not book seat');
   }
-  return { booking: data.booking, ride: data.ride };
+  const booking = data.booking as PoolingBooking;
+  try {
+    const existing = readCachedCustomerPoolingBookings().filter(b => b.id !== booking.id);
+    localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify([booking, ...existing]));
+  } catch {}
+  return { booking, ride: data.ride };
 };
 
 export const getHostPoolingBookings = async (): Promise<PoolingBooking[]> => {

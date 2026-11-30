@@ -108,6 +108,7 @@ export interface PoolingChatThread {
   rideDate: string;
   rideTime: string;
   vehicleType: 'car' | 'bike';
+  rcNumber?: string;
   pricePerSeat: number;
   hostUserId: string;
   hostName: string;
@@ -606,11 +607,54 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
   }
 });
 
+function findConfirmedBookingForChat(
+  rideId: string,
+  passengerUserId?: string,
+  passengerEmail?: string
+): PoolingBooking | undefined {
+  return Array.from(poolingBookings.values()).find(b => {
+    if (b.rideId !== rideId || b.status !== 'CONFIRMED') return false;
+    if (!passengerUserId && !passengerEmail) return true;
+    return ownsUser(b.passengerUserId, b.passengerEmail, passengerUserId || '', passengerEmail || '');
+  });
+}
+
+function buildPoolingChatThread(
+  id: string,
+  ride: PoolingRide,
+  passengerUserId: string,
+  passengerEmail: string,
+  passengerName: string
+): PoolingChatThread {
+  return {
+    id,
+    rideId: ride.id,
+    rideFrom: ride.from,
+    rideTo: ride.to,
+    rideDate: ride.date,
+    rideTime: ride.time,
+    vehicleType: ride.vehicleType,
+    ...(ride.rcNumber ? { rcNumber: ride.rcNumber } : {}),
+    pricePerSeat: ride.pricePerSeat,
+    hostUserId: ride.hostUserId,
+    hostName: ride.hostName,
+    hostCollege: ride.collegeName,
+    passengerUserId,
+    passengerEmail,
+    passengerName,
+    messages: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 // GET /api/pooling/bookings (Host view)
-router.get('/bookings', authenticateDealerUser, (req: Request, res: Response) => {
+router.get('/bookings', authenticateDealerUser, async (req: Request, res: Response) => {
   const { userId, userEmail } = getUserContext(req);
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
+  }
+  if (poolingRides.size === 0 && poolingBookings.size === 0) {
+    await refreshPoolingStore();
   }
   const myRideIds = new Set(
     Array.from(poolingRides.values())
@@ -619,35 +663,49 @@ router.get('/bookings', authenticateDealerUser, (req: Request, res: Response) =>
   );
   const bookings = Array.from(poolingBookings.values())
     .filter(b => myRideIds.has(b.rideId) || b.hostUserId === userId)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-  return res.json({ success: true, bookings });
-});
-
-// GET /api/pooling/customer-bookings (Passenger view)
-router.get('/customer-bookings', authenticateDealerUser, (req: Request, res: Response) => {
-  const { userId, userEmail } = getUserContext(req);
-  if (!userId && !userEmail) {
-    return res.status(401).json({ success: false, message: 'Sign in required.' });
-  }
-  const bookings = Array.from(poolingBookings.values())
-    .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
     .map(b => {
-      if (b.hostUpiId) return b;
+      if (b.rcNumber) return b;
       const ride = poolingRides.get(b.rideId);
-      const hp = findPoolingProfile(b.hostUserId, ride?.hostEmail || '');
-      return hp?.upiId ? { ...b, hostUpiId: hp.upiId } : b;
+      return ride?.rcNumber ? { ...b, rcNumber: ride.rcNumber } : b;
     })
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return res.json({ success: true, bookings });
 });
 
-// GET /api/pooling/chats (All chat threads for current user — host or passenger)
-router.get('/chats', authenticateDealerUser, (req: Request, res: Response) => {
+// GET /api/pooling/customer-bookings (Passenger view)
+router.get('/customer-bookings', authenticateDealerUser, async (req: Request, res: Response) => {
   const { userId, userEmail } = getUserContext(req);
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
+  }
+  if (poolingRides.size === 0 && poolingBookings.size === 0) {
+    await refreshPoolingStore();
+  }
+  const bookings = Array.from(poolingBookings.values())
+    .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
+    .map(b => {
+      const ride = poolingRides.get(b.rideId);
+      const hp = !b.hostUpiId ? findPoolingProfile(b.hostUserId, ride?.hostEmail || '') : undefined;
+      return {
+        ...b,
+        ...(!b.hostUpiId && hp?.upiId ? { hostUpiId: hp.upiId } : {}),
+        ...(!b.rcNumber && ride?.rcNumber ? { rcNumber: ride.rcNumber } : {}),
+      };
+    })
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  return res.json({ success: true, bookings });
+});
+
+// GET /api/pooling/chats (Only booked rides for current user — host or passenger)
+router.get('/chats', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = getUserContext(req);
+  if (!userId && !userEmail) {
+    return res.status(401).json({ success: false, message: 'Sign in required.' });
+  }
+  if (poolingRides.size === 0 && poolingBookings.size === 0) {
+    await refreshPoolingStore();
   }
 
   const threads = Array.from(poolingChats.values())
@@ -655,14 +713,20 @@ router.get('/chats', authenticateDealerUser, (req: Request, res: Response) => {
       const ride = poolingRides.get(t.rideId);
       const isHost = ownsUser(t.hostUserId, ride?.hostEmail, userId, userEmail);
       const isPassenger = ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail);
-      return isHost || isPassenger;
+      if (!isHost && !isPassenger) return false;
+      return Boolean(findConfirmedBookingForChat(t.rideId, t.passengerUserId, t.passengerEmail));
+    })
+    .map(t => {
+      if (t.rcNumber) return t;
+      const ride = poolingRides.get(t.rideId);
+      return ride?.rcNumber ? { ...t, rcNumber: ride.rcNumber } : t;
     })
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
   return res.json({ success: true, threads });
 });
 
-// GET /api/pooling/chats/:rideId (Open or initialize thread for a specific ride)
+// GET /api/pooling/chats/:rideId (Open or initialize thread strictly for a confirmed booked ride)
 router.get('/chats/:rideId', authenticateDealerUser, async (req: Request, res: Response) => {
   const { userId, userEmail } = getUserContext(req);
   if (!userId && !userEmail) {
@@ -682,63 +746,51 @@ router.get('/chats/:rideId', authenticateDealerUser, async (req: Request, res: R
   const participantIdParam = String(req.query.participantId || '').trim();
 
   let thread: PoolingChatThread | undefined;
-  if (isHost && participantIdParam) {
+  if (isHost) {
+    const bookingMatch = participantIdParam
+      ? findConfirmedBookingForChat(rideId, participantIdParam, participantIdParam)
+      : findConfirmedBookingForChat(rideId);
+    if (!bookingMatch) {
+      return res.status(403).json({ success: false, message: 'Chat is only available for booked rides.' });
+    }
+    const targetPassengerId = bookingMatch.passengerUserId || participantIdParam;
     thread = Array.from(poolingChats.values()).find(
-      t => t.rideId === rideId && (t.passengerUserId === participantIdParam || t.id === participantIdParam)
+      t =>
+        t.rideId === rideId &&
+        ownsUser(t.passengerUserId, t.passengerEmail, targetPassengerId, bookingMatch.passengerEmail || '')
     );
     if (!thread) {
-      const bookingMatch = Array.from(poolingBookings.values()).find(
-        b => b.rideId === rideId && b.passengerUserId === participantIdParam
+      thread = buildPoolingChatThread(
+        `chat:${rideId}:${targetPassengerId}`,
+        ride,
+        targetPassengerId,
+        bookingMatch.passengerEmail || '',
+        bookingMatch.passengerName || 'Student'
       );
-      thread = {
-        id: `chat:${rideId}:${participantIdParam}`,
-        rideId: ride.id,
-        rideFrom: ride.from,
-        rideTo: ride.to,
-        rideDate: ride.date,
-        rideTime: ride.time,
-        vehicleType: ride.vehicleType,
-        pricePerSeat: ride.pricePerSeat,
-        hostUserId: ride.hostUserId,
-        hostName: ride.hostName,
-        hostCollege: ride.collegeName,
-        passengerUserId: participantIdParam,
-        passengerEmail: bookingMatch?.passengerEmail || '',
-        passengerName: bookingMatch?.passengerName || 'Student',
-        messages: [],
-        updatedAt: new Date().toISOString(),
-      };
       poolingChats.set(thread.id, thread);
       lastRefresh = Date.now();
       void savePoolingStore();
     }
-  } else if (isHost) {
-    thread = Array.from(poolingChats.values()).find(t => t.rideId === rideId);
   } else {
-    const passengerKey = userId || userEmail;
+    const bookingMatch = findConfirmedBookingForChat(rideId, userId, userEmail);
+    if (!bookingMatch) {
+      return res.status(403).json({ success: false, message: 'Book a seat on this ride to chat with the rider.' });
+    }
+    const passengerKey = bookingMatch.passengerUserId || userId || userEmail;
     const threadId = `chat:${rideId}:${passengerKey}`;
-    thread = poolingChats.get(threadId) || Array.from(poolingChats.values()).find(
-      t => t.rideId === rideId && ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail)
-    );
+    thread =
+      poolingChats.get(threadId) ||
+      Array.from(poolingChats.values()).find(
+        t => t.rideId === rideId && ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail)
+      );
     if (!thread) {
-      thread = {
-        id: threadId,
-        rideId: ride.id,
-        rideFrom: ride.from,
-        rideTo: ride.to,
-        rideDate: ride.date,
-        rideTime: ride.time,
-        vehicleType: ride.vehicleType,
-        pricePerSeat: ride.pricePerSeat,
-        hostUserId: ride.hostUserId,
-        hostName: ride.hostName,
-        hostCollege: ride.collegeName,
-        passengerUserId: userId || userEmail,
-        passengerEmail: userEmail,
-        passengerName: String(req.query.name || userEmail?.split('@')[0] || 'Student').trim(),
-        messages: [],
-        updatedAt: new Date().toISOString(),
-      };
+      thread = buildPoolingChatThread(
+        threadId,
+        ride,
+        passengerKey,
+        bookingMatch.passengerEmail || userEmail,
+        String(req.query.name || bookingMatch.passengerName || userEmail?.split('@')[0] || 'Student').trim()
+      );
       poolingChats.set(thread.id, thread);
       lastRefresh = Date.now();
       void savePoolingStore();
@@ -755,7 +807,11 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
   const rideId = String(req.params.rideId);
-  const ride = poolingRides.get(rideId);
+  let ride = poolingRides.get(rideId);
+  if (!ride) {
+    await refreshPoolingStore();
+    ride = poolingRides.get(rideId);
+  }
   if (!ride) {
     return res.status(404).json({ success: false, message: 'Ride not found.' });
   }
@@ -771,37 +827,61 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
   const senderName = String(req.body?.senderName || (isHost ? ride.hostName : (userEmail?.split('@')[0] || 'Student'))).trim();
 
   let thread: PoolingChatThread | undefined;
-  if (threadIdQuery && poolingChats.has(threadIdQuery)) {
-    thread = poolingChats.get(threadIdQuery);
-  } else if (isHost && participantId) {
-    thread = Array.from(poolingChats.values()).find(
-      t => t.rideId === rideId && t.passengerUserId === participantId
-    );
-  } else if (!isHost) {
-    const passengerKey = userId || userEmail;
-    const id = `chat:${rideId}:${passengerKey}`;
-    thread = poolingChats.get(id) || Array.from(poolingChats.values()).find(
-      t => t.rideId === rideId && ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail)
-    );
+  if (isHost) {
+    if (threadIdQuery && poolingChats.has(threadIdQuery)) {
+      const candidate = poolingChats.get(threadIdQuery);
+      if (
+        candidate &&
+        candidate.rideId === rideId &&
+        findConfirmedBookingForChat(rideId, candidate.passengerUserId, candidate.passengerEmail)
+      ) {
+        thread = candidate;
+      }
+    }
     if (!thread) {
-      thread = {
+      const bookingMatch = participantId
+        ? findConfirmedBookingForChat(rideId, participantId, participantId)
+        : findConfirmedBookingForChat(rideId);
+      if (!bookingMatch) {
+        return res.status(403).json({ success: false, message: 'Chat is only available for booked rides.' });
+      }
+      const targetPassengerId = bookingMatch.passengerUserId || participantId;
+      thread = Array.from(poolingChats.values()).find(
+        t =>
+          t.rideId === rideId &&
+          ownsUser(t.passengerUserId, t.passengerEmail, targetPassengerId, bookingMatch.passengerEmail || '')
+      );
+      if (!thread) {
+        thread = buildPoolingChatThread(
+          `chat:${rideId}:${targetPassengerId}`,
+          ride,
+          targetPassengerId,
+          bookingMatch.passengerEmail || '',
+          bookingMatch.passengerName || 'Student'
+        );
+      }
+    }
+  } else {
+    const bookingMatch = findConfirmedBookingForChat(rideId, userId, userEmail);
+    if (!bookingMatch) {
+      return res.status(403).json({ success: false, message: 'Book a seat on this ride to chat with the rider.' });
+    }
+    const passengerKey = bookingMatch.passengerUserId || userId || userEmail;
+    const id = `chat:${rideId}:${passengerKey}`;
+    thread =
+      (threadIdQuery && poolingChats.get(threadIdQuery)) ||
+      poolingChats.get(id) ||
+      Array.from(poolingChats.values()).find(
+        t => t.rideId === rideId && ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail)
+      );
+    if (!thread) {
+      thread = buildPoolingChatThread(
         id,
-        rideId: ride.id,
-        rideFrom: ride.from,
-        rideTo: ride.to,
-        rideDate: ride.date,
-        rideTime: ride.time,
-        vehicleType: ride.vehicleType,
-        pricePerSeat: ride.pricePerSeat,
-        hostUserId: ride.hostUserId,
-        hostName: ride.hostName,
-        hostCollege: ride.collegeName,
-        passengerUserId: userId || userEmail,
-        passengerEmail: userEmail,
-        passengerName: senderName,
-        messages: [],
-        updatedAt: new Date().toISOString(),
-      };
+        ride,
+        passengerKey,
+        bookingMatch.passengerEmail || userEmail,
+        senderName
+      );
     }
   }
 

@@ -572,20 +572,13 @@ export default function Explore() {
                       {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => openRideModal(ride)}
                         className="py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
                       >
                         Map
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/chat?rideId=${encodeURIComponent(ride.id)}`)}
-                        className="py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
-                      >
-                        Chat
                       </button>
                       <button
                         type="button"

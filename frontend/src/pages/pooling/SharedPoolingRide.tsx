@@ -7,6 +7,7 @@ import { findAreas } from '../../services/areaSearch';
 import {
   bookPoolingRide,
   getPoolingRideById,
+  readCachedCustomerPoolingBookings,
   setExploreMode,
   type PoolingRide,
 } from '../../services/poolingService';
@@ -231,27 +232,49 @@ export default function SharedPoolingRide() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                type="button"
-                onClick={handleChat}
-                className="py-3.5 rounded-2xl bg-[#111111] hover:bg-[#19191E] border border-gray-700 text-white text-sm font-bold transition-colors"
-              >
-                Chat Host
-              </button>
-              <button
-                type="button"
-                disabled={ride.availableSeats <= 0}
-                onClick={() => requireAuthOrRun(() => {
-                  setSeatCount(1);
-                  setBookingError('');
-                  setShowBookModal(true);
-                })}
-                className="py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
-              >
-                {ride.availableSeats > 0 ? 'Book Seat' : 'Full'}
-              </button>
-            </div>
+            {(() => {
+              const hasBookedRide = readCachedCustomerPoolingBookings().some(
+                b => b.rideId === ride.id && b.status === 'CONFIRMED'
+              );
+              return hasBookedRide ? (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleChat}
+                    className="py-3.5 rounded-2xl bg-[#111111] hover:bg-[#19191E] border border-gray-700 text-white text-sm font-bold transition-colors"
+                  >
+                    Chat Host
+                  </button>
+                  <button
+                    type="button"
+                    disabled={ride.availableSeats <= 0}
+                    onClick={() => requireAuthOrRun(() => {
+                      setSeatCount(1);
+                      setBookingError('');
+                      setShowBookModal(true);
+                    })}
+                    className="py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
+                  >
+                    {ride.availableSeats > 0 ? 'Book Seat' : 'Full'}
+                  </button>
+                </div>
+              ) : (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    disabled={ride.availableSeats <= 0}
+                    onClick={() => requireAuthOrRun(() => {
+                      setSeatCount(1);
+                      setBookingError('');
+                      setShowBookModal(true);
+                    })}
+                    className="w-full py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
+                  >
+                    {ride.availableSeats > 0 ? 'Book Seat' : 'Full'}
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>
