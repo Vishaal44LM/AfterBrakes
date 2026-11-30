@@ -73,6 +73,9 @@ export interface PoolingBooking {
   time: string;
   collegeName: string;
   vehicleType: 'car' | 'bike';
+  pickupLocation?: string;
+  pickupLat?: number;
+  pickupLng?: number;
   status: 'CONFIRMED' | 'CANCELLED';
   createdAt: string;
 }
@@ -498,6 +501,9 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
   const seatsRequested = Math.max(1, Math.min(6, Number(req.body?.seats || 1)));
   const passengerName = String(req.body?.passengerName || userEmail?.split('@')[0] || 'Student').trim();
   const passengerPhone = String(req.body?.passengerPhone || '').trim();
+  const pickupLocation = String(req.body?.pickupLocation || '').trim();
+  const pickupLat = Number.isFinite(Number(req.body?.pickupLat)) ? Number(req.body?.pickupLat) : undefined;
+  const pickupLng = Number.isFinite(Number(req.body?.pickupLng)) ? Number(req.body?.pickupLng) : undefined;
   const bookingId = `pbook-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const bookingReference = `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 
@@ -536,6 +542,9 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       time: currentRide.time,
       collegeName: currentRide.collegeName,
       vehicleType: currentRide.vehicleType,
+      ...(pickupLocation ? { pickupLocation } : {}),
+      ...(pickupLat !== undefined ? { pickupLat } : {}),
+      ...(pickupLng !== undefined ? { pickupLng } : {}),
       status: 'CONFIRMED',
       createdAt: new Date().toISOString(),
     };

@@ -6,6 +6,8 @@ import FilterModal from '../../components/explore/FilterModal';
 import DealerCard from '../../components/explore/DealerCard';
 import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
+import PoolingRouteMap, { type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
+import { findAreas } from '../../services/areaSearch';
 import type { Car } from '../../components/explore/CarCard';
 import type { Dealer } from '../../services/exploreService';
 import { searchDealers } from '../../services/exploreService';
@@ -86,9 +88,41 @@ export default function Explore() {
   const [poolError, setPoolError] = useState(false);
   const [hasSearchedPooling, setHasSearchedPooling] = useState(() => sessionStorage.getItem('explore_hasSearchedPooling') === 'true');
   const [bookingRide, setBookingRide] = useState<PoolingRide | null>(null);
+  const [routeFromPin, setRouteFromPin] = useState<MapPinPoint | null>(null);
+  const [routeToPin, setRouteToPin] = useState<MapPinPoint | null>(null);
+  const [passengerPickup, setPassengerPickup] = useState<MapPinPoint | null>(null);
   const [seatCount, setSeatCount] = useState(1);
   const [bookingSeatLoading, setBookingSeatLoading] = useState(false);
   const [bookingSeatError, setBookingSeatError] = useState('');
+
+  const openRideModal = (ride: PoolingRide) => {
+    setBookingRide(ride);
+    setSeatCount(1);
+    setBookingSeatError('');
+    setPassengerPickup(null);
+
+    const hasFrom = Number.isFinite(ride.fromLat) && Number.isFinite(ride.fromLng);
+    const hasTo = Number.isFinite(ride.toLat) && Number.isFinite(ride.toLng);
+    const initialFrom = hasFrom ? { lat: ride.fromLat!, lng: ride.fromLng!, address: compactPlaceLabel(ride.from) } : null;
+    const initialTo = hasTo ? { lat: ride.toLat!, lng: ride.toLng!, address: compactPlaceLabel(ride.to) } : null;
+    setRouteFromPin(initialFrom);
+    setRouteToPin(initialTo);
+
+    if (!initialFrom || !initialTo) {
+      void (async () => {
+        const [fRes, tRes] = await Promise.all([
+          !initialFrom ? findAreas(ride.from).catch(() => []) : Promise.resolve([]),
+          !initialTo ? findAreas(ride.to).catch(() => []) : Promise.resolve([]),
+        ]);
+        if (!initialFrom && fRes[0]) {
+          setRouteFromPin({ lat: fRes[0].lat, lng: fRes[0].lng, address: compactPlaceLabel(ride.from) });
+        }
+        if (!initialTo && tRes[0]) {
+          setRouteToPin({ lat: tRes[0].lat, lng: tRes[0].lng, address: compactPlaceLabel(ride.to) });
+        }
+      })();
+    }
+  };
 
   // Synchronize vehicleType from sessionStorage/localStorage when modals change
   useEffect(() => {
@@ -197,7 +231,17 @@ export default function Explore() {
     setBookingSeatLoading(true);
     setBookingSeatError('');
     try {
-      const { ride: updatedRide } = await bookPoolingRide(bookingRide.id, seatCount);
+      const { ride: updatedRide } = await bookPoolingRide(
+        bookingRide.id,
+        seatCount,
+        passengerPickup
+          ? {
+              location: passengerPickup.address || 'Pinned along route',
+              lat: passengerPickup.lat,
+              lng: passengerPickup.lng,
+            }
+          : undefined
+      );
       setPoolRides(prev => prev.map(r => (r.id === updatedRide.id ? updatedRide : r)).filter(r => r.availableSeats > 0));
       setBookingRide(null);
       navigate('/bookings');
@@ -296,19 +340,18 @@ export default function Explore() {
         >
           <div className="max-w-md mx-auto w-full space-y-2 sm:space-y-0">
             {searchMode === 'pooling' ? (
-              /* Pooling Header Pill — NO filters button near search bar */
+              /* Compact Pooling Header Pill — NO filters button near search bar */
               <div className="flex items-center justify-center">
                 <button
                   onClick={openSearch}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-12 min-w-0 max-w-full cursor-pointer"
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-3.5 py-1.5 flex items-center justify-between gap-2.5 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-11 min-w-0 max-w-sm w-full cursor-pointer"
                 >
-                  <Calendar size={17} className="text-white shrink-0" />
-                  <span className="text-gray-200 font-semibold text-xs sm:text-sm truncate">
+                  <span className="text-white font-semibold text-xs truncate">
                     {poolFrom && poolTo ? `${compactPlaceLabel(poolFrom)} → ${compactPlaceLabel(poolTo)}` : 'Search Pooling'}
                   </span>
                   {poolDate && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2B5CE0] text-white shrink-0">
-                      {formatDateDDMMYYYY(poolDate)}
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shrink-0">
+                      {formatShortPoolDate(poolDate)}
                     </span>
                   )}
                 </button>
@@ -318,33 +361,27 @@ export default function Explore() {
               <div className="flex justify-center">
                 <button 
                   onClick={openSearch}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-8 py-3 flex items-center justify-center gap-3 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-14 min-w-[200px] cursor-pointer group"
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-6 py-2.5 flex items-center justify-center gap-2.5 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-11 min-w-[170px] cursor-pointer group"
                 >
-                  <Search size={22} className="text-white shrink-0" />
-                  <span className="text-gray-200 font-semibold text-base tracking-wide">
+                  <Search size={18} className="text-white shrink-0" />
+                  <span className="text-gray-200 font-semibold text-sm tracking-wide">
                     Search
                   </span>
                 </button>
               </div>
             ) : (
-              /* Header Bar: Date/Time Pill & Filters Button centered */
-              <div className="flex items-center justify-center gap-2.5">
-                {/* Separate Card for Date & Time */}
+              /* Compact Header Bar: Date/Time Pill & Filters Button centered */
+              <div className="flex items-center justify-center gap-2">
                 <button 
                   onClick={openSearch}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-12 min-w-0 group cursor-pointer"
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-3.5 py-1.5 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-11 min-w-0 max-w-[310px] group cursor-pointer"
                 >
-                  <Calendar size={17} className="text-white shrink-0" />
-                  <span className="text-gray-200 font-semibold text-xs sm:text-sm truncate">
-                    {formatDateDisplay()}
+                  <Calendar size={15} className="text-white shrink-0" />
+                  <span className="text-gray-200 font-semibold text-xs truncate">
+                    {compactPlaceLabel(location)} &bull; {formatDateDisplay()} {formatTimeDisplay()}
                   </span>
-                  {formatTimeDisplay() && (
-                    <span className="text-white font-medium text-xs whitespace-nowrap shrink-0">
-                      {formatTimeDisplay()}
-                    </span>
-                  )}
                   {startDate && endDate && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1E1E1E] text-gray-300 border border-gray-700 shrink-0 ml-1">
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1E1E1E] text-gray-300 border border-gray-700 shrink-0">
                       {getDaysCount()}d
                     </span>
                   )}
@@ -356,10 +393,10 @@ export default function Explore() {
                     (e.currentTarget as HTMLButtonElement).blur();
                     setIsFilterOpen(true);
                   }}
-                  className="w-11 h-11 flex items-center justify-center text-gray-300 hover:text-white transition-all active:scale-[0.98] shrink-0 cursor-pointer"
+                  className="w-10 h-10 flex items-center justify-center text-gray-300 hover:text-white transition-all active:scale-[0.98] shrink-0 cursor-pointer"
                   aria-label="Filters"
                 >
-                  <SlidersHorizontal size={20} />
+                  <SlidersHorizontal size={18} />
                 </button>
               </div>
             )}
@@ -519,19 +556,22 @@ export default function Explore() {
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
+                          onClick={() => openRideModal(ride)}
+                          className="px-3 py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
+                        >
+                          Map
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => navigate(`/chat?rideId=${encodeURIComponent(ride.id)}`)}
-                          className="px-3.5 py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
+                          className="px-3 py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
                         >
                           Chat
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setSeatCount(1);
-                            setBookingSeatError('');
-                            setBookingRide(ride);
-                          }}
-                          className="px-4 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white transition-colors"
+                          onClick={() => openRideModal(ride)}
+                          className="px-3.5 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white transition-colors"
                         >
                           Book
                         </button>
@@ -643,25 +683,58 @@ export default function Explore() {
           onClick={() => setBookingRide(null)}
         >
           <div
-            className="w-full max-w-md bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-lg font-bold text-white">Confirm Pooling Seat</h3>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {bookingRide.from} → {bookingRide.to} &bull; {formatDateDDMMYYYY(bookingRide.date)} &bull; {bookingRide.time}
+              <div className="min-w-0">
+                <h3 className="text-lg font-bold text-white">Route &amp; Seat Booking</h3>
+                <p className="text-xs text-gray-400 mt-0.5 truncate">
+                  {compactPlaceLabel(bookingRide.from)} → {compactPlaceLabel(bookingRide.to)} &bull; {formatShortPoolDate(bookingRide.date)} &bull; {bookingRide.time}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setBookingRide(null)}
-                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300"
+                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 shrink-0"
               >
                 Close
               </button>
             </div>
+
+            {routeFromPin && routeToPin && (
+              <div className="space-y-2">
+                <PoolingRouteMap
+                  mode="passenger"
+                  fromPoint={routeFromPin}
+                  toPoint={routeToPin}
+                  passengerPoint={passengerPickup}
+                  onChangePassengerPoint={(pt) => setPassengerPickup(pt)}
+                  fromLabel={compactPlaceLabel(bookingRide.from)}
+                  toLabel={compactPlaceLabel(bookingRide.to)}
+                  heightClass="h-48"
+                />
+                {passengerPickup ? (
+                  <div className="flex items-center justify-between bg-[#111111] border border-gray-800 rounded-xl px-3 py-2 text-xs">
+                    <span className="text-gray-300 truncate">
+                      Pickup: <span className="text-white font-semibold">{passengerPickup.address || 'Pinned on route'}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPassengerPickup(null)}
+                      className="text-[11px] font-semibold text-gray-400 hover:text-white ml-2 shrink-0"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-gray-400 px-0.5">
+                    Tap anywhere along the route between From and To to mark your pickup point.
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between">
               <div>

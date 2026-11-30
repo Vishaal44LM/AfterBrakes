@@ -292,10 +292,10 @@ export default function SearchModal({
           </button>
         </div>
 
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4 sm:space-y-6 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        <div className="p-3.5 sm:p-4 overflow-y-auto flex-1 space-y-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {/* What? — Centered Slide Toggle: Rentals (left) vs Pooling (right) */}
-          <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
-            <h2 className="text-[22px] font-bold text-white mb-3 text-center">What?</h2>
+          <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
+            <h2 className="text-lg font-bold text-white mb-2.5 text-center">What?</h2>
             <div
               role="group"
               aria-label="Choose Rentals or Pooling"
@@ -355,9 +355,9 @@ export default function SearchModal({
           {searchMode === 'rentals' ? (
             <>
               {/* Which? - Vehicle Type Selection (Car and Bike images) */}
-              <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
-                <h2 className="text-[22px] font-bold text-white mb-3">Which?</h2>
-                <div className="grid grid-cols-2 gap-3.5">
+              <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
+                <h2 className="text-lg font-bold text-white mb-2.5">Which?</h2>
+                <div className="grid grid-cols-2 gap-3">
                   {/* Cars Option */}
                   <button
                     type="button"
@@ -366,7 +366,7 @@ export default function SearchModal({
                       localStorage.setItem('ab_search_vehicle_type', 'cars');
                       sessionStorage.setItem('explore_vehicle_type', 'cars');
                     }}
-                    className={`h-24 sm:h-28 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center overflow-hidden group ${
+                    className={`h-20 sm:h-24 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center overflow-hidden group ${
                       vehicleType === 'cars'
                         ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
                         : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
@@ -390,7 +390,7 @@ export default function SearchModal({
                       localStorage.setItem('ab_search_vehicle_type', 'bikes');
                       sessionStorage.setItem('explore_vehicle_type', 'bikes');
                     }}
-                    className={`h-24 sm:h-28 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
+                    className={`h-20 sm:h-24 py-2 px-3 rounded-2xl border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center group ${
                       vehicleType === 'bikes'
                         ? 'bg-[#2B5CE0] border-transparent text-white shadow-md shadow-black/40'
                         : 'bg-[#1C1C1C] border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-[#222222]'
@@ -415,8 +415,8 @@ export default function SearchModal({
               </div>
 
               {/* Where? (Rentals) */}
-              <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
-                <h2 className="text-[22px] font-bold text-white mb-3">Where?</h2>
+              <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
+                <h2 className="text-lg font-bold text-white mb-2.5">Where?</h2>
                 <div className="relative">
                   <input
                     type="text"
@@ -492,41 +492,56 @@ export default function SearchModal({
               </div>
             </>
           ) : (
-            /* Where? (Pooling — From + Nearby location with From, and To) */
-            <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700 space-y-3">
-              <h2 className="text-[22px] font-bold text-white">Where?</h2>
+            /* Where? (Pooling — From with compact Nearby button, To, and Students Only tag) */
+            <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-white">Where?</h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white text-[10px] font-bold uppercase tracking-wider">
+                  Students Only
+                </span>
+              </div>
 
-              {/* From Input */}
+              {/* From Input + Compact Nearby Pill */}
               <div className="relative">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">
-                  From
-                </label>
-                <input
-                  type="text"
-                  placeholder="From pickup address or college"
-                  value={fromLocation}
-                  onChange={e => {
-                    locationRevision.current++;
-                    setIsLocatingFrom(false);
-                    setFromLocation(e.target.value);
-                    setFromArea(null);
-                    setPoolSuggestions([]);
-                    setPoolSuggestionError(false);
-                    setActivePoolField('from');
-                  }}
-                  onFocus={() => setActivePoolField('from')}
-                  className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
-                />
+                <div className="flex items-center gap-2 bg-[#1A1A1A] border border-gray-700 focus-within:border-[#2b5ce0] rounded-2xl px-3.5 py-2 transition-colors">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 shrink-0 w-9">
+                    From
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="Pickup or college"
+                    value={fromLocation}
+                    onChange={e => {
+                      locationRevision.current++;
+                      setIsLocatingFrom(false);
+                      setFromLocation(e.target.value);
+                      setFromArea(null);
+                      setPoolSuggestions([]);
+                      setPoolSuggestionError(false);
+                      setActivePoolField('from');
+                    }}
+                    onFocus={() => setActivePoolField('from')}
+                    className="w-full bg-transparent text-sm text-white placeholder-gray-500 focus:outline-none font-medium"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleNearbyFrom}
+                    disabled={isLocatingFrom}
+                    className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#234ec0] text-white text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
+                  >
+                    {isLocatingFrom ? '…' : 'Nearby'}
+                  </button>
+                </div>
 
                 {activePoolField === 'from' && fromLocation.trim().length >= 3 && fromArea?.name !== fromLocation && (
-                  <div className="absolute z-20 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                  <div className="absolute z-20 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-44 overflow-y-auto">
                     {isSearchingPool ? (
-                      <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
-                        <div className="w-4 h-4 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
+                      <div className="px-4 py-2.5 text-xs text-gray-400 flex items-center gap-2">
+                        <div className="w-3.5 h-3.5 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
                         Searching areas...
                       </div>
                     ) : poolSuggestionError ? (
-                      <div className="px-4 py-3 text-sm text-gray-400">Suggestions unavailable.</div>
+                      <div className="px-4 py-2.5 text-xs text-gray-400">Suggestions unavailable.</div>
                     ) : poolSuggestions.length > 0 ? (
                       poolSuggestions.map(city => (
                         <button
@@ -537,69 +552,49 @@ export default function SearchModal({
                             setFromArea(city);
                             setActivePoolField(null);
                           }}
-                          className="w-full text-left px-4 py-3 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-sm font-medium text-gray-200"
+                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-xs font-medium text-gray-200"
                         >
                           {city.name}
                         </button>
                       ))
                     ) : (
-                      <div className="px-4 py-3 text-sm text-gray-400">No matching areas found</div>
+                      <div className="px-4 py-2.5 text-xs text-gray-400">No matching areas found</div>
                     )}
                   </div>
                 )}
               </div>
 
-              {/* Nearby Location paired with From */}
-              <div>
-                <button
-                  type="button"
-                  onClick={handleNearbyFrom}
-                  disabled={isLocatingFrom}
-                  className="flex items-center gap-3.5 w-full p-2 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
-                >
-                  <div className="w-10 h-10 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-black/40">
-                    {isLocatingFrom ? (
-                      <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <Navigation size={18} className="text-white" strokeWidth={2.2} />
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">Nearby location</h3>
-                    <p className="text-xs text-gray-400">{isLocatingFrom ? 'Locating your device...' : 'Use current location for From'}</p>
-                  </div>
-                </button>
-              </div>
-
               {/* To Input */}
               <div className="relative">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">
-                  To
-                </label>
-                <input
-                  type="text"
-                  placeholder="To destination or college"
-                  value={toLocation}
-                  onChange={e => {
-                    setToLocation(e.target.value);
-                    setToArea(null);
-                    setPoolSuggestions([]);
-                    setPoolSuggestionError(false);
-                    setActivePoolField('to');
-                  }}
-                  onFocus={() => setActivePoolField('to')}
-                  className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
-                />
+                <div className="flex items-center gap-2 bg-[#1A1A1A] border border-gray-700 focus-within:border-[#2b5ce0] rounded-2xl px-3.5 py-2 transition-colors">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 shrink-0 w-9">
+                    To
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="Destination or college"
+                    value={toLocation}
+                    onChange={e => {
+                      setToLocation(e.target.value);
+                      setToArea(null);
+                      setPoolSuggestions([]);
+                      setPoolSuggestionError(false);
+                      setActivePoolField('to');
+                    }}
+                    onFocus={() => setActivePoolField('to')}
+                    className="w-full bg-transparent text-sm text-white placeholder-gray-500 focus:outline-none font-medium"
+                  />
+                </div>
 
                 {activePoolField === 'to' && toLocation.trim().length >= 3 && toArea?.name !== toLocation && (
-                  <div className="absolute z-20 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                  <div className="absolute z-20 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-44 overflow-y-auto">
                     {isSearchingPool ? (
-                      <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
-                        <div className="w-4 h-4 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
+                      <div className="px-4 py-2.5 text-xs text-gray-400 flex items-center gap-2">
+                        <div className="w-3.5 h-3.5 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
                         Searching areas...
                       </div>
                     ) : poolSuggestionError ? (
-                      <div className="px-4 py-3 text-sm text-gray-400">Suggestions unavailable.</div>
+                      <div className="px-4 py-2.5 text-xs text-gray-400">Suggestions unavailable.</div>
                     ) : poolSuggestions.length > 0 ? (
                       poolSuggestions.map(city => (
                         <button
@@ -610,13 +605,13 @@ export default function SearchModal({
                             setToArea(city);
                             setActivePoolField(null);
                           }}
-                          className="w-full text-left px-4 py-3 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-sm font-medium text-gray-200"
+                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-xs font-medium text-gray-200"
                         >
                           {city.name}
                         </button>
                       ))
                     ) : (
-                      <div className="px-4 py-3 text-sm text-gray-400">No matching areas found</div>
+                      <div className="px-4 py-2.5 text-xs text-gray-400">No matching areas found</div>
                     )}
                   </div>
                 )}
@@ -625,9 +620,9 @@ export default function SearchModal({
           )}
 
           {/* When? Card */}
-          <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
-            <div className="flex justify-between items-center mb-3">
-              <h2 className="text-[22px] font-bold text-white">When?</h2>
+          <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
+            <div className="flex justify-between items-center mb-2.5">
+              <h2 className="text-lg font-bold text-white">When?</h2>
               {(searchMode === 'pooling' ? poolDate : startDate) && (
                 <button
                   type="button"

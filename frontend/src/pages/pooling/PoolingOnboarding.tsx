@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import PhoneInput from '../../components/common/PhoneInput';
+import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import { uploadMediaToSupabase } from '../../utils/storageService';
@@ -48,9 +49,10 @@ export default function PoolingOnboarding() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const isAddRideMode = searchParams.get('mode') === 'addRide' || searchParams.get('step') === '2';
+  const isAccountDetailsMode = searchParams.get('mode') === 'account';
 
   const cachedProfile = readCachedPoolingProfile();
-  const [step, setStep] = useState<1 | 2>(() => (isAddRideMode ? 2 : 1));
+  const [step, setStep] = useState<1 | 2>(() => (isAddRideMode && !isAccountDetailsMode ? 2 : 1));
   const [errorMessage, setErrorMessage] = useState('');
   const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -81,11 +83,13 @@ export default function PoolingOnboarding() {
   const [vehicleType, setVehicleType] = useState<'car' | 'bike'>('car');
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
-  const [pricePerSeat, setPricePerSeat] = useState<number>(100);
+  const [tripTotal, setTripTotal] = useState<number>(200);
   const [showFareModal, setShowFareModal] = useState(false);
-  const [draftPerSeat, setDraftPerSeat] = useState<string>('100');
+  const [draftTripTotal, setDraftTripTotal] = useState<string>('200');
   const [seats, setSeats] = useState<number>(2);
-  const tripTotal = pricePerSeat * seats;
+  const [mapPinTarget, setMapPinTarget] = useState<'from' | 'to'>('from');
+  const resolvedSeats = vehicleType === 'bike' ? 1 : Math.max(1, Math.min(6, seats));
+  const pricePerSeat = Math.max(1, Math.round(tripTotal / resolvedSeats));
   const dateInputRef = useRef<HTMLInputElement>(null);
 
   // Slide to create ride state (Pointer capture + GPU translate3d)
@@ -260,7 +264,11 @@ export default function PoolingOnboarding() {
         upiId: upiId.trim(),
         name: userName,
       });
-      setStep(2);
+      if (isAccountDetailsMode) {
+        navigate('/pooling/dashboard?tab=profile', { replace: true });
+      } else {
+        setStep(2);
+      }
     } catch (err: any) {
       setErrorMessage(err?.response?.data?.message || err?.message || 'Failed to save verification');
     } finally {
@@ -295,14 +303,14 @@ export default function PoolingOnboarding() {
   };
 
   const openFareModal = () => {
-    setDraftPerSeat(String(pricePerSeat));
+    setDraftTripTotal(String(tripTotal));
     setShowFareModal(true);
   };
 
   const handleSaveFareModal = () => {
-    const parsedPerSeat = parseInt(draftPerSeat, 10);
-    if (Number.isFinite(parsedPerSeat) && parsedPerSeat > 0) {
-      setPricePerSeat(parsedPerSeat);
+    const parsedTotal = parseInt(draftTripTotal, 10);
+    if (Number.isFinite(parsedTotal) && parsedTotal > 0) {
+      setTripTotal(parsedTotal);
     }
     setShowFareModal(false);
   };
@@ -435,7 +443,15 @@ export default function PoolingOnboarding() {
       >
         <button
           type="button"
-          onClick={() => navigate(isAddRideMode ? '/pooling/dashboard?tab=listings' : '/profile')}
+          onClick={() =>
+            navigate(
+              isAccountDetailsMode
+                ? '/pooling/dashboard?tab=profile'
+                : isAddRideMode
+                ? '/pooling/dashboard?tab=listings'
+                : '/profile'
+            )
+          }
           className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] active:scale-95 text-xs font-semibold text-white transition-all shadow-sm"
         >
           Exit
@@ -454,11 +470,17 @@ export default function PoolingOnboarding() {
           <div className="flex flex-col gap-4 animate-in fade-in">
             <div className="space-y-1">
               <h1 className="text-2xl font-bold text-white tracking-tight">
-                Set up your <AfterBrakesWordmark className="ml-0.5" /> Pooling
+                {isAccountDetailsMode ? (
+                  'Account Details'
+                ) : (
+                  <>Set up your <AfterBrakesWordmark className="ml-0.5" /> Pooling</>
+                )}
               </h1>
-              <p className="text-sm font-semibold text-gray-200 pt-0.5">
-                Complete your Verification
-              </p>
+              {!isAccountDetailsMode && (
+                <p className="text-sm font-semibold text-gray-200 pt-0.5">
+                  Complete your Verification
+                </p>
+              )}
             </div>
 
             {/* 1) Phone Number & 2) College Name */}
@@ -749,11 +771,15 @@ export default function PoolingOnboarding() {
                   <input
                     type="text"
                     value={fromLocation}
-                    onFocus={() => setActiveField('from')}
+                    onFocus={() => {
+                      setActiveField('from');
+                      setMapPinTarget('from');
+                    }}
                     onChange={(e) => {
                       setFromLocation(e.target.value);
                       setFromArea(null);
                       setActiveField('from');
+                      setMapPinTarget('from');
                     }}
                     placeholder="Pickup location"
                     className="w-full bg-transparent text-sm text-white placeholder-gray-500 font-medium focus:outline-none py-1"
@@ -778,11 +804,15 @@ export default function PoolingOnboarding() {
                   <input
                     type="text"
                     value={toLocation}
-                    onFocus={() => setActiveField('to')}
+                    onFocus={() => {
+                      setActiveField('to');
+                      setMapPinTarget('to');
+                    }}
                     onChange={(e) => {
                       setToLocation(e.target.value);
                       setToArea(null);
                       setActiveField('to');
+                      setMapPinTarget('to');
                     }}
                     placeholder="Destination"
                     className="w-full bg-transparent text-sm text-white placeholder-gray-500 font-medium focus:outline-none py-1"
@@ -897,6 +927,24 @@ export default function PoolingOnboarding() {
               </div>
             </div>
 
+            {/* Compact Pin Map for exact From / To */}
+            <PoolingRouteMap
+              mode="host"
+              fromPoint={fromArea ? { lat: fromArea.lat, lng: fromArea.lng, address: fromLocation } : null}
+              toPoint={toArea ? { lat: toArea.lat, lng: toArea.lng, address: toLocation } : null}
+              activeHostTarget={mapPinTarget}
+              onSelectHostTarget={setMapPinTarget}
+              onChangeFromPoint={(pt) => {
+                setFromArea({ name: pt.address || fromLocation || 'Pinned Pickup', lat: pt.lat, lng: pt.lng });
+                if (pt.address) setFromLocation(pt.address);
+              }}
+              onChangeToPoint={(pt) => {
+                setToArea({ name: pt.address || toLocation || 'Pinned Destination', lat: pt.lat, lng: pt.lng });
+                if (pt.address) setToLocation(pt.address);
+              }}
+              heightClass="h-44"
+            />
+
             {/* Card 2: Per seat & Trip total */}
             <button
               type="button"
@@ -926,7 +974,7 @@ export default function PoolingOnboarding() {
 
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-gray-400">
-                  Per-seat fare &bull; {seats} seats
+                  Split equally &bull; {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'}
                 </span>
                 <span className="font-bold text-[#60A5FA] uppercase tracking-wider">
                   Tap to Edit
@@ -1031,30 +1079,32 @@ export default function PoolingOnboarding() {
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h3 className="text-base font-bold text-white">Edit Fare</h3>
-              <p className="text-[11px] text-gray-400 mt-0.5">{seats} seats offered</p>
+              <h3 className="text-base font-bold text-white">Edit Trip Fare</h3>
+              <p className="text-[11px] text-gray-400 mt-0.5">
+                Divided equally across {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'}
+              </p>
             </div>
 
             <div className="space-y-3">
               <div>
                 <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
-                  Per seat (₹)
+                  Trip total (₹)
                 </label>
                 <input
                   type="number"
                   min="1"
                   autoFocus
                   inputMode="numeric"
-                  value={draftPerSeat}
-                  onChange={(e) => setDraftPerSeat(e.target.value)}
+                  value={draftTripTotal}
+                  onChange={(e) => setDraftTripTotal(e.target.value)}
                   className="w-full bg-[#1C1C22] border border-gray-700 focus:border-[#2B5CE0] rounded-xl px-3 py-2.5 text-lg font-bold text-white font-mono focus:outline-none"
                 />
               </div>
 
               <div className="flex items-center justify-between bg-[#1A1A20] border border-gray-800 rounded-xl px-3.5 py-2.5 text-xs">
-                <span className="text-gray-400 font-medium">Trip total ({seats} {seats === 1 ? 'seat' : 'seats'})</span>
+                <span className="text-gray-400 font-medium">Per seat cost</span>
                 <span className="text-sm font-extrabold text-white">
-                  ₹{((Math.max(0, parseInt(draftPerSeat, 10) || 0)) * seats).toLocaleString('en-IN')}
+                  ₹{Math.max(1, Math.round((Math.max(1, parseInt(draftTripTotal, 10) || 0)) / resolvedSeats)).toLocaleString('en-IN')} / seat
                 </span>
               </div>
             </div>
@@ -1079,21 +1129,23 @@ export default function PoolingOnboarding() {
         </div>
       )}
 
-      {/* Bottom Next Action Bar for Step 1 */}
+      {/* Bottom Next/Save Action Bar for Step 1 */}
       {step === 1 && (
         <div
           className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111]/95 backdrop-blur-md border-t border-gray-800 px-5 pt-3 shadow-2xl"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
         >
           <div className="max-w-md mx-auto flex flex-col gap-2.5">
-            <div className="flex gap-1.5 w-full">
-              <div className="h-1 flex-1 rounded-full bg-white" />
-              <div className="h-1 flex-1 rounded-full bg-gray-800" />
-            </div>
+            {!isAccountDetailsMode && (
+              <div className="flex gap-1.5 w-full">
+                <div className="h-1 flex-1 rounded-full bg-white" />
+                <div className="h-1 flex-1 rounded-full bg-gray-800" />
+              </div>
+            )}
             <div className="flex items-center justify-between pt-1">
               <button
                 type="button"
-                onClick={() => navigate('/profile')}
+                onClick={() => navigate(isAccountDetailsMode ? '/pooling/dashboard?tab=profile' : '/profile')}
                 className="text-sm font-semibold text-gray-300 hover:text-white underline cursor-pointer"
               >
                 Back
@@ -1104,7 +1156,7 @@ export default function PoolingOnboarding() {
                 onClick={() => void handleStep1Next()}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >
-                {isSubmitting ? 'Saving...' : 'Next'}
+                {isSubmitting ? 'Saving...' : isAccountDetailsMode ? 'Save' : 'Next'}
               </button>
             </div>
           </div>

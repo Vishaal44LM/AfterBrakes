@@ -323,6 +323,9 @@ export default function PoolingDashboard() {
                     <div>
                       <p className="text-sm font-bold text-white">{b.from} → {b.to}</p>
                       <p className="text-gray-400 mt-0.5">{formatDateDDMMYYYY(b.date)} &bull; {b.time}</p>
+                      {b.pickupLocation && (
+                        <p className="text-[#60A5FA] mt-1 font-medium">Pickup pin: {b.pickupLocation}</p>
+                      )}
                     </div>
                     <div className="flex items-center justify-between pt-2 border-t border-gray-800/80">
                       <div>
@@ -406,7 +409,7 @@ export default function PoolingDashboard() {
 
               <button
                 type="button"
-                onClick={() => navigate('/pooling/onboard')}
+                onClick={() => navigate('/pooling/onboard?mode=account')}
                 className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
               >
                 <span className="text-sm font-semibold text-white">Account Details</span>

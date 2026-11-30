@@ -379,7 +379,7 @@ router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, functio
 }));
 // POST /api/pooling/rides/:id/book
 router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in to book a pooling seat.' });
@@ -388,6 +388,9 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
     const seatsRequested = Math.max(1, Math.min(6, Number(((_a = req.body) === null || _a === void 0 ? void 0 : _a.seats) || 1)));
     const passengerName = String(((_b = req.body) === null || _b === void 0 ? void 0 : _b.passengerName) || (userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student').trim();
     const passengerPhone = String(((_c = req.body) === null || _c === void 0 ? void 0 : _c.passengerPhone) || '').trim();
+    const pickupLocation = String(((_d = req.body) === null || _d === void 0 ? void 0 : _d.pickupLocation) || '').trim();
+    const pickupLat = Number.isFinite(Number((_e = req.body) === null || _e === void 0 ? void 0 : _e.pickupLat)) ? Number((_f = req.body) === null || _f === void 0 ? void 0 : _f.pickupLat) : undefined;
+    const pickupLng = Number.isFinite(Number((_g = req.body) === null || _g === void 0 ? void 0 : _g.pickupLng)) ? Number((_h = req.body) === null || _h === void 0 ? void 0 : _h.pickupLng) : undefined;
     const bookingId = `pbook-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const bookingReference = `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     const decide = (currentRide) => {
@@ -401,29 +404,7 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
             return { error: `Only ${currentRide.availableSeats} seat(s) left on this ride.` };
         }
         const updatedRide = Object.assign(Object.assign({}, currentRide), { availableSeats: currentRide.availableSeats - seatsRequested, updatedAt: new Date().toISOString() });
-        const booking = {
-            id: bookingId,
-            bookingReference,
-            rideId: currentRide.id,
-            hostUserId: currentRide.hostUserId,
-            hostName: currentRide.hostName,
-            hostPhone: currentRide.hostPhone,
-            passengerUserId: userId || userEmail,
-            passengerName,
-            passengerEmail: userEmail,
-            passengerPhone,
-            seatsBooked: seatsRequested,
-            pricePerSeat: currentRide.pricePerSeat,
-            totalAmount: seatsRequested * currentRide.pricePerSeat,
-            from: currentRide.from,
-            to: currentRide.to,
-            date: currentRide.date,
-            time: currentRide.time,
-            collegeName: currentRide.collegeName,
-            vehicleType: currentRide.vehicleType,
-            status: 'CONFIRMED',
-            createdAt: new Date().toISOString(),
-        };
+        const booking = Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: currentRide.hostPhone, passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail, passengerPhone, seatsBooked: seatsRequested, pricePerSeat: currentRide.pricePerSeat, totalAmount: seatsRequested * currentRide.pricePerSeat, from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }, (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
         return { ride: updatedRide, booking };
     };
     try {
