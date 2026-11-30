@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import AfterBrakesWordmark from '../common/AfterBrakesWordmark';
 import type { PoolingRide } from '../../services/poolingService';
 
 interface RideShareModalProps {
@@ -114,10 +115,7 @@ export default function RideShareModal({ ride, onClose }: RideShareModalProps) {
                 <div className="w-6 h-6 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
               </div>
             )}
-            <span className="font-tillana font-bold text-lg text-[#111827] mt-2 inline-flex items-baseline">
-              <span>After</span>
-              <span className="ml-[3.5px]">Brakes</span>
-            </span>
+            <AfterBrakesWordmark className="!text-[#111827] text-lg mt-2" />
           </div>
 
           {/* Perforated Ticket Divider */}

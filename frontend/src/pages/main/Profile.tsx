@@ -380,7 +380,7 @@ export default function Profile() {
             >
               <div>
                 <span className="text-sm font-semibold text-white block">
-                  Pooling Dashboard
+                  Offer Pool
                 </span>
                 <span className="text-[11px] text-gray-400">Post &amp; manage your pooled rides</span>
               </div>

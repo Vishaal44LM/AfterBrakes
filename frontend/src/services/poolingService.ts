@@ -228,6 +228,16 @@ export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
   return data?.success === true;
 };
 
+export function readCachedAvailableRides(): PoolingRide[] {
+  try {
+    const raw = localStorage.getItem('ab_pooling_available_rides');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export const searchPoolingRides = async (params: {
   from?: string;
   to?: string;
@@ -242,7 +252,13 @@ export const searchPoolingRides = async (params: {
     signal,
     timeout: 12000,
   });
-  return Array.isArray(data?.rides) ? data.rides : [];
+  const rides = Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : [];
+  if (!params.from && !params.to && !params.date) {
+    try {
+      localStorage.setItem('ab_pooling_available_rides', JSON.stringify(rides));
+    } catch {}
+  }
+  return rides;
 };
 
 export const getPoolingRideById = async (rideId: string): Promise<PoolingRide | null> => {

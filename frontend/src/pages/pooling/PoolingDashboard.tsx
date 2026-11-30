@@ -8,6 +8,7 @@ import {
   getPoolingProfile,
   readCachedHostBookings,
   readCachedMyRides,
+  setExploreMode,
   type PoolingBooking,
   type PoolingProfile,
   type PoolingRide,
@@ -252,6 +253,16 @@ export default function PoolingDashboard() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            setShareRide(ride);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[11px] font-bold transition-colors shrink-0"
+                        >
+                          Share
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setRideToDelete(ride);
                           }}
                           className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-red-500/15 text-gray-300 hover:text-red-400 border border-gray-800 transition-colors shrink-0"
@@ -381,13 +392,13 @@ export default function PoolingDashboard() {
             <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md">
               <button
                 type="button"
-                onClick={() => navigate('/explore')}
+                onClick={() => {
+                  setExploreMode('pooling');
+                  navigate('/explore');
+                }}
                 className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
               >
-                <div>
-                  <span className="text-sm font-semibold text-white block">Switch to Customer Explore</span>
-                  <span className="text-[11px] text-gray-500">Find rentals or pool rides</span>
-                </div>
+                <span className="text-sm font-semibold text-white">Find Pool</span>
                 <span className="text-xs text-gray-400">→</span>
               </button>
 
@@ -398,7 +409,7 @@ export default function PoolingDashboard() {
                 onClick={() => navigate('/pooling/onboard')}
                 className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
               >
-                <span className="text-sm font-semibold text-white">Edit Student Verification</span>
+                <span className="text-sm font-semibold text-white">Account Details</span>
                 <span className="text-xs text-gray-500">→</span>
               </button>
 
@@ -409,7 +420,10 @@ export default function PoolingDashboard() {
                 onClick={() => navigate('/legal')}
                 className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
               >
-                <span className="text-sm font-semibold text-white">Legal</span>
+                <div>
+                  <span className="text-sm font-semibold text-white block">Legal</span>
+                  <span className="text-[11px] text-gray-500">Terms &amp; Privacy Policy</span>
+                </div>
                 <span className="text-xs text-gray-500">→</span>
               </button>
 

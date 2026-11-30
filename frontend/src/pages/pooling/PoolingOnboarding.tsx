@@ -82,11 +82,10 @@ export default function PoolingOnboarding() {
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
   const [pricePerSeat, setPricePerSeat] = useState<number>(100);
-  const [tripTotal, setTripTotal] = useState<number>(200);
   const [showFareModal, setShowFareModal] = useState(false);
   const [draftPerSeat, setDraftPerSeat] = useState<string>('100');
-  const [draftTripTotal, setDraftTripTotal] = useState<string>('200');
   const [seats, setSeats] = useState<number>(2);
+  const tripTotal = pricePerSeat * seats;
   const dateInputRef = useRef<HTMLInputElement>(null);
 
   // Slide to create ride state (Pointer capture + GPU translate3d)
@@ -297,7 +296,6 @@ export default function PoolingOnboarding() {
 
   const openFareModal = () => {
     setDraftPerSeat(String(pricePerSeat));
-    setDraftTripTotal(String(tripTotal));
     setShowFareModal(true);
   };
 
@@ -306,17 +304,11 @@ export default function PoolingOnboarding() {
     if (Number.isFinite(parsedPerSeat) && parsedPerSeat > 0) {
       setPricePerSeat(parsedPerSeat);
     }
-    const parsedTotal = parseInt(draftTripTotal, 10);
-    if (Number.isFinite(parsedTotal) && parsedTotal > 0) {
-      setTripTotal(parsedTotal);
-    }
     setShowFareModal(false);
   };
 
   const handleSeatsChange = (nextSeats: number) => {
-    const clamped = Math.max(2, Math.min(6, nextSeats));
-    setSeats(clamped);
-    setTripTotal(pricePerSeat * clamped);
+    setSeats(Math.max(1, Math.min(6, nextSeats)));
   };
 
   const handleSubmitRide = async () => {
@@ -361,7 +353,7 @@ export default function PoolingOnboarding() {
         date: rideDate,
         time: rideTime,
         vehicleType,
-        totalSeats: Math.max(2, Math.min(6, seats)),
+        totalSeats: Math.max(1, Math.min(6, seats)),
         pricePerSeat,
       });
       navigate('/pooling/dashboard?tab=listings', { replace: true });
@@ -870,15 +862,28 @@ export default function PoolingOnboarding() {
                   </label>
                 </div>
 
-                <select
-                  value={rideTime}
-                  onChange={(e) => setRideTime(e.target.value)}
-                  className="bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#2B5CE0]"
-                >
-                  {DEFAULT_TIME_OPTIONS.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
+                <div className="relative shrink-0">
+                  <select
+                    value={rideTime}
+                    onChange={(e) => setRideTime(e.target.value)}
+                    className="appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
+                  >
+                    {DEFAULT_TIME_OPTIONS.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                  <svg
+                    className="w-3.5 h-3.5 text-white pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </div>
               </div>
             </div>
 
@@ -919,17 +924,17 @@ export default function PoolingOnboarding() {
               </div>
             </button>
 
-            {/* Card 3: Total seats (2 up to 6) */}
+            {/* Card 3: Total seats (1 up to 6) */}
             <div className="space-y-2">
               <div className="flex items-baseline gap-1.5 px-1">
                 <span className="text-sm font-bold text-white">Total seats</span>
-                <span className="text-xs text-gray-400">(2 to 6 seats offered)</span>
+                <span className="text-xs text-gray-400">(1 to 6 seats offered)</span>
               </div>
 
               <div className="bg-[#111111] border border-gray-800 rounded-2xl px-4 py-3 flex items-center justify-between">
                 <button
                   type="button"
-                  disabled={seats <= 2}
+                  disabled={seats <= 1}
                   onClick={() => handleSeatsChange(seats - 1)}
                   className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
                   aria-label="Decrease seats"
@@ -939,7 +944,9 @@ export default function PoolingOnboarding() {
 
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-2xl font-extrabold text-white">{seats}</span>
-                  <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Seats</span>
+                  <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">
+                    {seats === 1 ? 'Seat' : 'Seats'}
+                  </span>
                 </div>
 
                 <button
@@ -1016,7 +1023,7 @@ export default function PoolingOnboarding() {
               <p className="text-[11px] text-gray-400 mt-0.5">{seats} seats offered</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div>
                 <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
                   Per seat (₹)
@@ -1024,25 +1031,19 @@ export default function PoolingOnboarding() {
                 <input
                   type="number"
                   min="1"
+                  autoFocus
                   inputMode="numeric"
                   value={draftPerSeat}
                   onChange={(e) => setDraftPerSeat(e.target.value)}
-                  className="w-full bg-[#1C1C22] border border-gray-700 focus:border-[#2B5CE0] rounded-xl px-3 py-2 text-base font-bold text-white font-mono focus:outline-none"
+                  className="w-full bg-[#1C1C22] border border-gray-700 focus:border-[#2B5CE0] rounded-xl px-3 py-2.5 text-lg font-bold text-white font-mono focus:outline-none"
                 />
               </div>
 
-              <div>
-                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
-                  Trip total (₹)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  inputMode="numeric"
-                  value={draftTripTotal}
-                  onChange={(e) => setDraftTripTotal(e.target.value)}
-                  className="w-full bg-[#1C1C22] border border-gray-700 focus:border-[#2B5CE0] rounded-xl px-3 py-2 text-base font-bold text-white font-mono focus:outline-none"
-                />
+              <div className="flex items-center justify-between bg-[#1A1A20] border border-gray-800 rounded-xl px-3.5 py-2.5 text-xs">
+                <span className="text-gray-400 font-medium">Trip total ({seats} {seats === 1 ? 'seat' : 'seats'})</span>
+                <span className="text-sm font-extrabold text-white">
+                  ₹{((Math.max(0, parseInt(draftPerSeat, 10) || 0)) * seats).toLocaleString('en-IN')}
+                </span>
               </div>
             </div>
 

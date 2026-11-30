@@ -20,6 +20,22 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 import heroArtwork from '../../../public/assets/explore-truck.webp?inline';
 
+function compactPlaceLabel(place: string): string {
+  const parts = String(place || '')
+    .split(',')
+    .map(p => p.trim())
+    .filter(p => p && !/^\d{6}$/.test(p) && p.toLowerCase() !== 'india');
+  if (parts.length === 0) return place;
+  return parts.slice(0, 2).join(', ');
+}
+
+function formatShortPoolDate(isoDate: string): string {
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
 const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
 
 // Keep the current tab's catalog available across route changes.
@@ -288,7 +304,7 @@ export default function Explore() {
                 >
                   <Calendar size={17} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-xs sm:text-sm truncate">
-                    {poolFrom && poolTo ? `${poolFrom} → ${poolTo}` : 'Search Pooling'}
+                    {poolFrom && poolTo ? `${compactPlaceLabel(poolFrom)} → ${compactPlaceLabel(poolTo)}` : 'Search Pooling'}
                   </span>
                   {poolDate && (
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2B5CE0] text-white shrink-0">
@@ -417,14 +433,9 @@ export default function Explore() {
           </div>
         ) : searchMode === 'pooling' ? (
           <div className="space-y-4">
-            <div className="mb-2">
-              <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">
-                Student Pooling Rides
-              </span>
-              <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
-                {poolFrom} → {poolTo}
-              </h2>
-            </div>
+            <h2 className="text-base sm:text-lg font-bold text-white leading-snug truncate">
+              {compactPlaceLabel(poolFrom)} → {compactPlaceLabel(poolTo)}
+            </h2>
 
             {poolError && (
               <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-gray-700 px-3 py-2 text-sm text-gray-300">
@@ -445,41 +456,64 @@ export default function Explore() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-3.5">
+              <div className="grid grid-cols-1 gap-3.5">
                 {poolRides.map((ride) => (
-                  <div key={ride.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase">
-                            {ride.vehicleType === 'bike' ? 'Bike' : 'Car'}
-                          </span>
-                          <span className="text-[11px] font-semibold text-gray-300 truncate">
-                            {ride.collegeName}
-                          </span>
+                  <div
+                    key={ride.id}
+                    className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 hover:border-gray-700 transition-colors shadow-sm space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      {/* Crisp route timeline matching rental/ride aesthetic */}
+                      <div className="min-w-0 flex-1 flex items-start gap-2.5">
+                        <div className="flex flex-col items-center pt-1.5 shrink-0">
+                          <span className="w-2 h-2 rounded-full bg-white" />
+                          <div className="h-4 border-l-2 border-dashed border-gray-600 my-1" />
+                          <svg
+                            className="w-3 h-3 text-gray-200"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2.2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <polygon points="3 11 22 2 13 21 11 13 3 11" />
+                          </svg>
                         </div>
-                        <h3 className="text-sm sm:text-base font-bold text-white mt-1.5 leading-snug">
-                          {ride.from} → {ride.to}
-                        </h3>
-                        <p className="text-xs text-gray-400 mt-1">
-                          Rider: <span className="text-white font-semibold">{ride.hostName}</span> &bull; {formatDateDDMMYYYY(ride.date)} &bull; {ride.time}
-                        </p>
+                        <div className="min-w-0 flex-1 space-y-2.5">
+                          <p className="text-[15px] font-bold text-white truncate">
+                            {compactPlaceLabel(ride.from)}
+                          </p>
+                          <p className="text-[15px] font-bold text-white truncate">
+                            {compactPlaceLabel(ride.to)}
+                          </p>
+                        </div>
                       </div>
+
+                      {/* Price & time */}
                       <div className="text-right shrink-0">
-                        <span className="text-lg font-extrabold text-white block">₹{ride.pricePerSeat}</span>
-                        <span className="text-[10px] text-gray-400">per seat</span>
+                        <span className="text-lg font-extrabold text-white block leading-tight">
+                          ₹{ride.pricePerSeat}
+                        </span>
+                        <span className="text-[11px] text-gray-400 block">per seat</span>
+                        <span className="text-[11px] font-semibold text-gray-300 mt-1 block">
+                          {ride.time}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-2.5 border-t border-gray-800/80 gap-2">
-                      <span className="text-xs font-semibold text-emerald-400">
-                        {ride.availableSeats} {ride.availableSeats === 1 ? 'seat' : 'seats'} left
-                      </span>
-                      <div className="flex items-center gap-2">
+                    <div className="h-px bg-gray-800/80" />
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 text-xs text-gray-400 truncate">
+                        <span className="text-white font-semibold">{ride.hostName}</span>
+                        {' '}• {formatShortPoolDate(ride.date)} • {ride.availableSeats} {ride.availableSeats === 1 ? 'seat' : 'seats'} left
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => navigate(`/chat?rideId=${encodeURIComponent(ride.id)}`)}
-                          className="px-4 py-2 rounded-xl bg-[#1C1C22] hover:bg-[#25252C] border border-gray-700 text-xs font-bold text-white transition-colors"
+                          className="px-3.5 py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
                         >
                           Chat
                         </button>
@@ -492,7 +526,7 @@ export default function Explore() {
                           }}
                           className="px-4 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white transition-colors"
                         >
-                          Book Seat
+                          Book
                         </button>
                       </div>
                     </div>

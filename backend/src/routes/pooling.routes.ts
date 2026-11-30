@@ -367,8 +367,8 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     return res.status(400).json({ success: false, message: 'Past dates cannot be selected for a ride.' });
   }
   const seatsNum = Number(totalSeats);
-  if (!Number.isFinite(seatsNum) || seatsNum < 2 || seatsNum > 6) {
-    return res.status(400).json({ success: false, message: 'Seats offered must be between 2 and 6.' });
+  if (!Number.isFinite(seatsNum) || seatsNum < 1 || seatsNum > 6) {
+    return res.status(400).json({ success: false, message: 'Seats offered must be between 1 and 6.' });
   }
   const fareNum = Number(pricePerSeat);
   if (!Number.isFinite(fareNum) || fareNum <= 0) {
@@ -427,7 +427,10 @@ router.delete('/rides/:id', authenticateDealerUser, async (req: Request, res: Re
 });
 
 // GET /api/pooling/rides/search
-router.get('/rides/search', (req: Request, res: Response) => {
+router.get('/rides/search', async (req: Request, res: Response) => {
+  if (poolingRides.size === 0) {
+    await refreshPoolingStore();
+  }
   const {
     from = '',
     to = '',
@@ -446,7 +449,8 @@ router.get('/rides/search', (req: Request, res: Response) => {
   const parsedToLat = toLat !== undefined ? Number(toLat) : undefined;
   const parsedToLng = toLng !== undefined ? Number(toLng) : undefined;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const nowLocal = new Date();
+  const today = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
 
   const rides = Array.from(poolingRides.values())
     .filter(ride => {
@@ -609,7 +613,11 @@ router.get('/chats/:rideId', authenticateDealerUser, async (req: Request, res: R
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
   const rideId = String(req.params.rideId);
-  const ride = poolingRides.get(rideId);
+  let ride = poolingRides.get(rideId);
+  if (!ride) {
+    await refreshPoolingStore();
+    ride = poolingRides.get(rideId);
+  }
   if (!ride) {
     return res.status(404).json({ success: false, message: 'Ride not found.' });
   }
@@ -622,6 +630,32 @@ router.get('/chats/:rideId', authenticateDealerUser, async (req: Request, res: R
     thread = Array.from(poolingChats.values()).find(
       t => t.rideId === rideId && (t.passengerUserId === participantIdParam || t.id === participantIdParam)
     );
+    if (!thread) {
+      const bookingMatch = Array.from(poolingBookings.values()).find(
+        b => b.rideId === rideId && b.passengerUserId === participantIdParam
+      );
+      thread = {
+        id: `chat:${rideId}:${participantIdParam}`,
+        rideId: ride.id,
+        rideFrom: ride.from,
+        rideTo: ride.to,
+        rideDate: ride.date,
+        rideTime: ride.time,
+        vehicleType: ride.vehicleType,
+        pricePerSeat: ride.pricePerSeat,
+        hostUserId: ride.hostUserId,
+        hostName: ride.hostName,
+        hostCollege: ride.collegeName,
+        passengerUserId: participantIdParam,
+        passengerEmail: bookingMatch?.passengerEmail || '',
+        passengerName: bookingMatch?.passengerName || 'Student',
+        messages: [],
+        updatedAt: new Date().toISOString(),
+      };
+      poolingChats.set(thread.id, thread);
+      lastRefresh = Date.now();
+      void savePoolingStore();
+    }
   } else if (isHost) {
     thread = Array.from(poolingChats.values()).find(t => t.rideId === rideId);
   } else {
@@ -650,7 +684,8 @@ router.get('/chats/:rideId', authenticateDealerUser, async (req: Request, res: R
         updatedAt: new Date().toISOString(),
       };
       poolingChats.set(thread.id, thread);
-      await savePoolingStore();
+      lastRefresh = Date.now();
+      void savePoolingStore();
     }
   }
 

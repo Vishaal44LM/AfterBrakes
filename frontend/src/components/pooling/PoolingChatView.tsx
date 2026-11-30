@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import {
   getPoolingChats,
   openPoolingChatThread,
+  readCachedAvailableRides,
   readCachedChats,
   searchPoolingRides,
   sendPoolingChatMessage,
@@ -17,32 +17,69 @@ interface PoolingChatViewProps {
   initialParticipantId?: string;
 }
 
+function compactPlace(place: string): string {
+  const parts = String(place || '')
+    .split(',')
+    .map(p => p.trim())
+    .filter(p => p && !/^\d{6}$/.test(p) && p.toLowerCase() !== 'india');
+  return parts.length > 0 ? parts.slice(0, 2).join(', ') : place;
+}
+
 export default function PoolingChatView({
   mode,
   initialRideId,
   initialParticipantId,
 }: PoolingChatViewProps) {
-  const [threads, setThreads] = useState<PoolingChatThread[]>(() => readCachedChats());
-  const [availableRides, setAvailableRides] = useState<PoolingRide[]>([]);
-  const [activeThread, setActiveThread] = useState<PoolingChatThread | null>(null);
-  const [loading, setLoading] = useState(() => readCachedChats().length === 0);
+  const cachedThreads = readCachedChats();
+  const cachedRides = mode === 'customer' ? readCachedAvailableRides() : [];
+
+  const [threads, setThreads] = useState<PoolingChatThread[]>(cachedThreads);
+  const [availableRides, setAvailableRides] = useState<PoolingRide[]>(cachedRides);
+  const [activeThread, setActiveThread] = useState<PoolingChatThread | null>(() => {
+    if (!initialRideId) return null;
+    return (
+      cachedThreads.find(
+        t => t.rideId === initialRideId && (!initialParticipantId || t.passengerUserId === initialParticipantId)
+      ) || null
+    );
+  });
+  const [viewTab, setViewTab] = useState<'chats' | 'rides'>(() =>
+    mode === 'customer' && cachedThreads.length === 0 ? 'rides' : 'chats'
+  );
+  const [rideSearch, setRideSearch] = useState('');
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
-  const [showRidePicker, setShowRidePicker] = useState(false);
+  const [openingRideId, setOpeningRideId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const activeThreadRef = useRef<PoolingChatThread | null>(activeThread);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const loadData = async (silent = false) => {
-    if (!silent) setLoading(true);
+  useEffect(() => {
+    activeThreadRef.current = activeThread;
+  }, [activeThread]);
+
+  const currentUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || '{}');
+    } catch {
+      return {};
+    }
+  })();
+
+  const syncData = async () => {
     try {
       const [loadedThreads, rides] = await Promise.all([
-        getPoolingChats(),
-        mode === 'customer' ? searchPoolingRides({}).catch(() => []) : Promise.resolve([]),
+        getPoolingChats().catch(() => readCachedChats()),
+        mode === 'customer' ? searchPoolingRides({}).catch(() => readCachedAvailableRides()) : Promise.resolve([]),
       ]);
       setThreads(loadedThreads);
       if (mode === 'customer') setAvailableRides(rides);
 
-      if (initialRideId && !activeThread) {
+      const currentActive = activeThreadRef.current;
+      if (currentActive) {
+        const refreshed = loadedThreads.find(t => t.id === currentActive.id);
+        if (refreshed) setActiveThread(refreshed);
+      } else if (initialRideId) {
         const matched = loadedThreads.find(
           t => t.rideId === initialRideId && (!initialParticipantId || t.passengerUserId === initialParticipantId)
         );
@@ -55,22 +92,17 @@ export default function PoolingChatView({
             setThreads(prev => [opened, ...prev.filter(t => t.id !== opened.id)]);
           }
         }
-      } else if (activeThread) {
-        const refreshed = loadedThreads.find(t => t.id === activeThread.id);
-        if (refreshed) setActiveThread(refreshed);
       }
     } catch {
-      if (!silent) setError('Could not load conversations.');
-    } finally {
-      if (!silent) setLoading(false);
+      // Keep cached conversations rendered without blocking
     }
   };
 
   useEffect(() => {
-    void loadData(false);
+    void syncData();
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void loadData(true);
+        void syncData();
       }
     }, 3500);
     return () => clearInterval(interval);
@@ -80,17 +112,60 @@ export default function PoolingChatView({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeThread?.messages.length]);
 
-  const handleSelectRide = async (rideId: string) => {
+  const isOwnRide = (ride: PoolingRide) => {
+    const uid = currentUser?.id ? String(currentUser.id) : '';
+    const uemail = currentUser?.email ? String(currentUser.email).toLowerCase() : '';
+    return Boolean(
+      (uid && ride.hostUserId && ride.hostUserId === uid) ||
+      (uemail && ride.hostEmail && ride.hostEmail.toLowerCase() === uemail)
+    );
+  };
+
+  const handleSelectRide = async (ride: PoolingRide) => {
     setError('');
+    const existing = threads.find(t => t.rideId === ride.id);
+    if (existing) {
+      setActiveThread(existing);
+      return;
+    }
+    if (isOwnRide(ride)) {
+      setViewTab('chats');
+      setError('This is your own ride. Classmate chats appear in My Chats.');
+      return;
+    }
+
+    const myId = currentUser?.id || currentUser?.email || 'me';
+    const optimisticThread: PoolingChatThread = {
+      id: `chat:${ride.id}:${myId}`,
+      rideId: ride.id,
+      rideFrom: ride.from,
+      rideTo: ride.to,
+      rideDate: ride.date,
+      rideTime: ride.time,
+      vehicleType: ride.vehicleType,
+      pricePerSeat: ride.pricePerSeat,
+      hostUserId: ride.hostUserId,
+      hostName: ride.hostName,
+      hostCollege: ride.collegeName,
+      passengerUserId: myId,
+      passengerEmail: currentUser?.email || '',
+      passengerName: currentUser?.name || 'Student',
+      messages: [],
+      updatedAt: new Date().toISOString(),
+    };
+
+    setActiveThread(optimisticThread);
+    setOpeningRideId(ride.id);
     try {
-      const opened = await openPoolingChatThread(rideId);
+      const opened = await openPoolingChatThread(ride.id);
       if (opened) {
         setActiveThread(opened);
         setThreads(prev => [opened, ...prev.filter(t => t.id !== opened.id)]);
-        setShowRidePicker(false);
       }
     } catch {
-      setError('Could not open chat for this ride.');
+      setError('Could not connect chat right now. You can still retry sending.');
+    } finally {
+      setOpeningRideId(null);
     }
   };
 
@@ -98,9 +173,23 @@ export default function PoolingChatView({
     e.preventDefault();
     if (!activeThread || !messageText.trim() || sending) return;
     const text = messageText.trim();
+    const optimisticMsgId = `temp-${Date.now()}`;
+    const optimisticMsg = {
+      id: optimisticMsgId,
+      senderUserId: currentUser?.id || currentUser?.email || 'me',
+      senderEmail: currentUser?.email || '',
+      senderName: currentUser?.name || 'You',
+      senderRole: mode === 'host' ? ('host' as const) : ('passenger' as const),
+      text,
+      createdAt: new Date().toISOString(),
+    };
+
     setMessageText('');
-    setSending(true);
     setError('');
+    setActiveThread(prev =>
+      prev ? { ...prev, messages: [...prev.messages, optimisticMsg], updatedAt: optimisticMsg.createdAt } : prev
+    );
+    setSending(true);
     try {
       const updated = await sendPoolingChatMessage(activeThread.rideId, text, {
         threadId: activeThread.id,
@@ -109,20 +198,11 @@ export default function PoolingChatView({
       setActiveThread(updated);
       setThreads(prev => [updated, ...prev.filter(t => t.id !== updated.id)]);
     } catch (err: any) {
-      setMessageText(text);
       setError(err?.response?.data?.message || 'Failed to send message.');
     } finally {
       setSending(false);
     }
   };
-
-  const currentUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem('user') || '{}');
-    } catch {
-      return {};
-    }
-  })();
 
   if (activeThread) {
     const peerName = mode === 'host' ? activeThread.passengerName : activeThread.hostName;
@@ -136,17 +216,12 @@ export default function PoolingChatView({
             className="w-8 h-8 rounded-full bg-[#1C1C1C] border border-gray-800 flex items-center justify-center text-white hover:bg-[#2A2A2A] shrink-0"
             aria-label="Back to chats"
           >
-            <ArrowLeft size={16} />
+            ←
           </button>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-white truncate">{peerName}</h2>
-              <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold truncate">
-                {activeThread.hostCollege}
-              </span>
-            </div>
+            <h2 className="text-sm font-bold text-white truncate">{peerName}</h2>
             <p className="text-[11px] text-gray-400 truncate mt-0.5">
-              {activeThread.rideFrom} → {activeThread.rideTo} • {formatDateDDMMYYYY(activeThread.rideDate)} • {activeThread.rideTime}
+              {compactPlace(activeThread.rideFrom)} → {compactPlace(activeThread.rideTo)} • {formatDateDDMMYYYY(activeThread.rideDate)} • {activeThread.rideTime}
             </p>
           </div>
           <span className="text-xs font-bold text-white shrink-0">₹{activeThread.pricePerSeat}</span>
@@ -158,7 +233,7 @@ export default function PoolingChatView({
             <div className="h-full flex flex-col items-center justify-center text-center px-4">
               <p className="text-xs font-semibold text-white">Start the conversation</p>
               <p className="text-[11px] text-gray-400 mt-1">
-                Coordinate pickup point &amp; timings for {activeThread.rideFrom} → {activeThread.rideTo}.
+                Ask about pickup point &amp; timings for {compactPlace(activeThread.rideFrom)} → {compactPlace(activeThread.rideTo)}.
               </p>
             </div>
           ) : (
@@ -201,60 +276,101 @@ export default function PoolingChatView({
           />
           <button
             type="submit"
-            disabled={!messageText.trim() || sending}
+            disabled={!messageText.trim() || sending || Boolean(openingRideId)}
             className="px-5 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-2xl transition-colors disabled:opacity-40 shrink-0"
           >
-            {sending ? '...' : 'Send'}
+            {sending ? '…' : 'Send'}
           </button>
         </form>
       </div>
     );
   }
 
+  const normalizedQuery = rideSearch.trim().toLowerCase();
+  const filteredRides = normalizedQuery
+    ? availableRides.filter(r =>
+        `${r.from} ${r.to} ${r.hostName} ${r.collegeName}`.toLowerCase().includes(normalizedQuery)
+      )
+    : availableRides;
+
   return (
     <div className="space-y-4">
-      <div className="w-full mb-2 flex items-center justify-between gap-2">
+      <div className="w-full flex items-center justify-between gap-2">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Pooling Chat</h1>
-        {mode === 'customer' && availableRides.length > 0 && (
+      </div>
+
+      {mode === 'customer' && (
+        <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#111111] border border-gray-800 rounded-2xl">
           <button
             type="button"
-            onClick={() => setShowRidePicker(prev => !prev)}
-            className="px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0"
+            onClick={() => setViewTab('chats')}
+            className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+              viewTab === 'chats' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
+            }`}
           >
-            {showRidePicker ? 'My Chats' : 'Select Ride'}
+            My Chats ({threads.length})
           </button>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={() => setViewTab('rides')}
+            className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+              viewTab === 'rides' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            Select Ride ({availableRides.length})
+          </button>
+        </div>
+      )}
 
       {error && <p className="text-xs text-red-400">{error}</p>}
 
-      {showRidePicker && mode === 'customer' ? (
+      {mode === 'customer' && viewTab === 'rides' ? (
         <div className="space-y-3">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block">
-            Active Student Rides
-          </span>
-          {availableRides.map(ride => (
-            <button
-              key={ride.id}
-              type="button"
-              onClick={() => void handleSelectRide(ride.id)}
-              className="w-full text-left bg-[#111111] hover:bg-[#17171B] border border-gray-800 rounded-2xl p-3.5 transition-colors space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-white truncate">
-                  {ride.from} → {ride.to}
-                </span>
-                <span className="text-xs font-bold text-[#60A5FA] shrink-0">₹{ride.pricePerSeat}/seat</span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-gray-400">
-                <span className="truncate">{ride.hostName} • {ride.collegeName}</span>
-                <span className="shrink-0">{formatDateDDMMYYYY(ride.date)} • {ride.time}</span>
-              </div>
-            </button>
-          ))}
+          <input
+            type="text"
+            value={rideSearch}
+            onChange={(e) => setRideSearch(e.target.value)}
+            placeholder="Search route, rider or college..."
+            className="w-full bg-[#111111] border border-gray-800 focus:border-[#2B5CE0] rounded-2xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none"
+          />
+
+          {filteredRides.length === 0 ? (
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-6 text-center space-y-2">
+              <p className="text-sm font-bold text-white">No active rides to chat with</p>
+              <p className="text-xs text-gray-400">Active pooled rides will appear here automatically.</p>
+            </div>
+          ) : (
+            filteredRides.map(ride => {
+              const own = isOwnRide(ride);
+              return (
+                <button
+                  key={ride.id}
+                  type="button"
+                  onClick={() => void handleSelectRide(ride)}
+                  className="w-full text-left bg-[#111111] hover:bg-[#17171B] border border-gray-800 rounded-2xl p-4 transition-colors flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm font-bold text-white truncate">
+                      {compactPlace(ride.from)} → {compactPlace(ride.to)}
+                    </p>
+                    <p className="text-xs text-gray-400 truncate">
+                      {ride.hostName} • {formatDateDDMMYYYY(ride.date)} • {ride.time}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 ${
+                      own
+                        ? 'bg-[#1C1C22] border border-gray-700 text-gray-300'
+                        : 'bg-[#2B5CE0] text-white'
+                    }`}
+                  >
+                    {own ? 'Your Ride' : 'Chat'}
+                  </span>
+                </button>
+              );
+            })
+          )}
         </div>
-      ) : loading ? (
-        <div className="py-12 text-center text-xs text-gray-400">Loading conversations…</div>
       ) : threads.length === 0 ? (
         <div className="bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center space-y-3 mt-4">
           <div className="w-12 h-12 rounded-full bg-[#1C1C1C] border border-gray-800 flex items-center justify-center mx-auto text-[#2B5CE0]">
@@ -266,15 +382,15 @@ export default function PoolingChatView({
           <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
             {mode === 'host'
               ? 'When students message you about your posted rides, their chats appear here.'
-              : 'Pick a pooling ride from Explore or tap Select Ride above to message the rider.'}
+              : 'Tap Select Ride above to message any verified rider.'}
           </p>
-          {mode === 'customer' && availableRides.length > 0 && (
+          {mode === 'customer' && (
             <button
               type="button"
-              onClick={() => setShowRidePicker(true)}
+              onClick={() => setViewTab('rides')}
               className="px-5 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors"
             >
-              Select a Ride to Chat
+              Browse Rides
             </button>
           )}
         </div>
@@ -291,18 +407,13 @@ export default function PoolingChatView({
                 className="w-full text-left bg-[#111111] hover:bg-[#17171B] border border-gray-800 rounded-2xl p-3.5 transition-colors space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-bold text-white truncate">{peerName}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-semibold truncate">
-                      {thread.hostCollege}
-                    </span>
-                  </div>
+                  <span className="text-sm font-bold text-white truncate">{peerName}</span>
                   <span className="text-[10px] text-gray-400 shrink-0">
                     {new Date(thread.updatedAt).toLocaleDateString()}
                   </span>
                 </div>
                 <p className="text-xs text-gray-300 font-medium truncate">
-                  {thread.rideFrom} → {thread.rideTo} • {formatDateDDMMYYYY(thread.rideDate)}
+                  {compactPlace(thread.rideFrom)} → {compactPlace(thread.rideTo)} • {formatDateDDMMYYYY(thread.rideDate)}
                 </p>
                 <p className="text-[11px] text-gray-500 truncate">
                   {lastMsg ? lastMsg.text : 'Tap to open chat'}

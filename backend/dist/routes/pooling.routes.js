@@ -271,8 +271,8 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
         return res.status(400).json({ success: false, message: 'Past dates cannot be selected for a ride.' });
     }
     const seatsNum = Number(totalSeats);
-    if (!Number.isFinite(seatsNum) || seatsNum < 2 || seatsNum > 6) {
-        return res.status(400).json({ success: false, message: 'Seats offered must be between 2 and 6.' });
+    if (!Number.isFinite(seatsNum) || seatsNum < 1 || seatsNum > 6) {
+        return res.status(400).json({ success: false, message: 'Seats offered must be between 1 and 6.' });
     }
     const fareNum = Number(pricePerSeat);
     if (!Number.isFinite(fareNum) || fareNum <= 0) {
@@ -325,7 +325,10 @@ router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) =
     return res.json({ success: true, message: 'Ride deleted successfully.' });
 }));
 // GET /api/pooling/rides/search
-router.get('/rides/search', (req, res) => {
+router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    if (poolingRides.size === 0) {
+        yield refreshPoolingStore();
+    }
     const { from = '', to = '', date = '', fromLat, fromLng, toLat, toLng, } = req.query;
     const qFrom = String(from).trim();
     const qTo = String(to).trim();
@@ -334,7 +337,8 @@ router.get('/rides/search', (req, res) => {
     const parsedFromLng = fromLng !== undefined ? Number(fromLng) : undefined;
     const parsedToLat = toLat !== undefined ? Number(toLat) : undefined;
     const parsedToLng = toLng !== undefined ? Number(toLng) : undefined;
-    const today = new Date().toISOString().slice(0, 10);
+    const nowLocal = new Date();
+    const today = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
     const rides = Array.from(poolingRides.values())
         .filter(ride => {
         if (ride.status !== 'ACTIVE' || ride.availableSeats <= 0)
@@ -351,7 +355,7 @@ router.get('/rides/search', (req, res) => {
     })
         .sort((a, b) => a.date.localeCompare(b.date) || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     return res.json({ success: true, rides });
-});
+}));
 // GET /api/pooling/rides/:id (Public share lookup by QR / link)
 router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const rideId = String(req.params.id || '').trim();
@@ -481,7 +485,11 @@ router.get('/chats/:rideId', dealer_routes_1.authenticateDealerUser, (req, res) 
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
     const rideId = String(req.params.rideId);
-    const ride = poolingRides.get(rideId);
+    let ride = poolingRides.get(rideId);
+    if (!ride) {
+        yield refreshPoolingStore();
+        ride = poolingRides.get(rideId);
+    }
     if (!ride) {
         return res.status(404).json({ success: false, message: 'Ride not found.' });
     }
@@ -490,6 +498,30 @@ router.get('/chats/:rideId', dealer_routes_1.authenticateDealerUser, (req, res) 
     let thread;
     if (isHost && participantIdParam) {
         thread = Array.from(poolingChats.values()).find(t => t.rideId === rideId && (t.passengerUserId === participantIdParam || t.id === participantIdParam));
+        if (!thread) {
+            const bookingMatch = Array.from(poolingBookings.values()).find(b => b.rideId === rideId && b.passengerUserId === participantIdParam);
+            thread = {
+                id: `chat:${rideId}:${participantIdParam}`,
+                rideId: ride.id,
+                rideFrom: ride.from,
+                rideTo: ride.to,
+                rideDate: ride.date,
+                rideTime: ride.time,
+                vehicleType: ride.vehicleType,
+                pricePerSeat: ride.pricePerSeat,
+                hostUserId: ride.hostUserId,
+                hostName: ride.hostName,
+                hostCollege: ride.collegeName,
+                passengerUserId: participantIdParam,
+                passengerEmail: (bookingMatch === null || bookingMatch === void 0 ? void 0 : bookingMatch.passengerEmail) || '',
+                passengerName: (bookingMatch === null || bookingMatch === void 0 ? void 0 : bookingMatch.passengerName) || 'Student',
+                messages: [],
+                updatedAt: new Date().toISOString(),
+            };
+            poolingChats.set(thread.id, thread);
+            lastRefresh = Date.now();
+            void savePoolingStore();
+        }
     }
     else if (isHost) {
         thread = Array.from(poolingChats.values()).find(t => t.rideId === rideId);
@@ -518,7 +550,8 @@ router.get('/chats/:rideId', dealer_routes_1.authenticateDealerUser, (req, res) 
                 updatedAt: new Date().toISOString(),
             };
             poolingChats.set(thread.id, thread);
-            yield savePoolingStore();
+            lastRefresh = Date.now();
+            void savePoolingStore();
         }
     }
     return res.json({ success: true, thread: thread || null });
