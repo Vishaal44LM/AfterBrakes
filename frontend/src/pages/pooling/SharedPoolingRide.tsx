@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
+import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PoolingRouteMap, { type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import { findAreas } from '../../services/areaSearch';
 import {
@@ -220,9 +221,12 @@ export default function SharedPoolingRide() {
                   <span className="text-gray-400 block">Seats Left</span>
                   <span className="text-white font-semibold">{ride.availableSeats} of {ride.totalSeats} ({ride.vehicleType})</span>
                 </div>
-                <div className="col-span-2">
-                  <span className="text-gray-400 block">Verified Student Host</span>
-                  <span className="text-white font-semibold">{ride.hostName} • {ride.collegeName}</span>
+                <div className="col-span-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-gray-400 block">Verified Student Host</span>
+                    <span className="text-white font-semibold truncate block">{ride.hostName} • {ride.collegeName}</span>
+                  </div>
+                  {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
                 </div>
               </div>
             </div>

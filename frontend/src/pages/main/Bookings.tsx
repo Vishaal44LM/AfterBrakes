@@ -232,12 +232,13 @@ export default function Bookings() {
                 </p>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-gray-800/80 text-xs">
-                <div>
-                  <span className="text-gray-400">Ref: </span>
-                  <span className="font-mono text-white font-bold">{pb.bookingReference}</span>
+              <div className="flex items-center justify-between pt-2 border-t border-gray-800/80 text-xs gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-gray-400 shrink-0">Ref:</span>
+                  <span className="font-mono text-white font-bold shrink-0">{pb.bookingReference}</span>
+                  {pb.rcNumber && <RcPlateBadge plateNumber={pb.rcNumber} size="sm" />}
                 </div>
-                <span className="text-white font-bold">₹{pb.totalAmount}</span>
+                <span className="text-white font-bold shrink-0">₹{pb.totalAmount}</span>
               </div>
 
               <div className="flex gap-2">

@@ -17,6 +17,7 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import PoolingChatView from '../../components/pooling/PoolingChatView';
 import RideShareModal from '../../components/pooling/RideShareModal';
+import RcPlateBadge from '../../components/common/RcPlateBadge';
 
 type PoolingTab = 'listings' | 'bookings' | 'chat' | 'profile';
 
@@ -188,7 +189,7 @@ export default function PoolingDashboard() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 text-xs text-gray-300 font-medium pt-0.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300 font-medium pt-0.5">
                         <svg
                           className="w-3.5 h-3.5 text-gray-400 shrink-0"
                           viewBox="0 0 24 24"
@@ -206,6 +207,7 @@ export default function PoolingDashboard() {
                         <span>{formatShortRideDate(ride.date)}</span>
                         <span className="text-gray-600">&bull;</span>
                         <span className="text-gray-400 capitalize">{ride.vehicleType}</span>
+                        {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
                       </div>
                     </div>
 
@@ -318,9 +320,12 @@ export default function PoolingDashboard() {
                   const dropUrl = getGmapsLocationUrl(b.dropLat ?? b.toLat, b.dropLng ?? b.toLng, b.dropLocation || b.to);
                   return (
                   <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-white">{b.bookingReference}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-bold text-white shrink-0">{b.bookingReference}</span>
+                        {b.rcNumber && <RcPlateBadge plateNumber={b.rcNumber} size="sm" />}
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase shrink-0">
                         {b.seatsBooked} {b.seatsBooked === 1 ? 'Seat' : 'Seats'}
                       </span>
                     </div>

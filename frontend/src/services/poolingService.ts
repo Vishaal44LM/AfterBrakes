@@ -26,6 +26,7 @@ export interface PoolingRide {
   hostPhone: string;
   collegeName: string;
   vehicleType: 'car' | 'bike';
+  rcNumber?: string;
   from: string;
   to: string;
   fromLat?: number;
@@ -63,6 +64,7 @@ export interface PoolingBooking {
   time: string;
   collegeName: string;
   vehicleType: 'car' | 'bike';
+  rcNumber?: string;
   fromLat?: number;
   fromLng?: number;
   toLat?: number;
@@ -207,6 +209,7 @@ export const createPoolingRide = async (payload: {
   date: string;
   time: string;
   vehicleType: 'car' | 'bike';
+  rcNumber: string;
   totalSeats: number;
   pricePerSeat: number;
 }): Promise<PoolingRide> => {

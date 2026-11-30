@@ -37,6 +37,7 @@ export interface PoolingRide {
   hostPhone: string;
   collegeName: string;
   vehicleType: 'car' | 'bike';
+  rcNumber?: string;
   from: string;
   to: string;
   fromLat?: number;
@@ -74,6 +75,7 @@ export interface PoolingBooking {
   time: string;
   collegeName: string;
   vehicleType: 'car' | 'bike';
+  rcNumber?: string;
   fromLat?: number;
   fromLng?: number;
   toLat?: number;
@@ -375,9 +377,13 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     return res.status(403).json({ success: false, message: 'Complete student pooling verification first.' });
   }
 
-  const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType } = req.body || {};
+  const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, rcNumber } = req.body || {};
   if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
     return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
+  }
+  const cleanRcNumber = String(rcNumber || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (cleanRcNumber.replace(/[^A-Z0-9]/g, '').length < 5) {
+    return res.status(400).json({ success: false, message: 'Please enter a valid RC plate number.' });
   }
   const cleanDate = String(date).slice(0, 10);
   const nowLocal = new Date();
@@ -409,6 +415,7 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     hostPhone: profile.phone,
     collegeName: profile.collegeName,
     vehicleType: normalizedVehicleType,
+    rcNumber: cleanRcNumber,
     from: String(from).trim(),
     to: String(to).trim(),
     fromLat: Number.isFinite(Number(fromLat)) ? Number(fromLat) : undefined,
@@ -563,6 +570,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       time: currentRide.time,
       collegeName: currentRide.collegeName,
       vehicleType: currentRide.vehicleType,
+      ...(currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {}),
       ...(currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {}),
       ...(currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {}),
       ...(currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {}),

@@ -6,6 +6,7 @@ import FilterModal from '../../components/explore/FilterModal';
 import DealerCard from '../../components/explore/DealerCard';
 import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
+import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PoolingRouteMap, { type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import { findAreas } from '../../services/areaSearch';
 import type { Car } from '../../components/explore/CarCard';
@@ -568,29 +569,31 @@ export default function Explore() {
                         <span className="text-white font-semibold">{ride.hostName}</span>
                         {' '}• <span className="capitalize">{ride.vehicleType}</span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => openRideModal(ride)}
-                          className="px-3 py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
-                        >
-                          Map
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/chat?rideId=${encodeURIComponent(ride.id)}`)}
-                          className="px-3 py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
-                        >
-                          Chat
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openRideModal(ride)}
-                          className="px-3.5 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white transition-colors"
-                        >
-                          Book
-                        </button>
-                      </div>
+                      {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openRideModal(ride)}
+                        className="py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
+                      >
+                        Map
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/chat?rideId=${encodeURIComponent(ride.id)}`)}
+                        className="py-2 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-700 text-xs font-bold text-white transition-colors"
+                      >
+                        Chat
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openRideModal(ride)}
+                        className="py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white transition-colors"
+                      >
+                        Book
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -703,11 +706,14 @@ export default function Explore() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
+              <div className="min-w-0 space-y-1.5">
                 <h3 className="text-lg font-bold text-white">Route &amp; Seat Booking</h3>
-                <p className="text-xs text-gray-400 mt-0.5 truncate">
+                <p className="text-xs text-gray-400 truncate">
                   {compactPlaceLabel(bookingRide.from)} → {compactPlaceLabel(bookingRide.to)} &bull; {formatShortPoolDate(bookingRide.date)} &bull; {bookingRide.time}
                 </p>
+                {bookingRide.rcNumber && (
+                  <RcPlateBadge plateNumber={bookingRide.rcNumber} size="sm" />
+                )}
               </div>
               <button
                 type="button"
