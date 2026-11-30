@@ -308,6 +308,10 @@ export default function PoolingOnboarding() {
   };
 
   const handleSeatsChange = (nextSeats: number) => {
+    if (vehicleType === 'bike') {
+      setSeats(1);
+      return;
+    }
     setSeats(Math.max(1, Math.min(6, nextSeats)));
   };
 
@@ -353,7 +357,7 @@ export default function PoolingOnboarding() {
         date: rideDate,
         time: rideTime,
         vehicleType,
-        totalSeats: Math.max(1, Math.min(6, seats)),
+        totalSeats: vehicleType === 'bike' ? 1 : Math.max(1, Math.min(6, seats)),
         pricePerSeat,
       });
       navigate('/pooling/dashboard?tab=listings', { replace: true });
@@ -710,7 +714,10 @@ export default function PoolingOnboarding() {
             <div className="grid grid-cols-2 gap-2 p-1 bg-[#111111] border border-gray-800 rounded-2xl">
               <button
                 type="button"
-                onClick={() => setVehicleType('car')}
+                onClick={() => {
+                  if (vehicleType === 'bike' && seats === 1) setSeats(2);
+                  setVehicleType('car');
+                }}
                 className={`py-2 rounded-xl text-xs font-bold transition-colors ${
                   vehicleType === 'car' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
                 }`}
@@ -719,7 +726,10 @@ export default function PoolingOnboarding() {
               </button>
               <button
                 type="button"
-                onClick={() => setVehicleType('bike')}
+                onClick={() => {
+                  setVehicleType('bike');
+                  setSeats(1);
+                }}
                 className={`py-2 rounded-xl text-xs font-bold transition-colors ${
                   vehicleType === 'bike' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
                 }`}
@@ -924,17 +934,19 @@ export default function PoolingOnboarding() {
               </div>
             </button>
 
-            {/* Card 3: Total seats (1 up to 6) */}
+            {/* Card 3: Total seats (1 only for Bike, 1 up to 6 for Car) */}
             <div className="space-y-2">
               <div className="flex items-baseline gap-1.5 px-1">
                 <span className="text-sm font-bold text-white">Total seats</span>
-                <span className="text-xs text-gray-400">(1 to 6 seats offered)</span>
+                <span className="text-xs text-gray-400">
+                  {vehicleType === 'bike' ? '(1 seat only for bike pooling)' : '(1 to 6 seats offered)'}
+                </span>
               </div>
 
               <div className="bg-[#111111] border border-gray-800 rounded-2xl px-4 py-3 flex items-center justify-between">
                 <button
                   type="button"
-                  disabled={seats <= 1}
+                  disabled={vehicleType === 'bike' || seats <= 1}
                   onClick={() => handleSeatsChange(seats - 1)}
                   className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
                   aria-label="Decrease seats"
@@ -943,15 +955,15 @@ export default function PoolingOnboarding() {
                 </button>
 
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-extrabold text-white">{seats}</span>
+                  <span className="text-2xl font-extrabold text-white">{vehicleType === 'bike' ? 1 : seats}</span>
                   <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">
-                    {seats === 1 ? 'Seat' : 'Seats'}
+                    {(vehicleType === 'bike' ? 1 : seats) === 1 ? 'Seat' : 'Seats'}
                   </span>
                 </div>
 
                 <button
                   type="button"
-                  disabled={seats >= 6}
+                  disabled={vehicleType === 'bike' || seats >= 6}
                   onClick={() => handleSeatsChange(seats + 1)}
                   className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
                   aria-label="Increase seats"

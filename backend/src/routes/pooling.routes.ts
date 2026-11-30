@@ -366,10 +366,15 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
   if (cleanDate < localToday) {
     return res.status(400).json({ success: false, message: 'Past dates cannot be selected for a ride.' });
   }
+  const normalizedVehicleType = vehicleType === 'bike' ? 'bike' : 'car';
   const seatsNum = Number(totalSeats);
+  if (normalizedVehicleType === 'bike' && seatsNum !== 1) {
+    return res.status(400).json({ success: false, message: 'Bike pooling supports strictly 1 seat.' });
+  }
   if (!Number.isFinite(seatsNum) || seatsNum < 1 || seatsNum > 6) {
     return res.status(400).json({ success: false, message: 'Seats offered must be between 1 and 6.' });
   }
+  const resolvedSeats = normalizedVehicleType === 'bike' ? 1 : Math.round(seatsNum);
   const fareNum = Number(pricePerSeat);
   if (!Number.isFinite(fareNum) || fareNum <= 0) {
     return res.status(400).json({ success: false, message: 'Per-seat fare must be greater than ₹0.' });
@@ -384,7 +389,7 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     hostName: profile.name || profile.collegeName || 'Student Host',
     hostPhone: profile.phone,
     collegeName: profile.collegeName,
-    vehicleType: vehicleType === 'bike' ? 'bike' : 'car',
+    vehicleType: normalizedVehicleType,
     from: String(from).trim(),
     to: String(to).trim(),
     fromLat: Number.isFinite(Number(fromLat)) ? Number(fromLat) : undefined,
@@ -393,8 +398,8 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     toLng: Number.isFinite(Number(toLng)) ? Number(toLng) : undefined,
     date: String(date).slice(0, 10),
     time: String(time).trim(),
-    totalSeats: Math.round(seatsNum),
-    availableSeats: Math.round(seatsNum),
+    totalSeats: resolvedSeats,
+    availableSeats: resolvedSeats,
     pricePerSeat: Math.round(fareNum),
     status: 'ACTIVE',
     createdAt: now,
