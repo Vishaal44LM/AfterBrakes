@@ -144,12 +144,46 @@ export const savePoolingProfile = async (payload: {
   return data.profile as PoolingProfile;
 };
 
+export function readCachedMyRides(): PoolingRide[] {
+  try {
+    const raw = localStorage.getItem('ab_my_pooling_rides');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function readCachedHostBookings(): PoolingBooking[] {
+  try {
+    const raw = localStorage.getItem('ab_host_pooling_bookings');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function readCachedChats(): PoolingChatThread[] {
+  try {
+    const raw = localStorage.getItem('ab_pooling_chats');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export const getMyPoolingRides = async (): Promise<PoolingRide[]> => {
   const { data } = await axios.get(`${API_URL}/pooling/my-rides`, {
     headers: getAuthHeaders(),
     timeout: 10000,
   });
-  return Array.isArray(data?.rides) ? data.rides : [];
+  const rides = Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : [];
+  try {
+    localStorage.setItem('ab_my_pooling_rides', JSON.stringify(rides));
+  } catch {}
+  return rides;
 };
 
 export const createPoolingRide = async (payload: {
@@ -172,7 +206,12 @@ export const createPoolingRide = async (payload: {
   if (!data?.success || !data.ride) {
     throw new Error(data?.message || 'Could not create ride');
   }
-  return data.ride as PoolingRide;
+  const ride = data.ride as PoolingRide;
+  try {
+    const existing = readCachedMyRides().filter(r => r.id !== ride.id);
+    localStorage.setItem('ab_my_pooling_rides', JSON.stringify([ride, ...existing]));
+  } catch {}
+  return ride;
 };
 
 export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
@@ -180,6 +219,12 @@ export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
     headers: getAuthHeaders(),
     timeout: 10000,
   });
+  if (data?.success) {
+    try {
+      const updated = readCachedMyRides().filter(r => r.id !== rideId);
+      localStorage.setItem('ab_my_pooling_rides', JSON.stringify(updated));
+    } catch {}
+  }
   return data?.success === true;
 };
 
@@ -226,7 +271,11 @@ export const getHostPoolingBookings = async (): Promise<PoolingBooking[]> => {
     headers: getAuthHeaders(),
     timeout: 10000,
   });
-  return Array.isArray(data?.bookings) ? data.bookings : [];
+  const bookings = Array.isArray(data?.bookings) ? (data.bookings as PoolingBooking[]) : [];
+  try {
+    localStorage.setItem('ab_host_pooling_bookings', JSON.stringify(bookings));
+  } catch {}
+  return bookings;
 };
 
 export const getCustomerPoolingBookings = async (): Promise<PoolingBooking[]> => {
@@ -242,7 +291,11 @@ export const getPoolingChats = async (): Promise<PoolingChatThread[]> => {
     headers: getAuthHeaders(),
     timeout: 10000,
   });
-  return Array.isArray(data?.threads) ? data.threads : [];
+  const threads = Array.isArray(data?.threads) ? (data.threads as PoolingChatThread[]) : [];
+  try {
+    localStorage.setItem('ab_pooling_chats', JSON.stringify(threads));
+  } catch {}
+  return threads;
 };
 
 export const openPoolingChatThread = async (rideId: string, participantId?: string): Promise<PoolingChatThread | null> => {

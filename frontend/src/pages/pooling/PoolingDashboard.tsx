@@ -6,6 +6,8 @@ import {
   getHostPoolingBookings,
   getMyPoolingRides,
   getPoolingProfile,
+  readCachedHostBookings,
+  readCachedMyRides,
   type PoolingBooking,
   type PoolingProfile,
   type PoolingRide,
@@ -14,6 +16,13 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import PoolingChatView from '../../components/pooling/PoolingChatView';
 
 type PoolingTab = 'listings' | 'bookings' | 'chat' | 'profile';
+
+function formatShortRideDate(isoDate: string): string {
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
 
 export default function PoolingDashboard() {
   const navigate = useNavigate();
@@ -32,9 +41,9 @@ export default function PoolingDashboard() {
       return null;
     }
   });
-  const [rides, setRides] = useState<PoolingRide[]>([]);
-  const [bookings, setBookings] = useState<PoolingBooking[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [rides, setRides] = useState<PoolingRide[]>(() => readCachedMyRides());
+  const [bookings, setBookings] = useState<PoolingBooking[]>(() => readCachedHostBookings());
+  const [loading, setLoading] = useState(() => readCachedMyRides().length === 0);
   const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
   const [rideToDelete, setRideToDelete] = useState<PoolingRide | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -48,7 +57,7 @@ export default function PoolingDashboard() {
   }, [searchParams]);
 
   const loadData = async () => {
-    setLoading(true);
+    if (rides.length === 0) setLoading(true);
     try {
       const [profRes, myRides, hostBookings] = await Promise.all([
         getPoolingProfile(),
@@ -125,7 +134,7 @@ export default function PoolingDashboard() {
               </button>
             </div>
 
-            {loading ? (
+            {loading && rides.length === 0 ? (
               <div className="py-12 text-center text-xs text-gray-400">Loading your rides…</div>
             ) : rides.length === 0 ? (
               <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
@@ -147,49 +156,110 @@ export default function PoolingDashboard() {
                 {rides.map((ride) => (
                   <div
                     key={ride.id}
-                    className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3"
+                    className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm flex items-stretch justify-between gap-4"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase">
-                            {ride.vehicleType === 'bike' ? 'Bike' : 'Car'}
-                          </span>
-                          <span className="text-[11px] font-semibold text-gray-400 truncate">
-                            {ride.collegeName}
+                    {/* Left: Route timeline + short date */}
+                    <div className="min-w-0 flex-1 flex flex-col justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-white shrink-0" />
+                          <span className="text-[15px] font-bold text-white truncate">
+                            {ride.from}
                           </span>
                         </div>
-                        <h3 className="text-sm sm:text-base font-bold text-white mt-1.5 leading-snug">
-                          {ride.from} → {ride.to}
-                        </h3>
-                        <p className="text-xs text-gray-400 mt-1">
-                          {formatDateDDMMYYYY(ride.date)} &bull; {ride.time}
-                        </p>
+
+                        <div className="ml-[4px] my-1 h-4 border-l-2 border-dashed border-gray-600" />
+
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <svg
+                            className="w-3.5 h-3.5 text-gray-200 shrink-0 -ml-0.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2.2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <polygon points="3 11 22 2 13 21 11 13 3 11" />
+                          </svg>
+                          <span className="text-[15px] font-bold text-white truncate">
+                            {ride.to}
+                          </span>
+                        </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setRideToDelete(ride)}
-                        className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-red-500/15 text-gray-300 hover:text-red-400 border border-gray-800 transition-colors shrink-0"
-                        title="Delete ride"
-                        aria-label="Delete ride"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="flex items-center gap-2 text-xs text-gray-300 font-medium pt-0.5">
+                        <svg
+                          className="w-3.5 h-3.5 text-gray-400 shrink-0"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                          <line x1="16" y1="2" x2="16" y2="6" />
+                          <line x1="8" y1="2" x2="8" y2="6" />
+                          <line x1="3" y1="10" x2="21" y2="10" />
+                        </svg>
+                        <span>{formatShortRideDate(ride.date)}</span>
+                        <span className="text-gray-600">&bull;</span>
+                        <span className="text-gray-400 capitalize">{ride.vehicleType}</span>
+                      </div>
                     </div>
 
-                    <div className="pt-2.5 border-t border-gray-800/80 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="text-white font-bold">₹{ride.pricePerSeat}</span>
-                        <span className="text-gray-400">/ seat</span>
-                        <span className="text-gray-600">&bull;</span>
-                        <span className="text-gray-300 font-semibold">
-                          {ride.availableSeats}/{ride.totalSeats} seats left
-                        </span>
+                    {/* Right: Time, fare pp, seats + delete */}
+                    <div className="flex flex-col items-end justify-between shrink-0 text-right">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-end gap-1.5 text-xs text-gray-200 font-medium whitespace-nowrap">
+                          <svg
+                            className="w-3.5 h-3.5 text-gray-400 shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg>
+                          <span>{ride.time}</span>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1.5 text-xs text-white font-bold whitespace-nowrap">
+                          <svg
+                            className="w-3.5 h-3.5 text-gray-400 shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
+                            <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
+                            <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
+                          </svg>
+                          <span>₹{ride.pricePerSeat} pp</span>
+                        </div>
                       </div>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                        Live
-                      </span>
+
+                      <div className="flex items-center gap-2 pt-2">
+                        <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] text-[10px] font-bold whitespace-nowrap">
+                          {ride.availableSeats}/{ride.totalSeats} seats
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setRideToDelete(ride)}
+                          className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-red-500/15 text-gray-300 hover:text-red-400 border border-gray-800 transition-colors shrink-0"
+                          title="Delete ride"
+                          aria-label="Delete ride"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}

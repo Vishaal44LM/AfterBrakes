@@ -76,7 +76,10 @@ function refreshPoolingStore() {
         refreshPromise !== null && refreshPromise !== void 0 ? refreshPromise : (refreshPromise = (() => __awaiter(this, void 0, void 0, function* () {
             yield writeQueue;
             const rev = version;
-            const records = yield (0, marketplaceRecords_1.readPoolingRecords)();
+            const records = yield Promise.race([
+                (0, marketplaceRecords_1.readPoolingRecords)(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 2500)),
+            ]);
             if (rev !== version)
                 return;
             poolingProfiles.clear();
@@ -228,7 +231,8 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
         updatedAt: now,
     };
     poolingProfiles.set(id, record);
-    yield savePoolingStore();
+    lastRefresh = Date.now();
+    void savePoolingStore();
     return res.json({
         success: true,
         message: 'Student pooling verification saved.',
@@ -294,7 +298,8 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
         updatedAt: now,
     };
     poolingRides.set(id, ride);
-    yield savePoolingStore();
+    lastRefresh = Date.now();
+    void savePoolingStore();
     return res.json({ success: true, ride });
 }));
 // DELETE /api/pooling/rides/:id
@@ -309,7 +314,8 @@ router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) =
         return res.status(404).json({ success: false, message: 'Ride not found.' });
     }
     poolingRides.delete(rideId);
-    yield savePoolingStore();
+    lastRefresh = Date.now();
+    void savePoolingStore();
     return res.json({ success: true, message: 'Ride deleted successfully.' });
 }));
 // GET /api/pooling/rides/search
@@ -562,7 +568,8 @@ router.post('/chats/:rideId/messages', dealer_routes_1.authenticateDealerUser, (
     thread.messages = [...thread.messages, msg];
     thread.updatedAt = msg.createdAt;
     poolingChats.set(thread.id, thread);
-    yield savePoolingStore();
+    lastRefresh = Date.now();
+    void savePoolingStore();
     return res.json({ success: true, message: msg, thread });
 }));
 exports.default = router;

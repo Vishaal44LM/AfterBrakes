@@ -1069,17 +1069,12 @@ export default function DealerOnboarding() {
             Exit
           </button>
 
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full bg-[#2B5CE0] text-white text-[10px] uppercase tracking-wider font-bold shadow-sm">
-              Commercial Only
-            </span>
-            <button
-              onClick={() => setShowQuestionsModal(true)}
-              className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] active:scale-95 text-xs font-semibold text-white transition-all shadow-sm"
-            >
-              Questions?
-            </button>
-          </div>
+          <button
+            onClick={() => setShowQuestionsModal(true)}
+            className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] active:scale-95 text-xs font-semibold text-white transition-all shadow-sm"
+          >
+            Questions?
+          </button>
         </div>
       )}
 

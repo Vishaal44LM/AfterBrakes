@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import {
   getPoolingChats,
   openPoolingChatThread,
+  readCachedChats,
   searchPoolingRides,
   sendPoolingChatMessage,
   type PoolingChatThread,
@@ -21,10 +22,10 @@ export default function PoolingChatView({
   initialRideId,
   initialParticipantId,
 }: PoolingChatViewProps) {
-  const [threads, setThreads] = useState<PoolingChatThread[]>([]);
+  const [threads, setThreads] = useState<PoolingChatThread[]>(() => readCachedChats());
   const [availableRides, setAvailableRides] = useState<PoolingRide[]>([]);
   const [activeThread, setActiveThread] = useState<PoolingChatThread | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => readCachedChats().length === 0);
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [showRidePicker, setShowRidePicker] = useState(false);

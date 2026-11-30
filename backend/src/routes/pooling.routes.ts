@@ -169,7 +169,10 @@ async function refreshPoolingStore() {
   refreshPromise ??= (async () => {
     await writeQueue;
     const rev = version;
-    const records = await readPoolingRecords();
+    const records = await Promise.race([
+      readPoolingRecords(),
+      new Promise<MarketplaceRecord[]>((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 2500)),
+    ]);
     if (rev !== version) return;
     poolingProfiles.clear();
     poolingRides.clear();
@@ -319,7 +322,8 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
   };
 
   poolingProfiles.set(id, record);
-  await savePoolingStore();
+  lastRefresh = Date.now();
+  void savePoolingStore();
 
   return res.json({
     success: true,
@@ -392,7 +396,8 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
   };
 
   poolingRides.set(id, ride);
-  await savePoolingStore();
+  lastRefresh = Date.now();
+  void savePoolingStore();
 
   return res.json({ success: true, ride });
 });
@@ -410,7 +415,8 @@ router.delete('/rides/:id', authenticateDealerUser, async (req: Request, res: Re
   }
 
   poolingRides.delete(rideId);
-  await savePoolingStore();
+  lastRefresh = Date.now();
+  void savePoolingStore();
   return res.json({ success: true, message: 'Ride deleted successfully.' });
 });
 
@@ -702,7 +708,8 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
   thread.messages = [...thread.messages, msg];
   thread.updatedAt = msg.createdAt;
   poolingChats.set(thread.id, thread);
-  await savePoolingStore();
+  lastRefresh = Date.now();
+  void savePoolingStore();
 
   return res.json({ success: true, message: msg, thread });
 });

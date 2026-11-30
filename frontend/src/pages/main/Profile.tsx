@@ -4,6 +4,7 @@ import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
 import { getPoolingProfile } from '../../services/poolingService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
+import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -409,11 +410,8 @@ export default function Profile() {
               className="w-full flex items-center justify-between px-5 py-4 bg-[#141414] hover:bg-[#1c1c1f] transition-colors text-left"
             >
               <div>
-                <span className="text-sm font-semibold text-white flex items-center gap-2">
+                <span className="text-sm font-semibold text-white block">
                   Pooling Dashboard
-                  <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
-                    Students Only
-                  </span>
                 </span>
                 <span className="text-[11px] text-gray-400">Post &amp; manage your pooled rides</span>
               </div>
@@ -530,7 +528,9 @@ export default function Profile() {
           >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-white tracking-tight">Partner with After Brakes</h3>
+                <h3 className="text-lg font-bold text-white tracking-tight">
+                  Partner with <AfterBrakesWordmark className="ml-1" />
+                </h3>
                 <p className="text-xs text-gray-400 mt-0.5">Choose how you want to host vehicles</p>
               </div>
               <button

@@ -356,12 +356,7 @@ export default function SearchModal({
             <>
               {/* Which? - Vehicle Type Selection (Car and Bike images) */}
               <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700">
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-[22px] font-bold text-white">Which?</h2>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
-                    Commercial Only
-                  </span>
-                </div>
+                <h2 className="text-[22px] font-bold text-white mb-3">Which?</h2>
                 <div className="grid grid-cols-2 gap-3.5">
                   {/* Cars Option */}
                   <button
@@ -499,12 +494,7 @@ export default function SearchModal({
           ) : (
             /* Where? (Pooling — From + Nearby location with From, and To) */
             <div className="bg-[#2A2A2A] rounded-3xl shadow-lg p-5 border border-gray-700 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[22px] font-bold text-white">Where?</h2>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
-                  Students Only
-                </span>
-              </div>
+              <h2 className="text-[22px] font-bold text-white">Where?</h2>
 
               {/* From Input */}
               <div className="relative">
