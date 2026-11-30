@@ -1,4 +1,5 @@
 import { lazy, startTransition, Suspense, useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
@@ -8,6 +9,13 @@ import CarDetailModal from '../../components/explore/CarDetailModal';
 import type { Car } from '../../components/explore/CarCard';
 import type { Dealer } from '../../services/exploreService';
 import { searchDealers } from '../../services/exploreService';
+import {
+  bookPoolingRide,
+  getExploreMode,
+  searchPoolingRides,
+  setExploreMode,
+  type PoolingRide,
+} from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 import heroArtwork from '../../../public/assets/explore-truck.webp?inline';
@@ -18,9 +26,21 @@ const BookingModal = lazy(() => import('../../components/explore/BookingModal'))
 let recentDealers: Dealer[] | undefined;
 
 export default function Explore() {
+  const navigate = useNavigate();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const openSearch = () => setIsSearchOpen(true);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [searchMode, setSearchMode] = useState<'rentals' | 'pooling'>(() => getExploreMode());
+
+  useEffect(() => {
+    const sync = () => setSearchMode(getExploreMode());
+    window.addEventListener('ab_explore_mode_sync', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('ab_explore_mode_sync', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
   
   const [location, setLocation] = useState(() => sessionStorage.getItem('explore_location') || '');
   const [startDate, setStartDate] = useState(() => sessionStorage.getItem('explore_startDate') || '');
@@ -40,6 +60,19 @@ export default function Explore() {
   const [searchError, setSearchError] = useState(false);
   const showSkeleton = useDelayedLoading(loading, 300);
   const [hasSearched, setHasSearched] = useState(() => sessionStorage.getItem('explore_hasSearched') === 'true');
+
+  // Pooling search state
+  const [poolFrom, setPoolFrom] = useState(() => sessionStorage.getItem('explore_pool_from') || '');
+  const [poolTo, setPoolTo] = useState(() => sessionStorage.getItem('explore_pool_to') || '');
+  const [poolDate, setPoolDate] = useState(() => sessionStorage.getItem('explore_pool_date') || '');
+  const [poolRides, setPoolRides] = useState<PoolingRide[]>([]);
+  const [poolLoading, setPoolLoading] = useState(false);
+  const [poolError, setPoolError] = useState(false);
+  const [hasSearchedPooling, setHasSearchedPooling] = useState(() => sessionStorage.getItem('explore_hasSearchedPooling') === 'true');
+  const [bookingRide, setBookingRide] = useState<PoolingRide | null>(null);
+  const [seatCount, setSeatCount] = useState(1);
+  const [bookingSeatLoading, setBookingSeatLoading] = useState(false);
+  const [bookingSeatError, setBookingSeatError] = useState('');
 
   // Synchronize vehicleType from sessionStorage/localStorage when modals change
   useEffect(() => {
@@ -81,7 +114,9 @@ export default function Explore() {
   }
 
   useEffect(() => {
-    if (location && startDate && endDate && hasSearched) {
+    if (searchMode === 'pooling' && poolFrom && poolTo && poolDate && hasSearchedPooling) {
+      void loadPoolingResults(poolFrom, poolTo, poolDate);
+    } else if (location && startDate && endDate && hasSearched) {
       void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, recentDealers !== undefined);
     }
     return () => searchRequest.current?.abort();
@@ -96,6 +131,66 @@ export default function Explore() {
     sessionStorage.setItem('explore_filters', JSON.stringify(filters));
     sessionStorage.setItem('explore_hasSearched', hasSearched.toString());
   }, [location, startDate, endDate, startTime, endTime, filters, hasSearched]);
+
+  useEffect(() => {
+    sessionStorage.setItem('explore_pool_from', poolFrom);
+    sessionStorage.setItem('explore_pool_to', poolTo);
+    sessionStorage.setItem('explore_pool_date', poolDate);
+    sessionStorage.setItem('explore_hasSearchedPooling', hasSearchedPooling.toString());
+  }, [poolFrom, poolTo, poolDate, hasSearchedPooling]);
+
+  async function loadPoolingResults(
+    from: string,
+    to: string,
+    date: string,
+    fromCoords?: { lat: number; lng: number },
+    toCoords?: { lat: number; lng: number },
+  ) {
+    searchRequest.current?.abort();
+    const request = new AbortController();
+    searchRequest.current = request;
+    setPoolLoading(true);
+    setPoolError(false);
+    try {
+      const rides = await searchPoolingRides(
+        {
+          from,
+          to,
+          date,
+          fromLat: fromCoords?.lat,
+          fromLng: fromCoords?.lng,
+          toLat: toCoords?.lat,
+          toLng: toCoords?.lng,
+        },
+        request.signal
+      );
+      if (!request.signal.aborted) {
+        setPoolRides(rides);
+        setPoolLoading(false);
+      }
+    } catch {
+      if (!request.signal.aborted) {
+        setPoolError(true);
+        setPoolLoading(false);
+      }
+    }
+  }
+
+  const handleConfirmPoolingSeatBook = async () => {
+    if (!bookingRide || bookingSeatLoading) return;
+    setBookingSeatLoading(true);
+    setBookingSeatError('');
+    try {
+      const { ride: updatedRide } = await bookPoolingRide(bookingRide.id, seatCount);
+      setPoolRides(prev => prev.map(r => (r.id === updatedRide.id ? updatedRide : r)).filter(r => r.availableSeats > 0));
+      setBookingRide(null);
+      navigate('/bookings');
+    } catch (err: any) {
+      setBookingSeatError(err?.response?.data?.message || err?.message || 'Could not confirm seat booking.');
+    } finally {
+      setBookingSeatLoading(false);
+    }
+  };
 
   const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
   const [detailCar, setDetailCar] = useState<Car | null>(null);
@@ -173,16 +268,36 @@ export default function Explore() {
     return Math.max(1, Math.round((t2 - t1) / (1000 * 3600 * 24)));
   };
 
+  const activeHasSearched = searchMode === 'pooling' ? hasSearchedPooling : hasSearched;
+
   return (
     <div className="min-h-screen bg-[#1E1E1E] text-white">
       {/* Sticky Header - only shown when searched */}
-      {hasSearched && (
+      {activeHasSearched && (
         <div 
           className="sticky top-0 z-40 bg-[#1E1E1E]/95 backdrop-blur-md px-5 pb-3 border-b border-gray-800"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
           <div className="max-w-md mx-auto w-full space-y-2 sm:space-y-0">
-            {!location || !startDate || !endDate ? (
+            {searchMode === 'pooling' ? (
+              /* Pooling Header Pill — NO filters button near search bar */
+              <div className="flex items-center justify-center">
+                <button
+                  onClick={openSearch}
+                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-4 py-2 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-12 min-w-0 max-w-full cursor-pointer"
+                >
+                  <Calendar size={17} className="text-white shrink-0" />
+                  <span className="text-gray-200 font-semibold text-xs sm:text-sm truncate">
+                    {poolFrom && poolTo ? `${poolFrom} → ${poolTo}` : 'Search Pooling'}
+                  </span>
+                  {poolDate && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2B5CE0] text-white shrink-0">
+                      {formatDateDDMMYYYY(poolDate)}
+                    </span>
+                  )}
+                </button>
+              </div>
+            ) : !location || !startDate || !endDate ? (
               /* Single Search Bar on Find your ride page */
               <div className="flex justify-center">
                 <button 
@@ -239,9 +354,9 @@ export default function Explore() {
       {/* Main Content Area */}
       <div 
         className="max-w-md mx-auto w-full px-5 py-4 pb-8"
-        style={!hasSearched ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 2rem)' } : undefined}
+        style={!activeHasSearched ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 2rem)' } : undefined}
       >
-        {!hasSearched ? (
+        {!activeHasSearched ? (
           <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4 select-none">
             {/* 0% Platform Fee 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
             <div className="relative w-full max-w-[290px] sm:max-w-[320px] aspect-[700/430] flex items-center justify-center mb-6 select-none">
@@ -299,6 +414,92 @@ export default function Explore() {
                 Search
               </span>
             </button>
+          </div>
+        ) : searchMode === 'pooling' ? (
+          <div className="space-y-4">
+            <div className="mb-2">
+              <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-0.5">
+                Student Pooling Rides
+              </span>
+              <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
+                {poolFrom} → {poolTo}
+              </h2>
+            </div>
+
+            {poolError && (
+              <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-gray-700 px-3 py-2 text-sm text-gray-300">
+                Could not load pooling rides.
+                <button type="button" onClick={() => void loadPoolingResults(poolFrom, poolTo, poolDate)} className="font-semibold text-blue-400">
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {poolLoading ? (
+              <ExploreResultsSkeleton />
+            ) : poolRides.length === 0 ? (
+              <div className="text-center bg-[#2A2A2A] rounded-2xl py-8 px-6 border border-gray-700 max-w-md mx-auto">
+                <h3 className="text-xl font-bold mb-2 text-white">No pooling rides found</h3>
+                <p className="text-sm text-gray-400 leading-relaxed">
+                  Try another route or travel date to find verified student rides.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {poolRides.map((ride) => (
+                  <div key={ride.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase">
+                            {ride.vehicleType === 'bike' ? 'Bike' : 'Car'}
+                          </span>
+                          <span className="text-[11px] font-semibold text-gray-300 truncate">
+                            {ride.collegeName}
+                          </span>
+                        </div>
+                        <h3 className="text-sm sm:text-base font-bold text-white mt-1.5 leading-snug">
+                          {ride.from} → {ride.to}
+                        </h3>
+                        <p className="text-xs text-gray-400 mt-1">
+                          Rider: <span className="text-white font-semibold">{ride.hostName}</span> &bull; {formatDateDDMMYYYY(ride.date)} &bull; {ride.time}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-lg font-extrabold text-white block">₹{ride.pricePerSeat}</span>
+                        <span className="text-[10px] text-gray-400">per seat</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2.5 border-t border-gray-800/80 gap-2">
+                      <span className="text-xs font-semibold text-emerald-400">
+                        {ride.availableSeats} {ride.availableSeats === 1 ? 'seat' : 'seats'} left
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/chat?rideId=${encodeURIComponent(ride.id)}`)}
+                          className="px-4 py-2 rounded-xl bg-[#1C1C22] hover:bg-[#25252C] border border-gray-700 text-xs font-bold text-white transition-colors"
+                        >
+                          Chat
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSeatCount(1);
+                            setBookingSeatError('');
+                            setBookingRide(ride);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white transition-colors"
+                        >
+                          Book Seat
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -365,7 +566,18 @@ export default function Explore() {
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         initialVehicleType={vehicleType}
+        onPoolingSearch={({ from, to, date, fromCoords, toCoords }) => {
+          setExploreMode('pooling');
+          setSearchMode('pooling');
+          setPoolFrom(from);
+          setPoolTo(to);
+          setPoolDate(date);
+          setHasSearchedPooling(true);
+          void loadPoolingResults(from, to, date, fromCoords, toCoords);
+        }}
         onSearch={(loc, start, end, sTime, eTime, coords, vType) => {
+          setExploreMode('rentals');
+          setSearchMode('rentals');
           const resolvedType = vType || vehicleType;
           if (vType) {
             sessionStorage.setItem('explore_vehicle_type', vType);
@@ -383,6 +595,81 @@ export default function Explore() {
           performSearch(loc, start, end, sTime || '', eTime || '', filters, coords, resolvedType);
         }}
       />
+
+      {bookingRide && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
+          onClick={() => setBookingRide(null)}
+        >
+          <div
+            className="w-full max-w-md bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-bold text-white">Confirm Pooling Seat</h3>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {bookingRide.from} → {bookingRide.to} &bull; {formatDateDDMMYYYY(bookingRide.date)} &bull; {bookingRide.time}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBookingRide(null)}
+                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between">
+              <div>
+                <span className="text-xs font-bold text-white block">Seats to book</span>
+                <span className="text-[11px] text-gray-400">{bookingRide.availableSeats} available</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={seatCount <= 1}
+                  onClick={() => setSeatCount(c => Math.max(1, c - 1))}
+                  className="w-8 h-8 rounded-full bg-[#2B5CE0] text-white font-bold disabled:opacity-30"
+                >
+                  −
+                </button>
+                <span className="text-lg font-extrabold text-white w-5 text-center">{seatCount}</span>
+                <button
+                  type="button"
+                  disabled={seatCount >= bookingRide.availableSeats}
+                  onClick={() => setSeatCount(c => Math.min(bookingRide.availableSeats, c + 1))}
+                  className="w-8 h-8 rounded-full bg-[#2B5CE0] text-white font-bold disabled:opacity-30"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between px-1 text-sm">
+              <span className="text-gray-400 font-medium">Total Fare</span>
+              <span className="text-xl font-extrabold text-white">
+                ₹{(seatCount * bookingRide.pricePerSeat).toLocaleString('en-IN')}
+              </span>
+            </div>
+
+            {bookingSeatError && (
+              <p className="text-xs text-red-400 text-center">{bookingSeatError}</p>
+            )}
+
+            <button
+              type="button"
+              disabled={bookingSeatLoading}
+              onClick={() => void handleConfirmPoolingSeatBook()}
+              className="w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-50"
+            >
+              {bookingSeatLoading ? 'Booking...' : `Confirm ${seatCount} ${seatCount === 1 ? 'Seat' : 'Seats'}`}
+            </button>
+          </div>
+        </div>
+      )}
 
       <FilterModal 
         isOpen={isFilterOpen}

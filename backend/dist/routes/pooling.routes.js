@@ -1,0 +1,568 @@
+"use strict";
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const fs_1 = __importDefault(require("fs"));
+const path_1 = __importDefault(require("path"));
+const dealer_routes_1 = require("./dealer.routes");
+const marketplaceRecords_1 = require("../utils/marketplaceRecords");
+const router = (0, express_1.Router)();
+const poolingProfiles = new Map();
+const poolingRides = new Map();
+const poolingBookings = new Map();
+const poolingChats = new Map();
+const DATA_FILE = path_1.default.join(__dirname, '../../pooling_store.json');
+function loadLocalStore() {
+    try {
+        if (fs_1.default.existsSync(DATA_FILE)) {
+            const raw = JSON.parse(fs_1.default.readFileSync(DATA_FILE, 'utf8'));
+            if (Array.isArray(raw.profiles))
+                raw.profiles.forEach(([k, v]) => poolingProfiles.set(k, v));
+            if (Array.isArray(raw.rides))
+                raw.rides.forEach(([k, v]) => poolingRides.set(k, v));
+            if (Array.isArray(raw.bookings))
+                raw.bookings.forEach(([k, v]) => poolingBookings.set(k, v));
+            if (Array.isArray(raw.chats))
+                raw.chats.forEach(([k, v]) => poolingChats.set(k, v));
+        }
+    }
+    catch (err) {
+        console.warn('[Pooling] Local store load notice:', err);
+    }
+}
+loadLocalStore();
+function writeLocalStore() {
+    try {
+        fs_1.default.writeFileSync(DATA_FILE, JSON.stringify({
+            profiles: Array.from(poolingProfiles.entries()),
+            rides: Array.from(poolingRides.entries()),
+            bookings: Array.from(poolingBookings.entries()),
+            chats: Array.from(poolingChats.entries()),
+        }, null, 2));
+    }
+    catch (err) {
+        console.warn('[Pooling] Local store write notice:', err);
+    }
+}
+function currentPoolingRecords() {
+    return [
+        ...Array.from(poolingProfiles, ([id, data]) => ({ scope: 'pooling_profile', id, data })),
+        ...Array.from(poolingRides, ([id, data]) => ({ scope: 'pooling_ride', id, data })),
+        ...Array.from(poolingBookings, ([id, data]) => ({ scope: 'pooling_booking', id, data })),
+        ...Array.from(poolingChats, ([id, data]) => ({ scope: 'pooling_chat', id, data })),
+    ];
+}
+const recordKey = ({ scope, id }) => `${scope}:${id}`;
+let persisted = new Map();
+let lastRefresh = 0;
+let version = 0;
+let refreshPromise;
+let writeQueue = Promise.resolve();
+function refreshPoolingStore() {
+    return __awaiter(this, void 0, void 0, function* () {
+        if (!marketplaceRecords_1.usesMarketplaceDatabase || Date.now() - lastRefresh < 1500)
+            return;
+        refreshPromise !== null && refreshPromise !== void 0 ? refreshPromise : (refreshPromise = (() => __awaiter(this, void 0, void 0, function* () {
+            yield writeQueue;
+            const rev = version;
+            const records = yield (0, marketplaceRecords_1.readPoolingRecords)();
+            if (rev !== version)
+                return;
+            poolingProfiles.clear();
+            poolingRides.clear();
+            poolingBookings.clear();
+            poolingChats.clear();
+            for (const { scope, id, data } of records) {
+                if (scope === 'pooling_profile')
+                    poolingProfiles.set(id, data);
+                if (scope === 'pooling_ride')
+                    poolingRides.set(id, data);
+                if (scope === 'pooling_booking')
+                    poolingBookings.set(id, data);
+                if (scope === 'pooling_chat')
+                    poolingChats.set(id, data);
+            }
+            persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
+            lastRefresh = Date.now();
+        }))()
+            .catch((err) => {
+            console.warn('[Pooling] Refresh PostgreSQL notice:', err === null || err === void 0 ? void 0 : err.message);
+        })
+            .finally(() => {
+            refreshPromise = undefined;
+        }));
+        if (!lastRefresh)
+            yield refreshPromise;
+    });
+}
+function savePoolingStore() {
+    if (!marketplaceRecords_1.usesMarketplaceDatabase) {
+        writeLocalStore();
+        return Promise.resolve();
+    }
+    version++;
+    const write = writeQueue.then(() => __awaiter(this, void 0, void 0, function* () {
+        var _a;
+        const records = currentPoolingRecords();
+        const next = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
+        const changes = [];
+        for (const [key, entry] of next) {
+            if (((_a = persisted.get(key)) === null || _a === void 0 ? void 0 : _a.json) !== entry.json)
+                changes.push(entry.record);
+        }
+        for (const [key, { record }] of persisted) {
+            if (!next.has(key))
+                changes.push({ scope: record.scope, id: record.id, data: null });
+        }
+        yield (0, marketplaceRecords_1.writeMarketplaceChanges)(changes);
+        for (const change of changes) {
+            const key = recordKey(change);
+            const saved = next.get(key);
+            if (saved)
+                persisted.set(key, saved);
+            else
+                persisted.delete(key);
+        }
+        setImmediate(writeLocalStore);
+    }));
+    writeQueue = write.catch((err) => {
+        console.warn('[Pooling] Save PostgreSQL notice:', err === null || err === void 0 ? void 0 : err.message);
+    });
+    return write;
+}
+router.use((_req, _res, next) => __awaiter(void 0, void 0, void 0, function* () {
+    yield refreshPoolingStore();
+    next();
+}));
+function getUserContext(req) {
+    const userId = String(req.userId || '').trim();
+    const userEmail = String(req.userEmail || '').trim().toLowerCase();
+    return { userId, userEmail };
+}
+function findPoolingProfile(userId, userEmail) {
+    var _a;
+    if (userId && poolingProfiles.has(`pool-${userId}`)) {
+        return poolingProfiles.get(`pool-${userId}`);
+    }
+    for (const profile of poolingProfiles.values()) {
+        if ((userId && profile.userId === userId) || (userEmail && ((_a = profile.email) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase()) === userEmail)) {
+            return profile;
+        }
+    }
+    return undefined;
+}
+function ownsUser(targetUserId, targetEmail, userId, userEmail) {
+    return Boolean((userId && targetUserId === userId) || (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail));
+}
+function matchesLocation(query, candidate, qLat, qLng, cLat, cLng) {
+    const cleanQuery = query.trim().toLowerCase();
+    if (!cleanQuery)
+        return true;
+    const cleanCandidate = (candidate || '').trim().toLowerCase();
+    const queryWords = cleanQuery.split(/[\s,]+/).filter(w => w.length >= 3);
+    if (cleanCandidate.includes(cleanQuery) || cleanQuery.includes(cleanCandidate))
+        return true;
+    if (queryWords.some(word => cleanCandidate.includes(word)))
+        return true;
+    if (typeof qLat === 'number' && Number.isFinite(qLat) &&
+        typeof qLng === 'number' && Number.isFinite(qLng) &&
+        typeof cLat === 'number' && Number.isFinite(cLat) &&
+        typeof cLng === 'number' && Number.isFinite(cLng)) {
+        return (0, dealer_routes_1.calculateHaversineKm)(qLat, qLng, cLat, cLng) <= 25;
+    }
+    return false;
+}
+// GET /api/pooling/profile
+router.get('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const profile = findPoolingProfile(userId, userEmail);
+    return res.json({
+        success: true,
+        hasProfile: Boolean(profile === null || profile === void 0 ? void 0 : profile.verified),
+        profile: profile || null,
+    });
+});
+// POST /api/pooling/profile
+router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const { phone, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, upiId, name } = req.body || {};
+    if (!phone || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !String(upiId || '').trim()) {
+        return res.status(400).json({
+            success: false,
+            message: 'Phone number, College Name, College ID (front & back), Driving Licence, and UPI ID are required.',
+        });
+    }
+    const existing = findPoolingProfile(userId, userEmail);
+    const id = (existing === null || existing === void 0 ? void 0 : existing.id) || (userId ? `pool-${userId}` : `pool-${Date.now()}`);
+    const now = new Date().toISOString();
+    const record = {
+        id,
+        userId: userId || (existing === null || existing === void 0 ? void 0 : existing.userId) || id,
+        email: userEmail || (existing === null || existing === void 0 ? void 0 : existing.email) || '',
+        name: String(name || (existing === null || existing === void 0 ? void 0 : existing.name) || (userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student').trim(),
+        phone: String(phone).trim(),
+        collegeName: String(collegeName).trim(),
+        collegeIdFrontUrl: String(collegeIdFrontUrl),
+        collegeIdBackUrl: String(collegeIdBackUrl),
+        dlUrl: String(dlUrl),
+        upiId: String(upiId).trim(),
+        verified: true,
+        createdAt: (existing === null || existing === void 0 ? void 0 : existing.createdAt) || now,
+        updatedAt: now,
+    };
+    poolingProfiles.set(id, record);
+    yield savePoolingStore();
+    return res.json({
+        success: true,
+        message: 'Student pooling verification saved.',
+        profile: record,
+    });
+}));
+// GET /api/pooling/my-rides
+router.get('/my-rides', dealer_routes_1.authenticateDealerUser, (req, res) => {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const rides = Array.from(poolingRides.values())
+        .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return res.json({ success: true, rides });
+});
+// POST /api/pooling/rides
+router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const profile = findPoolingProfile(userId, userEmail);
+    if (!profile) {
+        return res.status(403).json({ success: false, message: 'Complete student pooling verification first.' });
+    }
+    const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType } = req.body || {};
+    if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
+        return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
+    }
+    const seatsNum = Number(totalSeats);
+    if (!Number.isFinite(seatsNum) || seatsNum < 2 || seatsNum > 6) {
+        return res.status(400).json({ success: false, message: 'Seats offered must be between 2 and 6.' });
+    }
+    const fareNum = Number(pricePerSeat);
+    if (!Number.isFinite(fareNum) || fareNum <= 0) {
+        return res.status(400).json({ success: false, message: 'Per-seat fare must be greater than ₹0.' });
+    }
+    const now = new Date().toISOString();
+    const id = `ride-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const ride = {
+        id,
+        hostUserId: profile.userId || userId,
+        hostEmail: profile.email || userEmail,
+        hostName: profile.name || profile.collegeName || 'Student Host',
+        hostPhone: profile.phone,
+        collegeName: profile.collegeName,
+        vehicleType: vehicleType === 'bike' ? 'bike' : 'car',
+        from: String(from).trim(),
+        to: String(to).trim(),
+        fromLat: Number.isFinite(Number(fromLat)) ? Number(fromLat) : undefined,
+        fromLng: Number.isFinite(Number(fromLng)) ? Number(fromLng) : undefined,
+        toLat: Number.isFinite(Number(toLat)) ? Number(toLat) : undefined,
+        toLng: Number.isFinite(Number(toLng)) ? Number(toLng) : undefined,
+        date: String(date).slice(0, 10),
+        time: String(time).trim(),
+        totalSeats: Math.round(seatsNum),
+        availableSeats: Math.round(seatsNum),
+        pricePerSeat: Math.round(fareNum),
+        status: 'ACTIVE',
+        createdAt: now,
+        updatedAt: now,
+    };
+    poolingRides.set(id, ride);
+    yield savePoolingStore();
+    return res.json({ success: true, ride });
+}));
+// DELETE /api/pooling/rides/:id
+router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const rideId = String(req.params.id);
+    const ride = poolingRides.get(rideId);
+    if (!ride || !ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail)) {
+        return res.status(404).json({ success: false, message: 'Ride not found.' });
+    }
+    poolingRides.delete(rideId);
+    yield savePoolingStore();
+    return res.json({ success: true, message: 'Ride deleted successfully.' });
+}));
+// GET /api/pooling/rides/search
+router.get('/rides/search', (req, res) => {
+    const { from = '', to = '', date = '', fromLat, fromLng, toLat, toLng, } = req.query;
+    const qFrom = String(from).trim();
+    const qTo = String(to).trim();
+    const qDate = String(date).slice(0, 10).trim();
+    const parsedFromLat = fromLat !== undefined ? Number(fromLat) : undefined;
+    const parsedFromLng = fromLng !== undefined ? Number(fromLng) : undefined;
+    const parsedToLat = toLat !== undefined ? Number(toLat) : undefined;
+    const parsedToLng = toLng !== undefined ? Number(toLng) : undefined;
+    const today = new Date().toISOString().slice(0, 10);
+    const rides = Array.from(poolingRides.values())
+        .filter(ride => {
+        if (ride.status !== 'ACTIVE' || ride.availableSeats <= 0)
+            return false;
+        if (ride.date < today)
+            return false;
+        if (qDate && ride.date !== qDate)
+            return false;
+        if (qFrom && !matchesLocation(qFrom, ride.from, parsedFromLat, parsedFromLng, ride.fromLat, ride.fromLng))
+            return false;
+        if (qTo && !matchesLocation(qTo, ride.to, parsedToLat, parsedToLng, ride.toLat, ride.toLng))
+            return false;
+        return true;
+    })
+        .sort((a, b) => a.date.localeCompare(b.date) || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return res.json({ success: true, rides });
+});
+// POST /api/pooling/rides/:id/book
+router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b, _c;
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in to book a pooling seat.' });
+    }
+    const rideId = String(req.params.id);
+    const seatsRequested = Math.max(1, Math.min(6, Number(((_a = req.body) === null || _a === void 0 ? void 0 : _a.seats) || 1)));
+    const passengerName = String(((_b = req.body) === null || _b === void 0 ? void 0 : _b.passengerName) || (userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student').trim();
+    const passengerPhone = String(((_c = req.body) === null || _c === void 0 ? void 0 : _c.passengerPhone) || '').trim();
+    const bookingId = `pbook-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const bookingReference = `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const decide = (currentRide) => {
+        if (!currentRide || currentRide.status !== 'ACTIVE') {
+            return { error: 'Ride is no longer available.' };
+        }
+        if (ownsUser(currentRide.hostUserId, currentRide.hostEmail, userId, userEmail)) {
+            return { error: 'You cannot book a seat on your own ride.' };
+        }
+        if (currentRide.availableSeats < seatsRequested) {
+            return { error: `Only ${currentRide.availableSeats} seat(s) left on this ride.` };
+        }
+        const updatedRide = Object.assign(Object.assign({}, currentRide), { availableSeats: currentRide.availableSeats - seatsRequested, updatedAt: new Date().toISOString() });
+        const booking = {
+            id: bookingId,
+            bookingReference,
+            rideId: currentRide.id,
+            hostUserId: currentRide.hostUserId,
+            hostName: currentRide.hostName,
+            hostPhone: currentRide.hostPhone,
+            passengerUserId: userId || userEmail,
+            passengerName,
+            passengerEmail: userEmail,
+            passengerPhone,
+            seatsBooked: seatsRequested,
+            pricePerSeat: currentRide.pricePerSeat,
+            totalAmount: seatsRequested * currentRide.pricePerSeat,
+            from: currentRide.from,
+            to: currentRide.to,
+            date: currentRide.date,
+            time: currentRide.time,
+            collegeName: currentRide.collegeName,
+            vehicleType: currentRide.vehicleType,
+            status: 'CONFIRMED',
+            createdAt: new Date().toISOString(),
+        };
+        return { ride: updatedRide, booking };
+    };
+    try {
+        const result = marketplaceRecords_1.usesMarketplaceDatabase
+            ? yield (0, marketplaceRecords_1.reservePoolingRideSeats)(rideId, bookingId, decide)
+            : decide(poolingRides.get(rideId));
+        if (result.error || !result.ride || !result.booking) {
+            return res.status(409).json({ success: false, message: result.error || 'Could not complete seat booking.' });
+        }
+        poolingRides.set(rideId, result.ride);
+        poolingBookings.set(result.booking.id, result.booking);
+        yield savePoolingStore();
+        return res.json({ success: true, booking: result.booking, ride: result.ride });
+    }
+    catch (err) {
+        return res.status(503).json({ success: false, message: (err === null || err === void 0 ? void 0 : err.message) || 'Could not reserve seat. Please try again.' });
+    }
+}));
+// GET /api/pooling/bookings (Host view)
+router.get('/bookings', dealer_routes_1.authenticateDealerUser, (req, res) => {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const myRideIds = new Set(Array.from(poolingRides.values())
+        .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail))
+        .map(r => r.id));
+    const bookings = Array.from(poolingBookings.values())
+        .filter(b => myRideIds.has(b.rideId) || b.hostUserId === userId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return res.json({ success: true, bookings });
+});
+// GET /api/pooling/customer-bookings (Passenger view)
+router.get('/customer-bookings', dealer_routes_1.authenticateDealerUser, (req, res) => {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const bookings = Array.from(poolingBookings.values())
+        .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return res.json({ success: true, bookings });
+});
+// GET /api/pooling/chats (All chat threads for current user — host or passenger)
+router.get('/chats', dealer_routes_1.authenticateDealerUser, (req, res) => {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const threads = Array.from(poolingChats.values())
+        .filter(t => {
+        const ride = poolingRides.get(t.rideId);
+        const isHost = ownsUser(t.hostUserId, ride === null || ride === void 0 ? void 0 : ride.hostEmail, userId, userEmail);
+        const isPassenger = ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail);
+        return isHost || isPassenger;
+    })
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    return res.json({ success: true, threads });
+});
+// GET /api/pooling/chats/:rideId (Open or initialize thread for a specific ride)
+router.get('/chats/:rideId', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const rideId = String(req.params.rideId);
+    const ride = poolingRides.get(rideId);
+    if (!ride) {
+        return res.status(404).json({ success: false, message: 'Ride not found.' });
+    }
+    const isHost = ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail);
+    const participantIdParam = String(req.query.participantId || '').trim();
+    let thread;
+    if (isHost && participantIdParam) {
+        thread = Array.from(poolingChats.values()).find(t => t.rideId === rideId && (t.passengerUserId === participantIdParam || t.id === participantIdParam));
+    }
+    else if (isHost) {
+        thread = Array.from(poolingChats.values()).find(t => t.rideId === rideId);
+    }
+    else {
+        const passengerKey = userId || userEmail;
+        const threadId = `chat:${rideId}:${passengerKey}`;
+        thread = poolingChats.get(threadId) || Array.from(poolingChats.values()).find(t => t.rideId === rideId && ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail));
+        if (!thread) {
+            thread = {
+                id: threadId,
+                rideId: ride.id,
+                rideFrom: ride.from,
+                rideTo: ride.to,
+                rideDate: ride.date,
+                rideTime: ride.time,
+                vehicleType: ride.vehicleType,
+                pricePerSeat: ride.pricePerSeat,
+                hostUserId: ride.hostUserId,
+                hostName: ride.hostName,
+                hostCollege: ride.collegeName,
+                passengerUserId: userId || userEmail,
+                passengerEmail: userEmail,
+                passengerName: String(req.query.name || (userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student').trim(),
+                messages: [],
+                updatedAt: new Date().toISOString(),
+            };
+            poolingChats.set(thread.id, thread);
+            yield savePoolingStore();
+        }
+    }
+    return res.json({ success: true, thread: thread || null });
+}));
+// POST /api/pooling/chats/:rideId/messages
+router.post('/chats/:rideId/messages', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b, _c, _d;
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    const rideId = String(req.params.rideId);
+    const ride = poolingRides.get(rideId);
+    if (!ride) {
+        return res.status(404).json({ success: false, message: 'Ride not found.' });
+    }
+    const text = String(((_a = req.body) === null || _a === void 0 ? void 0 : _a.text) || '').trim();
+    if (!text) {
+        return res.status(400).json({ success: false, message: 'Message cannot be empty.' });
+    }
+    const isHost = ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail);
+    const participantId = String(((_b = req.body) === null || _b === void 0 ? void 0 : _b.participantId) || '').trim();
+    const threadIdQuery = String(((_c = req.body) === null || _c === void 0 ? void 0 : _c.threadId) || '').trim();
+    const senderName = String(((_d = req.body) === null || _d === void 0 ? void 0 : _d.senderName) || (isHost ? ride.hostName : ((userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student'))).trim();
+    let thread;
+    if (threadIdQuery && poolingChats.has(threadIdQuery)) {
+        thread = poolingChats.get(threadIdQuery);
+    }
+    else if (isHost && participantId) {
+        thread = Array.from(poolingChats.values()).find(t => t.rideId === rideId && t.passengerUserId === participantId);
+    }
+    else if (!isHost) {
+        const passengerKey = userId || userEmail;
+        const id = `chat:${rideId}:${passengerKey}`;
+        thread = poolingChats.get(id) || Array.from(poolingChats.values()).find(t => t.rideId === rideId && ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail));
+        if (!thread) {
+            thread = {
+                id,
+                rideId: ride.id,
+                rideFrom: ride.from,
+                rideTo: ride.to,
+                rideDate: ride.date,
+                rideTime: ride.time,
+                vehicleType: ride.vehicleType,
+                pricePerSeat: ride.pricePerSeat,
+                hostUserId: ride.hostUserId,
+                hostName: ride.hostName,
+                hostCollege: ride.collegeName,
+                passengerUserId: userId || userEmail,
+                passengerEmail: userEmail,
+                passengerName: senderName,
+                messages: [],
+                updatedAt: new Date().toISOString(),
+            };
+        }
+    }
+    if (!thread) {
+        return res.status(404).json({ success: false, message: 'Chat conversation not found.' });
+    }
+    const msg = {
+        id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        senderUserId: userId || userEmail,
+        senderEmail: userEmail,
+        senderName,
+        senderRole: isHost ? 'host' : 'passenger',
+        text,
+        createdAt: new Date().toISOString(),
+    };
+    thread.messages = [...thread.messages, msg];
+    thread.updatedAt = msg.createdAt;
+    poolingChats.set(thread.id, thread);
+    yield savePoolingStore();
+    return res.json({ success: true, message: msg, thread });
+}));
+exports.default = router;

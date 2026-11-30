@@ -1,0 +1,969 @@
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Navigation } from 'lucide-react';
+import PhoneInput from '../../components/common/PhoneInput';
+import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
+import { verifyDocumentWithOCR } from '../../utils/documentOcr';
+import { uploadMediaToSupabase } from '../../utils/storageService';
+import { findAreas, type AreaSuggestion } from '../../services/areaSearch';
+import { fetchLiveUserLocation } from '../../services/deliveryService';
+import {
+  createPoolingRide,
+  getPoolingProfile,
+  savePoolingProfile,
+} from '../../services/poolingService';
+
+const DEFAULT_TIME_OPTIONS = [
+  '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM', '08:00 AM', '08:30 AM',
+  '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM',
+  '12:00 PM', '12:30 PM', '01:00 PM', '01:30 PM', '02:00 PM', '02:30 PM',
+  '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM', '05:00 PM', '05:30 PM',
+  '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM', '08:00 PM', '08:30 PM',
+  '09:00 PM', '09:30 PM', '10:00 PM',
+];
+
+function formatRideDateLabel(isoDate: string): string {
+  if (!isoDate) return 'Select date';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export default function PoolingOnboarding() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isAddRideMode = searchParams.get('mode') === 'addRide' || searchParams.get('step') === '2';
+
+  const [step, setStep] = useState<1 | 2>(() => (isAddRideMode ? 2 : 1));
+  const [errorMessage, setErrorMessage] = useState('');
+  const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Page 1 Verification state
+  const [phone, setPhone] = useState('');
+  const [collegeName, setCollegeName] = useState('');
+  const [collegeIdFrontUrl, setCollegeIdFrontUrl] = useState('');
+  const [collegeIdBackUrl, setCollegeIdBackUrl] = useState('');
+  const [dlUrl, setDlUrl] = useState('');
+  const [upiId, setUpiId] = useState('');
+
+  const [isUploadingFront, setIsUploadingFront] = useState(false);
+  const [isUploadingBack, setIsUploadingBack] = useState(false);
+  const [isDlVerifying, setIsDlVerifying] = useState(false);
+  const [dlError, setDlError] = useState('');
+
+  // Page 2 Create Ride state
+  const [fromLocation, setFromLocation] = useState('');
+  const [toLocation, setToLocation] = useState('');
+  const [fromArea, setFromArea] = useState<AreaSuggestion | null>(null);
+  const [toArea, setToArea] = useState<AreaSuggestion | null>(null);
+  const [activeField, setActiveField] = useState<'from' | 'to' | null>(null);
+  const [suggestions, setSuggestions] = useState<AreaSuggestion[]>([]);
+  const [isSearchingArea, setIsSearchingArea] = useState(false);
+  const [isLocatingFrom, setIsLocatingFrom] = useState(false);
+
+  const [vehicleType, setVehicleType] = useState<'car' | 'bike'>('car');
+  const [rideDate, setRideDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [rideTime, setRideTime] = useState('11:00 AM');
+  const [pricePerSeat, setPricePerSeat] = useState<number>(100);
+  const [isEditingFare, setIsEditingFare] = useState(false);
+  const [seats, setSeats] = useState<number>(2);
+
+  // Slide to create ride state
+  const sliderTrackRef = useRef<HTMLDivElement>(null);
+  const [slideProgress, setSlideProgress] = useState(0); // 0 to 1
+  const [isDraggingSlide, setIsDraggingSlide] = useState(false);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    setErrorMessage('');
+    setInvalidFields(new Set());
+  }, [step]);
+
+  useEffect(() => {
+    getPoolingProfile().then(({ hasProfile, profile }) => {
+      if (profile) {
+        if (profile.phone) setPhone(profile.phone);
+        if (profile.collegeName) setCollegeName(profile.collegeName);
+        if (profile.collegeIdFrontUrl) setCollegeIdFrontUrl(profile.collegeIdFrontUrl);
+        if (profile.collegeIdBackUrl) setCollegeIdBackUrl(profile.collegeIdBackUrl);
+        if (profile.dlUrl) setDlUrl(profile.dlUrl);
+        if (profile.upiId) setUpiId(profile.upiId);
+      }
+      if (isAddRideMode && !hasProfile) {
+        setStep(1);
+      }
+    }).catch(() => {});
+  }, [isAddRideMode]);
+
+  // Autocomplete area search for From / To
+  useEffect(() => {
+    if (!activeField) {
+      setSuggestions([]);
+      return;
+    }
+    const query = (activeField === 'from' ? fromLocation : toLocation).trim();
+    const selected = activeField === 'from' ? fromArea : toArea;
+    if (query.length < 3 || selected?.name === query) {
+      setSuggestions([]);
+      setIsSearchingArea(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsSearchingArea(true);
+    const timer = setTimeout(async () => {
+      try {
+        const list = await findAreas(query, controller.signal);
+        if (!controller.signal.aborted) {
+          setSuggestions(Array.from(new Map(list.map(a => [a.name, a])).values()));
+        }
+      } catch {
+        if (!controller.signal.aborted) setSuggestions([]);
+      } finally {
+        if (!controller.signal.aborted) setIsSearchingArea(false);
+      }
+    }, 280);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeField, fromLocation, toLocation, fromArea, toArea]);
+
+  const clearInvalid = (field: string) => {
+    setInvalidFields(prev => {
+      if (!prev.has(field)) return prev;
+      const next = new Set(prev);
+      next.delete(field);
+      if (next.size === 0) setErrorMessage('');
+      return next;
+    });
+  };
+
+  const handleUploadCollegeId = async (side: 'front' | 'back', e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMessage('File size exceeds 25MB limit.');
+      return;
+    }
+    if (side === 'front') setIsUploadingFront(true);
+    else setIsUploadingBack(true);
+    setErrorMessage('');
+    try {
+      const url = await uploadMediaToSupabase(file, 'documents');
+      if (side === 'front') {
+        setCollegeIdFrontUrl(url);
+        clearInvalid('collegeIdFrontUrl');
+      } else {
+        setCollegeIdBackUrl(url);
+        clearInvalid('collegeIdBackUrl');
+      }
+    } catch {
+      setErrorMessage('Could not upload College ID image. Please try again.');
+    } finally {
+      if (side === 'front') setIsUploadingFront(false);
+      else setIsUploadingBack(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDlUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMessage('File size exceeds 25MB limit.');
+      return;
+    }
+    setDlError('');
+    setIsDlVerifying(true);
+    setErrorMessage('');
+    try {
+      const isValid = await verifyDocumentWithOCR(file, 'DRIVING_LICENCE');
+      if (!isValid) {
+        setDlError('invalid documemt');
+        setDlUrl('');
+      } else {
+        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        setDlUrl(publicUrl);
+        clearInvalid('dlUrl');
+      }
+    } catch {
+      setDlError('invalid documemt');
+      setDlUrl('');
+    } finally {
+      setIsDlVerifying(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleStep1Next = async () => {
+    const missing = new Set<string>();
+    const normalizedPhone = normalizeIndianPhoneNumber(phone);
+    if (!normalizedPhone) missing.add('phone');
+    if (!collegeName.trim()) missing.add('collegeName');
+    if (!collegeIdFrontUrl) missing.add('collegeIdFrontUrl');
+    if (!collegeIdBackUrl) missing.add('collegeIdBackUrl');
+    if (!dlUrl) missing.add('dlUrl');
+    if (!upiId.trim() || !upiId.includes('@')) missing.add('upiId');
+
+    if (missing.size > 0) {
+      setInvalidFields(missing);
+      if (missing.has('phone') && phone.trim()) {
+        setErrorMessage('Enter a valid 10-digit Indian mobile number.');
+      } else if (missing.has('upiId') && upiId.trim()) {
+        setErrorMessage('Enter a valid UPI ID (e.g. name@okaxis).');
+      } else {
+        setErrorMessage('Please enter all of the required fields.');
+      }
+      return;
+    }
+
+    setInvalidFields(new Set());
+    setErrorMessage('');
+    setIsSubmitting(true);
+    try {
+      let userName = '';
+      try {
+        const p = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+        const u = JSON.parse(localStorage.getItem('user') || '{}');
+        userName = p.name || u.name || '';
+      } catch {}
+      await savePoolingProfile({
+        phone: normalizedPhone,
+        collegeName: collegeName.trim(),
+        collegeIdFrontUrl,
+        collegeIdBackUrl,
+        dlUrl,
+        upiId: upiId.trim(),
+        name: userName,
+      });
+      setStep(2);
+    } catch (err: any) {
+      setErrorMessage(err?.response?.data?.message || err?.message || 'Failed to save verification');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleNearbyFrom = async () => {
+    setIsLocatingFrom(true);
+    try {
+      const res = await fetchLiveUserLocation();
+      if (res?.locationName) {
+        setFromLocation(res.locationName);
+        setFromArea({ name: res.locationName, lat: res.lat, lng: res.lng });
+        setActiveField(null);
+      }
+    } catch {
+      setErrorMessage('Could not detect current location.');
+    } finally {
+      setIsLocatingFrom(false);
+    }
+  };
+
+  const handleSwapFromTo = () => {
+    const tempLoc = fromLocation;
+    const tempArea = fromArea;
+    setFromLocation(toLocation);
+    setFromArea(toArea);
+    setToLocation(tempLoc);
+    setToArea(tempArea);
+    setActiveField(null);
+  };
+
+  const handleSubmitRide = async () => {
+    if (isSubmitting) return;
+    if (!fromLocation.trim() || !toLocation.trim()) {
+      setSlideProgress(0);
+      setErrorMessage('Please enter both From and To locations.');
+      return;
+    }
+    if (!rideDate || !rideTime) {
+      setSlideProgress(0);
+      setErrorMessage('Please select departure date and time.');
+      return;
+    }
+    if (!pricePerSeat || pricePerSeat <= 0) {
+      setSlideProgress(0);
+      setErrorMessage('Per-seat fare must be greater than ₹0.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMessage('');
+    try {
+      await createPoolingRide({
+        from: fromLocation.trim(),
+        to: toLocation.trim(),
+        fromLat: fromArea?.lat,
+        fromLng: fromArea?.lng,
+        toLat: toArea?.lat,
+        toLng: toArea?.lng,
+        date: rideDate,
+        time: rideTime,
+        vehicleType,
+        totalSeats: Math.max(2, Math.min(6, seats)),
+        pricePerSeat,
+      });
+      navigate('/pooling/dashboard?tab=listings', { replace: true });
+    } catch (err: any) {
+      setSlideProgress(0);
+      setErrorMessage(err?.response?.data?.message || err?.message || 'Could not post ride');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSlidePointerMove = (clientX: number) => {
+    if (!isDraggingSlide || !sliderTrackRef.current) return;
+    const rect = sliderTrackRef.current.getBoundingClientRect();
+    const maxOffset = Math.max(1, rect.width - 56);
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left - 28) / maxOffset));
+    setSlideProgress(ratio);
+  };
+
+  const handleSlideEnd = () => {
+    if (!isDraggingSlide) return;
+    setIsDraggingSlide(false);
+    if (slideProgress >= 0.78) {
+      setSlideProgress(1);
+      void handleSubmitRide();
+    } else {
+      setSlideProgress(0);
+    }
+  };
+
+  const todayMin = new Date().toISOString().slice(0, 10);
+
+  return (
+    <div
+      className="min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full font-sans relative"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 7rem)' }}
+      onMouseMove={(e) => handleSlidePointerMove(e.clientX)}
+      onMouseUp={handleSlideEnd}
+      onTouchMove={(e) => {
+        if (e.touches[0]) handleSlidePointerMove(e.touches[0].clientX);
+      }}
+      onTouchEnd={handleSlideEnd}
+    >
+      {/* Top Header */}
+      <div
+        className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E]/95 backdrop-blur-md sticky top-0 z-40"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
+      >
+        <button
+          type="button"
+          onClick={() => navigate(isAddRideMode ? '/pooling/dashboard?tab=listings' : '/profile')}
+          className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] active:scale-95 text-xs font-semibold text-white transition-all shadow-sm"
+        >
+          Exit
+        </button>
+        <span className="px-3 py-1 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/30 text-[11px] font-bold text-[#60A5FA]">
+          Students Only
+        </span>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1 px-5 pt-5">
+        {errorMessage && (
+          <div className="mb-4 p-3 rounded-2xl bg-red-950/30 border border-red-500/40 text-xs text-red-200 font-medium">
+            {errorMessage}
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className="flex flex-col gap-4 animate-in fade-in">
+            <div className="space-y-1">
+              <h1 className="text-2xl font-bold text-white tracking-tight">
+                Set up your After Brakes Pooling
+              </h1>
+              <p className="text-sm font-semibold text-gray-200 pt-0.5">
+                Complete your Verification
+              </p>
+              <p className="text-xs text-gray-400">
+                Exclusively for verified university &amp; college students sharing campus commutes.
+              </p>
+            </div>
+
+            {/* 1) Phone Number & 2) College Name */}
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 space-y-3">
+              <div>
+                <label htmlFor="pooling-phone" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
+                  Phone Number *
+                </label>
+                <PhoneInput
+                  id="pooling-phone"
+                  value={phone}
+                  onChange={(val) => {
+                    setPhone(val);
+                    clearInvalid('phone');
+                  }}
+                  inputClassName="bg-[#1A1A1A] border-gray-700/80"
+                  hasError={invalidFields.has('phone')}
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
+                  College / University Name *
+                </label>
+                <input
+                  type="text"
+                  value={collegeName}
+                  onChange={(e) => {
+                    setCollegeName(e.target.value);
+                    clearInvalid('collegeName');
+                  }}
+                  placeholder="Enter your college or university name"
+                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
+                    invalidFields.has('collegeName')
+                      ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                      : 'border border-gray-700/80 focus:border-[#2B5CE0]'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* 3) College ID (Front & Back) */}
+            <div
+              className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${
+                invalidFields.has('collegeIdFrontUrl') || invalidFields.has('collegeIdBackUrl')
+                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                  : 'border border-gray-800'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-white">College ID</h3>
+                  <p className="text-[11px] text-gray-400">Upload both front &amp; back of your valid student ID</p>
+                </div>
+                <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">
+                  Required
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {/* Front */}
+                {isUploadingFront ? (
+                  <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
+                    <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
+                  </div>
+                ) : collegeIdFrontUrl ? (
+                  <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
+                    <div className="w-8 h-8 rounded-full bg-[#2B5CE0] flex items-center justify-center">
+                      <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </div>
+                    <span className="text-[10px] font-semibold text-gray-300">Front uploaded</span>
+                    <button
+                      type="button"
+                      onClick={() => setCollegeIdFrontUrl('')}
+                      className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
+                    >
+                      Change
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
+                    <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span className="text-[11px] text-gray-200 font-semibold">College ID Front</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      onChange={(e) => void handleUploadCollegeId('front', e)}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+
+                {/* Back */}
+                {isUploadingBack ? (
+                  <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
+                    <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
+                  </div>
+                ) : collegeIdBackUrl ? (
+                  <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
+                    <div className="w-8 h-8 rounded-full bg-[#2B5CE0] flex items-center justify-center">
+                      <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </div>
+                    <span className="text-[10px] font-semibold text-gray-300">Back uploaded</span>
+                    <button
+                      type="button"
+                      onClick={() => setCollegeIdBackUrl('')}
+                      className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
+                    >
+                      Change
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
+                    <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span className="text-[11px] text-gray-200 font-semibold">College ID Back</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      onChange={(e) => void handleUploadCollegeId('back', e)}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* 4) Driving Licence */}
+            <div
+              className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${
+                invalidFields.has('dlUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-white">Driving Licence</h3>
+                  <p className="text-[11px] text-gray-400">Front document of your original driving licence</p>
+                </div>
+                <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">
+                  Required
+                </span>
+              </div>
+
+              {isDlVerifying ? (
+                <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
+                  <div className="flex items-center gap-2.5 text-xs text-gray-300">
+                    <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
+                    <span>Verifying document with OCR...</span>
+                  </div>
+                </div>
+              ) : dlUrl ? (
+                <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-full bg-[#2B5CE0] flex items-center justify-center">
+                    <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDlUrl('');
+                      setDlError('');
+                    }}
+                    className="absolute top-2.5 right-2.5 text-[11px] text-gray-400 hover:text-white px-2 py-0.5 rounded bg-[#202020] transition-colors"
+                  >
+                    Change
+                  </button>
+                </div>
+              ) : dlError ? (
+                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-3 text-center">
+                  <span className="text-white text-xs font-semibold">invalid documemt</span>
+                  <span className="text-[10px] text-gray-400 mt-1 underline">Click to upload again</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                    onChange={(e) => void handleDlUpload(e)}
+                    className="hidden"
+                  />
+                </label>
+              ) : (
+                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl py-4 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818]">
+                  <svg className="w-6 h-6 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span className="text-xs text-gray-300 font-semibold">Upload Driving Licence Document</span>
+                  <span className="text-[10px] text-gray-500 mt-0.5">PDF, PNG or JPEG up to 10MB</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                    onChange={(e) => void handleDlUpload(e)}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+
+            {/* 5) UPI ID */}
+            <div
+              className={`bg-[#111111] rounded-2xl p-3.5 transition-colors ${
+                invalidFields.has('upiId') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+              }`}
+            >
+              <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
+                UPI ID *
+              </label>
+              <input
+                type="text"
+                value={upiId}
+                onChange={(e) => {
+                  setUpiId(e.target.value);
+                  clearInvalid('upiId');
+                }}
+                placeholder="e.g. yourname@okicici"
+                className="w-full bg-[#1A1A1A] border border-gray-700/80 focus:border-[#2B5CE0] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 font-mono focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="flex flex-col gap-4 animate-in fade-in">
+            {/* Page 2 Header matching reference image */}
+            <div className="flex items-center gap-3">
+              {!isAddRideMode && (
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="w-9 h-9 rounded-xl bg-[#111111] border border-gray-800 flex items-center justify-center text-white hover:bg-[#1C1C1C]"
+                  aria-label="Back to verification"
+                >
+                  <ArrowLeft size={16} />
+                </button>
+              )}
+              <h1 className="text-2xl font-bold text-white tracking-tight">Create a Ride</h1>
+            </div>
+
+            {/* Vehicle Type Selector (No Vehicle Images) */}
+            <div className="grid grid-cols-2 gap-2 p-1 bg-[#111111] border border-gray-800 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => setVehicleType('car')}
+                className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+                  vehicleType === 'car' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                Car Pooling
+              </button>
+              <button
+                type="button"
+                onClick={() => setVehicleType('bike')}
+                className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+                  vehicleType === 'bike' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                Bike Pooling
+              </button>
+            </div>
+
+            {/* Card 1: From, To, Date & Time */}
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3 relative">
+              <div className="relative pr-12 space-y-3">
+                {/* From */}
+                <div className="relative">
+                  <div className="flex items-center gap-3">
+                    <span className="w-3.5 h-3.5 rounded-full border-2 border-[#2B5CE0] shrink-0" />
+                    <input
+                      type="text"
+                      value={fromLocation}
+                      onFocus={() => setActiveField('from')}
+                      onChange={(e) => {
+                        setFromLocation(e.target.value);
+                        setFromArea(null);
+                        setActiveField('from');
+                      }}
+                      placeholder="From (pickup point)"
+                      className="w-full bg-transparent text-sm text-white placeholder-gray-500 font-medium focus:outline-none py-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleNearbyFrom()}
+                      disabled={isLocatingFrom}
+                      title="Use nearby location"
+                      className="w-8 h-8 rounded-xl bg-[#2B5CE0]/20 hover:bg-[#2B5CE0] text-[#60A5FA] hover:text-white flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      {isLocatingFrom ? (
+                        <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <Navigation size={14} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="h-px bg-gray-800 ml-6" />
+
+                {/* To */}
+                <div className="relative">
+                  <div className="flex items-center gap-3">
+                    <svg className="w-3.5 h-3.5 text-[#2B5CE0] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="3 11 22 2 13 21 11 13 3 11" />
+                    </svg>
+                    <input
+                      type="text"
+                      value={toLocation}
+                      onFocus={() => setActiveField('to')}
+                      onChange={(e) => {
+                        setToLocation(e.target.value);
+                        setToArea(null);
+                        setActiveField('to');
+                      }}
+                      placeholder="To (destination)"
+                      className="w-full bg-transparent text-sm text-white placeholder-gray-500 font-medium focus:outline-none py-1"
+                    />
+                  </div>
+                </div>
+
+                {/* Swap Button */}
+                <button
+                  type="button"
+                  onClick={handleSwapFromTo}
+                  aria-label="Swap From and To"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white flex items-center justify-center shadow-md active:scale-95 transition-all"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M7 16V4M7 4L3 8M7 4l4 4" />
+                    <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Area Dropdown Suggestions */}
+              {activeField && (activeField === 'from' ? fromLocation : toLocation).trim().length >= 3 && (isSearchingArea || suggestions.length > 0) && (
+                <div className="bg-[#18181C] border border-gray-700 rounded-xl max-h-44 overflow-y-auto divide-y divide-gray-800">
+                  {isSearchingArea ? (
+                    <div className="px-3 py-2.5 text-xs text-gray-400">Searching locations…</div>
+                  ) : (
+                    suggestions.map((area) => (
+                      <button
+                        key={area.name}
+                        type="button"
+                        onClick={() => {
+                          if (activeField === 'from') {
+                            setFromLocation(area.name);
+                            setFromArea(area);
+                          } else {
+                            setToLocation(area.name);
+                            setToArea(area);
+                          }
+                          setActiveField(null);
+                          setSuggestions([]);
+                        }}
+                        className="w-full text-left px-3 py-2.5 text-xs text-gray-200 hover:bg-[#222226]"
+                      >
+                        {area.name}
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+
+              <div className="h-px bg-gray-800" />
+
+              {/* Date & Time Row */}
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <svg className="w-4 h-4 text-gray-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                  <div className="min-w-0">
+                    <label className="block text-sm font-bold text-white cursor-pointer">
+                      {formatRideDateLabel(rideDate)}
+                      <input
+                        type="date"
+                        min={todayMin}
+                        value={rideDate}
+                        onChange={(e) => setRideDate(e.target.value)}
+                        className="block w-full bg-transparent text-xs text-gray-400 mt-0.5 focus:outline-none [color-scheme:dark]"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <select
+                  value={rideTime}
+                  onChange={(e) => setRideTime(e.target.value)}
+                  className="bg-[#1A1A1A] border border-gray-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#2B5CE0]"
+                >
+                  {DEFAULT_TIME_OPTIONS.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Card 2: Per seat & Trip total */}
+            <div
+              onClick={() => setIsEditingFare(true)}
+              className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3 cursor-pointer hover:border-gray-700 transition-colors"
+            >
+              <div className="grid grid-cols-2 items-center gap-3">
+                <div>
+                  <span className="text-[11px] font-medium text-gray-400 block">Per seat</span>
+                  {isEditingFare ? (
+                    <div className="flex items-center gap-1 mt-1" onClick={(e) => e.stopPropagation()}>
+                      <span className="text-xl font-bold text-white">₹</span>
+                      <input
+                        type="number"
+                        min="1"
+                        autoFocus
+                        value={pricePerSeat || ''}
+                        onBlur={() => setIsEditingFare(false)}
+                        onChange={(e) => setPricePerSeat(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                        className="w-24 bg-[#1A1A1A] border border-[#2B5CE0] rounded-xl px-2.5 py-1 text-xl font-bold text-white font-mono focus:outline-none"
+                      />
+                    </div>
+                  ) : (
+                    <span className="text-2xl font-extrabold text-white tracking-tight mt-0.5 block">
+                      ₹{pricePerSeat}
+                    </span>
+                  )}
+                </div>
+
+                <div className="border-l border-gray-800 pl-4 flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-medium text-gray-400 block">Trip total</span>
+                    <span className="text-2xl font-extrabold text-white tracking-tight mt-0.5 block">
+                      ₹{(pricePerSeat * seats).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <span className="text-gray-400 text-sm">›</span>
+                </div>
+              </div>
+
+              <div className="h-px bg-gray-800" />
+
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-gray-400">
+                  Per-seat fare &bull; {seats} seats
+                </span>
+                <span className="font-bold text-[#60A5FA] uppercase tracking-wider">
+                  Tap to Edit
+                </span>
+              </div>
+            </div>
+
+            {/* Card 3: Total seats (2 up to 6) */}
+            <div className="space-y-2">
+              <div className="flex items-baseline gap-1.5 px-1">
+                <span className="text-sm font-bold text-white">Total seats</span>
+                <span className="text-xs text-gray-400">(2 to 6 seats offered)</span>
+              </div>
+
+              <div className="bg-[#111111] border border-gray-800 rounded-2xl px-4 py-3 flex items-center justify-between">
+                <button
+                  type="button"
+                  disabled={seats <= 2}
+                  onClick={() => setSeats(prev => Math.max(2, prev - 1))}
+                  className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
+                  aria-label="Decrease seats"
+                >
+                  −
+                </button>
+
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl font-extrabold text-white">{seats}</span>
+                  <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Seats</span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={seats >= 6}
+                  onClick={() => setSeats(prev => Math.min(6, prev + 1))}
+                  className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
+                  aria-label="Increase seats"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            {/* Slide to create ride */}
+            <div className="pt-2">
+              <div
+                ref={sliderTrackRef}
+                onClick={() => {
+                  if (!isDraggingSlide && slideProgress === 0) {
+                    void handleSubmitRide();
+                  }
+                }}
+                className="relative h-14 bg-[#111111] border border-gray-700 rounded-2xl p-1.5 flex items-center select-none overflow-hidden cursor-pointer"
+              >
+                <div
+                  className="absolute inset-y-0 left-0 bg-[#2B5CE0]/20 transition-all"
+                  style={{ width: `${Math.round(slideProgress * 100)}%` }}
+                />
+
+                <div
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    setIsDraggingSlide(true);
+                  }}
+                  onTouchStart={(e) => {
+                    e.stopPropagation();
+                    setIsDraggingSlide(true);
+                  }}
+                  className="relative z-10 w-12 h-11 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white flex items-center justify-center shadow-md cursor-grab active:cursor-grabbing shrink-0 transition-transform"
+                  style={{
+                    transform: sliderTrackRef.current
+                      ? `translateX(${Math.round(slideProgress * Math.max(0, sliderTrackRef.current.clientWidth - 60))}px)`
+                      : undefined,
+                  }}
+                >
+                  {isSubmitting ? (
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                      <polyline points="12 5 19 12 12 19" />
+                    </svg>
+                  )}
+                </div>
+
+                <span className="flex-1 text-center text-sm font-bold text-white pr-6 pointer-events-none">
+                  {isSubmitting ? 'Creating Ride...' : 'Slide to create ride'}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Next Action Bar for Step 1 */}
+      {step === 1 && (
+        <div
+          className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111]/95 backdrop-blur-md border-t border-gray-800 px-5 pt-3 shadow-2xl"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
+        >
+          <div className="max-w-md mx-auto flex flex-col gap-2.5">
+            <div className="flex gap-1.5 w-full">
+              <div className="h-1 flex-1 rounded-full bg-white" />
+              <div className="h-1 flex-1 rounded-full bg-gray-800" />
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => navigate('/profile')}
+                className="text-sm font-semibold text-gray-300 hover:text-white underline cursor-pointer"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting || isDlVerifying || isUploadingFront || isUploadingBack}
+                onClick={() => void handleStep1Next()}
+                className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
+              >
+                {isSubmitting ? 'Saving...' : 'Next'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

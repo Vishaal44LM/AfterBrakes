@@ -2,11 +2,13 @@ import { useState, useEffect, useLayoutEffect } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
+import { getPoolingProfile } from '../../services/poolingService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 
 export default function Profile() {
   const navigate = useNavigate();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showPartnerOptions, setShowPartnerOptions] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const setAccountDeleteOpen = useOutletContext<(open: boolean) => void>();
 
@@ -126,6 +128,20 @@ export default function Profile() {
   const [isPendingReview, setIsPendingReview] = useState<boolean>(() => checkIsPendingLocally());
   const [isAdmin, setIsAdmin] = useState<boolean>(() => checkIsAdminLocally());
   const [hasVerifiedStatus, setHasVerifiedStatus] = useState<boolean>(() => checkHasVerifiedStatus());
+  const [hasPoolingProfile, setHasPoolingProfile] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('ab_pooling_profile');
+      return Boolean(raw && JSON.parse(raw)?.verified);
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (localStorage.getItem('token')) {
+      getPoolingProfile().then(({ hasProfile }) => setHasPoolingProfile(hasProfile)).catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     const handleAuthSync = () => {
@@ -339,7 +355,7 @@ export default function Profile() {
             <button
               onClick={(e) => {
                 (e.currentTarget as HTMLButtonElement).blur();
-                navigate('/dealer/onboard');
+                setShowPartnerOptions(true);
               }}
               className="w-full flex items-center justify-between px-5 py-4 bg-[#2b5ce0] hover:bg-[#2550c0] active:bg-[#1f44a8] transition-colors text-left"
             >
@@ -375,6 +391,31 @@ export default function Profile() {
               <div>
                 <span className="text-sm font-semibold text-white block">Dealer Dashboard</span>
                 <span className="text-[11px] text-white/80">Manage your listings &amp; fleet onboarding</span>
+              </div>
+              <span className="text-xs text-white">→</span>
+            </button>
+            <div className="h-px bg-gray-800 mx-5" />
+          </>
+        )}
+
+        {/* Direct entry to Pooling Dashboard when student is verified */}
+        {hasPoolingProfile && (
+          <>
+            <button
+              onClick={(e) => {
+                (e.currentTarget as HTMLButtonElement).blur();
+                navigate('/pooling/dashboard?tab=listings');
+              }}
+              className="w-full flex items-center justify-between px-5 py-4 bg-[#141414] hover:bg-[#1c1c1f] transition-colors text-left"
+            >
+              <div>
+                <span className="text-sm font-semibold text-white flex items-center gap-2">
+                  Pooling Dashboard
+                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#2b5ce0]/20 text-[#608afa] border border-[#2b5ce0]/40">
+                    Students Only
+                  </span>
+                </span>
+                <span className="text-[11px] text-gray-400">Post &amp; manage your pooled rides</span>
               </div>
               <span className="text-xs text-white">→</span>
             </button>
@@ -472,6 +513,81 @@ export default function Profile() {
           label="Dealer"
           onClick={() => navigate('/dealer/dashboard?tab=listings')}
         />
+      )}
+
+      {/* Partner With Options Modal: Rentals vs Pooling */}
+      {showPartnerOptions && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setShowPartnerOptions(false)}
+        >
+          <div
+            className="bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full space-y-4 shadow-2xl"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-white tracking-tight">Partner with After Brakes</h3>
+                <p className="text-xs text-gray-400 mt-0.5">Choose how you want to host vehicles</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPartnerOptions(false)}
+                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPartnerOptions(false);
+                  navigate('/dealer/onboard');
+                }}
+                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-colors flex items-center justify-between text-left"
+              >
+                <div>
+                  <span className="text-base font-bold text-white block">Rentals</span>
+                  <span className="text-xs text-gray-400 mt-0.5 block">
+                    List your cars &amp; bikes for daily or hourly self-drive rentals
+                  </span>
+                </div>
+                <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                  →
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPartnerOptions(false);
+                  navigate('/pooling/onboard');
+                }}
+                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-colors flex items-center justify-between text-left"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-bold text-white">Pooling</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#608afa] border border-[#2B5CE0]/40">
+                      College Students
+                    </span>
+                  </div>
+                  <span className="text-xs text-gray-400 mt-0.5 block">
+                    Share cars &amp; bikes with fellow university/college students
+                  </span>
+                </div>
+                <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                  →
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Delete Account Confirmation Modal — no Lucide icons */}

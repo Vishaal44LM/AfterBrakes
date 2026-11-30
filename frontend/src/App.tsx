@@ -11,11 +11,14 @@ const MainLayout = lazy(() => import('./layouts/MainLayout'));
 const Explore = lazy(() => import('./pages/main/Explore'));
 const Bookings = lazy(() => import('./pages/main/Bookings'));
 const Wishlists = lazy(() => import('./pages/main/Wishlists'));
+const Chat = lazy(() => import('./pages/main/Chat'));
 const Profile = lazy(() => import('./pages/main/Profile'));
 const PaymentPlaceholder = lazy(() => import('./pages/main/PaymentPlaceholder'));
 const LegalPage = lazy(() => import('./pages/main/LegalPage'));
 const DealerOnboarding = lazy(() => import('./pages/dealer/DealerOnboarding'));
 const DealerDashboard = lazy(() => import('./pages/dealer/DealerDashboard'));
+const PoolingOnboarding = lazy(() => import('./pages/pooling/PoolingOnboarding'));
+const PoolingDashboard = lazy(() => import('./pages/pooling/PoolingDashboard'));
 const InvoicePreview = lazy(() => import('./pages/InvoicePreview'));
 const AdminPortal = lazy(() => import('./pages/admin/AdminPortal'));
 
@@ -194,6 +197,8 @@ export default function App() {
               <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
               <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
               <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
+              <Route path="/pooling/onboard" element={<NonAdminRoute><ProtectedRoute><PoolingOnboarding /></ProtectedRoute></NonAdminRoute>} />
+              <Route path="/pooling/dashboard" element={<NonAdminRoute><ProtectedRoute><PoolingDashboard /></ProtectedRoute></NonAdminRoute>} />
               <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
               <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
               <Route path="/legal" element={<LegalPage side="customer" />} />
@@ -205,6 +210,7 @@ export default function App() {
                     <Route path="/explore" element={<Explore />} />
                     <Route path="/bookings" element={<Bookings />} />
                     <Route path="/wishlists" element={<Wishlists />} />
+                    <Route path="/chat" element={<Chat />} />
                     <Route path="/profile" element={<Profile />} />
                   </Route>
                 </Route>

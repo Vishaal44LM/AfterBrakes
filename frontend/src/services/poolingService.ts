@@ -1,0 +1,302 @@
+import axios from 'axios';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+
+export interface PoolingProfile {
+  id: string;
+  userId: string;
+  email?: string;
+  name?: string;
+  phone: string;
+  collegeName: string;
+  collegeIdFrontUrl: string;
+  collegeIdBackUrl: string;
+  dlUrl: string;
+  upiId: string;
+  verified: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PoolingRide {
+  id: string;
+  hostUserId: string;
+  hostEmail?: string;
+  hostName: string;
+  hostPhone: string;
+  collegeName: string;
+  vehicleType: 'car' | 'bike';
+  from: string;
+  to: string;
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
+  date: string;
+  time: string;
+  totalSeats: number;
+  availableSeats: number;
+  pricePerSeat: number;
+  status: 'ACTIVE' | 'CANCELLED';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PoolingBooking {
+  id: string;
+  bookingReference: string;
+  rideId: string;
+  hostUserId: string;
+  hostName: string;
+  hostPhone?: string;
+  passengerUserId: string;
+  passengerName: string;
+  passengerEmail?: string;
+  passengerPhone?: string;
+  seatsBooked: number;
+  pricePerSeat: number;
+  totalAmount: number;
+  from: string;
+  to: string;
+  date: string;
+  time: string;
+  collegeName: string;
+  vehicleType: 'car' | 'bike';
+  status: 'CONFIRMED' | 'CANCELLED';
+  createdAt: string;
+}
+
+export interface PoolingChatMessage {
+  id: string;
+  senderUserId: string;
+  senderEmail?: string;
+  senderName: string;
+  senderRole: 'host' | 'passenger';
+  text: string;
+  createdAt: string;
+}
+
+export interface PoolingChatThread {
+  id: string;
+  rideId: string;
+  rideFrom: string;
+  rideTo: string;
+  rideDate: string;
+  rideTime: string;
+  vehicleType: 'car' | 'bike';
+  pricePerSeat: number;
+  hostUserId: string;
+  hostName: string;
+  hostCollege: string;
+  passengerUserId: string;
+  passengerEmail?: string;
+  passengerName: string;
+  messages: PoolingChatMessage[];
+  updatedAt: string;
+}
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+export const getPoolingProfile = async (): Promise<{ hasProfile: boolean; profile: PoolingProfile | null }> => {
+  try {
+    const { data } = await axios.get(`${API_URL}/pooling/profile`, {
+      headers: getAuthHeaders(),
+      timeout: 10000,
+    });
+    if (data?.profile) {
+      localStorage.setItem('ab_pooling_profile', JSON.stringify(data.profile));
+      return { hasProfile: Boolean(data.hasProfile), profile: data.profile };
+    }
+    localStorage.removeItem('ab_pooling_profile');
+    return { hasProfile: false, profile: null };
+  } catch {
+    try {
+      const cached = localStorage.getItem('ab_pooling_profile');
+      if (cached) {
+        const parsed = JSON.parse(cached) as PoolingProfile;
+        return { hasProfile: Boolean(parsed?.verified), profile: parsed };
+      }
+    } catch {}
+    return { hasProfile: false, profile: null };
+  }
+};
+
+export const savePoolingProfile = async (payload: {
+  phone: string;
+  collegeName: string;
+  collegeIdFrontUrl: string;
+  collegeIdBackUrl: string;
+  dlUrl: string;
+  upiId: string;
+  name?: string;
+}): Promise<PoolingProfile> => {
+  const { data } = await axios.post(`${API_URL}/pooling/profile`, payload, {
+    headers: getAuthHeaders(),
+    timeout: 15000,
+  });
+  if (!data?.success || !data.profile) {
+    throw new Error(data?.message || 'Failed to save student verification');
+  }
+  localStorage.setItem('ab_pooling_profile', JSON.stringify(data.profile));
+  return data.profile as PoolingProfile;
+};
+
+export const getMyPoolingRides = async (): Promise<PoolingRide[]> => {
+  const { data } = await axios.get(`${API_URL}/pooling/my-rides`, {
+    headers: getAuthHeaders(),
+    timeout: 10000,
+  });
+  return Array.isArray(data?.rides) ? data.rides : [];
+};
+
+export const createPoolingRide = async (payload: {
+  from: string;
+  to: string;
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
+  date: string;
+  time: string;
+  vehicleType: 'car' | 'bike';
+  totalSeats: number;
+  pricePerSeat: number;
+}): Promise<PoolingRide> => {
+  const { data } = await axios.post(`${API_URL}/pooling/rides`, payload, {
+    headers: getAuthHeaders(),
+    timeout: 15000,
+  });
+  if (!data?.success || !data.ride) {
+    throw new Error(data?.message || 'Could not create ride');
+  }
+  return data.ride as PoolingRide;
+};
+
+export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
+  const { data } = await axios.delete(`${API_URL}/pooling/rides/${encodeURIComponent(rideId)}`, {
+    headers: getAuthHeaders(),
+    timeout: 10000,
+  });
+  return data?.success === true;
+};
+
+export const searchPoolingRides = async (params: {
+  from?: string;
+  to?: string;
+  date?: string;
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
+}, signal?: AbortSignal): Promise<PoolingRide[]> => {
+  const { data } = await axios.get(`${API_URL}/pooling/rides/search`, {
+    params,
+    signal,
+    timeout: 12000,
+  });
+  return Array.isArray(data?.rides) ? data.rides : [];
+};
+
+export const bookPoolingRide = async (rideId: string, seats: number): Promise<{ booking: PoolingBooking; ride: PoolingRide }> => {
+  let passengerName = 'Student';
+  let passengerPhone = '';
+  try {
+    const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    passengerName = profile.name || user.name || user.email?.split('@')[0] || 'Student';
+    passengerPhone = profile.phone || '';
+  } catch {}
+
+  const { data } = await axios.post(
+    `${API_URL}/pooling/rides/${encodeURIComponent(rideId)}/book`,
+    { seats, passengerName, passengerPhone },
+    { headers: getAuthHeaders(), timeout: 15000 }
+  );
+  if (!data?.success || !data.booking) {
+    throw new Error(data?.message || 'Could not book seat');
+  }
+  return { booking: data.booking, ride: data.ride };
+};
+
+export const getHostPoolingBookings = async (): Promise<PoolingBooking[]> => {
+  const { data } = await axios.get(`${API_URL}/pooling/bookings`, {
+    headers: getAuthHeaders(),
+    timeout: 10000,
+  });
+  return Array.isArray(data?.bookings) ? data.bookings : [];
+};
+
+export const getCustomerPoolingBookings = async (): Promise<PoolingBooking[]> => {
+  const { data } = await axios.get(`${API_URL}/pooling/customer-bookings`, {
+    headers: getAuthHeaders(),
+    timeout: 10000,
+  });
+  return Array.isArray(data?.bookings) ? data.bookings : [];
+};
+
+export const getPoolingChats = async (): Promise<PoolingChatThread[]> => {
+  const { data } = await axios.get(`${API_URL}/pooling/chats`, {
+    headers: getAuthHeaders(),
+    timeout: 10000,
+  });
+  return Array.isArray(data?.threads) ? data.threads : [];
+};
+
+export const openPoolingChatThread = async (rideId: string, participantId?: string): Promise<PoolingChatThread | null> => {
+  let name = '';
+  try {
+    const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    name = profile.name || user.name || '';
+  } catch {}
+  const { data } = await axios.get(`${API_URL}/pooling/chats/${encodeURIComponent(rideId)}`, {
+    params: { ...(participantId ? { participantId } : {}), ...(name ? { name } : {}) },
+    headers: getAuthHeaders(),
+    timeout: 10000,
+  });
+  return data?.thread || null;
+};
+
+export const sendPoolingChatMessage = async (
+  rideId: string,
+  text: string,
+  options?: { threadId?: string; participantId?: string }
+): Promise<PoolingChatThread> => {
+  let senderName = '';
+  try {
+    const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    senderName = profile.name || user.name || user.email?.split('@')[0] || '';
+  } catch {}
+  const { data } = await axios.post(
+    `${API_URL}/pooling/chats/${encodeURIComponent(rideId)}/messages`,
+    { text, senderName, ...options },
+    { headers: getAuthHeaders(), timeout: 10000 }
+  );
+  if (!data?.success || !data.thread) {
+    throw new Error(data?.message || 'Failed to send message');
+  }
+  return data.thread as PoolingChatThread;
+};
+
+export const EXPLORE_MODE_KEY = 'ab_explore_mode';
+
+export function getExploreMode(): 'rentals' | 'pooling' {
+  try {
+    const val = sessionStorage.getItem(EXPLORE_MODE_KEY) || localStorage.getItem(EXPLORE_MODE_KEY);
+    return val === 'pooling' ? 'pooling' : 'rentals';
+  } catch {
+    return 'rentals';
+  }
+}
+
+export function setExploreMode(mode: 'rentals' | 'pooling') {
+  try {
+    sessionStorage.setItem(EXPLORE_MODE_KEY, mode);
+    localStorage.setItem(EXPLORE_MODE_KEY, mode);
+    window.dispatchEvent(new CustomEvent('ab_explore_mode_sync', { detail: { mode } }));
+  } catch {}
+}

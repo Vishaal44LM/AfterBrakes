@@ -2,13 +2,43 @@ import { Suspense, useRef, useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { Search, CalendarCheck, Heart, User } from 'lucide-react';
 import { loadCustomerBookings } from '../services/customerBookings';
+import { getExploreMode } from '../services/poolingService';
 import TripRatingModal, { isBookingTripEnded, deduplicateBookings, type RatingBooking } from '../components/customer/TripRatingModal';
+
+function ChatNavIcon({ size = 20, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
 
 export default function MainLayout() {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const [accountDeleteOpen, setAccountDeleteOpen] = useState(false);
   const [ratingBooking, setRatingBooking] = useState<RatingBooking | null>(null);
+  const [exploreMode, setExploreModeState] = useState<'rentals' | 'pooling'>(() => getExploreMode());
+
+  useEffect(() => {
+    const syncMode = () => setExploreModeState(getExploreMode());
+    window.addEventListener('ab_explore_mode_sync', syncMode);
+    window.addEventListener('storage', syncMode);
+    return () => {
+      window.removeEventListener('ab_explore_mode_sync', syncMode);
+      window.removeEventListener('storage', syncMode);
+    };
+  }, []);
 
   useEffect(() => {
     if (mainRef.current) {
@@ -68,10 +98,14 @@ export default function MainLayout() {
     return () => clearTimeout(warmup);
   }, []);
 
+  const isPoolingNav = exploreMode === 'pooling' || location.pathname === '/chat';
+
   const navItems = [
     { to: '/explore', label: 'Explore', icon: Search },
     { to: '/bookings', label: 'Bookings', icon: CalendarCheck },
-    { to: '/wishlists', label: 'Wishlists', icon: Heart },
+    isPoolingNav
+      ? { to: '/chat', label: 'Chat', icon: ChatNavIcon }
+      : { to: '/wishlists', label: 'Wishlists', icon: Heart },
     { to: '/profile', label: 'Profile', icon: User },
   ];
 

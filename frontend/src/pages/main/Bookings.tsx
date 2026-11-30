@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { knownCustomerBookings, loadCustomerBookings, notifyBookingChange, readCachedBookings, sameReservation, subscribeToBookings, type Booking } from '../../services/customerBookings';
+import { getCustomerPoolingBookings, type PoolingBooking } from '../../services/poolingService';
+import { useNavigate } from 'react-router-dom';
 import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
 import axios from 'axios';
 import { getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
@@ -43,7 +45,9 @@ function formatCrispAddress(raw?: string): string {
 }
 
 export default function Bookings() {
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState(readCachedBookings);
+  const [poolingBookings, setPoolingBookings] = useState<PoolingBooking[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(() => !knownCustomerBookings());
   const [syncError, setSyncError] = useState('');
   const active = useRef(false);
@@ -64,7 +68,11 @@ export default function Bookings() {
     if (!knownCustomerBookings()) setLoadingBookings(true);
     try {
       await loadCustomerBookings(force);
-      if (active.current) setBookings(readCachedBookings());
+      const pBookings = await getCustomerPoolingBookings().catch(() => []);
+      if (active.current) {
+        setBookings(readCachedBookings());
+        setPoolingBookings(pBookings);
+      }
     } catch {
       if (active.current) setSyncError('Could not load the latest bookings.');
     } finally {
@@ -187,11 +195,11 @@ export default function Bookings() {
           <button type="button" onClick={() => void refreshBookings(true)} className="font-semibold text-blue-400">Retry</button>
         </div>
       )}
-      {loadingBookings && bookings.length === 0 ? (
+      {loadingBookings && bookings.length === 0 && poolingBookings.length === 0 ? (
         <div role="status" className="flex justify-center gap-2 py-16 text-sm text-gray-400">
           <Loader2 size={16} className="animate-spin" /> Loading bookings…
         </div>
-      ) : bookings.length === 0 ? (
+      ) : bookings.length === 0 && poolingBookings.length === 0 ? (
         <div className="flex flex-col items-center justify-center text-center mt-20">
           <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mb-4">
             <Calendar className="text-gray-400" size={32} />
@@ -201,6 +209,54 @@ export default function Bookings() {
         </div>
       ) : (
         <div className="space-y-3.5">
+          {poolingBookings.map((pb) => (
+            <div key={pb.id} className="bg-[#121212] rounded-2xl p-3.5 shadow-sm border border-gray-800/90 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase shrink-0">
+                    Pooling &bull; {pb.vehicleType === 'bike' ? 'Bike' : 'Car'}
+                  </span>
+                  <span className="text-xs font-semibold text-gray-400 truncate">{pb.collegeName}</span>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#2B5CE0] text-white shrink-0">
+                  {pb.seatsBooked} {pb.seatsBooked === 1 ? 'Seat' : 'Seats'}
+                </span>
+              </div>
+
+              <div>
+                <h3 className="font-bold text-sm text-white leading-snug">{pb.from} → {pb.to}</h3>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {formatDateDDMMYYYY(pb.date)} &bull; {pb.time} &bull; Host: <span className="text-white font-semibold">{pb.hostName}</span>
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-gray-800/80 text-xs">
+                <div>
+                  <span className="text-gray-400">Ref: </span>
+                  <span className="font-mono text-white font-bold">{pb.bookingReference}</span>
+                </div>
+                <span className="text-white font-bold">₹{pb.totalAmount}</span>
+              </div>
+
+              <div className="flex gap-2">
+                {pb.hostPhone && (
+                  <a
+                    href={`tel:${pb.hostPhone.replace(/\s+/g, '')}`}
+                    className="flex-1 py-2 rounded-xl bg-[#1C1C22] border border-gray-800 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+                  >
+                    <Phone size={12} /> Call Host
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate(`/chat?rideId=${encodeURIComponent(pb.rideId)}`)}
+                  className="flex-1 py-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white"
+                >
+                  Chat with Rider
+                </button>
+              </div>
+            </div>
+          ))}
           {bookings.map(b => {
             const rawPlate = (b.car as any)?.rcNumber || (b.car as any)?.plateNumber || '';
             const displayPlate = formatPlateNumber(rawPlate);

@@ -1,0 +1,478 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CalendarCheck, FileText, Phone, Plus, Trash2, User } from 'lucide-react';
+import {
+  deletePoolingRide,
+  getHostPoolingBookings,
+  getMyPoolingRides,
+  getPoolingProfile,
+  type PoolingBooking,
+  type PoolingProfile,
+  type PoolingRide,
+} from '../../services/poolingService';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import PoolingChatView from '../../components/pooling/PoolingChatView';
+
+type PoolingTab = 'listings' | 'bookings' | 'chat' | 'profile';
+
+export default function PoolingDashboard() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [activeTab, setActiveTab] = useState<PoolingTab>(() => {
+    const t = searchParams.get('tab');
+    return t === 'bookings' || t === 'chat' || t === 'profile' ? t : 'listings';
+  });
+
+  const [profile, setProfile] = useState<PoolingProfile | null>(() => {
+    try {
+      const raw = localStorage.getItem('ab_pooling_profile');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [rides, setRides] = useState<PoolingRide[]>([]);
+  const [bookings, setBookings] = useState<PoolingBooking[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
+  const [rideToDelete, setRideToDelete] = useState<PoolingRide | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [chatTarget, setChatTarget] = useState<{ rideId?: string; participantId?: string }>({});
+
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t === 'listings' || t === 'bookings' || t === 'chat' || t === 'profile') {
+      setActiveTab(t);
+    }
+  }, [searchParams]);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [profRes, myRides, hostBookings] = await Promise.all([
+        getPoolingProfile(),
+        getMyPoolingRides().catch(() => []),
+        getHostPoolingBookings().catch(() => []),
+      ]);
+      if (profRes.profile) setProfile(profRes.profile);
+      setRides(myRides);
+      setBookings(hostBookings);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadData();
+  }, []);
+
+  const handleTabChange = (tab: PoolingTab) => {
+    setActiveTab(tab);
+    setSearchParams({ tab }, { replace: true });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const handleConfirmDeleteRide = async () => {
+    if (!rideToDelete || deleting) return;
+    setDeleting(true);
+    try {
+      const ok = await deletePoolingRide(rideToDelete.id);
+      if (ok) {
+        setRides(prev => prev.filter(r => r.id !== rideToDelete.id));
+      }
+      setRideToDelete(null);
+    } catch {
+      alert('Failed to delete ride. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const today = new Date().toISOString().slice(0, 10);
+  const filteredBookings = bookings.filter((b) => {
+    if (bookingFilter === 'all') return true;
+    if (bookingFilter === 'upcoming') return b.date >= today && b.status !== 'CANCELLED';
+    return b.date < today || b.status === 'CANCELLED';
+  });
+
+  return (
+    <div className="min-h-screen min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative">
+      <main
+        className="flex-1 px-5 pt-6 overflow-y-auto max-w-md mx-auto w-full"
+        style={{
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)',
+          paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)',
+        }}
+      >
+        {/* TAB 1: LISTINGS (Posted Rides) */}
+        {activeTab === 'listings' && (
+          <div className="space-y-4">
+            <div className="w-full mb-5 flex justify-between items-center gap-2">
+              <div>
+                <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Rides</h1>
+                {profile?.collegeName && (
+                  <p className="text-xs text-gray-400 mt-0.5 truncate max-w-[210px]">{profile.collegeName}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/pooling/onboard?mode=addRide')}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0 shadow-sm"
+              >
+                <Plus size={14} />
+                <span>Post Ride</span>
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="py-12 text-center text-xs text-gray-400">Loading your rides…</div>
+            ) : rides.length === 0 ? (
+              <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
+                <FileText size={36} className="mx-auto text-gray-600" />
+                <h3 className="text-base font-bold text-white">No rides posted yet</h3>
+                <p className="text-xs text-gray-400 max-w-xs mx-auto">
+                  Post a ride for fellow college students to split travel costs on your route.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/pooling/onboard?mode=addRide')}
+                  className="px-5 py-2.5 bg-[#2B5CE0] text-white text-xs font-bold rounded-xl"
+                >
+                  Create a Ride
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {rides.map((ride) => (
+                  <div
+                    key={ride.id}
+                    className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase">
+                            {ride.vehicleType === 'bike' ? 'Bike' : 'Car'}
+                          </span>
+                          <span className="text-[11px] font-semibold text-gray-400 truncate">
+                            {ride.collegeName}
+                          </span>
+                        </div>
+                        <h3 className="text-sm sm:text-base font-bold text-white mt-1.5 leading-snug">
+                          {ride.from} → {ride.to}
+                        </h3>
+                        <p className="text-xs text-gray-400 mt-1">
+                          {formatDateDDMMYYYY(ride.date)} &bull; {ride.time}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setRideToDelete(ride)}
+                        className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-red-500/15 text-gray-300 hover:text-red-400 border border-gray-800 transition-colors shrink-0"
+                        title="Delete ride"
+                        aria-label="Delete ride"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-gray-800/80 flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="text-white font-bold">₹{ride.pricePerSeat}</span>
+                        <span className="text-gray-400">/ seat</span>
+                        <span className="text-gray-600">&bull;</span>
+                        <span className="text-gray-300 font-semibold">
+                          {ride.availableSeats}/{ride.totalSeats} seats left
+                        </span>
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        Live
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: BOOKINGS */}
+        {activeTab === 'bookings' && (
+          <div className="space-y-4">
+            <div className="w-full mb-5">
+              <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Ride Bookings</h1>
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {(['all', 'upcoming', 'completed'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setBookingFilter(f)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold capitalize whitespace-nowrap transition-colors ${
+                    bookingFilter === f
+                      ? 'bg-[#2B5CE0] text-white'
+                      : 'bg-[#181818] border border-gray-800 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+
+            {filteredBookings.length === 0 ? (
+              <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-2 mt-6">
+                <CalendarCheck size={34} className="mx-auto text-gray-600" />
+                <h3 className="text-base font-bold text-white">No seat bookings yet</h3>
+                <p className="text-xs text-gray-400">Fellow student seat bookings will appear here.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredBookings.map((b) => (
+                  <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-white">{b.bookingReference}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase">
+                        {b.seatsBooked} {b.seatsBooked === 1 ? 'Seat' : 'Seats'}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-white">{b.from} → {b.to}</p>
+                      <p className="text-gray-400 mt-0.5">{formatDateDDMMYYYY(b.date)} &bull; {b.time}</p>
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-gray-800/80">
+                      <div>
+                        <span className="text-gray-400">Passenger: </span>
+                        <span className="text-white font-semibold">{b.passengerName}</span>
+                      </div>
+                      <span className="text-white font-bold">₹{b.totalAmount}</span>
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      {b.passengerPhone && (
+                        <a
+                          href={`tel:${b.passengerPhone.replace(/\s+/g, '')}`}
+                          className="flex-1 py-2 rounded-xl bg-[#1A1A1E] border border-gray-800 text-white font-semibold flex items-center justify-center gap-1.5"
+                        >
+                          <Phone size={12} /> Call
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatTarget({ rideId: b.rideId, participantId: b.passengerUserId });
+                          handleTabChange('chat');
+                        }}
+                        className="flex-1 py-2 rounded-xl bg-[#2B5CE0] text-white font-bold text-center"
+                      >
+                        Chat
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: CHAT (Replaces Calendar) */}
+        {activeTab === 'chat' && (
+          <PoolingChatView
+            mode="host"
+            initialRideId={chatTarget.rideId}
+            initialParticipantId={chatTarget.participantId}
+          />
+        )}
+
+        {/* TAB 4: PROFILE */}
+        {activeTab === 'profile' && (
+          <div className="space-y-5">
+            <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Pooling Profile</h1>
+
+            <div className="w-full bg-[#111111] rounded-[2rem] py-7 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg">
+              <h2 className="text-xl font-bold text-white tracking-tight text-center">
+                {profile?.name || 'Student Partner'}
+              </h2>
+              <span className="text-xs text-gray-400 mt-1 text-center">
+                {profile?.collegeName || 'University / College Student'}
+              </span>
+              {profile?.upiId && (
+                <span className="text-[11px] font-mono text-gray-400 mt-1">
+                  UPI: {profile.upiId}
+                </span>
+              )}
+              <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
+                Verified Student Pooler
+              </span>
+            </div>
+
+            <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md">
+              <button
+                type="button"
+                onClick={() => navigate('/explore')}
+                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
+              >
+                <div>
+                  <span className="text-sm font-semibold text-white block">Switch to Customer Explore</span>
+                  <span className="text-[11px] text-gray-500">Find rentals or pool rides</span>
+                </div>
+                <span className="text-xs text-gray-400">→</span>
+              </button>
+
+              <div className="h-px bg-gray-800 mx-5" />
+
+              <button
+                type="button"
+                onClick={() => navigate('/pooling/onboard')}
+                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
+              >
+                <span className="text-sm font-semibold text-white">Edit Student Verification</span>
+                <span className="text-xs text-gray-500">→</span>
+              </button>
+
+              <div className="h-px bg-gray-800 mx-5" />
+
+              <button
+                type="button"
+                onClick={() => navigate('/legal')}
+                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
+              >
+                <span className="text-sm font-semibold text-white">Legal</span>
+                <span className="text-xs text-gray-500">→</span>
+              </button>
+
+              <div className="h-px bg-gray-800 mx-5" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.clear();
+                    sessionStorage.clear();
+                  } catch {}
+                  navigate('/auth', { replace: true });
+                }}
+                className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"
+              >
+                <span className="text-sm font-semibold text-red-400">Log out</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Delete Ride Confirmation Modal */}
+      {rideToDelete && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[330px] w-full space-y-3.5 text-center shadow-2xl">
+            <h3 className="text-base font-bold text-white">Delete this ride?</h3>
+            <p className="text-xs text-gray-400">
+              {rideToDelete.from} → {rideToDelete.to} on {formatDateDDMMYYYY(rideToDelete.date)}
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setRideToDelete(null)}
+                className="py-2.5 rounded-xl border border-gray-700 text-xs font-semibold text-gray-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDeleteRide()}
+                className="py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Bottom Navigation Bar: Listings, Bookings, Chat, Profile */}
+      <nav
+        className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
+      >
+        <div className="max-w-[340px] mx-auto bg-[#1C1C1C]/95 backdrop-blur-lg rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
+          <ul className="flex justify-between items-center">
+            <li className="flex-1">
+              <button
+                type="button"
+                onClick={() => handleTabChange('listings')}
+                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                  activeTab === 'listings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
+                }`}
+              >
+                <FileText size={20} className={`mb-1 transition-colors ${activeTab === 'listings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+                <span className={`text-[10px] font-medium ${activeTab === 'listings' ? 'text-white' : 'text-gray-400'}`}>
+                  Listings
+                </span>
+              </button>
+            </li>
+
+            <li className="flex-1">
+              <button
+                type="button"
+                onClick={() => handleTabChange('bookings')}
+                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                  activeTab === 'bookings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
+                }`}
+              >
+                <CalendarCheck size={20} className={`mb-1 transition-colors ${activeTab === 'bookings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+                <span className={`text-[10px] font-medium ${activeTab === 'bookings' ? 'text-white' : 'text-gray-400'}`}>
+                  Bookings
+                </span>
+              </button>
+            </li>
+
+            <li className="flex-1">
+              <button
+                type="button"
+                onClick={() => handleTabChange('chat')}
+                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                  activeTab === 'chat' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
+                }`}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`mb-1 transition-colors ${activeTab === 'chat' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
+                >
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span className={`text-[10px] font-medium ${activeTab === 'chat' ? 'text-white' : 'text-gray-400'}`}>
+                  Chat
+                </span>
+              </button>
+            </li>
+
+            <li className="flex-1">
+              <button
+                type="button"
+                onClick={() => handleTabChange('profile')}
+                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                  activeTab === 'profile' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
+                }`}
+              >
+                <User size={20} className={`mb-1 transition-colors ${activeTab === 'profile' ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+                <span className={`text-[10px] font-medium ${activeTab === 'profile' ? 'text-white' : 'text-gray-400'}`}>
+                  Profile
+                </span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+  );
+}
