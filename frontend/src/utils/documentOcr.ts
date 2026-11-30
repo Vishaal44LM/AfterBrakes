@@ -1,8 +1,89 @@
 import Tesseract from 'tesseract.js';
 
+export type DocumentVerificationType =
+  | 'DRIVING_LICENCE'
+  | 'AADHAAR'
+  | 'COLLEGE_ID_FRONT'
+  | 'COLLEGE_ID_BACK';
+
 /**
- * Prepares an image for rapid OCR by downscaling to max 1600px.
- * This drops OCR processing time from 10+ seconds to ~1.5 seconds.
+ * Checks that an uploaded document image is an original color photograph/image
+ * rather than a black-and-white photocopy (xerox), monochrome scan, or tiny thumbnail.
+ */
+async function isOriginalColorDocumentImage(file: File): Promise<boolean> {
+  const lowerName = file.name.toLowerCase();
+  if (/(xerox|photocopy|bw_?scan|greyscale|grayscale)/.test(lowerName)) {
+    return false;
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      if (Math.min(img.width, img.height) < 180) {
+        resolve(false);
+        return;
+      }
+
+      const sampleSize = 140;
+      const canvas = document.createElement('canvas');
+      canvas.width = sampleSize;
+      canvas.height = sampleSize;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(true);
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, sampleSize, sampleSize);
+      const { data } = ctx.getImageData(0, 0, sampleSize, sampleSize);
+
+      // Inspect center 70% region so colored desk borders don't mask a B&W xerox sheet
+      const xStart = Math.floor(sampleSize * 0.15);
+      const xEnd = Math.ceil(sampleSize * 0.85);
+      const yStart = Math.floor(sampleSize * 0.15);
+      const yEnd = Math.ceil(sampleSize * 0.85);
+
+      let totalSamples = 0;
+      let chromaSum = 0;
+      let coloredCount = 0;
+
+      for (let y = yStart; y < yEnd; y++) {
+        for (let x = xStart; x < xEnd; x++) {
+          const idx = (y * sampleSize + x) * 4;
+          const r = data[idx];
+          const g = data[idx + 1];
+          const b = data[idx + 2];
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          const chroma = max - min;
+
+          totalSamples++;
+          chromaSum += chroma;
+          if (chroma > 16) coloredCount++;
+        }
+      }
+
+      const meanChroma = chromaSum / Math.max(1, totalSamples);
+      const coloredRatio = coloredCount / Math.max(1, totalSamples);
+
+      // Monochrome/B&W xerox scans consistently show negligible center chroma
+      resolve(!(meanChroma < 5.5 && coloredRatio < 0.03));
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(false);
+    };
+
+    img.src = url;
+  });
+}
+
+/**
+ * Prepares an image for rapid verification by downscaling to max 1600px.
  */
 async function prepareImageForOCR(file: File): Promise<string | File> {
   if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
@@ -49,9 +130,6 @@ async function prepareImageForOCR(file: File): Promise<string | File> {
   });
 }
 
-/**
- * Extracts raw text streams from PDF files (e.g. digital e-Aadhaar or Parivahan DL PDFs).
- */
 async function extractTextFromPDF(file: File): Promise<string> {
   try {
     const arrayBuffer = await file.arrayBuffer();
@@ -63,17 +141,24 @@ async function extractTextFromPDF(file: File): Promise<string> {
 }
 
 /**
- * Validates whether the uploaded file is strictly the expected Indian identity document using OCR.
- * - Accept ONLY Driving Licence in the DL field
- * - Accept ONLY Aadhaar Card in the Aadhaar field
+ * Validates whether the uploaded file is an original photo/document matching the expected type.
  */
 export async function verifyDocumentWithOCR(
   file: File,
-  expectedType: 'DRIVING_LICENCE' | 'AADHAAR'
+  expectedType: DocumentVerificationType,
+  extraKeywords: string[] = []
 ): Promise<boolean> {
-  let text = '';
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
+  // For image uploads, enforce original color document check (reject B&W xerox/photocopies)
+  if (!isPdf) {
+    const originalOk = await isOriginalColorDocumentImage(file);
+    if (!originalOk) {
+      return false;
+    }
+  }
+
+  let text = '';
   if (isPdf) {
     const pdfText = await extractTextFromPDF(file);
     text += ' ' + pdfText;
@@ -83,14 +168,14 @@ export async function verifyDocumentWithOCR(
       const res = await Tesseract.recognize(prepared, 'eng');
       text += ' ' + (res?.data?.text || '');
     } catch (e) {
-      console.warn('Tesseract recognition warning:', e);
+      console.warn('Document recognition warning:', e);
     }
   }
 
   const upper = text.toUpperCase();
+  const compactText = upper.replace(/[^A-Z0-9]/g, '');
   const fileNameUpper = file.name.toUpperCase();
 
-  // Driving Licence detection patterns
   const dlKeywords = [
     'DRIVING',
     'LICENCE',
@@ -104,16 +189,15 @@ export async function verifyDocumentWithOCR(
     'PARIVAHAN',
     'SARATHI',
     'RTO',
-    'COMMISSIONERATE'
+    'COMMISSIONERATE',
   ];
 
-  const hasDlKeywords = 
+  const hasDlKeywords =
     dlKeywords.some(kw => upper.includes(kw) || fileNameUpper.includes(kw)) ||
     /\bDL[-\s]?[0-9]{2}/.test(upper) ||
     /\b[A-Z]{2}[-\s]?[0-9]{2}[-\s]?[0-9]{4}/.test(upper) ||
     /\b[A-Z]{2}[0-9]{13,15}\b/.test(upper);
 
-  // Aadhaar Card detection patterns
   const aadhaarKeywords = [
     'AADHAAR',
     'AADHAR',
@@ -125,27 +209,81 @@ export async function verifyDocumentWithOCR(
     'MERA AADHAAR',
     'MERI PEHCHAN',
     'ENROLMENT',
-    'ENROLLMENT'
+    'ENROLLMENT',
   ];
 
-  const hasAadhaarKeywords = 
+  const hasAadhaarKeywords =
     aadhaarKeywords.some(kw => upper.includes(kw) || fileNameUpper.includes(kw)) ||
     /\b[2-9][0-9]{3}\s?[0-9]{4}\s?[0-9]{4}\b/.test(upper);
 
   if (expectedType === 'DRIVING_LICENCE') {
-    // If it's an Aadhaar document and NOT a DL -> reject!
-    if (hasAadhaarKeywords && !hasDlKeywords) {
-      return false;
-    }
-    // Must contain DL indicators
+    if (hasAadhaarKeywords && !hasDlKeywords) return false;
     return hasDlKeywords;
-  } else {
-    // AADHAAR
-    // If it's a DL and NOT an Aadhaar -> reject!
-    if (hasDlKeywords && !hasAadhaarKeywords) {
-      return false;
-    }
-    // Must contain Aadhaar indicators
+  }
+
+  if (expectedType === 'AADHAAR') {
+    if (hasDlKeywords && !hasAadhaarKeywords) return false;
     return hasAadhaarKeywords;
   }
+
+  // College ID Front & Back must be an original image/photo (not a xerox/wrong ID)
+  if (hasDlKeywords || hasAadhaarKeywords) {
+    return false;
+  }
+
+  const extraMatches = extraKeywords
+    .map(k => k.trim().toUpperCase())
+    .filter(k => k.length >= 3 && (upper.includes(k) || fileNameUpper.includes(k)));
+
+  const collegeKeywords = [
+    'COLLEGE',
+    'UNIVERSITY',
+    'INSTITUTE',
+    'INSTITUT',
+    'ACADEMY',
+    'POLYTECHNIC',
+    'STUDENT',
+    'CAMPUS',
+    'IDENTITY',
+    'ID CARD',
+    'REG',
+    'ROLL',
+    'USN',
+    'DEPT',
+    'DEPARTMENT',
+    'ENGINEERING',
+    'TECHNOLOGY',
+    'TECH',
+    'DEGREE',
+    'COURSE',
+    'BATCH',
+    'VALID',
+    'SESSION',
+    'ACADEMIC',
+    'PRINCIPAL',
+    'DEAN',
+    'REGISTRAR',
+    'BLOOD',
+    'HOSTEL',
+    'LIBRARY',
+    'EMERGENCY',
+    'RETURN',
+    'IF FOUND',
+    'ADDRESS',
+    'PHONE',
+    'MOBILE',
+  ];
+
+  const hasCollegeKw =
+    extraMatches.length > 0 ||
+    collegeKeywords.some(kw => upper.includes(kw) || fileNameUpper.includes(kw)) ||
+    /\b[A-Z]{2,5}[-\s]?\d{3,10}\b/.test(upper) ||
+    /\b20\d{2}\s?[-/]\s?20\d{2}\b/.test(upper);
+
+  if (expectedType === 'COLLEGE_ID_FRONT') {
+    return hasCollegeKw || compactText.length >= 24;
+  }
+
+  // COLLEGE_ID_BACK
+  return hasCollegeKw || compactText.length >= 12;
 }

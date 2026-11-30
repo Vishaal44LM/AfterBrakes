@@ -67,6 +67,8 @@ export default function PoolingOnboarding() {
 
   const [isUploadingFront, setIsUploadingFront] = useState(false);
   const [isUploadingBack, setIsUploadingBack] = useState(false);
+  const [frontError, setFrontError] = useState('');
+  const [backError, setBackError] = useState('');
   const [isDlVerifying, setIsDlVerifying] = useState(false);
   const [dlError, setDlError] = useState('');
 
@@ -173,20 +175,50 @@ export default function PoolingOnboarding() {
       setErrorMessage('File size exceeds 25MB limit.');
       return;
     }
-    if (side === 'front') setIsUploadingFront(true);
-    else setIsUploadingBack(true);
+    if (side === 'front') {
+      setFrontError('');
+      setIsUploadingFront(true);
+    } else {
+      setBackError('');
+      setIsUploadingBack(true);
+    }
     setErrorMessage('');
     try {
+      const collegeTokens = collegeName.split(/\s+/).filter(w => w.length >= 3);
+      const isValid = await verifyDocumentWithOCR(
+        file,
+        side === 'front' ? 'COLLEGE_ID_FRONT' : 'COLLEGE_ID_BACK',
+        collegeTokens
+      );
+      if (!isValid) {
+        if (side === 'front') {
+          setFrontError('Invalid document — upload original photo');
+          setCollegeIdFrontUrl('');
+        } else {
+          setBackError('Invalid document — upload original photo');
+          setCollegeIdBackUrl('');
+        }
+        return;
+      }
+
       const url = await uploadMediaToSupabase(file, 'documents');
       if (side === 'front') {
         setCollegeIdFrontUrl(url);
+        setFrontError('');
         clearInvalid('collegeIdFrontUrl');
       } else {
         setCollegeIdBackUrl(url);
+        setBackError('');
         clearInvalid('collegeIdBackUrl');
       }
     } catch {
-      setErrorMessage('Could not upload College ID image. Please try again.');
+      if (side === 'front') {
+        setFrontError('Invalid document — upload original photo');
+        setCollegeIdFrontUrl('');
+      } else {
+        setBackError('Invalid document — upload original photo');
+        setCollegeIdBackUrl('');
+      }
     } finally {
       if (side === 'front') setIsUploadingFront(false);
       else setIsUploadingBack(false);
@@ -533,7 +565,7 @@ export default function PoolingOnboarding() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">College ID</h3>
-                  <p className="text-[11px] text-gray-400">Upload both front &amp; back of your valid student ID</p>
+                  <p className="text-[11px] text-gray-400">Original front &amp; back photos (no xerox)</p>
                 </div>
                 <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">
                   Required
@@ -543,8 +575,9 @@ export default function PoolingOnboarding() {
               <div className="grid grid-cols-2 gap-2.5">
                 {/* Front */}
                 {isUploadingFront ? (
-                  <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
+                  <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex flex-col items-center justify-center gap-1.5">
                     <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
+                    <span className="text-[10px] text-gray-400">Verifying...</span>
                   </div>
                 ) : collegeIdFrontUrl ? (
                   <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
@@ -556,12 +589,26 @@ export default function PoolingOnboarding() {
                     <span className="text-[10px] font-semibold text-gray-300">Front uploaded</span>
                     <button
                       type="button"
-                      onClick={() => setCollegeIdFrontUrl('')}
+                      onClick={() => {
+                        setCollegeIdFrontUrl('');
+                        setFrontError('');
+                      }}
                       className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
                     >
                       Change
                     </button>
                   </div>
+                ) : frontError ? (
+                  <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
+                    <span className="text-white text-[11px] font-semibold leading-tight">{frontError}</span>
+                    <span className="text-[10px] text-gray-400 mt-1 underline">Upload original photo</span>
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                      onChange={(e) => void handleUploadCollegeId('front', e)}
+                      className="hidden"
+                    />
+                  </label>
                 ) : (
                   <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
                     <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -572,7 +619,7 @@ export default function PoolingOnboarding() {
                     <span className="text-[11px] text-gray-200 font-semibold">College ID Front</span>
                     <input
                       type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                       onChange={(e) => void handleUploadCollegeId('front', e)}
                       className="hidden"
                     />
@@ -581,8 +628,9 @@ export default function PoolingOnboarding() {
 
                 {/* Back */}
                 {isUploadingBack ? (
-                  <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
+                  <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex flex-col items-center justify-center gap-1.5">
                     <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
+                    <span className="text-[10px] text-gray-400">Verifying...</span>
                   </div>
                 ) : collegeIdBackUrl ? (
                   <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
@@ -594,12 +642,26 @@ export default function PoolingOnboarding() {
                     <span className="text-[10px] font-semibold text-gray-300">Back uploaded</span>
                     <button
                       type="button"
-                      onClick={() => setCollegeIdBackUrl('')}
+                      onClick={() => {
+                        setCollegeIdBackUrl('');
+                        setBackError('');
+                      }}
                       className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
                     >
                       Change
                     </button>
                   </div>
+                ) : backError ? (
+                  <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
+                    <span className="text-white text-[11px] font-semibold leading-tight">{backError}</span>
+                    <span className="text-[10px] text-gray-400 mt-1 underline">Upload original photo</span>
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                      onChange={(e) => void handleUploadCollegeId('back', e)}
+                      className="hidden"
+                    />
+                  </label>
                 ) : (
                   <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
                     <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -610,7 +672,7 @@ export default function PoolingOnboarding() {
                     <span className="text-[11px] text-gray-200 font-semibold">College ID Back</span>
                     <input
                       type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                       onChange={(e) => void handleUploadCollegeId('back', e)}
                       className="hidden"
                     />
@@ -639,7 +701,7 @@ export default function PoolingOnboarding() {
                 <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
                   <div className="flex items-center gap-2.5 text-xs text-gray-300">
                     <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                    <span>Verifying document with OCR...</span>
+                    <span>Verifying document...</span>
                   </div>
                 </div>
               ) : dlUrl ? (

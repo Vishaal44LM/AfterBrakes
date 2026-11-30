@@ -1456,7 +1456,7 @@ export default function DealerOnboarding() {
                 <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
                   <div className="flex items-center gap-2.5 text-xs text-gray-300">
                     <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                    <span>Verifying document with OCR...</span>
+                    <span>Verifying document...</span>
                   </div>
                 </div>
               ) : identityData.dlFrontUrl ? (
@@ -1531,7 +1531,7 @@ export default function DealerOnboarding() {
                 <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
                   <div className="flex items-center gap-2.5 text-xs text-gray-300">
                     <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                    <span>Verifying document with OCR...</span>
+                    <span>Verifying document...</span>
                   </div>
                 </div>
               ) : identityData.aadhaarFrontUrl ? (
@@ -2885,7 +2885,7 @@ export default function DealerOnboarding() {
                 onClick={handleStep3Next}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >
-                {isSubmitting ? 'Verifying...' : (isDlVerifying || isAadhaarVerifying) ? 'Checking OCR...' : 'Next'}
+                {isSubmitting ? 'Verifying...' : (isDlVerifying || isAadhaarVerifying) ? 'Verifying...' : 'Next'}
               </button>
             )}
 
