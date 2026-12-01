@@ -114,6 +114,24 @@ const getAuthHeaders = () => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
+export function isPoolingRideExpired(date: string, time: string, nowMs = Date.now()): boolean {
+  const cleanDate = String(date || '').slice(0, 10);
+  const parts = cleanDate.split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return false;
+  const [y, m, d] = parts;
+  const match = String(time || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!match) {
+    return nowMs > new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+  }
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3]?.toUpperCase();
+  if (meridiem === 'PM' && hours < 12) hours += 12;
+  else if (meridiem === 'AM' && hours === 12) hours = 0;
+  const rideMs = new Date(y, m - 1, d, hours, minutes, 0, 0).getTime();
+  return Number.isFinite(rideMs) ? nowMs > rideMs : false;
+}
+
 export const getPoolingProfile = async (): Promise<{ hasProfile: boolean; profile: PoolingProfile | null }> => {
   try {
     const { data } = await axios.get(`${API_URL}/pooling/profile`, {
@@ -162,7 +180,14 @@ export function readCachedMyRides(): PoolingRide[] {
   try {
     const raw = localStorage.getItem('ab_my_pooling_rides');
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const active = (parsed as PoolingRide[]).filter(
+      r => r.status === 'ACTIVE' && !isPoolingRideExpired(r.date, r.time)
+    );
+    if (active.length !== parsed.length) {
+      localStorage.setItem('ab_my_pooling_rides', JSON.stringify(active));
+    }
+    return active;
   } catch {
     return [];
   }
@@ -193,7 +218,9 @@ export const getMyPoolingRides = async (): Promise<PoolingRide[]> => {
     headers: getAuthHeaders(),
     timeout: 10000,
   });
-  const rides = Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : [];
+  const rides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
+    r => r.status === 'ACTIVE' && !isPoolingRideExpired(r.date, r.time)
+  );
   try {
     localStorage.setItem('ab_my_pooling_rides', JSON.stringify(rides));
   } catch {}
@@ -247,7 +274,11 @@ export function readCachedAvailableRides(): PoolingRide[] {
   try {
     const raw = localStorage.getItem('ab_pooling_available_rides');
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? (parsed as PoolingRide[]).filter(
+          r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)
+        )
+      : [];
   } catch {
     return [];
   }
@@ -267,7 +298,9 @@ export const searchPoolingRides = async (params: {
     signal,
     timeout: 12000,
   });
-  const rides = Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : [];
+  const rides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
+    r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)
+  );
   if (!params.from && !params.to && !params.date) {
     try {
       localStorage.setItem('ab_pooling_available_rides', JSON.stringify(rides));

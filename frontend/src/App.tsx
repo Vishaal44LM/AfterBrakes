@@ -199,6 +199,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
+        <div
+          aria-hidden="true"
+          className="fixed inset-x-0 top-0 z-[70] bg-[#1E1E1E] pointer-events-none"
+          style={{ height: 'env(safe-area-inset-top, 0px)' }}
+        />
         <SessionSync />
         <ScrollToTop />
         <CookieBanner />

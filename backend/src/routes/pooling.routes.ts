@@ -276,6 +276,52 @@ function ownsUser(targetUserId: string, targetEmail: string | undefined, userId:
   return Boolean((userId && targetUserId === userId) || (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail));
 }
 
+function getPoolingRideDepartureMs(date: string, time: string): number | null {
+  const cleanDate = String(date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return null;
+  const match = String(time || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!match) {
+    const endOfDay = Date.parse(`${cleanDate}T23:59:59+05:30`);
+    return Number.isFinite(endOfDay) ? endOfDay : null;
+  }
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3]?.toUpperCase();
+  if (meridiem === 'PM' && hours < 12) hours += 12;
+  else if (meridiem === 'AM' && hours === 12) hours = 0;
+  const hh = String(Math.max(0, Math.min(23, hours))).padStart(2, '0');
+  const mm = String(Math.max(0, Math.min(59, minutes))).padStart(2, '0');
+  const ms = Date.parse(`${cleanDate}T${hh}:${mm}:00+05:30`);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function isPoolingRideExpired(ride: Pick<PoolingRide, 'date' | 'time'>, nowMs = Date.now()): boolean {
+  const departureMs = getPoolingRideDepartureMs(ride.date, ride.time);
+  if (departureMs !== null) {
+    return nowMs > departureMs;
+  }
+  const todayIst = new Date(nowMs + 330 * 60_000).toISOString().slice(0, 10);
+  return String(ride.date || '').slice(0, 10) < todayIst;
+}
+
+function pruneExpiredUnbookedRides(): boolean {
+  const nowMs = Date.now();
+  const bookedRideIds = new Set(Array.from(poolingBookings.values()).map(b => b.rideId));
+  let removed = false;
+  for (const [id, ride] of poolingRides.entries()) {
+    const hasBooking = bookedRideIds.has(ride.id) || ride.availableSeats < ride.totalSeats;
+    if (isPoolingRideExpired(ride, nowMs) && !hasBooking) {
+      poolingRides.delete(id);
+      removed = true;
+    }
+  }
+  if (removed) {
+    lastRefresh = Date.now();
+    void savePoolingStore();
+  }
+  return removed;
+}
+
 function matchesLocation(query: string, candidate: string, qLat?: number, qLng?: number, cLat?: number, cLng?: number) {
   const cleanQuery = query.trim().toLowerCase();
   if (!cleanQuery) return true;
@@ -360,8 +406,9 @@ router.get('/my-rides', authenticateDealerUser, (req: Request, res: Response) =>
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
+  pruneExpiredUnbookedRides();
   const rides = Array.from(poolingRides.values())
-    .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail))
+    .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail) && !isPoolingRideExpired(r))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return res.json({ success: true, rides });
@@ -388,9 +435,9 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
   }
   const cleanDate = String(date).slice(0, 10);
   const nowLocal = new Date();
-  const localToday = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
-  if (cleanDate < localToday) {
-    return res.status(400).json({ success: false, message: 'Past dates cannot be selected for a ride.' });
+  const localToday = new Date(nowLocal.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  if (cleanDate < localToday || isPoolingRideExpired({ date: cleanDate, time: String(time).trim() })) {
+    return res.status(400).json({ success: false, message: 'Past dates or departure times cannot be selected for a ride.' });
   }
   const normalizedVehicleType = vehicleType === 'bike' ? 'bike' : 'car';
   const seatsNum = Number(totalSeats);
@@ -463,6 +510,7 @@ router.get('/rides/search', async (req: Request, res: Response) => {
   if (poolingRides.size === 0) {
     await refreshPoolingStore();
   }
+  pruneExpiredUnbookedRides();
   const {
     from = '',
     to = '',
@@ -481,13 +529,11 @@ router.get('/rides/search', async (req: Request, res: Response) => {
   const parsedToLat = toLat !== undefined ? Number(toLat) : undefined;
   const parsedToLng = toLng !== undefined ? Number(toLng) : undefined;
 
-  const nowLocal = new Date();
-  const today = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
-
+  const nowMs = Date.now();
   const rides = Array.from(poolingRides.values())
     .filter(ride => {
       if (ride.status !== 'ACTIVE' || ride.availableSeats <= 0) return false;
-      if (ride.date < today) return false;
+      if (isPoolingRideExpired(ride, nowMs)) return false;
       if (qDate && ride.date !== qDate) return false;
       if (qFrom && !matchesLocation(qFrom, ride.from, parsedFromLat, parsedFromLng, ride.fromLat, ride.fromLng)) return false;
       if (qTo && !matchesLocation(qTo, ride.to, parsedToLat, parsedToLng, ride.toLat, ride.toLng)) return false;
@@ -504,13 +550,14 @@ router.get('/rides/:id', async (req: Request, res: Response) => {
   if (!rideId) {
     return res.status(400).json({ success: false, message: 'Ride ID is required.' });
   }
+  pruneExpiredUnbookedRides();
   let ride = poolingRides.get(rideId);
   if (!ride) {
     await refreshPoolingStore();
     ride = poolingRides.get(rideId);
   }
-  if (!ride || ride.status !== 'ACTIVE') {
-    return res.status(404).json({ success: false, message: 'Pooling ride not found.' });
+  if (!ride || ride.status !== 'ACTIVE' || isPoolingRideExpired(ride)) {
+    return res.status(404).json({ success: false, message: 'Pooling ride not found or has departed.' });
   }
   return res.json({ success: true, ride });
 });
@@ -537,6 +584,9 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
   const decide = (currentRide: PoolingRide | undefined) => {
     if (!currentRide || currentRide.status !== 'ACTIVE') {
       return { error: 'Ride is no longer available.' };
+    }
+    if (isPoolingRideExpired(currentRide)) {
+      return { error: 'This ride has already departed.' };
     }
     if (ownsUser(currentRide.hostUserId, currentRide.hostEmail, userId, userEmail)) {
       return { error: 'You cannot book a seat on your own ride.' };

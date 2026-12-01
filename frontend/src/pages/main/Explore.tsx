@@ -15,6 +15,7 @@ import { searchDealers } from '../../services/exploreService';
 import {
   bookPoolingRide,
   getExploreMode,
+  isPoolingRideExpired,
   searchPoolingRides,
   setExploreMode,
   type PoolingRide,
@@ -136,7 +137,9 @@ export default function Explore() {
   const [poolToCoords, setPoolToCoords] = useState<{ lat: number; lng: number } | undefined>(() =>
     readJsonPref<{ lat: number; lng: number } | undefined>('explore_pool_to_coords', undefined)
   );
-  const [poolRides, setPoolRides] = useState<PoolingRide[]>(() => recentPoolRides ?? []);
+  const [poolRides, setPoolRides] = useState<PoolingRide[]>(() =>
+    (recentPoolRides ?? []).filter(r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time))
+  );
   const [poolLoading, setPoolLoading] = useState(false);
   const [poolError, setPoolError] = useState(false);
   const showPoolSkeleton = useDelayedLoading(poolLoading && poolRides.length === 0, 250);
@@ -452,6 +455,22 @@ export default function Explore() {
   };
 
   const activeHasSearched = searchMode === 'pooling' ? hasSearchedPooling : hasSearched;
+  const visiblePoolRides = poolRides.filter(
+    r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)
+  );
+
+  const resetExploreScroll = () => {
+    const snapTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      const mainEl = document.querySelector('main');
+      if (mainEl) mainEl.scrollTop = 0;
+    };
+    snapTop();
+    requestAnimationFrame(snapTop);
+    setTimeout(snapTop, 60);
+  };
 
   const handlePullRefresh = async () => {
     const mode = getExploreMode();
@@ -494,22 +513,20 @@ export default function Explore() {
                     onClick={openSearch}
                     className="bg-[#2A2A2A] border border-[#343438] rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3 transition-colors duration-75 hover:bg-[#333333] active:scale-[0.985] min-w-0 max-w-md w-full cursor-pointer text-left"
                   >
-                  <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="min-w-0 flex-1">
                     {poolFrom && poolTo ? (
-                      <>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
-                          <span className="text-white font-bold text-xs truncate">
-                            {compactPlaceLabel(poolFrom)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[10px] text-gray-400 leading-none shrink-0">→</span>
-                          <span className="text-gray-300 font-semibold text-xs truncate">
-                            {compactPlaceLabel(poolTo)}
-                          </span>
-                        </div>
-                      </>
+                      <div className="grid grid-cols-[12px_1fr] items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white justify-self-center shrink-0" />
+                        <span className="text-white font-bold text-xs leading-tight truncate">
+                          {compactPlaceLabel(poolFrom)}
+                        </span>
+                        <span className="text-[11px] font-bold text-gray-400 leading-none justify-self-center shrink-0">
+                          →
+                        </span>
+                        <span className="text-gray-300 font-semibold text-xs leading-tight truncate">
+                          {compactPlaceLabel(poolTo)}
+                        </span>
+                      </div>
                     ) : (
                       <span className="text-white font-semibold text-xs">Search Pooling</span>
                     )}
@@ -664,7 +681,7 @@ export default function Explore() {
 
             {showPoolSkeleton ? (
               <ExploreResultsSkeleton />
-            ) : poolLoading && poolRides.length === 0 ? null : poolRides.length === 0 ? (
+            ) : poolLoading && visiblePoolRides.length === 0 ? null : visiblePoolRides.length === 0 ? (
               <div className="text-center bg-[#2A2A2A] rounded-2xl py-8 px-6 border border-gray-700 max-w-md mx-auto">
                 <h3 className="text-xl font-bold mb-2 text-white">No pooling rides found</h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
@@ -673,7 +690,7 @@ export default function Explore() {
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3.5">
-                {poolRides.map((ride) => (
+                {visiblePoolRides.map((ride) => (
                   <div
                     key={ride.id}
                     className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 hover:border-gray-700 transition-colors shadow-sm space-y-3"
@@ -822,6 +839,7 @@ export default function Explore() {
           setPoolFromCoords(fromCoords);
           setPoolToCoords(toCoords);
           setHasSearchedPooling(true);
+          resetExploreScroll();
           void loadPoolingResults(from, to, date, fromCoords, toCoords);
         }}
         onSearch={(loc, start, end, sTime, eTime, coords, vType) => {
@@ -841,6 +859,7 @@ export default function Explore() {
               }));
             }
           }
+          resetExploreScroll();
           performSearch(loc, start, end, sTime || '', eTime || '', filters, coords, resolvedType);
         }}
       />

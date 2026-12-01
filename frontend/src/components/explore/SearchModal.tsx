@@ -216,6 +216,7 @@ export default function SearchModal({
       : false;
 
   const handleSearch = () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
     if (searchMode === 'pooling') {
       if (!isPoolingValid || !onPoolingSearch) return;
       const fromQuery = fromLocation.trim();

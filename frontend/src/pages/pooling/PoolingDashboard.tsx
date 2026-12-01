@@ -6,6 +6,7 @@ import {
   getHostPoolingBookings,
   getMyPoolingRides,
   getPoolingProfile,
+  isPoolingRideExpired,
   readCachedHostBookings,
   readCachedMyRides,
   setExploreMode,
@@ -105,11 +106,12 @@ export default function PoolingDashboard() {
     }
   };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const activeRides = rides.filter(r => !isPoolingRideExpired(r.date, r.time));
   const filteredBookings = bookings.filter((b) => {
+    const pastOrCancelled = isPoolingRideExpired(b.date, b.time) || b.status === 'CANCELLED';
     if (bookingFilter === 'all') return true;
-    if (bookingFilter === 'upcoming') return b.date >= today && b.status !== 'CANCELLED';
-    return b.date < today || b.status === 'CANCELLED';
+    if (bookingFilter === 'upcoming') return !pastOrCancelled;
+    return pastOrCancelled;
   });
 
   const handlePullRefresh = async () => {
@@ -144,9 +146,9 @@ export default function PoolingDashboard() {
               </button>
             </div>
 
-            {loading && rides.length === 0 ? (
+            {loading && activeRides.length === 0 ? (
               <div className="py-12 text-center text-xs text-gray-400">Loading your rides…</div>
-            ) : rides.length === 0 ? (
+            ) : activeRides.length === 0 ? (
               <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
                 <FileText size={36} className="mx-auto text-gray-600" />
                 <h3 className="text-base font-bold text-white">No rides posted yet</h3>
@@ -163,7 +165,7 @@ export default function PoolingDashboard() {
               </div>
             ) : (
               <div className="space-y-3.5">
-                {rides.map((ride) => (
+                {activeRides.map((ride) => (
                   <div
                     key={ride.id}
                     onClick={() => setShareRide(ride)}
