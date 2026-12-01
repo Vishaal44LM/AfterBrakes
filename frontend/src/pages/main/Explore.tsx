@@ -21,6 +21,7 @@ import {
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
+import PullToRefresh from '../../components/common/PullToRefresh';
 import heroArtwork from '../../assets/explore-truck-1080p.jpg?inline';
 
 function compactPlaceLabel(place: string): string {
@@ -452,7 +453,32 @@ export default function Explore() {
 
   const activeHasSearched = searchMode === 'pooling' ? hasSearchedPooling : hasSearched;
 
+  const handlePullRefresh = async () => {
+    const mode = getExploreMode();
+    setSearchMode(mode);
+    if (mode === 'pooling') {
+      if (poolFrom && poolTo && poolDate && hasSearchedPooling) {
+        await loadPoolingResults(poolFrom, poolTo, poolDate, poolFromCoords, poolToCoords, true);
+      }
+      return;
+    }
+    if (location && startDate && endDate && hasSearched) {
+      await loadResults(
+        location,
+        startDate,
+        endDate,
+        { ...filters, vehicleType, startTime, endTime },
+        undefined,
+        true
+      );
+    }
+  };
+
   return (
+    <PullToRefresh
+      onRefresh={handlePullRefresh}
+      disabled={isSearchOpen || isFilterOpen || Boolean(selectedDealer || detailCar || bookingCar || bookingRide)}
+    >
     <div className="min-h-screen bg-[#1E1E1E] text-white">
       {/* Sticky Header - only shown when searched */}
       {activeHasSearched && (
@@ -994,5 +1020,6 @@ export default function Explore() {
         </Suspense>
       )}
     </div>
+    </PullToRefresh>
   );
 }

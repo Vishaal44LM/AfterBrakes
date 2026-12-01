@@ -6,6 +6,7 @@ import { getExploreMode, getPoolingProfile } from '../../services/poolingService
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
+import PullToRefresh from '../../components/common/PullToRefresh';
 import logoCroppedInline from '../../../public/logo-cropped.webp?inline';
 
 export default function Profile() {
@@ -145,11 +146,129 @@ export default function Profile() {
     }
   });
 
-  useEffect(() => {
-    if (localStorage.getItem('token')) {
-      getPoolingProfile().then(({ hasProfile }) => setHasPoolingProfile(hasProfile)).catch(() => {});
+  const syncProfile = async (force = false) => {
+    const token = localStorage.getItem('token');
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    const lastAuthAt = Number(sessionStorage.getItem('ab_auth_me_at') || '0');
+    const recentlySynced = !force && Number.isFinite(lastAuthAt) && Date.now() - lastAuthAt < 30_000;
+
+    const tasks: Promise<unknown>[] = [];
+
+    if (token && !recentlySynced) {
+      tasks.push(
+        axios.get(`${apiBase}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: 4000
+        }).then((res) => {
+          try { sessionStorage.setItem('ab_auth_me_at', String(Date.now())); } catch {}
+          if (res.data?.name) {
+            setUserName(res.data.name);
+            try {
+              const raw = localStorage.getItem('ab_user_profile');
+              const prev = raw ? JSON.parse(raw) : {};
+              localStorage.setItem('ab_user_profile', JSON.stringify({ ...prev, name: res.data.name, email: res.data.email || prev.email }));
+              const userRaw = localStorage.getItem('user');
+              const prevUser = userRaw ? JSON.parse(userRaw) : {};
+              localStorage.setItem('user', JSON.stringify({ ...prevUser, name: res.data.name, email: res.data.email || prevUser.email }));
+            } catch {}
+          }
+          if (res.data?.email?.trim().toLowerCase() === 'afterbrakes@gmail.com') {
+            setIsAdmin(true);
+          }
+          if (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') {
+            setIsDealer(true);
+            setIsPendingReview(false);
+            if (res.data.dealer) {
+              try {
+                localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
+                if (res.data.dealer.shopPhoto) {
+                  localStorage.setItem('ab_dealer_shop_photo', res.data.dealer.shopPhoto);
+                }
+                if (res.data.dealer.id) {
+                  localStorage.setItem('ab_active_branch_id', res.data.dealer.id);
+                }
+              } catch {}
+            }
+            try {
+              const userRaw = localStorage.getItem('user');
+              const prevUser = userRaw ? JSON.parse(userRaw) : {};
+              localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
+            } catch {}
+          } else if (res.data?.isPendingReview || res.data?.applicationStatus === 'PENDING_REVIEW') {
+            setIsDealer(false);
+            setIsPendingReview(true);
+            try {
+              const userRaw = localStorage.getItem('user');
+              const prevUser = userRaw ? JSON.parse(userRaw) : {};
+              localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: true, applicationStatus: 'PENDING_REVIEW' }));
+            } catch {}
+          } else {
+            setIsDealer(false);
+            setIsPendingReview(false);
+            localStorage.removeItem('ab_dealer_profile');
+            localStorage.removeItem('ab_dealer_identity');
+            localStorage.removeItem('ab_dealer_shop_photo');
+            localStorage.removeItem('ab_dealer_vehicles');
+            localStorage.removeItem('ab_dealer_bookings');
+            localStorage.removeItem('ab_dealer_payout');
+            localStorage.removeItem('ab_active_branch_id');
+            localStorage.removeItem('ab_dealer_branches');
+            localStorage.removeItem('ab_has_completed_onboarding');
+            try {
+              const userRaw = localStorage.getItem('user');
+              const prevUser = userRaw ? JSON.parse(userRaw) : {};
+              localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
+            } catch {}
+          }
+        }).catch((e) => {
+          console.warn('Profile fetch notice:', e?.message || e);
+        })
+      );
     }
-  }, []);
+
+    if (token) {
+      tasks.push(
+        getPoolingProfile().then(({ hasProfile }) => setHasPoolingProfile(hasProfile)).catch(() => {})
+      );
+    }
+
+    tasks.push(
+      getDealerProfile().then((res) => {
+        if (res.isDealer && res.dealer && res.dealer.applicationStatus === 'APPROVED') {
+          setIsDealer(true);
+          setIsPendingReview(false);
+          try {
+            const userRaw = localStorage.getItem('user');
+            const prevUser = userRaw ? JSON.parse(userRaw) : {};
+            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
+          } catch {}
+        } else if (res.isPendingReview) {
+          setIsDealer(false);
+          setIsPendingReview(true);
+        } else if (!res.isDealer && !res.isPendingReview) {
+          setIsDealer(false);
+          setIsPendingReview(false);
+          localStorage.removeItem('ab_dealer_profile');
+          localStorage.removeItem('ab_dealer_identity');
+          localStorage.removeItem('ab_dealer_shop_photo');
+          localStorage.removeItem('ab_active_branch_id');
+          localStorage.removeItem('ab_dealer_branches');
+          localStorage.removeItem('ab_has_completed_onboarding');
+          try {
+            const userRaw = localStorage.getItem('user');
+            const prevUser = userRaw ? JSON.parse(userRaw) : {};
+            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
+          } catch {}
+        }
+      }).catch(() => {
+        if (!checkIsDealerLocally()) {
+          setIsDealer(false);
+        }
+      })
+    );
+
+    await Promise.allSettled(tasks);
+  };
 
   useEffect(() => {
     const handleAuthSync = () => {
@@ -181,114 +300,7 @@ export default function Profile() {
         console.error(e);
       }
     }
-
-    // Fetch latest authenticated user details only if SessionSync did not just refresh them
-    const token = localStorage.getItem('token');
-    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-    const lastAuthAt = Number(sessionStorage.getItem('ab_auth_me_at') || '0');
-    const recentlySynced = Number.isFinite(lastAuthAt) && Date.now() - lastAuthAt < 30_000;
-    if (token && !recentlySynced) {
-      axios.get(`${apiBase}/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-        timeout: 4000
-      }).then((res) => {
-        try { sessionStorage.setItem('ab_auth_me_at', String(Date.now())); } catch {}
-        if (res.data?.name) {
-          setUserName(res.data.name);
-          try {
-            const raw = localStorage.getItem('ab_user_profile');
-            const prev = raw ? JSON.parse(raw) : {};
-            localStorage.setItem('ab_user_profile', JSON.stringify({ ...prev, name: res.data.name, email: res.data.email || prev.email }));
-            const userRaw = localStorage.getItem('user');
-            const prevUser = userRaw ? JSON.parse(userRaw) : {};
-            localStorage.setItem('user', JSON.stringify({ ...prevUser, name: res.data.name, email: res.data.email || prevUser.email }));
-          } catch {}
-        }
-        if (res.data?.email?.trim().toLowerCase() === 'afterbrakes@gmail.com') {
-          setIsAdmin(true);
-        }
-        if (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') {
-          setIsDealer(true);
-          setIsPendingReview(false);
-          if (res.data.dealer) {
-            try {
-              localStorage.setItem('ab_dealer_profile', JSON.stringify(res.data.dealer));
-              if (res.data.dealer.shopPhoto) {
-                localStorage.setItem('ab_dealer_shop_photo', res.data.dealer.shopPhoto);
-              }
-              if (res.data.dealer.id) {
-                localStorage.setItem('ab_active_branch_id', res.data.dealer.id);
-              }
-            } catch {}
-          }
-          try {
-            const userRaw = localStorage.getItem('user');
-            const prevUser = userRaw ? JSON.parse(userRaw) : {};
-            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
-          } catch {}
-        } else if (res.data?.isPendingReview || res.data?.applicationStatus === 'PENDING_REVIEW') {
-          setIsDealer(false);
-          setIsPendingReview(true);
-          try {
-            const userRaw = localStorage.getItem('user');
-            const prevUser = userRaw ? JSON.parse(userRaw) : {};
-            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: true, applicationStatus: 'PENDING_REVIEW' }));
-          } catch {}
-        } else {
-          setIsDealer(false);
-          setIsPendingReview(false);
-          localStorage.removeItem('ab_dealer_profile');
-          localStorage.removeItem('ab_dealer_identity');
-          localStorage.removeItem('ab_dealer_shop_photo');
-          localStorage.removeItem('ab_dealer_vehicles');
-          localStorage.removeItem('ab_dealer_bookings');
-          localStorage.removeItem('ab_dealer_payout');
-          localStorage.removeItem('ab_active_branch_id');
-          localStorage.removeItem('ab_dealer_branches');
-          localStorage.removeItem('ab_has_completed_onboarding');
-          try {
-            const userRaw = localStorage.getItem('user');
-            const prevUser = userRaw ? JSON.parse(userRaw) : {};
-            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
-          } catch {}
-        }
-      }).catch((e) => {
-        console.warn('Profile fetch notice:', e?.message || e);
-      });
-    }
-
-    getDealerProfile().then((res) => {
-      if (res.isDealer && res.dealer && res.dealer.applicationStatus === 'APPROVED') {
-        setIsDealer(true);
-        setIsPendingReview(false);
-        try {
-          const userRaw = localStorage.getItem('user');
-          const prevUser = userRaw ? JSON.parse(userRaw) : {};
-          localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
-        } catch {}
-      } else if (res.isPendingReview) {
-        setIsDealer(false);
-        setIsPendingReview(true);
-      } else if (!res.isDealer && !res.isPendingReview) {
-        setIsDealer(false);
-        setIsPendingReview(false);
-        localStorage.removeItem('ab_dealer_profile');
-        localStorage.removeItem('ab_dealer_identity');
-        localStorage.removeItem('ab_dealer_shop_photo');
-        localStorage.removeItem('ab_active_branch_id');
-        localStorage.removeItem('ab_dealer_branches');
-        localStorage.removeItem('ab_has_completed_onboarding');
-        try {
-          const userRaw = localStorage.getItem('user');
-          const prevUser = userRaw ? JSON.parse(userRaw) : {};
-          localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
-        } catch {}
-      }
-    }).catch(() => {
-      if (!checkIsDealerLocally()) {
-        setIsDealer(false);
-      }
-    });
+    void syncProfile(false);
   }, []);
 
   const handleLogout = () => {
@@ -314,6 +326,7 @@ export default function Profile() {
   };
 
   return (
+    <PullToRefresh onRefresh={() => syncProfile(true)} disabled={showDeleteModal || showPartnerOptions}>
     <div 
       className="px-5 pt-6 min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative animate-in fade-in duration-150 font-sans"
       style={{ 
@@ -682,5 +695,6 @@ export default function Profile() {
         </div>
       )}
     </div>
+    </PullToRefresh>
   );
 }

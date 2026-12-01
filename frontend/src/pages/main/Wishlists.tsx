@@ -8,10 +8,11 @@ import type { Dealer } from '../../services/exploreService';
 import type { Car } from '../../components/explore/CarCard';
 import { Heart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import PullToRefresh from '../../components/common/PullToRefresh';
 const BookingModal = lazy(() => import('../../components/explore/BookingModal'));
 
 export default function Wishlists() {
-  const { wishlistCars, wishlistDealers, toggleWishlistCar } = useWishlist();
+  const { wishlistCars, wishlistDealers, toggleWishlistCar, refreshWishlist } = useWishlist();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -31,6 +32,10 @@ export default function Wishlists() {
   const endDate = sessionStorage.getItem('explore_endDate') || fallbackDate;
 
   return (
+    <PullToRefresh
+      onRefresh={refreshWishlist}
+      disabled={Boolean(selectedDealer || detailCar || bookingCar)}
+    >
     <div 
       className="px-5 pt-6 pb-20 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full font-sans"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
@@ -143,5 +148,6 @@ export default function Wishlists() {
         </Suspense>
       )}
     </div>
+    </PullToRefresh>
   );
 }

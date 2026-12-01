@@ -15,6 +15,7 @@ import { computeAccurateBookingStatus } from '../../services/dealerService';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
+import PullToRefresh from '../../components/common/PullToRefresh';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -184,6 +185,10 @@ export default function Bookings() {
   };
 
   return (
+    <PullToRefresh
+      onRefresh={() => refreshBookings(true)}
+      disabled={Boolean(selectedRatingBooking || bookingToDelete || payBooking || payRentalBooking)}
+    >
     <div 
       className="px-4 pt-6 pb-20 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full font-sans"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
@@ -668,5 +673,6 @@ export default function Bookings() {
         }}
       />
     </div>
+    </PullToRefresh>
   );
 }

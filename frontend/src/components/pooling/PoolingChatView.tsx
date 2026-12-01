@@ -19,6 +19,20 @@ interface PoolingChatViewProps {
   initialParticipantId?: string;
 }
 
+export function refreshPoolingChat(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    };
+    window.dispatchEvent(new CustomEvent('ab_pooling_chat_refresh', { detail: { resolve: finish } }));
+    setTimeout(finish, 3000);
+  });
+}
+
 function compactPlace(place: string): string {
   const parts = String(place || '')
     .split(',')
@@ -162,7 +176,15 @@ export default function PoolingChatView({
         void syncData();
       }
     }, 3500);
-    return () => clearInterval(interval);
+    const handleRefreshEvent = (event: Event) => {
+      const done = (event as CustomEvent<{ resolve?: () => void }>).detail?.resolve;
+      void syncData().finally(() => done?.());
+    };
+    window.addEventListener('ab_pooling_chat_refresh', handleRefreshEvent);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('ab_pooling_chat_refresh', handleRefreshEvent);
+    };
   }, [mode]);
 
   useEffect(() => {

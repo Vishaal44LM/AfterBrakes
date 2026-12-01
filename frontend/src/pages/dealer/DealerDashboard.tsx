@@ -2,6 +2,7 @@ import { offersDelivery } from '../../utils/handover';
 import { useState, useEffect, useRef } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
+import PullToRefresh from '../../components/common/PullToRefresh';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -1076,6 +1077,20 @@ export default function DealerDashboard() {
   };
 
   return (
+    <PullToRefresh
+      onRefresh={loadDashboardData}
+      disabled={Boolean(
+        selectedClosureDate ||
+        selectedVehicleDetails ||
+        editingVehicle ||
+        deletingVehicle ||
+        deletingBranch ||
+        selectedBookingSummary ||
+        viewingProofsBooking ||
+        viewingDocDetail ||
+        showDeleteAccountModal
+      )}
+    >
     <div className="min-h-screen min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative">
 
       {/* Main Tab Content */}
@@ -2825,5 +2840,6 @@ export default function DealerDashboard() {
         </div>
       )}
     </div>
+    </PullToRefresh>
   );
 }

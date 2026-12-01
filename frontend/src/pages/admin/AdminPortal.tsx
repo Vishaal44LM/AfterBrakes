@@ -5,6 +5,7 @@ import { MapPin, FileText, Image as ImageIcon, Phone } from 'lucide-react';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { downloadInvoicePdf } from '../../utils/invoicePdf';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
+import PullToRefresh from '../../components/common/PullToRefresh';
 import logoCroppedInline from '../../../public/logo-cropped.webp?inline';
 
 interface IdentityDoc {
@@ -156,7 +157,6 @@ export default function AdminPortal() {
   const [terminating, setTerminating] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   // Document modal viewer state
@@ -175,9 +175,7 @@ export default function AdminPortal() {
 
   const loadData = async (isManualRefresh = false) => {
     if (!token || !isAuthorized) return;
-    if (isManualRefresh) {
-      setRefreshing(true);
-    } else {
+    if (!isManualRefresh) {
       setLoading(true);
     }
 
@@ -187,11 +185,13 @@ export default function AdminPortal() {
         timeout: 3500
       };
 
-      const [statsRes, dealersRes, customersRes, invoicesRes] = await Promise.all([
+      const [statsRes, dealersRes, customersRes, invoicesRes, vehiclesRes, poolingRes] = await Promise.all([
         axios.get(`${apiBase}/admin/stats`, config).catch(() => ({ data: { stats: null } })),
         axios.get(`${apiBase}/admin/dealers`, config).catch(() => ({ data: { dealers: [] } })),
         axios.get(`${apiBase}/admin/customers`, config).catch(() => ({ data: { customers: [] } })),
-        axios.get(`${apiBase}/admin/invoices`, config).catch(() => ({ data: { invoices: [] } }))
+        axios.get(`${apiBase}/admin/invoices`, config).catch(() => ({ data: { invoices: [] } })),
+        axios.get(`${apiBase}/admin/vehicles`, config).catch(() => ({ data: { vehicles: [] } })),
+        axios.get(`${apiBase}/admin/pooling`, config).catch(() => ({ data: { members: [] } }))
       ]);
 
       if (statsRes.data?.stats) setStats(statsRes.data.stats);
@@ -216,31 +216,23 @@ export default function AdminPortal() {
       }
       if (customersRes.data?.customers) setCustomers(customersRes.data.customers);
       if (invoicesRes.data?.invoices) setInvoices(invoicesRes.data.invoices);
-
-      // Fetch vehicles and pooling members separately (non-blocking)
-      axios.get(`${apiBase}/admin/vehicles`, config)
-        .then(r => { if (r.data?.vehicles) setVehicles(r.data.vehicles); })
-        .catch(() => {});
-
-      axios.get(`${apiBase}/admin/pooling`, config)
-        .then(r => {
-          const members: AdminPoolingMember[] = r.data?.members || [];
-          setPoolingMembers(members);
-          members.forEach((m) => {
-            [m.collegeIdFrontUrl, m.collegeIdBackUrl, m.dlUrl].filter(Boolean).forEach((u) => {
-              if (!u.toLowerCase().endsWith('.pdf') && !u.includes('application/pdf')) {
-                const img = new Image();
-                img.src = u;
-              }
-            });
+      if (vehiclesRes.data?.vehicles) setVehicles(vehiclesRes.data.vehicles);
+      if (poolingRes.data?.members) {
+        const members: AdminPoolingMember[] = poolingRes.data.members || [];
+        setPoolingMembers(members);
+        members.forEach((m) => {
+          [m.collegeIdFrontUrl, m.collegeIdBackUrl, m.dlUrl].filter(Boolean).forEach((u) => {
+            if (!u.toLowerCase().endsWith('.pdf') && !u.includes('application/pdf')) {
+              const img = new Image();
+              img.src = u;
+            }
           });
-        })
-        .catch(() => {});
+        });
+      }
     } catch (err) {
       console.warn('Admin portal data load error:', err);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 
@@ -466,6 +458,10 @@ export default function AdminPortal() {
   });
 
   return (
+    <PullToRefresh
+      onRefresh={() => loadData(true)}
+      disabled={Boolean(previewDoc || selectedInvoice || terminateTarget)}
+    >
     <div
       className="min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative animate-in fade-in duration-150 font-sans px-5 pt-6 pb-24"
       style={{
@@ -488,14 +484,6 @@ export default function AdminPortal() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => loadData(true)}
-            disabled={refreshing}
-            className="text-xs px-3 py-1.5 bg-[#111111] hover:bg-[#181818] border border-gray-800 text-white rounded-xl transition-colors font-semibold disabled:opacity-50"
-            title="Reload latest records from database"
-          >
-            {refreshing ? 'Updating...' : '↻ Refresh'}
-          </button>
           <button
             onClick={handleLogout}
             className="text-xs px-3 py-1.5 bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-white rounded-xl transition-colors font-semibold"
@@ -1338,5 +1326,6 @@ export default function AdminPortal() {
         </div>
       )}
     </div>
+    </PullToRefresh>
   );
 }

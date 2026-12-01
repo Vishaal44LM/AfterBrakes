@@ -15,10 +15,11 @@ import {
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { getGmapsLocationUrl } from '../../utils/maps';
-import PoolingChatView from '../../components/pooling/PoolingChatView';
+import PoolingChatView, { refreshPoolingChat } from '../../components/pooling/PoolingChatView';
 import RideShareModal from '../../components/pooling/RideShareModal';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
+import PullToRefresh from '../../components/common/PullToRefresh';
 
 type PoolingTab = 'listings' | 'bookings' | 'chat' | 'profile';
 
@@ -111,7 +112,15 @@ export default function PoolingDashboard() {
     return b.date < today || b.status === 'CANCELLED';
   });
 
+  const handlePullRefresh = async () => {
+    await Promise.all([
+      loadData(),
+      activeTab === 'chat' ? refreshPoolingChat() : Promise.resolve(),
+    ]);
+  };
+
   return (
+    <PullToRefresh onRefresh={handlePullRefresh} disabled={Boolean(rideToDelete || shareRide)}>
     <div className="min-h-screen min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative">
       <main
         className="flex-1 px-5 pt-6 max-w-md mx-auto w-full"
@@ -632,5 +641,6 @@ export default function PoolingDashboard() {
 
       <RideShareModal ride={shareRide} onClose={() => setShareRide(null)} />
     </div>
+    </PullToRefresh>
   );
 }

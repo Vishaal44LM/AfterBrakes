@@ -16,6 +16,7 @@ interface WishlistContextType {
   wishlistDealers: Dealer[];
   toggleWishlistDealer: (dealer: Dealer) => void;
   isDealerInWishlist: (dealerId: string) => boolean;
+  refreshWishlist: () => Promise<void>;
 }
 
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined);
@@ -142,6 +143,7 @@ function AccountWishlistProvider({ storageKey, children }: { storageKey: string;
       wishlistDealers: wishlist.dealers,
       toggleWishlistDealer: dealer => toggle({ kind: 'dealer', id: dealer.id, item: isDealerInWishlist(dealer.id) ? null : dealer }),
       isDealerInWishlist,
+      refreshWishlist: sync,
     }}>
       {children}
     </WishlistContext.Provider>
