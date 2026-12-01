@@ -21,7 +21,7 @@ import {
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
-import heroArtwork from '../../../public/assets/explore-truck.webp?inline';
+import heroArtwork from '../../../public/assets/explore-truck-1080p.jpg';
 
 function compactPlaceLabel(place: string): string {
   const parts = String(place || '')
@@ -559,48 +559,45 @@ export default function Explore() {
       >
         {!activeHasSearched ? (
           <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4 select-none">
-            {/* 0% Platform Fee 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
-            <div className="relative w-full max-w-[290px] sm:max-w-[320px] aspect-[700/430] flex items-center justify-center mb-4 select-none">
+            {/* 0% Platform Fee 1080p 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
+            <div className="relative w-full max-w-[320px] sm:max-w-[356px] aspect-video flex items-center justify-center mb-4 select-none">
               <img
                 src={heroArtwork}
                 alt="Find your ride"
                 decoding="async"
+                fetchPriority="high"
                 className="absolute inset-0 w-full h-full object-contain pointer-events-none"
               />
               <svg
-                viewBox="0 0 700 430"
+                viewBox="0 0 1920 1080"
                 className="absolute inset-0 w-full h-full pointer-events-none"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
               >
-                {/* Mask slanted right raster rod cleanly above truck bed mount */}
-                <rect x="518" y="124" width="50" height="11" fill="#1E1E1E" />
-                <rect x="527" y="132" width="21" height="76" fill="#1E1E1E" />
+                {/* Symmetric straight metallic vertical rods anchored cleanly onto bed rail and hood */}
+                <rect x="516" y="232" width="18" height="278" fill="#7C7E84" />
+                <rect x="521" y="232" width="5" height="278" fill="#9FA2A8" />
+                <rect x="1376" y="232" width="18" height="278" fill="#7C7E84" />
+                <rect x="1381" y="232" width="5" height="278" fill="#9FA2A8" />
 
-                {/* Symmetric straight metallic vertical rods extending from lifted banner */}
-                <rect x="173" y="104" width="7" height="27" fill="#7C7E84" />
-                <rect x="175" y="104" width="2" height="27" fill="#9FA2A8" />
-                <rect x="528" y="104" width="7" height="105" fill="#7C7E84" />
-                <rect x="530" y="104" width="2" height="105" fill="#9FA2A8" />
+                {/* Left spark quotes */}
+                <line x1="340" y1="62" x2="412" y2="112" stroke="white" strokeWidth="16" strokeLinecap="round" />
+                <line x1="328" y1="152" x2="412" y2="152" stroke="white" strokeWidth="16" strokeLinecap="round" />
 
-                {/* Left spark quotes - lifted cleanly alongside banner */}
-                <line x1="106" y1="30" x2="132" y2="50" stroke="white" strokeWidth="7" strokeLinecap="round" />
-                <line x1="102" y1="68" x2="132" y2="68" stroke="white" strokeWidth="7" strokeLinecap="round" />
+                {/* Right spark quotes */}
+                <line x1="1570" y1="62" x2="1498" y2="112" stroke="white" strokeWidth="16" strokeLinecap="round" />
+                <line x1="1582" y1="152" x2="1498" y2="152" stroke="white" strokeWidth="16" strokeLinecap="round" />
 
-                {/* Right spark quotes - lifted cleanly alongside banner */}
-                <line x1="610" y1="30" x2="584" y2="50" stroke="white" strokeWidth="7" strokeLinecap="round" />
-                <line x1="614" y1="68" x2="584" y2="68" stroke="white" strokeWidth="7" strokeLinecap="round" />
-
-                {/* Vibrant Blue Card with Smooth Rounded Edges (lifted up slightly) */}
-                <rect x="148" y="4" width="420" height="102" rx="26" fill="#2B5CE0" />
+                {/* Vibrant Blue Card with Smooth Rounded Edges */}
+                <rect x="455" y="18" width="1000" height="220" rx="56" fill="#2B5CE0" />
 
                 {/* Razor-Sharp Vector Text */}
                 <text
-                  x="358"
-                  y="68"
+                  x="955"
+                  y="158"
                   fill="white"
                   fontFamily="Manrope, sans-serif"
-                  fontSize="38"
+                  fontSize="88"
                   fontWeight="800"
                   textAnchor="middle"
                   letterSpacing="-0.01em"
