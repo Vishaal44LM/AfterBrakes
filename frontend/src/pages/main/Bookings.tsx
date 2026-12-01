@@ -222,7 +222,7 @@ export default function Bookings() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="px-2 py-0.5 rounded-full bg-[#1C1C22] text-gray-200 border border-gray-700 text-[10px] font-bold uppercase shrink-0">
-                    Pooling &bull; {pb.vehicleType === 'bike' ? 'Bike' : 'Car'}
+                    Pooling &bull; {pb.vehicleType === 'scooty' ? 'Scooty' : pb.vehicleType === 'bike' ? 'Bike' : 'Car'}
                   </span>
                   <span className="text-xs font-semibold text-gray-400 truncate">{pb.collegeName}</span>
                 </div>

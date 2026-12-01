@@ -29,7 +29,10 @@ function isBlockedPullTarget(target: EventTarget | null): boolean {
   if (el.closest('.leaflet-container, [role="dialog"], [aria-modal="true"], [data-no-pull-refresh], input, textarea, select')) {
     return true;
   }
-  return Boolean(document.querySelector('[role="dialog"], [aria-modal="true"], .fixed.inset-0'));
+  return Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"], .fixed.inset-0')).some((node) => {
+    const cs = window.getComputedStyle(node);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+  });
 }
 
 export default function PullToRefresh({
@@ -154,7 +157,6 @@ export default function PullToRefresh({
 
   const visible = refreshing || pullDistance > 2;
   const progress = Math.min(1, pullDistance / PULL_THRESHOLD);
-  const ready = refreshing || pullDistance >= PULL_THRESHOLD;
   const translateY = refreshing
     ? 14
     : Math.max(-52, -44 + pullDistance * 0.92);
@@ -178,7 +180,7 @@ export default function PullToRefresh({
           <RotateCw
             size={18}
             strokeWidth={2.4}
-            className={`${ready ? 'text-[#2B5CE0]' : 'text-gray-200'} ${refreshing ? 'animate-spin' : ''}`}
+            className={`text-white ${refreshing ? 'animate-spin' : ''}`}
             style={!refreshing ? { transform: `rotate(${Math.round(pullDistance * 3.4)}deg)` } : undefined}
           />
         </div>

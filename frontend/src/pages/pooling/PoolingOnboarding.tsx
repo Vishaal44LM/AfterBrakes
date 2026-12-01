@@ -12,8 +12,12 @@ import { findAreas, findColleges, type AreaSuggestion } from '../../services/are
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import {
   createPoolingRide,
+  getMyPoolingRides,
   getPoolingProfile,
+  readCachedMyRides,
+  readSavedPoolingRcNumber,
   savePoolingProfile,
+  savePoolingRcNumber,
 } from '../../services/poolingService';
 
 const DEFAULT_TIME_OPTIONS = [
@@ -87,8 +91,8 @@ export default function PoolingOnboarding() {
   const [isSearchingArea, setIsSearchingArea] = useState(false);
   const [isLocatingFrom, setIsLocatingFrom] = useState(false);
 
-  const [vehicleType, setVehicleType] = useState<'car' | 'bike'>('car');
-  const [rcNumber, setRcNumber] = useState('');
+  const [vehicleType, setVehicleType] = useState<'car' | 'bike' | 'scooty'>('car');
+  const [rcNumber, setRcNumber] = useState(() => readSavedPoolingRcNumber() || readCachedMyRides()[0]?.rcNumber || '');
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
   const [tripTotal, setTripTotal] = useState<number>(200);
@@ -96,7 +100,8 @@ export default function PoolingOnboarding() {
   const [draftTripTotal, setDraftTripTotal] = useState<string>('200');
   const [seats, setSeats] = useState<number>(2);
   const [mapPinTarget, setMapPinTarget] = useState<'from' | 'to'>('from');
-  const resolvedSeats = vehicleType === 'bike' ? 1 : Math.max(1, Math.min(6, seats));
+  const isTwoWheeler = vehicleType === 'bike' || vehicleType === 'scooty';
+  const resolvedSeats = isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats));
   const pricePerSeat = Math.max(1, Math.round(tripTotal / resolvedSeats));
   const dateInputRef = useRef<HTMLInputElement>(null);
 
@@ -127,6 +132,18 @@ export default function PoolingOnboarding() {
         setStep(1);
       }
     }).catch(() => {});
+
+    if (!readSavedPoolingRcNumber()) {
+      getMyPoolingRides()
+        .then((list) => {
+          const latestRc = list.find(r => r.rcNumber?.trim())?.rcNumber?.trim();
+          if (latestRc) {
+            savePoolingRcNumber(latestRc);
+            setRcNumber((prev) => prev.trim() || latestRc.toUpperCase());
+          }
+        })
+        .catch(() => {});
+    }
   }, [isAddRideMode]);
 
   // Autocomplete search for College / University Name
@@ -389,7 +406,7 @@ export default function PoolingOnboarding() {
   };
 
   const handleSeatsChange = (nextSeats: number) => {
-    if (vehicleType === 'bike') {
+    if (isTwoWheeler) {
       setSeats(1);
       return;
     }
@@ -457,9 +474,10 @@ export default function PoolingOnboarding() {
         time: rideTime,
         vehicleType,
         rcNumber: cleanedRc,
-        totalSeats: vehicleType === 'bike' ? 1 : Math.max(1, Math.min(6, seats)),
+        totalSeats: isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats)),
         pricePerSeat,
       });
+      savePoolingRcNumber(cleanedRc);
       navigate('/pooling/dashboard?tab=listings', { replace: true });
     } catch (err: any) {
       slideProgressRef.current = 0;
@@ -894,9 +912,11 @@ export default function PoolingOnboarding() {
                     <select
                       value={vehicleType}
                       onChange={(e) => {
-                        const next = e.target.value === 'bike' ? 'bike' : 'car';
+                        const val = e.target.value;
+                        const next: 'car' | 'bike' | 'scooty' =
+                          val === 'scooty' ? 'scooty' : val === 'bike' ? 'bike' : 'car';
                         setVehicleType(next);
-                        if (next === 'bike') {
+                        if (next === 'bike' || next === 'scooty') {
                           setSeats(1);
                         } else if (seats <= 1) {
                           setSeats(2);
@@ -906,6 +926,7 @@ export default function PoolingOnboarding() {
                     >
                       <option value="car">Car Pooling</option>
                       <option value="bike">Bike Pooling</option>
+                      <option value="scooty">Scooty Pooling</option>
                     </select>
                     <svg
                       className="w-3.5 h-3.5 text-white pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
@@ -934,7 +955,11 @@ export default function PoolingOnboarding() {
                     type="text"
                     value={rcNumber}
                     onChange={(e) => {
-                      setRcNumber(e.target.value.toUpperCase());
+                      const val = e.target.value.toUpperCase();
+                      setRcNumber(val);
+                      if (val.replace(/[^A-Z0-9]/g, '').length >= 5) {
+                        savePoolingRcNumber(val);
+                      }
                       if (errorMessage) setErrorMessage('');
                     }}
                     placeholder="TN 01 AW 8472"
@@ -1177,19 +1202,19 @@ export default function PoolingOnboarding() {
               </div>
             </button>
 
-            {/* Card 3: Total seats (1 only for Bike, 1 up to 6 for Car) */}
+            {/* Card 3: Total seats (1 only for Bike/Scooty, 1 up to 6 for Car) */}
             <div className="space-y-2">
               <div className="flex items-baseline gap-1.5 px-1">
                 <span className="text-sm font-bold text-white">Total seats</span>
                 <span className="text-xs text-gray-400">
-                  {vehicleType === 'bike' ? '(1 seat only for bike pooling)' : '(1 to 6 seats offered)'}
+                  {isTwoWheeler ? `(1 seat only for ${vehicleType} pooling)` : '(1 to 6 seats offered)'}
                 </span>
               </div>
 
               <div className="bg-[#111111] border border-gray-800 rounded-2xl px-4 py-3 flex items-center justify-between">
                 <button
                   type="button"
-                  disabled={vehicleType === 'bike' || seats <= 1}
+                  disabled={isTwoWheeler || seats <= 1}
                   onClick={() => handleSeatsChange(seats - 1)}
                   className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
                   aria-label="Decrease seats"
@@ -1198,15 +1223,15 @@ export default function PoolingOnboarding() {
                 </button>
 
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-extrabold text-white">{vehicleType === 'bike' ? 1 : seats}</span>
+                  <span className="text-2xl font-extrabold text-white">{isTwoWheeler ? 1 : seats}</span>
                   <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">
-                    {(vehicleType === 'bike' ? 1 : seats) === 1 ? 'Seat' : 'Seats'}
+                    {(isTwoWheeler ? 1 : seats) === 1 ? 'Seat' : 'Seats'}
                   </span>
                 </div>
 
                 <button
                   type="button"
-                  disabled={vehicleType === 'bike' || seats >= 6}
+                  disabled={isTwoWheeler || seats >= 6}
                   onClick={() => handleSeatsChange(seats + 1)}
                   className="w-10 h-10 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-xl flex items-center justify-center transition-colors disabled:opacity-30 disabled:bg-gray-800"
                   aria-label="Increase seats"

@@ -24,6 +24,9 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 import PullToRefresh from '../../components/common/PullToRefresh';
 import heroArtwork from '../../assets/explore-truck-1080p.jpg?inline';
+import poolCarImg from '../../assets/pool-car.jpg?inline';
+import poolBikeImg from '../../assets/pool-bike.jpg?inline';
+import poolScootyImg from '../../assets/pool-scooty.jpg?inline';
 
 function compactPlaceLabel(place: string): string {
   const parts = String(place || '')
@@ -141,7 +144,6 @@ export default function Explore() {
     (recentPoolRides ?? []).filter(r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time))
   );
   const [poolLoading, setPoolLoading] = useState(false);
-  const [poolError, setPoolError] = useState(false);
   const showPoolSkeleton = useDelayedLoading(poolLoading && poolRides.length === 0, 250);
   const [hasSearchedPooling, setHasSearchedPooling] = useState(() => readExplorePref('explore_hasSearchedPooling') === 'true');
   const [bookingRide, setBookingRide] = useState<PoolingRide | null>(null);
@@ -305,29 +307,52 @@ export default function Explore() {
     const request = new AbortController();
     searchRequest.current = request;
     if (!background) setPoolLoading(true);
-    setPoolError(false);
     const key = `${from}|${to}|${date}`;
     try {
-      const rides = await searchPoolingRides(
-        {
-          from,
-          to,
-          date,
-          fromLat: fromCoords?.lat,
-          fromLng: fromCoords?.lng,
-          toLat: toCoords?.lat,
-          toLng: toCoords?.lng,
-        },
-        request.signal
-      );
-      if (!request.signal.aborted && searchRequest.current === request) {
+      let resolvedFrom = fromCoords;
+      let resolvedTo = toCoords;
+      if ((from && !resolvedFrom) || (to && !resolvedTo)) {
+        const areaTimeout = new Promise<any[]>(resolve => setTimeout(() => resolve([]), 1500));
+        const [fRes, tRes] = await Promise.all([
+          from && !resolvedFrom ? Promise.race([findAreas(from, request.signal).catch(() => []), areaTimeout]) : Promise.resolve([]),
+          to && !resolvedTo ? Promise.race([findAreas(to, request.signal).catch(() => []), areaTimeout]) : Promise.resolve([]),
+        ]);
+        if (!resolvedFrom && fRes[0]) {
+          resolvedFrom = { lat: fRes[0].lat, lng: fRes[0].lng };
+          setPoolFromCoords(resolvedFrom);
+        }
+        if (!resolvedTo && tRes[0]) {
+          resolvedTo = { lat: tRes[0].lat, lng: tRes[0].lng };
+          setPoolToCoords(resolvedTo);
+        }
+      }
+
+      const fetchRides = () =>
+        searchPoolingRides(
+          {
+            from,
+            to,
+            date,
+            fromLat: resolvedFrom?.lat,
+            fromLng: resolvedFrom?.lng,
+            toLat: resolvedTo?.lat,
+            toLng: resolvedTo?.lng,
+          },
+          request.signal
+        );
+
+      let rides: PoolingRide[] | null = null;
+      try {
+        rides = await fetchRides();
+      } catch {
+        if (!request.signal.aborted) {
+          rides = await fetchRides().catch(() => null);
+        }
+      }
+      if (rides !== null && !request.signal.aborted && searchRequest.current === request) {
         recentPoolRides = rides;
         recentPoolKey = key;
         setPoolRides(rides);
-      }
-    } catch {
-      if (!request.signal.aborted && searchRequest.current === request) {
-        setPoolError(true);
       }
     } finally {
       if (searchRequest.current === request) {
@@ -515,13 +540,15 @@ export default function Explore() {
                   >
                   <div className="min-w-0 flex-1">
                     {poolFrom && poolTo ? (
-                      <div className="grid grid-cols-[12px_1fr] items-center gap-x-1.5 gap-y-0.5 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-white justify-self-center shrink-0" />
+                      <div className="grid grid-cols-[auto_1fr] items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 shrink-0">
+                          From
+                        </span>
                         <span className="text-white font-bold text-xs leading-tight truncate">
                           {compactPlaceLabel(poolFrom)}
                         </span>
-                        <span className="text-[11px] font-bold text-gray-400 leading-none justify-self-center shrink-0">
-                          →
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 shrink-0">
+                          To
                         </span>
                         <span className="text-gray-300 font-semibold text-xs leading-tight truncate">
                           {compactPlaceLabel(poolTo)}
@@ -670,15 +697,6 @@ export default function Explore() {
           </div>
         ) : searchMode === 'pooling' ? (
           <div className="space-y-4">
-            {poolError && (
-              <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-gray-700 px-3 py-2 text-sm text-gray-300">
-                Could not load pooling rides.
-                <button type="button" onClick={() => void loadPoolingResults(poolFrom, poolTo, poolDate)} className="font-semibold text-blue-400">
-                  Retry
-                </button>
-              </div>
-            )}
-
             {showPoolSkeleton ? (
               <ExploreResultsSkeleton />
             ) : poolLoading && visiblePoolRides.length === 0 ? null : visiblePoolRides.length === 0 ? (
@@ -746,9 +764,23 @@ export default function Explore() {
 
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="text-xs text-gray-300 truncate">
-                          <span className="text-white font-semibold">{ride.hostName}</span>
-                          {' '}• <span className="capitalize">{ride.vehicleType}</span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={
+                              ride.vehicleType === 'scooty'
+                                ? poolScootyImg
+                                : ride.vehicleType === 'bike'
+                                ? poolBikeImg
+                                : poolCarImg
+                            }
+                            alt={ride.vehicleType === 'scooty' ? 'Scooty' : ride.vehicleType === 'bike' ? 'Bike' : 'Car'}
+                            loading="eager"
+                            decoding="sync"
+                            className="h-7 w-11 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
+                          />
+                          <span className="text-xs font-semibold text-white truncate">
+                            {ride.hostName}
+                          </span>
                         </div>
                         {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
                       </div>

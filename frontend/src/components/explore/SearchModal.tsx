@@ -215,14 +215,31 @@ export default function SearchModal({
       ? isRentalsValid
       : false;
 
-  const handleSearch = () => {
+  const handleSearch = async () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     if (searchMode === 'pooling') {
       if (!isPoolingValid || !onPoolingSearch) return;
       const fromQuery = fromLocation.trim();
       const toQuery = toLocation.trim();
-      const fArea = fromArea?.name === fromLocation ? fromArea : undefined;
-      const tArea = toArea?.name === toLocation ? toArea : undefined;
+      let fArea =
+        fromArea?.name === fromLocation
+          ? fromArea
+          : poolSuggestions.find(s => s.name.toLowerCase() === fromQuery.toLowerCase());
+      let tArea =
+        toArea?.name === toLocation
+          ? toArea
+          : poolSuggestions.find(s => s.name.toLowerCase() === toQuery.toLowerCase());
+
+      if (!fArea || !tArea) {
+        const areaTimeout = new Promise<AreaSuggestion[]>(resolve => setTimeout(() => resolve([]), 1500));
+        const [fRes, tRes] = await Promise.all([
+          !fArea ? Promise.race([findAreas(fromQuery).catch(() => []), areaTimeout]) : Promise.resolve([]),
+          !tArea ? Promise.race([findAreas(toQuery).catch(() => []), areaTimeout]) : Promise.resolve([]),
+        ]);
+        if (!fArea && fRes[0]) fArea = fRes[0];
+        if (!tArea && tRes[0]) tArea = tRes[0];
+      }
+
       setActivePoolField(null);
       setExploreMode('pooling');
       onClose();

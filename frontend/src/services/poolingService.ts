@@ -25,7 +25,7 @@ export interface PoolingRide {
   hostName: string;
   hostPhone: string;
   collegeName: string;
-  vehicleType: 'car' | 'bike';
+  vehicleType: 'car' | 'bike' | 'scooty';
   rcNumber?: string;
   from: string;
   to: string;
@@ -63,7 +63,7 @@ export interface PoolingBooking {
   date: string;
   time: string;
   collegeName: string;
-  vehicleType: 'car' | 'bike';
+  vehicleType: 'car' | 'bike' | 'scooty';
   rcNumber?: string;
   fromLat?: number;
   fromLng?: number;
@@ -96,7 +96,7 @@ export interface PoolingChatThread {
   rideTo: string;
   rideDate: string;
   rideTime: string;
-  vehicleType: 'car' | 'bike';
+  vehicleType: 'car' | 'bike' | 'scooty';
   rcNumber?: string;
   pricePerSeat: number;
   hostUserId: string;
@@ -113,6 +113,40 @@ const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
+
+function getSavedRcKey(): string {
+  try {
+    const email = (localStorage.getItem('auth_email') || JSON.parse(localStorage.getItem('user') || '{}')?.email || '')
+      .trim()
+      .toLowerCase();
+    return email ? `ab_pooling_rc:${email}` : 'ab_pooling_last_rc';
+  } catch {
+    return 'ab_pooling_last_rc';
+  }
+}
+
+export function readSavedPoolingRcNumber(): string {
+  try {
+    return (
+      localStorage.getItem(getSavedRcKey()) ||
+      localStorage.getItem('ab_pooling_last_rc') ||
+      ''
+    )
+      .trim()
+      .toUpperCase();
+  } catch {
+    return '';
+  }
+}
+
+export function savePoolingRcNumber(rcNumber: string) {
+  const clean = String(rcNumber || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!clean) return;
+  try {
+    localStorage.setItem(getSavedRcKey(), clean);
+    localStorage.setItem('ab_pooling_last_rc', clean);
+  } catch {}
+}
 
 export function isPoolingRideExpired(date: string, time: string, nowMs = Date.now()): boolean {
   const cleanDate = String(date || '').slice(0, 10);
@@ -236,7 +270,7 @@ export const createPoolingRide = async (payload: {
   toLng?: number;
   date: string;
   time: string;
-  vehicleType: 'car' | 'bike';
+  vehicleType: 'car' | 'bike' | 'scooty';
   rcNumber: string;
   totalSeats: number;
   pricePerSeat: number;
@@ -249,6 +283,7 @@ export const createPoolingRide = async (payload: {
     throw new Error(data?.message || 'Could not create ride');
   }
   const ride = data.ride as PoolingRide;
+  savePoolingRcNumber(ride.rcNumber || payload.rcNumber);
   try {
     const existing = readCachedMyRides().filter(r => r.id !== ride.id);
     localStorage.setItem('ab_my_pooling_rides', JSON.stringify([ride, ...existing]));
@@ -292,11 +327,12 @@ export const searchPoolingRides = async (params: {
   fromLng?: number;
   toLat?: number;
   toLng?: number;
+  radiusKm?: number;
 }, signal?: AbortSignal): Promise<PoolingRide[]> => {
   const { data } = await axios.get(`${API_URL}/pooling/rides/search`, {
     params,
     signal,
-    timeout: 12000,
+    timeout: 18000,
   });
   const rides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
     r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)
