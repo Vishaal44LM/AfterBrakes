@@ -169,7 +169,7 @@ const DEALER_TERMS_EXTRA: Section[] = [
 const POOLING_PRIVACY_SECTIONS: Section[] = [
   {
     title: 'Information We Collect from Poolers & Pool Hailers',
-    content: `When you verify your pooling profile, offer a ride, or book a pool seat on After Brakes, we collect your name, university or college name, verified phone number, registered email address, UPI ID (for direct fare settlement), and vehicle details including vehicle category (Car or Bike) and Registration Certificate (RC) plate number.`,
+    content: `When you verify your pooling profile, offer a ride, or book a pool seat on After Brakes, we collect your name, university or college name, verified phone number, registered email address, UPI ID (for direct fuel-cost split settlement), and vehicle details including vehicle category (Car or Bike) and Registration Certificate (RC) plate number.`,
   },
   {
     title: 'Student ID, Driving Licence & Original Document Verification',
@@ -184,8 +184,8 @@ const POOLING_PRIVACY_SECTIONS: Section[] = [
     content: `Poolers select and pin their exact From (pickup) and To (destination) coordinates using area search and map pinpoints. When a pool hailer books a seat, their selected on-route pickup and drop coordinates are attached to the booking and converted into direct Google Maps links for the pooler's trip navigation.`,
   },
   {
-    title: 'UPI Fare Settlement, In-App Chat & Ride QR Sharing',
-    content: `Your listed UPI ID is revealed only to passengers with a confirmed seat booking so they can pay the exact fixed booking fare directly. In-app pooling chat is strictly limited to users who share a confirmed booking on that ride. When you share a ride via QR code or share link, publicly viewable ride details (route, date, time, seats left, host name, college, and RC plate number) are shown so fellow students can inspect and book seats.`,
+    title: 'UPI Fuel-Split Settlement, In-App Chat & Ride QR Sharing',
+    content: `Your listed UPI ID is revealed only to passengers with a confirmed seat booking so they can pay their exact shared fuel-cost portion directly. In-app pooling chat is strictly limited to users who share a confirmed booking on that ride. When you share a ride via QR code or share link, publicly viewable ride details (route, date, time, seats left, host name, college, and RC plate number) are shown so fellow students can inspect and book seats.`,
   },
   {
     title: 'Data Retention & Grievance Redressal',
@@ -207,8 +207,8 @@ const POOLING_TERMS_SECTIONS: Section[] = [
     content: `Bike Pooling listings are strictly capped at 1 passenger (pillion) seat. In accordance with Section 129 of the Motor Vehicles Act, both the student rider and the pillion passenger must wear ISI/DOT-certified protective helmets throughout the journey. Tripling, overloading, or unsafe riding is strictly prohibited.`,
   },
   {
-    title: 'Equal Cost-Split Pricing & Fixed Direct UPI Payment',
-    content: `Poolers enter the shared trip total, which is automatically divided equally across offered seats (non-commercial travel cost sharing). Upon booking confirmation, the passenger settles the exact fixed booking total directly to the pooler's verified UPI ID using the in-app UPI QR code or payment app redirect. After Brakes charges 0% commission on student pooling and does not hold or intermediate fare payments.`,
+    title: 'White-Board Plate Non-Profit Fuel-Cost Splitting & Direct UPI Payment',
+    content: `In strict compliance with Indian Motor Vehicles regulations for private non-transport (white-board registration plate) vehicles, poolers are strictly prohibited from earning any profit, commission, or commercial fare markup from Student Pooling. Poolers may enter ONLY the actual total Fuel Cost for the commute, which is automatically split equally across offered seats strictly for non-commercial fuel-cost sharing. Any attempt to overcharge beyond shared fuel expenses or operate white-board vehicles for profit will result in immediate ride removal and permanent account termination. Upon booking confirmation, the passenger settles their equal fuel-cost share directly to the pooler's verified UPI ID using the in-app UPI QR code or payment app redirect; After Brakes charges 0% commission and never holds payments.`,
   },
   {
     title: 'Route Pinpoints, On-Route Pickup & Ride Commitment',
@@ -216,7 +216,7 @@ const POOLING_TERMS_SECTIONS: Section[] = [
   },
   {
     title: 'Safe Driving, Vehicle Compliance & Community Conduct',
-    content: `Vehicles used for student pooling must hold valid registration (RC), active motor insurance, and valid PUC certification. Drivers must comply with Indian traffic laws and speed limits and are strictly prohibited from driving under the influence of alcohol or intoxicating substances. Commercial taxi solicitation on student pooling listings is forbidden.`,
+    content: `Vehicles used for student pooling must hold valid registration (RC), active motor insurance, and valid PUC certification. Drivers must comply with Indian traffic laws and speed limits and are strictly prohibited from driving under the influence of alcohol or intoxicating substances. Commercial taxi solicitation, profiteering, or hire-and-reward use on private white-board plate pooling listings is strictly forbidden.`,
   },
   {
     title: 'Limitation of Liability & Governing Law',

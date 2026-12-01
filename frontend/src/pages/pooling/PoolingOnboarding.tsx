@@ -1156,7 +1156,7 @@ export default function PoolingOnboarding() {
 
                 <div className="border-l border-gray-800 pl-4 flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-medium text-gray-400 block">Trip total</span>
+                    <span className="text-[11px] font-medium text-gray-400 block">Fuel cost</span>
                     <span className="text-2xl font-extrabold text-white tracking-tight mt-0.5 block">
                       ₹{tripTotal.toLocaleString('en-IN')}
                     </span>
@@ -1277,16 +1277,16 @@ export default function PoolingOnboarding() {
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h3 className="text-base font-bold text-white">Edit Trip Fare</h3>
+              <h3 className="text-base font-bold text-white">Edit Fuel Cost</h3>
               <p className="text-[11px] text-gray-400 mt-0.5">
-                Divided equally across {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'}
+                Total fuel cost divided equally across {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'} (non-profit split only)
               </p>
             </div>
 
             <div className="space-y-3">
               <div>
                 <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
-                  Trip total (₹)
+                  Fuel cost (₹)
                 </label>
                 <input
                   type="number"
