@@ -4,10 +4,13 @@ import axios from 'axios';
 import { MapPin, FileText, Image as ImageIcon, Phone } from 'lucide-react';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { downloadInvoicePdf } from '../../utils/invoicePdf';
+import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
+import logoCroppedInline from '../../../public/logo-cropped.webp?inline';
 
 interface IdentityDoc {
   legalName?: string;
   phone?: string;
+  upiId?: string;
   dlNumber?: string;
   dlFrontUrl?: string;
   dlBackUrl?: string;
@@ -138,6 +141,10 @@ export default function AdminPortal() {
 
   const [activeTab, setActiveTab] = useState<'dealers' | 'invoices' | 'customers' | 'vehicles' | 'pooling'>('dealers');
   const [dealerFilter, setDealerFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
+  const [vehicleFilter, setVehicleFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
+  const [rejectModal, setRejectModal] = useState<{ kind: 'dealer' | 'vehicle'; id: string; title: string } | null>(null);
+  const [rejectReason, setRejectReason] = useState('Documents did not meet criteria.');
+  const [actionError, setActionError] = useState('');
 
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [dealers, setDealers] = useState<AdminDealer[]>([]);
@@ -244,14 +251,12 @@ export default function AdminPortal() {
   }, [isAuthorized]);
 
   const handleLogout = () => {
-    try {
-      localStorage.clear();
-      sessionStorage.clear();
-    } catch {}
+    clearSessionStoragePreservingConsent();
     navigate('/auth', { replace: true });
   };
 
   const handleApproveDealer = async (dealerId: string) => {
+    setActionError('');
     setActionLoadingId(dealerId);
     try {
       const res = await axios.post(`${apiBase}/admin/dealers/${dealerId}/approve`, {}, { ...getHeaders(), timeout: 4000 });
@@ -270,37 +275,20 @@ export default function AdminPortal() {
         }
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to approve dealer.');
+      setActionError(err.response?.data?.message || 'Failed to approve dealer.');
     } finally {
       setActionLoadingId(null);
     }
   };
 
-  const handleRejectDealer = async (dealerId: string) => {
-    const reason = window.prompt('Enter reason for rejection (optional):', 'Documents did not meet criteria.');
-    if (reason === null) return;
-
-    setActionLoadingId(dealerId);
-    try {
-      const res = await axios.post(`${apiBase}/admin/dealers/${dealerId}/reject`, { reason }, { ...getHeaders(), timeout: 4000 });
-      if (res.data?.success) {
-        setDealers(prev => prev.map(d => d.id === dealerId ? { ...d, applicationStatus: 'REJECTED', rejectionReason: reason } : d));
-        if (stats) {
-          setStats({
-            ...stats,
-            pendingDealers: Math.max(0, stats.pendingDealers - 1),
-            rejectedDealers: stats.rejectedDealers + 1
-          });
-        }
-      }
-    } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to reject dealer.');
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handleRejectDealer = (dealer: AdminDealer) => {
+    setActionError('');
+    setRejectReason('Documents did not meet criteria.');
+    setRejectModal({ kind: 'dealer', id: dealer.id, title: dealer.businessName || 'Dealer Application' });
   };
 
   const handleApproveVehicle = async (vehicleId: string) => {
+    setActionError('');
     setActionLoadingId(vehicleId);
     try {
       const res = await axios.post(`${apiBase}/admin/vehicles/${vehicleId}/approve`, {}, { ...getHeaders(), timeout: 4000 });
@@ -308,24 +296,47 @@ export default function AdminPortal() {
         setVehicles(prev => prev.map(v => v.id === vehicleId ? { ...v, listingStatus: 'APPROVED' } : v));
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to approve vehicle.');
+      setActionError(err.response?.data?.message || 'Failed to approve vehicle.');
     } finally {
       setActionLoadingId(null);
     }
   };
 
-  const handleRejectVehicle = async (vehicleId: string) => {
-    const reason = window.prompt('Enter reason for vehicle rejection (optional):', 'Vehicle did not meet listing criteria.');
-    if (reason === null) return;
+  const handleRejectVehicle = (veh: AdminVehicle) => {
+    setActionError('');
+    setRejectReason('Vehicle did not meet listing criteria.');
+    setRejectModal({ kind: 'vehicle', id: veh.id, title: veh.vehicleName });
+  };
 
-    setActionLoadingId(vehicleId);
+  const handleConfirmReject = async () => {
+    if (!rejectModal || actionLoadingId) return;
+    const { kind, id } = rejectModal;
+    const reason = rejectReason.trim() || (kind === 'dealer' ? 'Documents did not meet criteria.' : 'Vehicle did not meet listing criteria.');
+    setActionError('');
+    setActionLoadingId(id);
     try {
-      const res = await axios.post(`${apiBase}/admin/vehicles/${vehicleId}/reject`, { reason }, { ...getHeaders(), timeout: 4000 });
-      if (res.data?.success) {
-        setVehicles(prev => prev.map(v => v.id === vehicleId ? { ...v, listingStatus: 'REJECTED' } : v));
+      if (kind === 'dealer') {
+        const res = await axios.post(`${apiBase}/admin/dealers/${id}/reject`, { reason }, { ...getHeaders(), timeout: 4000 });
+        if (res.data?.success) {
+          setDealers(prev => prev.map(d => d.id === id ? { ...d, applicationStatus: 'REJECTED', rejectionReason: reason } : d));
+          if (stats) {
+            setStats({
+              ...stats,
+              pendingDealers: Math.max(0, stats.pendingDealers - 1),
+              rejectedDealers: stats.rejectedDealers + 1
+            });
+          }
+          setRejectModal(null);
+        }
+      } else {
+        const res = await axios.post(`${apiBase}/admin/vehicles/${id}/reject`, { reason }, { ...getHeaders(), timeout: 4000 });
+        if (res.data?.success) {
+          setVehicles(prev => prev.map(v => v.id === id ? { ...v, listingStatus: 'REJECTED' } : v));
+          setRejectModal(null);
+        }
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to reject vehicle.');
+      setActionError(err.response?.data?.message || `Failed to reject ${kind}.`);
     } finally {
       setActionLoadingId(null);
     }
@@ -333,6 +344,7 @@ export default function AdminPortal() {
 
   const handleConfirmTerminatePooling = async () => {
     if (!terminateTarget?.email || terminating) return;
+    setActionError('');
     setTerminating(true);
     try {
       const targetEmail = terminateTarget.email.trim().toLowerCase();
@@ -353,7 +365,7 @@ export default function AdminPortal() {
         setTerminateTarget(null);
       }
     } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to terminate account.');
+      setActionError(err?.response?.data?.message || 'Failed to terminate account.');
     } finally {
       setTerminating(false);
     }
@@ -448,6 +460,11 @@ export default function AdminPortal() {
     return d.applicationStatus === dealerFilter;
   });
 
+  const filteredVehicles = vehicles.filter(v => {
+    if (vehicleFilter === 'ALL') return true;
+    return v.listingStatus === vehicleFilter;
+  });
+
   return (
     <div
       className="min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative animate-in fade-in duration-150 font-sans px-5 pt-6 pb-24"
@@ -460,14 +477,10 @@ export default function AdminPortal() {
       <div className="w-full flex items-center justify-between mb-5">
         <div className="flex items-center gap-2.5">
           <img
-            src="/logo-cropped.webp"
-            loading="lazy"
-            decoding="async"
+            src={logoCroppedInline}
+            decoding="sync"
             alt="After Brakes"
             className="h-7 w-auto object-contain shrink-0"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = '/logo-icon.png';
-            }}
           />
           <h1 className="text-xl font-bold text-white tracking-tight">
             Admin Portal
@@ -491,6 +504,20 @@ export default function AdminPortal() {
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="w-full mb-4 bg-red-500/15 border border-red-500/40 rounded-xl px-3.5 py-2.5 text-xs text-red-200 flex items-center justify-between gap-2">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError('')}
+            className="text-white font-bold px-1.5 shrink-0"
+            aria-label="Dismiss error"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Summary KPI Strip */}
       <div className="w-full grid grid-cols-2 gap-2.5 mb-5">
@@ -613,7 +640,7 @@ export default function AdminPortal() {
                     <div
                       key={dealer.id}
                       className={`w-full bg-[#111111] border rounded-2xl p-3.5 shadow-sm space-y-2.5 transition-all ${
-                        isPending ? 'border-[#2B5CE0]/60 ring-1 ring-[#2B5CE0]/30' : 'border-gray-800'
+                        isPending ? 'border-[#2B5CE0]' : 'border-gray-800'
                       }`}
                     >
                       {/* Compact Dealer Header: Shop Name & Dealer Name */}
@@ -686,6 +713,12 @@ export default function AdminPortal() {
                             {dealer.vehicleCount || 0} vehicle(s){dealer.shopTimings ? ` • ${dealer.shopTimings}` : ''}
                           </span>
                         </div>
+                        {doc?.upiId && (
+                          <div className="flex justify-between items-center text-white text-[11px] sm:text-xs">
+                            <span className="text-white/60 font-medium">UPI ID</span>
+                            <span className="font-mono font-semibold text-white truncate max-w-[65%]">{doc.upiId}</span>
+                          </div>
+                        )}
                         {dealer.rejectionReason && (
                           <div className="pt-0.5 text-red-300 text-[11px] font-medium">
                             Rejection Reason: {dealer.rejectionReason}
@@ -789,7 +822,7 @@ export default function AdminPortal() {
                             </button>
                             <button
                               disabled={actionLoadingId === dealer.id}
-                              onClick={() => handleRejectDealer(dealer.id)}
+                              onClick={() => handleRejectDealer(dealer)}
                               className="px-4 py-2 bg-[#18181C] hover:bg-red-500/20 text-white text-xs font-bold rounded-xl border border-gray-800 transition-colors disabled:opacity-50"
                             >
                               Reject
@@ -811,12 +844,29 @@ export default function AdminPortal() {
           {/* TAB 4: VEHICLES APPROVAL */}
           {activeTab === 'vehicles' && (
             <div className="w-full space-y-3">
-              {vehicles.length === 0 ? (
+              <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full">
+                {(['ALL', 'PENDING_REVIEW', 'APPROVED', 'REJECTED'] as const).map(f => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setVehicleFilter(f)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider transition-colors shrink-0 ${
+                      vehicleFilter === f
+                        ? 'bg-white text-black'
+                        : 'bg-[#111111] text-white/70 border border-gray-800 hover:text-white'
+                    }`}
+                  >
+                    {f.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
+
+              {filteredVehicles.length === 0 ? (
                 <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
-                  No onboarded vehicles found yet.
+                  No vehicles found matching this status filter.
                 </div>
               ) : (
-                vehicles.map(veh => {
+                filteredVehicles.map(veh => {
                   const isPending = veh.listingStatus === 'PENDING_REVIEW';
                   const isApproved = veh.listingStatus === 'APPROVED';
                   const isRejected = veh.listingStatus === 'REJECTED';
@@ -824,7 +874,7 @@ export default function AdminPortal() {
                     <div
                       key={veh.id}
                       className={`w-full bg-[#111111] border rounded-2xl p-3.5 shadow-sm space-y-2.5 ${
-                        isPending ? 'border-[#2B5CE0]/60 ring-1 ring-[#2B5CE0]/30' : 'border-gray-800'
+                        isPending ? 'border-[#2B5CE0]' : 'border-gray-800'
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -889,7 +939,7 @@ export default function AdminPortal() {
                           </button>
                           <button
                             disabled={actionLoadingId === veh.id}
-                            onClick={() => handleRejectVehicle(veh.id)}
+                            onClick={() => handleRejectVehicle(veh)}
                             className="px-4 py-2 bg-[#18181C] hover:bg-red-500/20 text-white text-xs font-bold rounded-xl border border-gray-800 transition-colors disabled:opacity-50"
                           >
                             Reject
@@ -918,7 +968,7 @@ export default function AdminPortal() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-white tracking-wide">{inv.bookingReference}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-blue-500/15 text-white border border-blue-500/30 text-[10px] font-bold uppercase">
+                      <span className="px-2 py-0.5 rounded-full bg-[#1C1C22] text-gray-200 border border-gray-700 text-[10px] font-bold uppercase">
                         {inv.status}
                       </span>
                     </div>
@@ -1012,7 +1062,7 @@ export default function AdminPortal() {
                           <p className="text-[11px] text-white/90 font-mono mt-1 break-all">{member.email}</p>
                         )}
                       </div>
-                      <span className="px-2.5 py-1 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold shrink-0">
+                      <span className="px-2.5 py-1 rounded-full bg-[#1C1C22] text-white border border-gray-700 text-[10px] font-bold shrink-0">
                         {member.ridesCount ?? 0} {member.ridesCount === 1 ? 'ride' : 'rides'}
                       </span>
                     </div>
@@ -1026,12 +1076,12 @@ export default function AdminPortal() {
                       <span className="text-[10px] uppercase tracking-wider text-gray-400 font-bold block">
                         Submitted ID Proofs
                       </span>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {member.collegeIdFrontUrl && (
                           <button
                             type="button"
                             onClick={() => openDocument(member.collegeIdFrontUrl, `${member.name || member.email} - College ID Front`)}
-                            className="py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
                           >
                             <FileText className="w-3 h-3 shrink-0" />
                             <span>ID Front</span>
@@ -1041,7 +1091,7 @@ export default function AdminPortal() {
                           <button
                             type="button"
                             onClick={() => openDocument(member.collegeIdBackUrl, `${member.name || member.email} - College ID Back`)}
-                            className="py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
                           >
                             <FileText className="w-3 h-3 shrink-0" />
                             <span>ID Back</span>
@@ -1051,7 +1101,7 @@ export default function AdminPortal() {
                           <button
                             type="button"
                             onClick={() => openDocument(member.dlUrl, `${member.name || member.email} - Driving Licence`)}
-                            className="py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
                           >
                             <FileText className="w-3 h-3 shrink-0" />
                             <span>Licence</span>
@@ -1110,7 +1160,7 @@ export default function AdminPortal() {
 
       {/* High-Resolution Document / Photo Inspection Modal with 0ms Instant Preview */}
       {previewDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90 backdrop-blur-sm animate-in fade-in duration-75">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90 animate-in fade-in duration-75">
           <div className="bg-[#111111] border border-gray-800 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl space-y-3">
             <div className="px-4 pt-4 flex items-center justify-between border-b border-gray-800 pb-3">
               <span className="text-xs font-bold text-white truncate max-w-[220px]">{previewDoc.title}</span>
@@ -1157,7 +1207,7 @@ export default function AdminPortal() {
 
       {/* Live Printable Invoice Inspection Modal */}
       {selectedInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 animate-in fade-in duration-200">
           <div className="bg-[#111111] border border-gray-800 rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
             {/* Modal Header */}
             <div className="px-5 py-4 border-b border-gray-800 flex items-center justify-between shrink-0 bg-[#141416]">
@@ -1212,9 +1262,53 @@ export default function AdminPortal() {
           </div>
         </div>
       )}
+      {/* In-app Rejection Reason Modal (replaces native window.prompt) */}
+      {rejectModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85">
+          <div className="bg-[#141418] border border-gray-800 rounded-2xl p-5 max-w-xs w-full space-y-3.5 shadow-2xl">
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Reject {rejectModal.kind === 'dealer' ? 'Dealer' : 'Vehicle'}?
+              </h3>
+              <p className="text-xs text-gray-400 mt-0.5 truncate">{rejectModal.title}</p>
+            </div>
+            <div>
+              <label className="text-[10px] uppercase tracking-wider text-gray-400 font-bold block mb-1">
+                Rejection Reason (Optional)
+              </label>
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Enter reason for rejection..."
+                className="w-full bg-[#1C1C22] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(actionLoadingId)}
+                onClick={() => setRejectModal(null)}
+                className="py-2.5 rounded-xl border border-gray-700 text-xs font-semibold text-gray-300 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(actionLoadingId)}
+                onClick={() => void handleConfirmReject()}
+                className="py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {actionLoadingId ? 'Rejecting...' : 'Reject'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Terminate Account Confirmation Modal */}
       {terminateTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85">
           <div className="bg-[#141418] border border-gray-800 rounded-2xl p-5 max-w-xs w-full space-y-3.5 text-center shadow-2xl">
             <h3 className="text-base font-bold text-white">Terminate Account?</h3>
             <p className="text-xs text-gray-300 leading-relaxed">

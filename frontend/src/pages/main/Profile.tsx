@@ -5,6 +5,8 @@ import { getDealerProfile } from '../../services/dealerService';
 import { getExploreMode, getPoolingProfile } from '../../services/poolingService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
+import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
+import logoCroppedInline from '../../../public/logo-cropped.webp?inline';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -288,15 +290,7 @@ export default function Profile() {
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('auth_email');
-    localStorage.removeItem('user');
-    localStorage.removeItem('ab_user_profile');
-    localStorage.removeItem('ab_dealer_profile');
-    localStorage.removeItem('ab_dealer_shop_photo');
-    localStorage.removeItem('ab_active_branch_id');
-    localStorage.removeItem('ab_dealer_branches');
-    sessionStorage.clear();
+    clearSessionStoragePreservingConsent();
     window.location.href = '/auth';
   };
 
@@ -311,8 +305,7 @@ export default function Profile() {
     } catch (e) {
       console.warn('API error during account deletion:', e);
     }
-    localStorage.clear();
-    sessionStorage.clear();
+    clearSessionStoragePreservingConsent();
     setIsDealer(false);
     setIsPendingReview(false);
     window.location.href = '/auth';
@@ -340,8 +333,8 @@ export default function Profile() {
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
 
-        {/* Partner with After Brakes — Blue left-to-right slide button opening Rentals vs Pooling popup */}
-        {!isDealer && !isPendingReview && (
+        {/* Partner with After Brakes — shown only for partner option(s) user does not already hold */}
+        {((!isDealer && !isPendingReview) || !hasPoolingProfile) && (
           <>
             <div
               ref={partnerTrackRef}
@@ -424,13 +417,10 @@ export default function Profile() {
                 <span className="text-sm font-semibold text-white flex items-center gap-2">
                   Partner with
                   <img
-                    src="/logo-cropped.webp"
+                    src={logoCroppedInline}
                     decoding="sync"
                     alt="After Brakes"
                     className="h-7 w-auto object-contain inline-block"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/logo-icon.png';
-                    }}
                   />
                 </span>
               </div>
@@ -604,53 +594,57 @@ export default function Profile() {
             </div>
 
             <div className="space-y-3">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigate('/dealer/onboard');
-                }}
-                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-transform active:scale-[0.985] flex items-center justify-between text-left touch-manipulation cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-base font-bold text-white">Rentals</span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
-                      Commercial Only
+              {!isDealer && !isPendingReview && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('/dealer/onboard');
+                  }}
+                  className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-transform active:scale-[0.985] flex items-center justify-between text-left touch-manipulation cursor-pointer"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-bold text-white">Rentals</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
+                        Commercial Only
+                      </span>
+                    </div>
+                    <span className="text-xs text-gray-400 mt-0.5 block">
+                      Only commercial vehicle rental operators can list their vehicles
                     </span>
                   </div>
-                  <span className="text-xs text-gray-400 mt-0.5 block">
-                    Only commercial vehicle rental operators can list their vehicles
+                  <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                    →
                   </span>
-                </div>
-                <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
-                  →
-                </span>
-              </button>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigate('/pooling/onboard');
-                }}
-                className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-transform active:scale-[0.985] flex items-center justify-between text-left touch-manipulation cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-base font-bold text-white">Pooling</span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
-                      Students Only
+              {!hasPoolingProfile && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('/pooling/onboard');
+                  }}
+                  className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-transform active:scale-[0.985] flex items-center justify-between text-left touch-manipulation cursor-pointer"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-bold text-white">Pooling</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
+                        Students Only
+                      </span>
+                    </div>
+                    <span className="text-xs text-gray-400 mt-0.5 block">
+                      Share cars &amp; bikes with fellow university/college students
                     </span>
                   </div>
-                  <span className="text-xs text-gray-400 mt-0.5 block">
-                    Share cars &amp; bikes with fellow university/college students
+                  <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                    →
                   </span>
-                </div>
-                <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
-                  →
-                </span>
-              </button>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -658,7 +652,7 @@ export default function Profile() {
 
       {/* Delete Account Confirmation Modal — no Lucide icons */}
       {showDeleteModal && (
-        <div role="dialog" aria-modal="true" aria-labelledby="customer-delete-title" className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" aria-labelledby="customer-delete-title" className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80 animate-in fade-in duration-200">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
             <div>
               <h3 id="customer-delete-title" className="text-base font-bold text-white">Delete account?</h3>
@@ -679,7 +673,7 @@ export default function Profile() {
                 type="button"
                 disabled={isDeleting}
                 onClick={handleDeleteAccount}
-                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-md shadow-red-900/30"
+                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-sm"
               >
                 {isDeleting ? 'Deleting...' : 'Delete'}
               </button>

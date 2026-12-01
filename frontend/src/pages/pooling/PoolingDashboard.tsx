@@ -18,6 +18,7 @@ import { getGmapsLocationUrl } from '../../utils/maps';
 import PoolingChatView from '../../components/pooling/PoolingChatView';
 import RideShareModal from '../../components/pooling/RideShareModal';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
+import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
 
 type PoolingTab = 'listings' | 'bookings' | 'chat' | 'profile';
 
@@ -345,7 +346,7 @@ export default function PoolingDashboard() {
                         <span className="font-bold text-white shrink-0">{b.bookingReference}</span>
                         {b.rcNumber && <RcPlateBadge plateNumber={b.rcNumber} size="sm" />}
                       </div>
-                      <span className="px-2 py-0.5 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-[10px] font-bold uppercase shrink-0">
+                      <span className="px-2 py-0.5 rounded-full bg-[#1C1C22] text-gray-200 border border-gray-700 text-[10px] font-bold uppercase shrink-0">
                         {b.seatsBooked} {b.seatsBooked === 1 ? 'Seat' : 'Seats'}
                       </span>
                     </div>
@@ -388,7 +389,7 @@ export default function PoolingDashboard() {
                             href={routeDirectionsUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-2.5 py-1 rounded-lg bg-[#2B5CE0]/20 hover:bg-[#2B5CE0] border border-[#2B5CE0]/40 text-[#60A5FA] hover:text-white text-[10px] font-bold transition-colors"
+                            className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[10px] font-bold transition-colors"
                           >
                             Route ↗
                           </a>
@@ -505,10 +506,7 @@ export default function PoolingDashboard() {
               <button
                 type="button"
                 onClick={() => {
-                  try {
-                    localStorage.clear();
-                    sessionStorage.clear();
-                  } catch {}
+                  clearSessionStoragePreservingConsent();
                   navigate('/auth', { replace: true });
                 }}
                 className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] transition-colors text-left"

@@ -51,9 +51,6 @@ export default function SearchModal({
 
   const handleModeChange = (nextMode: 'rentals' | 'pooling' | null) => {
     setSearchMode(nextMode);
-    if (nextMode) {
-      setExploreMode(nextMode);
-    }
   };
 
   // Rentals state

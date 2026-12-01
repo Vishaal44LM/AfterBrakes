@@ -1,6 +1,7 @@
 import { offersDelivery } from '../../utils/handover';
 import { useState, useEffect, useRef } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
+import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -392,7 +393,7 @@ function DealerVehicleCard({
 
             {/* Listing & Availability Status Badge */}
             {vehicle.listingStatus === 'PENDING_REVIEW' ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 shrink-0">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1C1C22] text-gray-200 border border-gray-700 shrink-0">
                 Pending Approval
               </span>
             ) : vehicle.listingStatus === 'REJECTED' ? (
@@ -910,10 +911,7 @@ export default function DealerDashboard() {
   }
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('auth_email');
-    localStorage.removeItem('user');
-    sessionStorage.clear();
+    clearSessionStoragePreservingConsent();
     window.location.href = '/auth';
   };
 
@@ -1524,7 +1522,7 @@ export default function DealerDashboard() {
                           : isClosed
                           ? 'bg-amber-500/20 border border-amber-500/60 text-amber-300 shadow-sm hover:scale-105 active:scale-95'
                           : isToday
-                          ? 'bg-white text-black font-bold ring-2 ring-white/40 shadow-md hover:scale-105 active:scale-95'
+                          ? 'bg-white text-black font-bold border border-white shadow-sm hover:scale-105 active:scale-95'
                           : 'bg-[#1A1A1A] text-gray-300 hover:bg-[#252525] hover:border hover:border-gray-700 active:scale-95'
                       }`}
                     >
@@ -1794,7 +1792,7 @@ export default function DealerDashboard() {
                       Verification Rejected
                     </span>
                   ) : (
-                    <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0]/20 text-[#60A5FA] border border-[#2B5CE0]/40 text-xs font-semibold shadow-sm">
+                    <span className="mt-3 px-4 py-1 rounded-full bg-[#1C1C22] text-gray-200 border border-gray-700 text-xs font-semibold shadow-sm">
                       Pending Verification
                     </span>
                   )}
@@ -2807,7 +2805,7 @@ export default function DealerDashboard() {
                 type="button"
                 disabled={isDeletingAccount}
                 onClick={handleDeleteDealerAccount}
-                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-md shadow-red-900/30"
+                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-sm"
               >
                 {isDeletingAccount ? 'Deleting...' : 'Delete'}
               </button>

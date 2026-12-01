@@ -164,7 +164,7 @@ export default function SharedPoolingRide() {
   return (
     <div className="min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full font-sans">
       <div
-        className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E]/95 backdrop-blur-md sticky top-0 z-40"
+        className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E] sticky top-0 z-40"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
       >
         <button

@@ -861,7 +861,7 @@ export default function BookingModal({
                 className="flex items-start gap-3 cursor-pointer"
               >
                 <div 
-                  className={`w-5 h-5 rounded bg-white flex items-center justify-center shrink-0 mt-0.5 transition-all cursor-pointer ${depositConsent ? 'ring-2 ring-[#2B5CE0]' : 'border border-gray-300'}`}
+                  className={`w-5 h-5 rounded bg-white flex items-center justify-center shrink-0 mt-0.5 transition-all cursor-pointer ${depositConsent ? 'border-2 border-[#2B5CE0]' : 'border border-gray-300'}`}
                   onClick={(e) => {
                     e.preventDefault();
                     setDepositConsent(!depositConsent);

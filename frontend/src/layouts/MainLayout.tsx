@@ -90,11 +90,14 @@ export default function MainLayout() {
   }, [location.pathname]);
 
   useEffect(() => {
-    const warmBookings = () => {
+    const warmTabs = () => {
       void import('../pages/main/Bookings').catch(() => {});
+      void import('../pages/main/Profile').catch(() => {});
+      void import('../pages/main/Wishlists').catch(() => {});
+      void import('../pages/main/Chat').catch(() => {});
       void loadCustomerBookings().catch(() => {});
     };
-    const warmup = setTimeout(warmBookings, 150);
+    const warmup = setTimeout(warmTabs, 120);
     return () => clearTimeout(warmup);
   }, []);
 

@@ -3,6 +3,16 @@ import { useNavigate, useLocation } from 'react-router-dom';
 
 const COOKIE_KEY = 'ab_cookie_consent';
 
+/** Clears auth & session caches across logouts while preserving cookie acceptance preference. */
+export function clearSessionStoragePreservingConsent() {
+  try {
+    const consent = localStorage.getItem(COOKIE_KEY);
+    localStorage.clear();
+    sessionStorage.clear();
+    if (consent) localStorage.setItem(COOKIE_KEY, consent);
+  } catch {}
+}
+
 export default function CookieBanner({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();

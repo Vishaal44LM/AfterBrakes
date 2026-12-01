@@ -1071,7 +1071,7 @@ export default function DealerOnboarding() {
       {/* Top Header Pills - hidden on step 6 */}
       {currentStep < 6 && (
         <div
-          className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E]/95 backdrop-blur-md sticky top-0 z-40 transition-all"
+          className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E] sticky top-0 z-40 transition-all"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
         >
           <button
@@ -2782,15 +2782,9 @@ export default function DealerOnboarding() {
               }
             `}</style>
           <div className="relative flex items-center justify-center">
-            {/* Subtle ambient pulse ring */}
+            {/* Clean circular badge without glow halo */}
             <div
-              className="absolute w-28 h-28 rounded-full bg-[#2B5CE0]/20 animate-ping opacity-60"
-              style={{ animationDuration: '1.4s' }}
-            />
-
-            {/* Outer circular badge */}
-            <div
-              className="w-20 h-20 rounded-full bg-[#2B5CE0]/15 border border-[#2B5CE0]/40 flex items-center justify-center"
+              className="w-20 h-20 rounded-full bg-[#1C1C22] border border-gray-700 flex items-center justify-center"
               style={{
                 animation: 'popTick 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards'
               }}
@@ -2825,7 +2819,7 @@ export default function DealerOnboarding() {
   {
     currentStep < 6 && (
       <div
-        className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111]/95 backdrop-blur-md border-t border-gray-800 px-5 pt-3 shadow-2xl"
+        className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-gray-800 px-5 pt-3 shadow-lg"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
       >
         <div className="max-w-md mx-auto flex flex-col gap-2.5">

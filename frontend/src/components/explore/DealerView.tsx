@@ -72,7 +72,7 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
     >
       {/* Sticky Header */}
       <div 
-        className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md px-4 py-3.5 border-b border-gray-800 flex items-center gap-4"
+        className="sticky top-0 z-10 bg-[#1E1E1E] px-4 py-3.5 border-b border-gray-800 flex items-center gap-4"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
         <button type="button" onClick={onBack} aria-label="Back" className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">

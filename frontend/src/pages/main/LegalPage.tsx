@@ -288,7 +288,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
     >
       {/* Header */}
       <div 
-        className="sticky top-0 z-10 bg-[#1E1E1E]/95 backdrop-blur-md pb-4 px-5 border-b border-gray-800/60"
+        className="sticky top-0 z-10 bg-[#1E1E1E] pb-4 px-5 border-b border-gray-800/60"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
       >
         <div className="flex items-center gap-3 mb-5">

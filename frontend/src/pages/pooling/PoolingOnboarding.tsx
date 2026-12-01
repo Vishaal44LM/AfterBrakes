@@ -530,7 +530,7 @@ export default function PoolingOnboarding() {
     >
       {/* Top Header */}
       <div
-        className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E]/95 backdrop-blur-md sticky top-0 z-40"
+        className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E] sticky top-0 z-40"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
       >
         <button
@@ -1330,7 +1330,7 @@ export default function PoolingOnboarding() {
       {/* Bottom Next/Save Action Bar for Step 1 */}
       {step === 1 && (
         <div
-          className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111]/95 backdrop-blur-md border-t border-gray-800 px-5 pt-3 shadow-2xl"
+          className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-gray-800 px-5 pt-3 shadow-lg"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
         >
           <div className="max-w-md mx-auto flex flex-col gap-2.5">

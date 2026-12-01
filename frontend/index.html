@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" style="background-color: #2B5CE0;">
+<html lang="en" style="background-color: #1E1E1E;">
   <head>
     <meta charset="UTF-8" />
     <meta name="theme-color" content="#2B5CE0" />
@@ -23,7 +23,7 @@
     <!-- Browser & PWA Theme Colors -->
     <meta name="msapplication-TileColor" content="#1E1E1E" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="After Brakes" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -37,6 +37,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&amp;display=swap" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&amp;display=swap"></noscript>
     <style>
+      html,
       body {
         margin: 0;
         background-color: #1E1E1E;
@@ -44,7 +45,7 @@
 
       html.startup-active,
       html.startup-active body {
-        background-color: #2B5CE0;
+        background-color: #1E1E1E;
         overscroll-behavior: none;
       }
 
@@ -53,17 +54,13 @@
         min-height: max(100vh, var(--startup-viewport-height, 0px));
         min-height: max(100lvh, var(--startup-viewport-height, 0px));
         background-color: #1E1E1E;
-        opacity: 0;
-      }
-
-      html.startup-active.startup-mounted #root {
-        animation: startup-page-in 500ms step-end 1650ms both;
       }
 
       #initial-splash {
         position: fixed;
         inset: 0;
         z-index: 99999;
+        background-color: #2B5CE0;
         touch-action: none;
         animation: startup-screen-out 500ms step-end 1650ms both;
       }
@@ -92,7 +89,6 @@
       }
 
       @media (prefers-reduced-motion: no-preference) {
-        html.startup-active.startup-mounted #root,
         #initial-splash { animation-timing-function: ease-in-out; }
 
         #initial-splash img {
@@ -112,11 +108,6 @@
           animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
         }
         100% { opacity: 1; transform: scale(1.06); }
-      }
-
-      @keyframes startup-page-in {
-        from { opacity: 0; }
-        to { opacity: 1; }
       }
 
       @keyframes startup-screen-out {
@@ -170,10 +161,18 @@
             document.documentElement.style.backgroundColor = '#1E1E1E';
           }
 
+          // Switch status/theme color right as splash begins fading so top edge is dark cleanly
+          const themeTimer = setTimeout(() => {
+            theme.content = '#1E1E1E';
+          }, 1620);
+
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);
           splash.addEventListener('animationend', (event) => {
-            if (event.target === splash) finishStartup();
+            if (event.target === splash) {
+              clearTimeout(themeTimer);
+              finishStartup();
+            }
           });
         }
       }
