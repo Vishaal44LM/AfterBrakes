@@ -1567,7 +1567,7 @@ export default function DealerDashboard() {
               });
 
               return (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
+                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
                   <div className="bg-[#181818] border border-gray-700 rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95">
                     {/* Header */}
                     <div className="px-5 py-4 border-b border-gray-800 flex items-center justify-between bg-[#202020]">
@@ -2564,7 +2564,7 @@ export default function DealerDashboard() {
 
       {/* MODAL: CUSTOMER PROOFS (Driving Licence & Aadhaar Card) */}
       {viewingProofsBooking && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-3 sm:p-4 animate-in fade-in backdrop-blur-sm font-sans">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-3 sm:p-4 font-sans">
           <div className="w-full max-w-md bg-[#1E1E1E] rounded-3xl border border-gray-700 shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95">
             {/* Header with single Close button */}
             <div className="p-4 px-5 border-b border-gray-700 bg-[#2A2A2A] flex items-center justify-between">
@@ -2637,7 +2637,7 @@ export default function DealerDashboard() {
 
       {/* POP-UP MODAL: VIEW CUSTOMER DOCUMENT */}
       {viewingDocDetail && (
-        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/90 p-3 sm:p-5 animate-in fade-in backdrop-blur-md font-sans">
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/90 p-3 sm:p-5 font-sans">
           <div className="w-full max-w-3xl bg-[#1E1E1E] rounded-3xl border border-gray-700 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95">
             {/* Pop-up Header with single Close button */}
             <div className="p-4 px-5 border-b border-gray-700 bg-[#2A2A2A] flex items-center justify-between">
@@ -2784,7 +2784,7 @@ export default function DealerDashboard() {
       </div>
       {/* Delete Dealer Account Modal — no Lucide icons */}
       {showDeleteAccountModal && (
-        <div role="dialog" aria-modal="true" aria-labelledby="dealer-delete-title" className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" aria-labelledby="dealer-delete-title" className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
             <div>
               <h3 id="dealer-delete-title" className="text-base font-bold text-white">Delete dealer account?</h3>

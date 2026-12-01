@@ -114,7 +114,7 @@ export default function PoolingDashboard() {
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col font-sans max-w-md mx-auto w-full relative">
       <main
-        className="flex-1 px-5 pt-6 overflow-y-auto max-w-md mx-auto w-full"
+        className="flex-1 px-5 pt-6 max-w-md mx-auto w-full"
         style={{
           paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)',
           paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)',
@@ -520,7 +520,7 @@ export default function PoolingDashboard() {
 
       {/* Delete Ride Confirmation Modal */}
       {rideToDelete && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[330px] w-full space-y-3.5 text-center shadow-2xl">
             <h3 className="text-base font-bold text-white">Delete this ride?</h3>
             <p className="text-xs text-gray-400">

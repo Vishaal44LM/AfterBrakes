@@ -1269,7 +1269,7 @@ export default function PoolingOnboarding() {
       {/* Minimal Fare Edit Modal Popup (Both Per Seat & Trip Total) */}
       {showFareModal && (
         <div
-          className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5"
+          className="fixed inset-0 z-[9999] bg-black/75 flex items-center justify-center p-5"
           onClick={() => setShowFareModal(false)}
         >
           <div

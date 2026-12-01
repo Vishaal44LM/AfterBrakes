@@ -156,7 +156,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
   const imgAspect = naturalSize.width && naturalSize.height ? naturalSize.width / naturalSize.height : 16 / 9;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm animate-in fade-in">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4">
       <div className="bg-[#181818] border border-gray-800 rounded-3xl p-5 max-w-md w-full flex flex-col gap-4 shadow-2xl">
         
         {/* Header */}

@@ -298,7 +298,7 @@ export default function SharedPoolingRide() {
 
       {showBookModal && ride && (
         <div
-          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
           onClick={() => setShowBookModal(false)}
         >
             <div

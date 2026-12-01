@@ -464,10 +464,10 @@ export default function Explore() {
             {searchMode === 'pooling' ? (
               /* Boxy Pooling Header Bar showing From, To, and Day Date Month */
               <div className="flex items-center justify-center">
-                <button
-                  onClick={openSearch}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] min-w-0 max-w-md w-full cursor-pointer text-left"
-                >
+                  <button
+                    onClick={openSearch}
+                    className="bg-[#2A2A2A] border border-[#343438] rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3 transition-colors duration-75 hover:bg-[#333333] active:scale-[0.985] min-w-0 max-w-md w-full cursor-pointer text-left"
+                  >
                   <div className="min-w-0 flex-1 space-y-0.5">
                     {poolFrom && poolTo ? (
                       <>
@@ -509,7 +509,7 @@ export default function Explore() {
               <div className="flex justify-center">
                 <button 
                   onClick={openSearch}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-6 py-2.5 flex items-center justify-center gap-2.5 shadow-lg hover:bg-[#333333] active:scale-[0.985] transition-all duration-150 h-11 min-w-[170px] cursor-pointer group"
+                  className="bg-[#2A2A2A] border border-[#343438] rounded-full px-6 py-2.5 flex items-center justify-center gap-2.5 hover:bg-[#333333] active:scale-[0.985] transition-colors duration-75 h-11 min-w-[170px] cursor-pointer group"
                 >
                   <Search size={18} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-sm tracking-wide">
@@ -522,7 +522,7 @@ export default function Explore() {
               <div className="flex items-center justify-center gap-2">
                 <button 
                   onClick={openSearch}
-                  className="bg-[#2A2A2A] border border-gray-700 rounded-full px-3.5 py-1.5 flex items-center justify-center gap-2 shadow-lg transition-all duration-150 hover:bg-[#333333] active:scale-[0.985] h-11 min-w-0 max-w-[310px] group cursor-pointer"
+                  className="bg-[#2A2A2A] border border-[#343438] rounded-full px-3.5 py-1.5 flex items-center justify-center gap-2 transition-colors duration-75 hover:bg-[#333333] active:scale-[0.985] h-11 min-w-0 max-w-[310px] group cursor-pointer"
                 >
                   <Calendar size={15} className="text-white shrink-0" />
                   <span className="text-gray-200 font-semibold text-xs truncate">
@@ -822,7 +822,7 @@ export default function Explore() {
 
       {bookingRide && (
         <div
-          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
           onClick={() => setBookingRide(null)}
         >
           <div

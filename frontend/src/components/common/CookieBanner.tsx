@@ -61,8 +61,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
       `}</style>
 
       <div
-        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-2xl shadow-black/70 p-4 flex flex-col gap-3`}
-        style={{ backdropFilter: 'blur(16px)' }}
+        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-lg p-4 flex flex-col gap-3`}
       >
         {/* Message */}
         <p className="text-xs sm:text-[13px] text-gray-300 leading-relaxed">

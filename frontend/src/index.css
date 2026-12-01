@@ -266,16 +266,19 @@ body::-webkit-scrollbar {
   }
 }
 
-/* Card border neutralization: ensure all cards use clean neutral graphite borders with zero blue tint */
+/* Card border neutralization: crisp solid neutral borders on dark surfaces without translucent alpha fuzz */
 .border-gray-800,
 .border-gray-800\/90,
 .border-gray-800\/80,
-.border-gray-800\/60,
+.border-gray-800\/60 {
+  border-color: #2C2C30 !important;
+}
+
 .border-gray-700,
 .border-gray-700\/80,
 .border-gray-700\/70,
 .border-gray-700\/60 {
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: #36363B !important;
 }
 
 /* Eliminate any accidental browser focus rings or blue tap highlights on cards, buttons, and links */

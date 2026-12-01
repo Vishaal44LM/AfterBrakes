@@ -225,7 +225,7 @@ export default function InvoiceModal({ isOpen, onClose, booking, userType: _user
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
       <div className="bg-[#141414] border border-gray-800 rounded-3xl w-full max-w-3xl my-auto shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
         
         {/* Top Control Bar & Email Dispatcher */}

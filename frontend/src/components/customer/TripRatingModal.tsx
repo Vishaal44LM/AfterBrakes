@@ -213,7 +213,7 @@ export default function TripRatingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80">
       <div 
         className="w-full max-w-sm bg-[#161616] border border-gray-800 rounded-[2rem] p-6 shadow-2xl relative flex flex-col items-center text-center animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}

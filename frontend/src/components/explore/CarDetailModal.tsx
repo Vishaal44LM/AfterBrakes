@@ -310,7 +310,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
           const includesDelivery = eligibleRental && delivery?.isDeliverySelected && eligibility?.eligible;
 
           return (
-            <div className="p-4 sm:p-5 bg-[#1E1E1E]/95 backdrop-blur-md border-t border-gray-800 flex items-center justify-between shrink-0 font-sans">
+            <div className="p-4 sm:p-5 bg-[#1E1E1E] border-t border-gray-800 flex items-center justify-between shrink-0 font-sans">
               <div>
                 <div className="flex items-baseline gap-1.5 flex-wrap">
                   <p className={`text-2xl font-bold flex items-baseline gap-1 ${hasDiscount ? 'text-[#60A5FA]' : 'text-white'}`}>

@@ -185,7 +185,7 @@ export default function Bookings() {
 
   return (
     <div 
-      className="px-4 pt-6 pb-20 min-h-screen bg-[#1E1E1E] text-white overflow-y-auto max-w-md mx-auto w-full font-sans"
+      className="px-4 pt-6 pb-20 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full font-sans"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
     >
       <div className="w-full mb-5">
@@ -621,7 +621,7 @@ export default function Bookings() {
 
       {/* Two-Step Cancel Booking Confirmation Modal */}
       {bookingToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full space-y-3.5 text-center shadow-2xl">
 
             <div>

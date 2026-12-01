@@ -130,7 +130,7 @@ export function DealershipCard({
             ? `${dealer.cars.length} ${dealer.cars.length === 1 ? 'Bike' : 'Bikes'}`
             : `${dealer.cars.length} ${dealer.cars.length === 1 ? 'Car' : 'Cars'}`;
           return (
-            <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur px-2.5 py-0.5 rounded-md text-[10px] font-bold text-black shadow-sm uppercase tracking-wider">
+            <div className="absolute top-2.5 left-2.5 bg-white px-2.5 py-0.5 rounded-md text-[10px] font-bold text-black shadow-sm uppercase tracking-wider">
               {countLabel}
             </div>
           );
@@ -140,7 +140,7 @@ export function DealershipCard({
             e.stopPropagation();
             toggleWishlist();
           }}
-          className="absolute top-2.5 right-2.5 p-1.5 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
+          className="absolute top-2.5 right-2.5 p-1.5 bg-black/65 hover:bg-black/80 rounded-full transition-colors"
         >
           <Heart 
             size={16} 

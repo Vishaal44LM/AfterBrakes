@@ -259,12 +259,12 @@ export default function SearchModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4">
       <div
-        className="w-full sm:max-w-md bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh] overflow-hidden border border-gray-700 shadow-2xl"
+        className="w-full sm:max-w-md bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh] overflow-hidden border border-[#343438]"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
-        <div className="p-4 flex items-center justify-between border-b border-gray-700 bg-[#2A2A2A]">
+        <div className="p-4 flex items-center justify-between border-b border-[#343438] bg-[#2A2A2A]">
           <button
             onClick={onClose}
             className="px-4 py-2 text-sm font-bold bg-gray-700 rounded-full hover:bg-gray-600 text-white transition-colors cursor-pointer"
@@ -299,7 +299,7 @@ export default function SearchModal({
 
         <div className="p-3.5 sm:p-4 overflow-y-auto flex-1 space-y-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {/* What? — Left-top label + Squared 3-position Sliding Switch (Middle by default; Left = Rentals, Right = Pooling) */}
-          <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700">
+          <div className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]">
             <h2 className="text-lg font-bold text-white mb-2.5">What?</h2>
             <SquaredSlideSwitch
               leftLabel="Rentals"
@@ -316,7 +316,7 @@ export default function SearchModal({
           {searchMode !== 'pooling' && (
           <div
             aria-disabled={!isRentalsSelected}
-            className={`bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 transition-opacity ${
+            className={`bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] transition-opacity ${
               isRentalsSelected ? 'opacity-100' : 'opacity-35 pointer-events-none select-none'
             }`}
           >
@@ -383,7 +383,7 @@ export default function SearchModal({
 
           {searchMode === 'pooling' ? (
             /* Where? (Pooling — From & To alone + old Nearby button) */
-            <div className="bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 space-y-2.5">
+            <div className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] space-y-2.5">
               <h2 className="text-lg font-bold text-white">Where?</h2>
 
               {/* From Input */}
@@ -516,7 +516,7 @@ export default function SearchModal({
             /* Where? (Rentals — Search + Nearby; dimmed until left-slid) */
             <div
               aria-disabled={!isRentalsSelected}
-              className={`bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 transition-opacity ${
+              className={`bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] transition-opacity ${
                 isRentalsSelected ? 'opacity-100' : 'opacity-35 pointer-events-none select-none'
               }`}
             >
@@ -600,7 +600,7 @@ export default function SearchModal({
           {/* When? Card */}
           <div
             aria-disabled={searchMode === null}
-            className={`bg-[#2A2A2A] rounded-2xl shadow-lg p-4 border border-gray-700 transition-opacity ${
+            className={`bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] transition-opacity ${
               searchMode === null ? 'opacity-35 pointer-events-none select-none' : 'opacity-100'
             }`}
           >

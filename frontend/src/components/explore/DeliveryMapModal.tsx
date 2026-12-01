@@ -19,8 +19,8 @@ export default function DeliveryMapModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-3 sm:p-6 animate-in fade-in backdrop-blur-sm font-sans">
-      <div className="w-full max-w-xl bg-[#1E1E1E] rounded-3xl border border-gray-700 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-3 sm:p-6 font-sans">
+      <div className="w-full max-w-xl bg-[#1E1E1E] rounded-3xl border border-[#343438] overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="p-4 px-5 border-b border-gray-700 bg-[#2A2A2A] flex items-center justify-between">
           <div>

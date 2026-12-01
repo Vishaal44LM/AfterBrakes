@@ -99,7 +99,7 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
       role="dialog"
       aria-modal="true"
       aria-label="Pay fare via UPI"
-      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[100] bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div

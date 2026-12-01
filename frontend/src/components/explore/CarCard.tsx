@@ -105,7 +105,7 @@ export default function CarCard({
           e.stopPropagation();
           toggleWishlistCar(car);
         }}
-        className="absolute top-5 right-5 z-20 p-2 bg-black/40 hover:bg-black/60 rounded-full transition-colors backdrop-blur-md"
+        className="absolute top-5 right-5 z-20 p-2 bg-black/65 hover:bg-black/80 rounded-full transition-colors"
       >
         <Heart 
           size={18} 
