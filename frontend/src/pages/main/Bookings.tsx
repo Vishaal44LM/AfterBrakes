@@ -189,7 +189,7 @@ export default function Bookings() {
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
     >
       <div className="w-full mb-5">
-        <h1 className="text-2xl font-bold text-white tracking-tight">Your Bookings</h1>
+        <h1 className="text-2xl font-bold text-white tracking-tight">Bookings</h1>
       </div>
       
       {syncError && (

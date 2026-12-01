@@ -21,7 +21,7 @@ import {
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
-import heroArtwork from '../../../public/assets/explore-truck-1080p.jpg';
+import heroArtwork from '../../assets/explore-truck-1080p.jpg?inline';
 
 function compactPlaceLabel(place: string): string {
   const parts = String(place || '')
@@ -560,13 +560,15 @@ export default function Explore() {
         {!activeHasSearched ? (
           <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4 select-none">
             {/* 0% Platform Fee 1080p 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
-            <div className="relative w-full max-w-[320px] sm:max-w-[356px] aspect-video flex items-center justify-center mb-4 select-none">
+            <div className="relative w-full max-w-[320px] sm:max-w-[356px] aspect-video mb-4 select-none">
               <img
                 src={heroArtwork}
                 alt="Find your ride"
-                decoding="async"
-                fetchPriority="high"
-                className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                width={1920}
+                height={1080}
+                loading="eager"
+                decoding="sync"
+                className="block w-full h-full object-contain pointer-events-none"
               />
               <svg
                 viewBox="0 0 1920 1080"
