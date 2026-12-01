@@ -1928,62 +1928,45 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
   if (!marketplaceAvailable()) return res.status(503).json({ message: 'Bookings are temporarily unavailable.' });
   const dealerBookings = Array.from(memoryBookings.values()).filter(b => b.dealerId === dealerId);
 
-  const now = new Date();
+  const nowMs = Date.now();
+  const normalizeIsoDate = (raw: string): string => {
+    const clean = String(raw || '').trim().split('T')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+    const sep = clean.includes('-') ? '-' : clean.includes('/') ? '/' : '';
+    if (sep) {
+      const parts = clean.split(sep).map(Number);
+      if (parts.length === 3 && parts.every(Number.isFinite)) {
+        const [a, b, c] = parts;
+        const [y, m, d] = a > 1000 ? [a, b, c] : [c, b, a];
+        return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+    }
+    const parsed = new Date(raw);
+    if (!isNaN(parsed.getTime())) {
+      return new Date(parsed.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    }
+    return new Date(nowMs + 330 * 60_000).toISOString().slice(0, 10);
+  };
+
   const enriched = dealerBookings.map(b => {
-    let resolvedStatus: 'ACTIVE' | 'IN PROGRESS' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED' = b.status || 'ACTIVE';
+    const rawStatus = String(b.status || '').trim().toUpperCase();
+    let resolvedStatus: 'ACTIVE' | 'IN PROGRESS' | 'COMPLETED' | 'CANCELLED' =
+      rawStatus === 'CANCELLED' ? 'CANCELLED' : 'ACTIVE';
+
     if (resolvedStatus !== 'CANCELLED' && b.startDate) {
       try {
-        const parsePoint = (dateStr: string, timeStr?: string, isEnd = false): Date => {
-          const raw = String(dateStr).trim();
-          let year = 0, month = 0, day = 0;
-          const cleanDate = raw.split('T')[0];
-
-          if (cleanDate.includes('-')) {
-            const parts = cleanDate.split('-').map(Number);
-            if (parts[0] > 1000) { year = parts[0]; month = parts[1]; day = parts[2]; }
-            else { day = parts[0]; month = parts[1]; year = parts[2]; }
-          } else if (cleanDate.includes('/')) {
-            const parts = cleanDate.split('/').map(Number);
-            if (parts[0] > 1000) { year = parts[0]; month = parts[1]; day = parts[2]; }
-            else { day = parts[0]; month = parts[1]; year = parts[2]; }
+        const startIso = normalizeIsoDate(b.startDate);
+        const endIso = normalizeIsoDate(b.endDate || b.startDate);
+        const startMs = rentalBoundary(startIso, b.startTime || '9:00 AM', false);
+        const endMs = rentalBoundary(endIso, b.endTime || '6:00 PM', true);
+        if (Number.isFinite(startMs) && Number.isFinite(endMs)) {
+          if (nowMs < startMs) {
+            resolvedStatus = 'ACTIVE';
+          } else if (nowMs > endMs) {
+            resolvedStatus = 'COMPLETED';
           } else {
-            const d = new Date(raw);
-            if (!isNaN(d.getTime())) {
-              year = d.getFullYear();
-              month = d.getMonth() + 1;
-              day = d.getDate();
-            } else {
-              const today = new Date();
-              year = today.getFullYear();
-              month = today.getMonth() + 1;
-              day = today.getDate();
-            }
+            resolvedStatus = 'IN PROGRESS';
           }
-
-          let hours = isEnd ? 23 : 0, minutes = isEnd ? 59 : 0, seconds = isEnd ? 59 : 0;
-          if (timeStr && timeStr.trim()) {
-            const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
-            if (match) {
-              let h = parseInt(match[1], 10);
-              const m = parseInt(match[2], 10);
-              const s = match[3] ? parseInt(match[3], 10) : 0;
-              const ampm = match[4]?.toUpperCase();
-              if (ampm === 'PM' && h < 12) h += 12;
-              if (ampm === 'AM' && h === 12) h = 0;
-              hours = h; minutes = m; seconds = s;
-            }
-          }
-          return new Date(year, month - 1, day, hours, minutes, seconds, 0);
-        };
-
-        const startPoint = parsePoint(b.startDate, b.startTime, false);
-        const endPoint = parsePoint(b.endDate || b.startDate, b.endTime, true);
-        if (now.getTime() < startPoint.getTime()) {
-          resolvedStatus = 'ACTIVE';
-        } else if (now.getTime() > endPoint.getTime()) {
-          resolvedStatus = 'COMPLETED';
-        } else {
-          resolvedStatus = 'IN PROGRESS';
         }
       } catch {}
     }

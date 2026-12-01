@@ -894,7 +894,7 @@ export const computeAccurateBookingStatus = (
   endTime?: string,
   currentStatus?: string
 ): 'ACTIVE' | 'IN PROGRESS' | 'COMPLETED' | 'CANCELLED' => {
-  if (currentStatus?.toUpperCase() === 'CANCELLED') return 'CANCELLED';
+  if (String(currentStatus || '').trim().toUpperCase() === 'CANCELLED') return 'CANCELLED';
   if (!startDate) return 'ACTIVE';
 
   const parseBookingPoint = (dateStr: string, timeStr?: string, isEnd = false): Date => {
@@ -938,23 +938,22 @@ export const computeAccurateBookingStatus = (
       }
     }
 
-    let hours = isEnd ? 23 : 0;
-    let minutes = isEnd ? 59 : 0;
-    let seconds = isEnd ? 59 : 0;
+    const effectiveTime = (timeStr && timeStr.trim()) ? timeStr.trim() : (isEnd ? '6:00 PM' : '9:00 AM');
+    let hours = isEnd ? 18 : 9;
+    let minutes = 0;
+    let seconds = 0;
 
-    if (timeStr && timeStr.trim()) {
-      const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
-      if (match) {
-        let h = parseInt(match[1], 10);
-        const m = parseInt(match[2], 10);
-        const s = match[3] ? parseInt(match[3], 10) : 0;
-        const ampm = match[4]?.toUpperCase();
-        if (ampm === 'PM' && h < 12) h += 12;
-        if (ampm === 'AM' && h === 12) h = 0;
-        hours = h;
-        minutes = m;
-        seconds = s;
-      }
+    const match = effectiveTime.match(/^(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*(AM|PM)?$/i);
+    if (match) {
+      let h = parseInt(match[1], 10);
+      const m = match[2] ? parseInt(match[2], 10) : 0;
+      const s = match[3] ? parseInt(match[3], 10) : 0;
+      const ampm = match[4]?.toUpperCase();
+      if (ampm === 'PM' && h < 12) h += 12;
+      if (ampm === 'AM' && h === 12) h = 0;
+      hours = h;
+      minutes = m;
+      seconds = s;
     }
 
     return new Date(year, month - 1, day, hours, minutes, seconds, 0);

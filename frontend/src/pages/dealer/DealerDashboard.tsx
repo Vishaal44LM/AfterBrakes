@@ -572,7 +572,17 @@ export default function DealerDashboard() {
     } catch {}
     return [];
   });
-  const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'active' | 'in progress' | 'completed'>('all');
+  const [bookingFilter, setBookingFilter] = useState<'all' | 'active' | 'in progress' | 'completed' | 'cancelled'>('all');
+  const [, setStatusTick] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setStatusTick((t) => t + 1);
+      }
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const [showBranchView, setShowBranchView] = useState<boolean>(false);
   const [branches, setBranches] = useState<DealerProfile[]>(() => {
     try {
@@ -1188,9 +1198,10 @@ export default function DealerDashboard() {
 
             {/* Filter Chips */}
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-              {(['all', 'active', 'in progress', 'completed'] as const).map((f) => (
+              {(['all', 'active', 'in progress', 'completed', 'cancelled'] as const).map((f) => (
                 <button
                   key={f}
+                  type="button"
                   onClick={() => setBookingFilter(f)}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold capitalize whitespace-nowrap transition-colors ${
                     bookingFilter === f
@@ -1250,11 +1261,11 @@ export default function DealerDashboard() {
                             b.status === 'IN PROGRESS'
                               ? 'bg-[#2B5CE0] text-white shadow-sm'
                               : b.status === 'ACTIVE'
-                              ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/80'
+                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                               : b.status === 'COMPLETED'
                               ? 'bg-[#222222] text-gray-300 border border-gray-700'
                               : b.status === 'CANCELLED'
-                              ? 'bg-red-950/80 text-red-400 border border-red-800/80'
+                              ? 'bg-red-950 text-red-300 border border-red-800'
                               : 'bg-gray-800 text-white border border-gray-700'
                           }`}>
                             {b.status}
@@ -1483,7 +1494,7 @@ export default function DealerDashboard() {
                   const isToday = dayStr === todayStr;
 
                   const matchingBooking = !isPast ? bookings.find(b => {
-                    if (b.status === 'CANCELLED') return false;
+                    if (String(b.status || '').trim().toUpperCase() === 'CANCELLED') return false;
                     const s = (b.startDate || '').slice(0, 10);
                     const e = (b.endDate || '').slice(0, 10);
                     if (!s || !e) return false;
