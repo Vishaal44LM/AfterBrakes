@@ -305,6 +305,8 @@ const authenticateDealerUser = (req, res, next) => {
     }
 };
 exports.authenticateDealerUser = authenticateDealerUser;
+const legacyDealerMissCache = new Map();
+const LEGACY_MISS_TTL_MS = 5 * 60 * 1000;
 /**
  * Universal lookup helper to resolve if an authenticated user owns an approved dealer account
  */
@@ -342,43 +344,51 @@ const findDealerForUser = (userId, userEmail) => __awaiter(void 0, void 0, void 
             dealer: Object.assign(Object.assign({}, pendingDealer), { email: pendingDealer.email || cleanEmail, rating: typeof pendingDealer.rating === 'number' ? pendingDealer.rating : 0, ratingCount: typeof pendingDealer.ratingCount === 'number' ? pendingDealer.ratingCount : 0, vehicles, vehicleCount: vehicles.length })
         };
     }
-    // Fall back to the original relational records for older dealers.
-    try {
-        const orConditions = [];
-        if (userId) {
-            orConditions.push({ userId });
-        }
-        if (cleanEmail) {
-            orConditions.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
-            orConditions.push({ user: { email: { equals: cleanEmail, mode: 'insensitive' } } });
-        }
-        if (orConditions.length > 0) {
-            const dbDealer = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findFirst({
-                where: { OR: orConditions },
-                include: {
-                    vehicles: { select: { id: true } }
-                }
-            });
-            if (dbDealer) {
-                if (dbDealer.applicationStatus === 'APPROVED') {
-                    return {
-                        isDealer: true,
-                        isPendingReview: false,
-                        dealer: Object.assign(Object.assign({}, dbDealer), { email: dbDealer.email || cleanEmail, applicationStatus: 'APPROVED', vehicleCount: ((_b = dbDealer.vehicles) === null || _b === void 0 ? void 0 : _b.length) || 0 })
-                    };
-                }
-                else if (dbDealer.applicationStatus === 'PENDING_REVIEW') {
-                    return {
-                        isDealer: false,
-                        isPendingReview: true,
-                        dealer: Object.assign(Object.assign({}, dbDealer), { email: dbDealer.email || cleanEmail, applicationStatus: 'PENDING_REVIEW', vehicleCount: ((_c = dbDealer.vehicles) === null || _c === void 0 ? void 0 : _c.length) || 0 })
-                    };
+    // Fall back to the original relational records only if not recently checked as non-dealer.
+    const missKey = `${userId || ''}:${cleanEmail}`;
+    const lastMiss = legacyDealerMissCache.get(missKey) || 0;
+    if (Date.now() - lastMiss > LEGACY_MISS_TTL_MS) {
+        try {
+            const orConditions = [];
+            if (userId) {
+                orConditions.push({ userId });
+            }
+            if (cleanEmail) {
+                orConditions.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+                orConditions.push({ user: { email: { equals: cleanEmail, mode: 'insensitive' } } });
+            }
+            if (orConditions.length > 0) {
+                const dbDealer = yield (_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findFirst({
+                    where: { OR: orConditions },
+                    include: {
+                        vehicles: { select: { id: true } }
+                    }
+                });
+                if (dbDealer) {
+                    legacyDealerMissCache.delete(missKey);
+                    if (dbDealer.applicationStatus === 'APPROVED') {
+                        return {
+                            isDealer: true,
+                            isPendingReview: false,
+                            dealer: Object.assign(Object.assign({}, dbDealer), { email: dbDealer.email || cleanEmail, applicationStatus: 'APPROVED', vehicleCount: ((_b = dbDealer.vehicles) === null || _b === void 0 ? void 0 : _b.length) || 0 })
+                        };
+                    }
+                    else if (dbDealer.applicationStatus === 'PENDING_REVIEW') {
+                        return {
+                            isDealer: false,
+                            isPendingReview: true,
+                            dealer: Object.assign(Object.assign({}, dbDealer), { email: dbDealer.email || cleanEmail, applicationStatus: 'PENDING_REVIEW', vehicleCount: ((_c = dbDealer.vehicles) === null || _c === void 0 ? void 0 : _c.length) || 0 })
+                        };
+                    }
                 }
             }
+            if (legacyDealerMissCache.size >= 500)
+                legacyDealerMissCache.clear();
+            legacyDealerMissCache.set(missKey, Date.now());
         }
-    }
-    catch (e) {
-        // No usable legacy record.
+        catch (e) {
+            // No usable legacy record.
+        }
     }
     return { isDealer: false };
 });

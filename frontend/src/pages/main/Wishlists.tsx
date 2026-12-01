@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { useWishlist } from '../../context/WishlistContext';
 import DealerCard from '../../components/explore/DealerCard';
@@ -13,6 +13,13 @@ const BookingModal = lazy(() => import('../../components/explore/BookingModal'))
 export default function Wishlists() {
   const { wishlistCars, wishlistDealers, toggleWishlistCar } = useWishlist();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void import('../../components/explore/BookingModal').catch(() => {});
+    }, 80);
+    return () => clearTimeout(timer);
+  }, []);
 
   const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
   const [detailCar, setDetailCar] = useState<Car | null>(null);

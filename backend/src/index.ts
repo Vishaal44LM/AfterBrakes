@@ -12,8 +12,8 @@ import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/auth.routes';
 import deliveryRoutes from './routes/delivery.routes';
-import dealerRoutes from './routes/dealer.routes';
-import poolingRoutes from './routes/pooling.routes';
+import dealerRoutes, { refreshMarketplace } from './routes/dealer.routes';
+import poolingRoutes, { refreshPoolingStore } from './routes/pooling.routes';
 import adminRoutes from './routes/admin.routes';
 import passport from './utils/passport';
 import rateLimiter from './rateLimiter';
@@ -111,6 +111,8 @@ console.log(`[BOOT] Attempting to bind server to ${HOST}:${PORT}...`);
 
 const server = app.listen(PORT, HOST, () => {
   console.log(`[Server] After Brakes API successfully bound to http://${HOST}:${PORT}`);
+  // Pre-hydrate marketplace & pooling memory stores at boot so first user taps hit RAM cleanly
+  void Promise.allSettled([refreshMarketplace(), refreshPoolingStore()]);
 });
 
 server.on('error', (err: any) => {

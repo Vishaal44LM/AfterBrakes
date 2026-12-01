@@ -69,12 +69,6 @@ export default function Auth() {
     if (step !== 'OTP') return;
     if (email.trim().toLowerCase() === 'afterbrakes@gmail.com') {
       void import('./admin/AdminPortal').catch(() => {});
-    } else {
-      void Promise.all([
-        import('../layouts/MarketplaceLayout'),
-        import('../layouts/MainLayout'),
-        import('./main/Explore'),
-      ]).catch(() => {});
     }
   }, [step, email]);
 

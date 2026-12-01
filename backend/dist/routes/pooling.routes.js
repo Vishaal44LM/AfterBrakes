@@ -12,6 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.refreshPoolingStore = refreshPoolingStore;
 exports.isAccountTerminated = isAccountTerminated;
 exports.ensureTerminatedEmailsLoaded = ensureTerminatedEmailsLoaded;
 exports.getAdminPoolingMembers = getAdminPoolingMembers;
@@ -467,9 +468,6 @@ router.get('/bookings', dealer_routes_1.authenticateDealerUser, (req, res) => __
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
-    if (poolingRides.size === 0 && poolingBookings.size === 0) {
-        yield refreshPoolingStore();
-    }
     const myRideIds = new Set(Array.from(poolingRides.values())
         .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail))
         .map(r => r.id));
@@ -490,9 +488,6 @@ router.get('/customer-bookings', dealer_routes_1.authenticateDealerUser, (req, r
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
-    if (poolingRides.size === 0 && poolingBookings.size === 0) {
-        yield refreshPoolingStore();
-    }
     const bookings = Array.from(poolingBookings.values())
         .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
         .map(b => {
@@ -508,9 +503,6 @@ router.get('/chats', dealer_routes_1.authenticateDealerUser, (req, res) => __awa
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
-    }
-    if (poolingRides.size === 0 && poolingBookings.size === 0) {
-        yield refreshPoolingStore();
     }
     const threads = Array.from(poolingChats.values())
         .filter(t => {

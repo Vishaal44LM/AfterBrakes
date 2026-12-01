@@ -1889,21 +1889,21 @@ export default function DealerDashboard() {
         className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
         style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
       >
-        <div className="max-w-[340px] mx-auto bg-[#1C1C1C]/95 backdrop-blur-lg rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
+        <div className="max-w-[340px] mx-auto bg-[#1C1C1C] rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
           <ul className="flex justify-between items-center">
             {/* 1. Listings with FileText Icon */}
             <li className="flex-1">
               <button
                 onClick={() => handleTabChange('listings')}
-                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 touch-manipulation ${
                   activeTab === 'listings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}
               >
                 <FileText
                   size={20}
-                  className={`mb-1 transition-colors ${activeTab === 'listings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
+                  className={`mb-1 ${activeTab === 'listings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
                 />
-                <span className={`text-[10px] font-medium transition-colors ${
+                <span className={`text-[10px] font-medium ${
                   activeTab === 'listings' ? 'text-white' : 'text-gray-400'
                 }`}>
                   Listings
@@ -1915,15 +1915,15 @@ export default function DealerDashboard() {
             <li className="flex-1">
               <button
                 onClick={() => handleTabChange('bookings')}
-                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 touch-manipulation ${
                   activeTab === 'bookings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}
               >
                 <CalendarCheck
                   size={20}
-                  className={`mb-1 transition-colors ${activeTab === 'bookings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
+                  className={`mb-1 ${activeTab === 'bookings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
                 />
-                <span className={`text-[10px] font-medium transition-colors ${
+                <span className={`text-[10px] font-medium ${
                   activeTab === 'bookings' ? 'text-white' : 'text-gray-400'
                 }`}>
                   Bookings
@@ -1935,15 +1935,15 @@ export default function DealerDashboard() {
             <li className="flex-1">
               <button
                 onClick={() => handleTabChange('calendar')}
-                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 touch-manipulation ${
                   activeTab === 'calendar' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}
               >
                 <CalendarIcon
                   size={20}
-                  className={`mb-1 transition-colors ${activeTab === 'calendar' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
+                  className={`mb-1 ${activeTab === 'calendar' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
                 />
-                <span className={`text-[10px] font-medium transition-colors ${
+                <span className={`text-[10px] font-medium ${
                   activeTab === 'calendar' ? 'text-white' : 'text-gray-400'
                 }`}>
                   Calendar
@@ -1955,15 +1955,15 @@ export default function DealerDashboard() {
             <li className="flex-1">
               <button
                 onClick={() => handleTabChange('profile')}
-                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-all duration-300 ${
+                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 touch-manipulation ${
                   activeTab === 'profile' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
                 }`}
               >
                 <User
                   size={20}
-                  className={`mb-1 transition-colors ${activeTab === 'profile' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
+                  className={`mb-1 ${activeTab === 'profile' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
                 />
-                <span className={`text-[10px] font-medium transition-colors ${
+                <span className={`text-[10px] font-medium ${
                   activeTab === 'profile' ? 'text-white' : 'text-gray-400'
                 }`}>
                   Profile

@@ -184,7 +184,7 @@ let version = 0;
 let refreshPromise: Promise<void> | undefined;
 let writeQueue = Promise.resolve();
 
-async function refreshPoolingStore() {
+export async function refreshPoolingStore() {
   if (!usesMarketplaceDatabase || Date.now() - lastRefresh < 1500) return;
   refreshPromise ??= (async () => {
     await writeQueue;
@@ -653,9 +653,6 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
-  if (poolingRides.size === 0 && poolingBookings.size === 0) {
-    await refreshPoolingStore();
-  }
   const myRideIds = new Set(
     Array.from(poolingRides.values())
       .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail))
@@ -679,9 +676,6 @@ router.get('/customer-bookings', authenticateDealerUser, async (req: Request, re
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
-  if (poolingRides.size === 0 && poolingBookings.size === 0) {
-    await refreshPoolingStore();
-  }
   const bookings = Array.from(poolingBookings.values())
     .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
     .map(b => {
@@ -703,9 +697,6 @@ router.get('/chats', authenticateDealerUser, async (req: Request, res: Response)
   const { userId, userEmail } = getUserContext(req);
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
-  }
-  if (poolingRides.size === 0 && poolingBookings.size === 0) {
-    await refreshPoolingStore();
   }
 
   const threads = Array.from(poolingChats.values())

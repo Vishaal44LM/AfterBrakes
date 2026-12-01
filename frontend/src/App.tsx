@@ -7,18 +7,18 @@ import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
 import DealerOnboarding from './pages/dealer/DealerOnboarding';
 import PoolingOnboarding from './pages/pooling/PoolingOnboarding';
+import MarketplaceLayout from './layouts/MarketplaceLayout';
+import MainLayout from './layouts/MainLayout';
+import Explore from './pages/main/Explore';
+import Bookings from './pages/main/Bookings';
+import Wishlists from './pages/main/Wishlists';
+import Chat from './pages/main/Chat';
+import Profile from './pages/main/Profile';
+import LegalPage from './pages/main/LegalPage';
+import DealerDashboard from './pages/dealer/DealerDashboard';
+import PoolingDashboard from './pages/pooling/PoolingDashboard';
 
-const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
-const MainLayout = lazy(() => import('./layouts/MainLayout'));
-const Explore = lazy(() => import('./pages/main/Explore'));
-const Bookings = lazy(() => import('./pages/main/Bookings'));
-const Wishlists = lazy(() => import('./pages/main/Wishlists'));
-const Chat = lazy(() => import('./pages/main/Chat'));
-const Profile = lazy(() => import('./pages/main/Profile'));
 const PaymentPlaceholder = lazy(() => import('./pages/main/PaymentPlaceholder'));
-const LegalPage = lazy(() => import('./pages/main/LegalPage'));
-const DealerDashboard = lazy(() => import('./pages/dealer/DealerDashboard'));
-const PoolingDashboard = lazy(() => import('./pages/pooling/PoolingDashboard'));
 const SharedPoolingRide = lazy(() => import('./pages/pooling/SharedPoolingRide'));
 const InvoicePreview = lazy(() => import('./pages/InvoicePreview'));
 const AdminPortal = lazy(() => import('./pages/admin/AdminPortal'));
@@ -184,6 +184,9 @@ function SessionSync() {
         localStorage.removeItem('ab_dealer_branches');
         localStorage.removeItem('ab_has_completed_onboarding');
       }
+      try {
+        sessionStorage.setItem('ab_auth_me_at', String(Date.now()));
+      } catch {}
       window.dispatchEvent(new CustomEvent('ab_auth_sync', { detail: { updatedUser, authData } }));
     }).catch(() => {});
     return () => request.abort();

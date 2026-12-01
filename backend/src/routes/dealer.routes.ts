@@ -415,6 +415,9 @@ export const authenticateDealerUser = (req: Request, res: Response, next: Functi
   }
 };
 
+const legacyDealerMissCache = new Map<string, number>();
+const LEGACY_MISS_TTL_MS = 5 * 60 * 1000;
+
 /**
  * Universal lookup helper to resolve if an authenticated user owns an approved dealer account
  */
@@ -471,53 +474,60 @@ export const findDealerForUser = async (
     };
   }
 
-  // Fall back to the original relational records for older dealers.
-  try {
-    const orConditions: any[] = [];
-    if (userId) {
-      orConditions.push({ userId });
-    }
-    if (cleanEmail) {
-      orConditions.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
-      orConditions.push({ user: { email: { equals: cleanEmail, mode: 'insensitive' } } });
-    }
+  // Fall back to the original relational records only if not recently checked as non-dealer.
+  const missKey = `${userId || ''}:${cleanEmail}`;
+  const lastMiss = legacyDealerMissCache.get(missKey) || 0;
+  if (Date.now() - lastMiss > LEGACY_MISS_TTL_MS) {
+    try {
+      const orConditions: any[] = [];
+      if (userId) {
+        orConditions.push({ userId });
+      }
+      if (cleanEmail) {
+        orConditions.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+        orConditions.push({ user: { email: { equals: cleanEmail, mode: 'insensitive' } } });
+      }
 
-    if (orConditions.length > 0) {
-      const dbDealer = await (prisma as any).dealer?.findFirst({
-        where: { OR: orConditions },
-        include: {
-          vehicles: { select: { id: true } }
-        }
-      });
+      if (orConditions.length > 0) {
+        const dbDealer = await (prisma as any).dealer?.findFirst({
+          where: { OR: orConditions },
+          include: {
+            vehicles: { select: { id: true } }
+          }
+        });
 
-      if (dbDealer) {
-        if (dbDealer.applicationStatus === 'APPROVED') {
-          return {
-            isDealer: true,
-            isPendingReview: false,
-            dealer: {
-              ...dbDealer,
-              email: dbDealer.email || cleanEmail,
-              applicationStatus: 'APPROVED',
-              vehicleCount: dbDealer.vehicles?.length || 0
-            }
-          };
-        } else if (dbDealer.applicationStatus === 'PENDING_REVIEW') {
-          return {
-            isDealer: false,
-            isPendingReview: true,
-            dealer: {
-              ...dbDealer,
-              email: dbDealer.email || cleanEmail,
-              applicationStatus: 'PENDING_REVIEW',
-              vehicleCount: dbDealer.vehicles?.length || 0
-            }
-          };
+        if (dbDealer) {
+          legacyDealerMissCache.delete(missKey);
+          if (dbDealer.applicationStatus === 'APPROVED') {
+            return {
+              isDealer: true,
+              isPendingReview: false,
+              dealer: {
+                ...dbDealer,
+                email: dbDealer.email || cleanEmail,
+                applicationStatus: 'APPROVED',
+                vehicleCount: dbDealer.vehicles?.length || 0
+              }
+            };
+          } else if (dbDealer.applicationStatus === 'PENDING_REVIEW') {
+            return {
+              isDealer: false,
+              isPendingReview: true,
+              dealer: {
+                ...dbDealer,
+                email: dbDealer.email || cleanEmail,
+                applicationStatus: 'PENDING_REVIEW',
+                vehicleCount: dbDealer.vehicles?.length || 0
+              }
+            };
+          }
         }
       }
+      if (legacyDealerMissCache.size >= 500) legacyDealerMissCache.clear();
+      legacyDealerMissCache.set(missKey, Date.now());
+    } catch (e) {
+      // No usable legacy record.
     }
-  } catch (e) {
-    // No usable legacy record.
   }
 
   return { isDealer: false };

@@ -24,15 +24,6 @@ export default function Profile() {
     setShowPartnerOptions(true);
   };
 
-  useEffect(() => {
-    // Warm dashboard/legal chunks in background so secondary Partner CTAs open instantaneously too
-    const warm = setTimeout(() => {
-      void import('../dealer/DealerDashboard').catch(() => {});
-      void import('../pooling/PoolingDashboard').catch(() => {});
-      void import('./LegalPage').catch(() => {});
-    }, 100);
-    return () => clearTimeout(warm);
-  }, []);
   const setAccountDeleteOpen = useOutletContext<(open: boolean) => void>();
 
   useLayoutEffect(() => {
@@ -137,6 +128,14 @@ export default function Profile() {
   const [isDealer, setIsDealer] = useState<boolean>(() => checkIsDealerLocally());
   const [isPendingReview, setIsPendingReview] = useState<boolean>(() => checkIsPendingLocally());
   const [isAdmin, setIsAdmin] = useState<boolean>(() => checkIsAdminLocally());
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const warm = setTimeout(() => {
+      void import('../admin/AdminPortal').catch(() => {});
+    }, 50);
+    return () => clearTimeout(warm);
+  }, [isAdmin]);
   const [hasPoolingProfile, setHasPoolingProfile] = useState<boolean>(() => {
     try {
       const raw = localStorage.getItem('ab_pooling_profile');
@@ -183,14 +182,17 @@ export default function Profile() {
       }
     }
 
-    // Always fetch latest authenticated user details from backend in background
+    // Fetch latest authenticated user details only if SessionSync did not just refresh them
     const token = localStorage.getItem('token');
     const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-    if (token) {
+    const lastAuthAt = Number(sessionStorage.getItem('ab_auth_me_at') || '0');
+    const recentlySynced = Number.isFinite(lastAuthAt) && Date.now() - lastAuthAt < 30_000;
+    if (token && !recentlySynced) {
       axios.get(`${apiBase}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
         timeout: 4000
       }).then((res) => {
+        try { sessionStorage.setItem('ab_auth_me_at', String(Date.now())); } catch {}
         if (res.data?.name) {
           setUserName(res.data.name);
           try {
@@ -498,11 +500,9 @@ export default function Profile() {
 
         {/* Legal */}
         <button
-          onClick={(e) => {
-            (e.currentTarget as HTMLButtonElement).blur();
-            navigate(getExploreMode() === 'pooling' ? '/pooling/legal' : '/legal');
-          }}
-          className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
+          type="button"
+          onClick={() => navigate(getExploreMode() === 'pooling' ? '/pooling/legal' : '/legal')}
+          className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors duration-75 text-left touch-manipulation cursor-pointer"
         >
           <div>
             <span className="text-sm font-semibold text-white block">Legal</span>

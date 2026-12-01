@@ -90,6 +90,13 @@ export default function Explore() {
   const [searchMode, setSearchMode] = useState<'rentals' | 'pooling'>(() => getExploreMode());
 
   useEffect(() => {
+    const warmModal = setTimeout(() => {
+      void import('../../components/explore/BookingModal').catch(() => {});
+    }, 80);
+    return () => clearTimeout(warmModal);
+  }, []);
+
+  useEffect(() => {
     const sync = () => setSearchMode(getExploreMode());
     window.addEventListener('ab_explore_mode_sync', sync);
     window.addEventListener('storage', sync);
