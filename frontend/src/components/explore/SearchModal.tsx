@@ -382,28 +382,44 @@ export default function SearchModal({
           )}
 
           {searchMode === 'pooling' ? (
-            /* Where? (Pooling — From & To alone + old Nearby button) */
+            /* Where? (Pooling — From with compact Nearby icon on right end, plus To) */
             <div className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] space-y-2.5">
               <h2 className="text-lg font-bold text-white">Where?</h2>
 
-              {/* From Input */}
+              {/* From Input + Compact Nearby Icon Button at right end */}
               <div className="relative">
-                <input
-                  type="text"
-                  placeholder="From"
-                  value={fromLocation}
-                  onChange={e => {
-                    locationRevision.current++;
-                    setIsLocatingFrom(false);
-                    setFromLocation(e.target.value);
-                    setFromArea(null);
-                    setPoolSuggestions([]);
-                    setPoolSuggestionError(false);
-                    setActivePoolField('from');
-                  }}
-                  onFocus={() => setActivePoolField('from')}
-                  className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
-                />
+                <div className="w-full pl-4 pr-2 py-1.5 bg-[#1A1A1A] border border-gray-700 focus-within:border-[#2b5ce0] rounded-2xl flex items-center gap-2 transition-colors">
+                  <input
+                    type="text"
+                    placeholder="From"
+                    value={fromLocation}
+                    onChange={e => {
+                      locationRevision.current++;
+                      setIsLocatingFrom(false);
+                      setFromLocation(e.target.value);
+                      setFromArea(null);
+                      setPoolSuggestions([]);
+                      setPoolSuggestionError(false);
+                      setActivePoolField('from');
+                    }}
+                    onFocus={() => setActivePoolField('from')}
+                    className="w-full py-1.5 bg-transparent text-white placeholder-gray-500 focus:outline-none font-medium"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleNearbyFrom}
+                    disabled={isLocatingFrom}
+                    aria-label="Use nearby pickup location"
+                    title="Nearby location"
+                    className="w-9 h-9 rounded-xl bg-[#2b5ce0] hover:bg-[#234ec0] text-white flex items-center justify-center shrink-0 transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {isLocatingFrom ? (
+                      <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <Navigation size={16} className="text-white" strokeWidth={2.2} />
+                    )}
+                  </button>
+                </div>
 
                 {activePoolField === 'from' && fromLocation.trim().length >= 2 && fromArea?.name !== fromLocation && (
                   <div className="absolute z-30 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-48 overflow-y-auto">
@@ -488,28 +504,6 @@ export default function SearchModal({
                     )}
                   </div>
                 )}
-              </div>
-
-              {/* Old Nearby Button */}
-              <div className="pt-0.5">
-                <button
-                  type="button"
-                  onClick={handleNearbyFrom}
-                  disabled={isLocatingFrom}
-                  className="flex items-center gap-4 w-full p-2.5 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
-                >
-                  <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-black/40">
-                    {isLocatingFrom ? (
-                      <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <Navigation size={20} className="text-white" strokeWidth={2.2} />
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-white">Nearby location</h3>
-                    <p className="text-sm text-gray-400">{isLocatingFrom ? 'Locating your device...' : "Find what's around you"}</p>
-                  </div>
-                </button>
               </div>
             </div>
           ) : (
