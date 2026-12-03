@@ -210,7 +210,34 @@ export const savePoolingProfile = async (payload: {
   return data.profile as PoolingProfile;
 };
 
+let recentMyRides: PoolingRide[] | undefined;
+let myRidesLoaded = false;
+let myRidesOwner = '';
+
+function syncMyRidesOwner() {
+  const owner = getSavedRcKey();
+  if (owner !== myRidesOwner) {
+    myRidesOwner = owner;
+    recentMyRides = undefined;
+    myRidesLoaded = false;
+  }
+}
+
+export function knownMyPoolingRides(): boolean {
+  syncMyRidesOwner();
+  if (myRidesLoaded || recentMyRides !== undefined) return true;
+  try {
+    return localStorage.getItem('ab_my_pooling_rides') !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function readCachedMyRides(): PoolingRide[] {
+  syncMyRidesOwner();
+  if (recentMyRides !== undefined) {
+    return recentMyRides.filter(r => r.status === 'ACTIVE' && !isPoolingRideExpired(r.date, r.time));
+  }
   try {
     const raw = localStorage.getItem('ab_my_pooling_rides');
     const parsed = raw ? JSON.parse(raw) : [];
@@ -218,6 +245,7 @@ export function readCachedMyRides(): PoolingRide[] {
     const active = (parsed as PoolingRide[]).filter(
       r => r.status === 'ACTIVE' && !isPoolingRideExpired(r.date, r.time)
     );
+    recentMyRides = active;
     if (active.length !== parsed.length) {
       localStorage.setItem('ab_my_pooling_rides', JSON.stringify(active));
     }
@@ -250,11 +278,13 @@ export function readCachedChats(): PoolingChatThread[] {
 export const getMyPoolingRides = async (): Promise<PoolingRide[]> => {
   const { data } = await axios.get(`${API_URL}/pooling/my-rides`, {
     headers: getAuthHeaders(),
-    timeout: 10000,
+    timeout: 7500,
   });
   const rides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
     r => r.status === 'ACTIVE' && !isPoolingRideExpired(r.date, r.time)
   );
+  recentMyRides = rides;
+  myRidesLoaded = true;
   try {
     localStorage.setItem('ab_my_pooling_rides', JSON.stringify(rides));
   } catch {}
@@ -285,8 +315,10 @@ export const createPoolingRide = async (payload: {
   const ride = data.ride as PoolingRide;
   savePoolingRcNumber(ride.rcNumber || payload.rcNumber);
   try {
-    const existing = readCachedMyRides().filter(r => r.id !== ride.id);
-    localStorage.setItem('ab_my_pooling_rides', JSON.stringify([ride, ...existing]));
+    const next = [ride, ...readCachedMyRides().filter(r => r.id !== ride.id)];
+    recentMyRides = next;
+    myRidesLoaded = true;
+    localStorage.setItem('ab_my_pooling_rides', JSON.stringify(next));
   } catch {}
   return ride;
 };
@@ -299,6 +331,8 @@ export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
   if (data?.success) {
     try {
       const updated = readCachedMyRides().filter(r => r.id !== rideId);
+      recentMyRides = updated;
+      myRidesLoaded = true;
       localStorage.setItem('ab_my_pooling_rides', JSON.stringify(updated));
     } catch {}
   }

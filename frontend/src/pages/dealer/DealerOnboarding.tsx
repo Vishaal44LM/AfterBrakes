@@ -1111,7 +1111,7 @@ export default function DealerOnboarding() {
                 >
                   After<span className="ml-[3.5px]">Brakes</span>
                 </span>{' '}
-                dealer listing
+                rental listing
               </h1>
             </div>
 

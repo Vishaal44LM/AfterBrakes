@@ -393,14 +393,14 @@ export default function PoolingOnboarding() {
   };
 
   const openFareModal = () => {
-    setDraftTripTotal(String(tripTotal));
+    setDraftTripTotal(String(Math.min(1000, tripTotal)));
     setShowFareModal(true);
   };
 
   const handleSaveFareModal = () => {
     const parsedTotal = parseInt(draftTripTotal, 10);
     if (Number.isFinite(parsedTotal) && parsedTotal > 0) {
-      setTripTotal(parsedTotal);
+      setTripTotal(Math.min(1000, parsedTotal));
     }
     setShowFareModal(false);
   };
@@ -439,6 +439,13 @@ export default function PoolingOnboarding() {
       slideProgressRef.current = 0;
       setSlideProgress(0);
       setErrorMessage('Per-seat fare must be greater than ₹0.');
+      return;
+    }
+    if (tripTotal > 1000) {
+      slideProgressRef.current = 0;
+      setSlideProgress(0);
+      setTripTotal(1000);
+      setErrorMessage('Maximum fuel cost allowed is ₹1,000.');
       return;
     }
     const cleanedRc = rcNumber.trim().toUpperCase().replace(/\s+/g, ' ');
@@ -1310,16 +1317,29 @@ export default function PoolingOnboarding() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
-                  Fuel cost (₹)
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                    Fuel cost (₹)
+                  </label>
+                  <span className="text-[10px] font-semibold text-gray-400">Max ₹1,000</span>
+                </div>
                 <input
                   type="number"
                   min="1"
+                  max="1000"
                   autoFocus
                   inputMode="numeric"
                   value={draftTripTotal}
-                  onChange={(e) => setDraftTripTotal(e.target.value)}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (!raw) {
+                      setDraftTripTotal('');
+                      return;
+                    }
+                    const num = parseInt(raw, 10);
+                    if (!Number.isFinite(num)) return;
+                    setDraftTripTotal(num > 1000 ? '1000' : String(Math.max(0, num)));
+                  }}
                   className="w-full bg-[#1C1C22] border border-gray-700 focus:border-[#2B5CE0] rounded-xl px-3 py-2.5 text-lg font-bold text-white font-mono focus:outline-none"
                 />
               </div>
@@ -1327,7 +1347,7 @@ export default function PoolingOnboarding() {
               <div className="flex items-center justify-between bg-[#1A1A20] border border-gray-800 rounded-xl px-3.5 py-2.5 text-xs">
                 <span className="text-gray-400 font-medium">Per seat cost</span>
                 <span className="text-sm font-extrabold text-white">
-                  ₹{Math.max(1, Math.round((Math.max(1, parseInt(draftTripTotal, 10) || 0)) / resolvedSeats)).toLocaleString('en-IN')} / seat
+                  ₹{Math.max(1, Math.round((Math.min(1000, Math.max(1, parseInt(draftTripTotal, 10) || 0))) / resolvedSeats)).toLocaleString('en-IN')} / seat
                 </span>
               </div>
             </div>

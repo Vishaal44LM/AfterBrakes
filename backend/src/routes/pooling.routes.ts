@@ -512,6 +512,9 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
   if (!Number.isFinite(fareNum) || fareNum <= 0) {
     return res.status(400).json({ success: false, message: 'Per-seat fare must be greater than ₹0.' });
   }
+  if (fareNum * resolvedSeats > 1000) {
+    return res.status(400).json({ success: false, message: 'Maximum fuel cost allowed is ₹1,000.' });
+  }
 
   let resolvedFromLat = Number.isFinite(Number(fromLat)) ? Number(fromLat) : undefined;
   let resolvedFromLng = Number.isFinite(Number(fromLng)) ? Number(fromLng) : undefined;

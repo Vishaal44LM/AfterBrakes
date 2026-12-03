@@ -7,6 +7,7 @@ import {
   getMyPoolingRides,
   getPoolingProfile,
   isPoolingRideExpired,
+  knownMyPoolingRides,
   readCachedHostBookings,
   readCachedMyRides,
   setExploreMode,
@@ -50,7 +51,7 @@ export default function PoolingDashboard() {
   });
   const [rides, setRides] = useState<PoolingRide[]>(() => readCachedMyRides());
   const [bookings, setBookings] = useState<PoolingBooking[]>(() => readCachedHostBookings());
-  const [loading, setLoading] = useState(() => readCachedMyRides().length === 0);
+  const [loading, setLoading] = useState(() => !knownMyPoolingRides());
   const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
   const [rideToDelete, setRideToDelete] = useState<PoolingRide | null>(null);
   const [shareRide, setShareRide] = useState<PoolingRide | null>(null);
@@ -65,16 +66,16 @@ export default function PoolingDashboard() {
   }, [searchParams]);
 
   const loadData = async () => {
-    if (rides.length === 0) setLoading(true);
+    if (!knownMyPoolingRides() && rides.length === 0) setLoading(true);
     try {
       const [profRes, myRides, hostBookings] = await Promise.all([
-        getPoolingProfile(),
-        getMyPoolingRides().catch(() => []),
-        getHostPoolingBookings().catch(() => []),
+        getPoolingProfile().catch(() => null),
+        getMyPoolingRides().catch(() => null),
+        getHostPoolingBookings().catch(() => null),
       ]);
-      if (profRes.profile) setProfile(profRes.profile);
-      setRides(myRides);
-      setBookings(hostBookings);
+      if (profRes?.profile) setProfile(profRes.profile);
+      if (myRides !== null) setRides(myRides);
+      if (hostBookings !== null) setBookings(hostBookings);
     } finally {
       setLoading(false);
     }
@@ -136,14 +137,16 @@ export default function PoolingDashboard() {
           <div className="space-y-4">
             <div className="w-full mb-5 flex justify-between items-center gap-2">
               <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Your Rides</h1>
-              <button
-                type="button"
-                onClick={() => navigate('/pooling/onboard?mode=addRide')}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0 shadow-sm"
-              >
-                <Plus size={14} />
-                <span>Post Ride</span>
-              </button>
+              {activeRides.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/pooling/onboard?mode=addRide')}
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors shrink-0 shadow-sm"
+                >
+                  <Plus size={14} />
+                  <span>Post Ride</span>
+                </button>
+              )}
             </div>
 
             {loading && activeRides.length === 0 ? (
@@ -464,11 +467,6 @@ export default function PoolingDashboard() {
               <span className="text-xs text-gray-400 mt-1 text-center">
                 {profile?.collegeName || 'University / College Student'}
               </span>
-              {profile?.upiId && (
-                <span className="text-[11px] font-mono text-gray-400 mt-1">
-                  UPI: {profile.upiId}
-                </span>
-              )}
               <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
                 Verified Student Pooler
               </span>
