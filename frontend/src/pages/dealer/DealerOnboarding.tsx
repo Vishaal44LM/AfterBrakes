@@ -1110,8 +1110,8 @@ export default function DealerOnboarding() {
                   className="dealer-setup-wordmark font-normal tracking-normal text-[1.14em] text-white inline-block align-baseline ml-2"
                 >
                   After<span className="ml-[3.5px]">Brakes</span>
-                </span>{' '}
-                rental listing
+                </span>
+                <span className="block">rental listing</span>
               </h1>
             </div>
 
