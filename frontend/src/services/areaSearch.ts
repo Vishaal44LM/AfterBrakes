@@ -155,6 +155,12 @@ function matchCuratedAreas(query: string): AreaSuggestion[] {
   return scored.slice(0, 6).map(s => s.item);
 }
 
+export function findInstantCuratedArea(query: string): AreaSuggestion | undefined {
+  const clean = query.trim();
+  if (clean.length < 2) return undefined;
+  return matchCuratedAreas(clean)[0];
+}
+
 async function fetchPhotonAreas(
   query: string,
   bias: { lat: number; lon: number },

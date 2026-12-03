@@ -8,7 +8,7 @@ import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
-import { findAreas } from '../../services/areaSearch';
+import { findAreas, findInstantCuratedArea } from '../../services/areaSearch';
 import type { Car } from '../../components/explore/CarCard';
 import type { Dealer } from '../../services/exploreService';
 import { searchDealers } from '../../services/exploreService';
@@ -87,6 +87,56 @@ let recentRentalsKey = '';
 let recentPoolRides: PoolingRide[] | undefined;
 let recentPoolKey = '';
 
+function buildRentalsKey(
+  loc: string,
+  start: string,
+  end: string,
+  activeFilters: Record<string, unknown>,
+  vType: 'cars' | 'bikes',
+  sTime: string,
+  eTime: string,
+): string {
+  const f = (activeFilters || {}) as Record<string, unknown>;
+  return JSON.stringify({
+    loc: loc.trim().toLowerCase(),
+    start,
+    end,
+    vType,
+    sTime: sTime || '',
+    eTime: eTime || '',
+    seats: f.seats || '',
+    manufacturer: f.manufacturer || '',
+    model: f.model || '',
+    transmission: f.transmission || '',
+    deliveryType: f.deliveryType || '',
+    maxPrice: f.maxPrice ?? '',
+    maxDistance: f.maxDistance ?? '',
+  });
+}
+
+function buildPoolKey(from: string, to: string, date: string): string {
+  return `${from.trim().toLowerCase()}|${to.trim().toLowerCase()}|${date}`;
+}
+
+function writeSessionResults<T>(keyName: string, searchKey: string, items: T[]) {
+  try {
+    sessionStorage.setItem(keyName, JSON.stringify({ key: searchKey, items }));
+  } catch {}
+}
+
+function readSessionResults<T>(keyName: string, expectedKey: string): T[] | undefined {
+  if (!expectedKey) return undefined;
+  try {
+    const raw = sessionStorage.getItem(keyName);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { key?: string; items?: T[] };
+    if (parsed?.key === expectedKey && Array.isArray(parsed.items)) {
+      return parsed.items;
+    }
+  } catch {}
+  return undefined;
+}
+
 export default function Explore() {
   const navigate = useNavigate();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -123,9 +173,33 @@ export default function Explore() {
   });
   const [filters, setFilters] = useState<any>(() => readJsonPref('explore_filters', {}));
   
-  const [dealers, setDealers] = useState<Dealer[]>(() => recentDealers ?? []);
+  const [dealers, setDealers] = useState<Dealer[]>(() => {
+    if (recentDealers !== undefined) return recentDealers;
+    const initFilters = readJsonPref('explore_filters', {});
+    const initVType =
+      (readExplorePref('explore_vehicle_type') as 'cars' | 'bikes') ||
+      (localStorage.getItem('ab_search_vehicle_type') as 'cars' | 'bikes') ||
+      'cars';
+    const initKey = buildRentalsKey(
+      readExplorePref('explore_location'),
+      readExplorePref('explore_startDate'),
+      readExplorePref('explore_endDate'),
+      initFilters,
+      initVType,
+      readExplorePref('explore_startTime'),
+      readExplorePref('explore_endTime'),
+    );
+    const cached = readSessionResults<Dealer>('explore_cached_dealers', initKey);
+    if (cached !== undefined) {
+      recentDealers = cached;
+      recentRentalsKey = initKey;
+      return cached;
+    }
+    return [];
+  });
   const [loading, setLoading] = useState(false);
   const searchRequest = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
   const [searchError, setSearchError] = useState(false);
   const showSkeleton = useDelayedLoading(loading && dealers.length === 0, 250);
   const [hasSearched, setHasSearched] = useState(() => readExplorePref('explore_hasSearched') === 'true');
@@ -140,9 +214,25 @@ export default function Explore() {
   const [poolToCoords, setPoolToCoords] = useState<{ lat: number; lng: number } | undefined>(() =>
     readJsonPref<{ lat: number; lng: number } | undefined>('explore_pool_to_coords', undefined)
   );
-  const [poolRides, setPoolRides] = useState<PoolingRide[]>(() =>
-    (recentPoolRides ?? []).filter(r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time))
-  );
+  const [poolRides, setPoolRides] = useState<PoolingRide[]>(() => {
+    let source = recentPoolRides;
+    if (source === undefined) {
+      const initKey = buildPoolKey(
+        readExplorePref('explore_pool_from'),
+        readExplorePref('explore_pool_to'),
+        readExplorePref('explore_pool_date'),
+      );
+      const cached = readSessionResults<PoolingRide>('explore_cached_pool_rides', initKey);
+      if (cached !== undefined) {
+        recentPoolRides = cached;
+        recentPoolKey = initKey;
+        source = cached;
+      }
+    }
+    return (source ?? []).filter(
+      r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time),
+    );
+  });
   const [poolLoading, setPoolLoading] = useState(false);
   const showPoolSkeleton = useDelayedLoading(poolLoading && poolRides.length === 0, 250);
   const [hasSearchedPooling, setHasSearchedPooling] = useState(() => readExplorePref('explore_hasSearchedPooling') === 'true');
@@ -232,21 +322,30 @@ export default function Explore() {
     searchRequest.current?.abort();
     const request = new AbortController();
     searchRequest.current = request;
+    const seq = ++requestSeqRef.current;
+    const activeVType = ((activeFilters?.vehicleType as 'cars' | 'bikes') || vehicleType);
+    const activeSTime = String(activeFilters?.startTime ?? startTime ?? '');
+    const activeETime = String(activeFilters?.endTime ?? endTime ?? '');
+    const key = buildRentalsKey(loc, start, end, activeFilters, activeVType, activeSTime, activeETime);
     if (!background) setLoading(true);
     setSearchError(false);
-    const key = `${loc}|${start}|${end}|${JSON.stringify(activeFilters)}`;
     try {
       const results = await searchDealers(loc, start, end, activeFilters, coords, request.signal);
-      if (request.signal.aborted || searchRequest.current !== request) return;
+      if (request.signal.aborted || seq !== requestSeqRef.current) return;
       recentDealers = results;
       recentRentalsKey = key;
+      writeSessionResults('explore_cached_dealers', key, results);
       setDealers(results);
     } catch {
-      if (!request.signal.aborted && searchRequest.current === request) {
+      if (!request.signal.aborted && seq === requestSeqRef.current) {
         setSearchError(true);
+        if (recentDealers === undefined) {
+          recentDealers = [];
+          recentRentalsKey = key;
+        }
       }
     } finally {
-      if (searchRequest.current === request) {
+      if (seq === requestSeqRef.current) {
         searchRequest.current = null;
         setLoading(false);
       }
@@ -254,20 +353,18 @@ export default function Explore() {
   }
 
   useEffect(() => {
-    const activeFilters = { ...filters, vehicleType, startTime, endTime };
-    const rentalsKey = `${location}|${startDate}|${endDate}|${JSON.stringify(activeFilters)}`;
-    const poolKey = `${poolFrom}|${poolTo}|${poolDate}`;
+    const rentalsKey = buildRentalsKey(location, startDate, endDate, filters, vehicleType, startTime, endTime);
+    const poolKey = buildPoolKey(poolFrom, poolTo, poolDate);
 
     if (searchMode === 'pooling' && poolFrom && poolTo && poolDate && hasSearchedPooling) {
-      if (recentPoolRides === undefined || recentPoolKey !== poolKey) {
-        void loadPoolingResults(poolFrom, poolTo, poolDate, poolFromCoords, poolToCoords, false);
-      }
+      const hasCached = recentPoolRides !== undefined && recentPoolKey === poolKey;
+      void loadPoolingResults(poolFrom, poolTo, poolDate, poolFromCoords, poolToCoords, hasCached);
     } else if (location && startDate && endDate && hasSearched) {
-      if (recentDealers === undefined || recentRentalsKey !== rentalsKey) {
-        void loadResults(location, startDate, endDate, activeFilters, undefined, false);
-      }
+      const hasCached = recentDealers !== undefined && recentRentalsKey === rentalsKey;
+      void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, hasCached);
     }
     return () => {
+      requestSeqRef.current++;
       const pending = searchRequest.current;
       searchRequest.current = null;
       pending?.abort();
@@ -306,13 +403,17 @@ export default function Explore() {
     searchRequest.current?.abort();
     const request = new AbortController();
     searchRequest.current = request;
+    const seq = ++requestSeqRef.current;
     if (!background) setPoolLoading(true);
-    const key = `${from}|${to}|${date}`;
+    const key = buildPoolKey(from, to, date);
     try {
-      let resolvedFrom = fromCoords;
-      let resolvedTo = toCoords;
+      let resolvedFrom = fromCoords || (from ? findInstantCuratedArea(from) : undefined);
+      let resolvedTo = toCoords || (to ? findInstantCuratedArea(to) : undefined);
+      if (resolvedFrom) resolvedFrom = { lat: resolvedFrom.lat, lng: resolvedFrom.lng };
+      if (resolvedTo) resolvedTo = { lat: resolvedTo.lat, lng: resolvedTo.lng };
+
       if ((from && !resolvedFrom) || (to && !resolvedTo)) {
-        const areaTimeout = new Promise<any[]>(resolve => setTimeout(() => resolve([]), 1500));
+        const areaTimeout = new Promise<any[]>(resolve => setTimeout(() => resolve([]), 800));
         const [fRes, tRes] = await Promise.all([
           from && !resolvedFrom ? Promise.race([findAreas(from, request.signal).catch(() => []), areaTimeout]) : Promise.resolve([]),
           to && !resolvedTo ? Promise.race([findAreas(to, request.signal).catch(() => []), areaTimeout]) : Promise.resolve([]),
@@ -327,35 +428,33 @@ export default function Explore() {
         }
       }
 
-      const fetchRides = () =>
-        searchPoolingRides(
-          {
-            from,
-            to,
-            date,
-            fromLat: resolvedFrom?.lat,
-            fromLng: resolvedFrom?.lng,
-            toLat: resolvedTo?.lat,
-            toLng: resolvedTo?.lng,
-          },
-          request.signal
-        );
+      if (request.signal.aborted || seq !== requestSeqRef.current) return;
 
-      let rides: PoolingRide[] | null = null;
-      try {
-        rides = await fetchRides();
-      } catch {
-        if (!request.signal.aborted) {
-          rides = await fetchRides().catch(() => null);
-        }
-      }
-      if (rides !== null && !request.signal.aborted && searchRequest.current === request) {
+      const rides = await searchPoolingRides(
+        {
+          from,
+          to,
+          date,
+          fromLat: resolvedFrom?.lat,
+          fromLng: resolvedFrom?.lng,
+          toLat: resolvedTo?.lat,
+          toLng: resolvedTo?.lng,
+        },
+        request.signal
+      );
+      if (!request.signal.aborted && seq === requestSeqRef.current) {
         recentPoolRides = rides;
         recentPoolKey = key;
+        writeSessionResults('explore_cached_pool_rides', key, rides);
         setPoolRides(rides);
       }
+    } catch {
+      if (!request.signal.aborted && seq === requestSeqRef.current && recentPoolRides === undefined) {
+        recentPoolRides = [];
+        recentPoolKey = key;
+      }
     } finally {
-      if (searchRequest.current === request) {
+      if (seq === requestSeqRef.current) {
         searchRequest.current = null;
         setPoolLoading(false);
       }
@@ -878,21 +977,23 @@ export default function Explore() {
           setExploreMode('rentals');
           setSearchMode('rentals');
           const resolvedType = vType || vehicleType;
+          let resolvedFilters = filters;
           if (vType) {
             writeExplorePref('explore_vehicle_type', vType);
             setVehicleType(vType);
             if (vType !== vehicleType) {
-              setFilters((prev: any) => ({
-                ...prev,
+              resolvedFilters = {
+                ...filters,
                 seats: '',
                 manufacturer: '',
                 model: '',
                 maxPrice: vType === 'bikes' ? 5000 : 20000
-              }));
+              };
+              setFilters(resolvedFilters);
             }
           }
           resetExploreScroll();
-          performSearch(loc, start, end, sTime || '', eTime || '', filters, coords, resolvedType);
+          performSearch(loc, start, end, sTime || '', eTime || '', resolvedFilters, coords, resolvedType);
         }}
       />
 

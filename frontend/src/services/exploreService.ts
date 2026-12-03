@@ -3,7 +3,7 @@ import { rentalBoundary, rentalDatesOverlap, unavailableForRental } from '../uti
 import axios from 'axios';
 import type { Car } from '../components/explore/CarCard';
 import { calculateHaversineDistanceKm } from './deliveryService';
-import { findAreas } from './areaSearch';
+import { findAreas, findInstantCuratedArea } from './areaSearch';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -50,15 +50,20 @@ export const searchDealers = async (
     if (Number.isFinite(lat) && Number.isFinite(lng)) coords = { lat, lng };
   }
   if (!coords && location.trim().length >= 2) {
-    const areaTimeout = new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 3000));
-    const nearby = await Promise.race([findAreas(location, signal).catch(() => []), areaTimeout]);
-    if (signal?.aborted) return [];
-    if (nearby[0]) {
-      coords = { lat: nearby[0].lat, lng: nearby[0].lng };
-      if (localStorage.getItem('ab_search_location') === location) {
-        localStorage.setItem('ab_search_lat', String(coords.lat));
-        localStorage.setItem('ab_search_lng', String(coords.lng));
+    const instant = findInstantCuratedArea(location);
+    if (instant) {
+      coords = { lat: instant.lat, lng: instant.lng };
+    } else {
+      const areaTimeout = new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 1000));
+      const nearby = await Promise.race([findAreas(location, signal).catch(() => []), areaTimeout]);
+      if (signal?.aborted) return [];
+      if (nearby[0]) {
+        coords = { lat: nearby[0].lat, lng: nearby[0].lng };
       }
+    }
+    if (coords && localStorage.getItem('ab_search_location') === location) {
+      localStorage.setItem('ab_search_lat', String(coords.lat));
+      localStorage.setItem('ab_search_lng', String(coords.lng));
     }
   }
   if (!coords) {
@@ -120,7 +125,7 @@ export const searchDealers = async (
         ...filters
       },
       signal,
-      timeout: 12_000,
+      timeout: 7_500,
     });
 
     if (!Array.isArray(response.data)) throw new Error('Invalid dealer list');

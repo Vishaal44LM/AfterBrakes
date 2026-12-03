@@ -617,12 +617,17 @@ router.get('/rides/search', async (req: Request, res: Response) => {
     (qFrom && (!Number.isFinite(parsedFromLat) || !Number.isFinite(parsedFromLng))) ||
     (qTo && (!Number.isFinite(parsedToLat) || !Number.isFinite(parsedToLng)))
   ) {
+    const geoRace = (place: string) =>
+      Promise.race([
+        resolvePlaceCoords(place),
+        new Promise<null>(resolve => setTimeout(() => resolve(null), 650)),
+      ]);
     const [geoFrom, geoTo] = await Promise.all([
       qFrom && (!Number.isFinite(parsedFromLat) || !Number.isFinite(parsedFromLng))
-        ? resolvePlaceCoords(qFrom)
+        ? geoRace(qFrom)
         : Promise.resolve(null),
       qTo && (!Number.isFinite(parsedToLat) || !Number.isFinite(parsedToLng))
-        ? resolvePlaceCoords(qTo)
+        ? geoRace(qTo)
         : Promise.resolve(null),
     ]);
     if (geoFrom) {
@@ -643,25 +648,32 @@ router.get('/rides/search', async (req: Request, res: Response) => {
     return true;
   });
 
-  // Ensure older stored rides missing lat/lng get coordinates resolved cleanly before radius matching
-  await Promise.all(
-    candidates.map(async (ride) => {
-      if (qFrom && (!Number.isFinite(ride.fromLat) || !Number.isFinite(ride.fromLng))) {
-        const gf = await resolvePlaceCoords(ride.from);
-        if (gf) {
-          ride.fromLat = gf.lat;
-          ride.fromLng = gf.lng;
-        }
-      }
-      if (qTo && (!Number.isFinite(ride.toLat) || !Number.isFinite(ride.toLng))) {
-        const gt = await resolvePlaceCoords(ride.to);
-        if (gt) {
-          ride.toLat = gt.lat;
-          ride.toLng = gt.lng;
-        }
-      }
-    })
+  // Never block search responses waiting on external geocoders for stored rides missing coords; backfill asynchronously
+  const ridesMissingCoords = candidates.filter(
+    ride =>
+      (qFrom && (!Number.isFinite(ride.fromLat) || !Number.isFinite(ride.fromLng))) ||
+      (qTo && (!Number.isFinite(ride.toLat) || !Number.isFinite(ride.toLng)))
   );
+  if (ridesMissingCoords.length > 0) {
+    void Promise.all(
+      ridesMissingCoords.slice(0, 6).map(async (ride) => {
+        if (qFrom && (!Number.isFinite(ride.fromLat) || !Number.isFinite(ride.fromLng))) {
+          const gf = await resolvePlaceCoords(ride.from);
+          if (gf) {
+            ride.fromLat = gf.lat;
+            ride.fromLng = gf.lng;
+          }
+        }
+        if (qTo && (!Number.isFinite(ride.toLat) || !Number.isFinite(ride.toLng))) {
+          const gt = await resolvePlaceCoords(ride.to);
+          if (gt) {
+            ride.toLat = gt.lat;
+            ride.toLng = gt.lng;
+          }
+        }
+      })
+    );
+  }
 
   const rides = candidates
     .map(ride => {

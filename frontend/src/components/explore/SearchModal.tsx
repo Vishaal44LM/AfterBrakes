@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { findAreas } from '../../services/areaSearch';
+import { findAreas, findInstantCuratedArea } from '../../services/areaSearch';
 import type { AreaSuggestion } from '../../services/areaSearch';
 import { Navigation } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
@@ -215,30 +215,22 @@ export default function SearchModal({
       ? isRentalsValid
       : false;
 
-  const handleSearch = async () => {
+  const handleSearch = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     if (searchMode === 'pooling') {
       if (!isPoolingValid || !onPoolingSearch) return;
       const fromQuery = fromLocation.trim();
       const toQuery = toLocation.trim();
-      let fArea =
+      const fArea =
         fromArea?.name === fromLocation
           ? fromArea
-          : poolSuggestions.find(s => s.name.toLowerCase() === fromQuery.toLowerCase());
-      let tArea =
+          : poolSuggestions.find(s => s.name.toLowerCase() === fromQuery.toLowerCase()) ||
+            findInstantCuratedArea(fromQuery);
+      const tArea =
         toArea?.name === toLocation
           ? toArea
-          : poolSuggestions.find(s => s.name.toLowerCase() === toQuery.toLowerCase());
-
-      if (!fArea || !tArea) {
-        const areaTimeout = new Promise<AreaSuggestion[]>(resolve => setTimeout(() => resolve([]), 1500));
-        const [fRes, tRes] = await Promise.all([
-          !fArea ? Promise.race([findAreas(fromQuery).catch(() => []), areaTimeout]) : Promise.resolve([]),
-          !tArea ? Promise.race([findAreas(toQuery).catch(() => []), areaTimeout]) : Promise.resolve([]),
-        ]);
-        if (!fArea && fRes[0]) fArea = fRes[0];
-        if (!tArea && tRes[0]) tArea = tRes[0];
-      }
+          : poolSuggestions.find(s => s.name.toLowerCase() === toQuery.toLowerCase()) ||
+            findInstantCuratedArea(toQuery);
 
       setActivePoolField(null);
       setExploreMode('pooling');
@@ -257,7 +249,9 @@ export default function SearchModal({
     const query = location.trim();
     const area = selectedArea?.name === location
       ? selectedArea
-      : suggestions.find(item => item.name.toLowerCase() === query.toLowerCase()) || suggestions[0];
+      : suggestions.find(item => item.name.toLowerCase() === query.toLowerCase()) ||
+        suggestions[0] ||
+        findInstantCuratedArea(query);
     const coords = area ? { lat: area.lat, lng: area.lng } : undefined;
     locationRevision.current++;
     setShowSuggestions(false);

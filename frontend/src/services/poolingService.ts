@@ -332,7 +332,7 @@ export const searchPoolingRides = async (params: {
   const { data } = await axios.get(`${API_URL}/pooling/rides/search`, {
     params,
     signal,
-    timeout: 18000,
+    timeout: 7500,
   });
   const rides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
     r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)
