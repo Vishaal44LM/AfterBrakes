@@ -82,10 +82,66 @@ function readJsonPref<T>(key: string, fallback: T): T {
   }
 }
 
+function getLocalTodayDateStr(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 let recentDealers: Dealer[] | undefined;
 let recentRentalsKey = '';
+let recentRentalsFetchedAt = 0;
 let recentPoolRides: PoolingRide[] | undefined;
 let recentPoolKey = '';
+let recentPoolFetchedAt = 0;
+
+const EXPLORE_CACHE_TTL_MS = 25_000;
+const EXPLORE_REQUEST_TIMEOUT_MS = 6_500;
+
+function clearDailyExploreSearchState() {
+  try {
+    const keysToRemove = [
+      'explore_hasSearched',
+      'explore_hasSearchedPooling',
+      'explore_location',
+      'explore_startDate',
+      'explore_endDate',
+      'explore_startTime',
+      'explore_endTime',
+      'explore_filters',
+      'explore_pool_from',
+      'explore_pool_to',
+      'explore_pool_date',
+      'explore_pool_from_coords',
+      'explore_pool_to_coords',
+      'explore_cached_dealers',
+      'explore_cached_pool_rides',
+    ];
+    for (const key of keysToRemove) {
+      sessionStorage.removeItem(key);
+      localStorage.removeItem(key);
+    }
+  } catch {}
+  recentDealers = undefined;
+  recentRentalsKey = '';
+  recentRentalsFetchedAt = 0;
+  recentPoolRides = undefined;
+  recentPoolKey = '';
+  recentPoolFetchedAt = 0;
+}
+
+function ensureFreshExploreDay(): boolean {
+  const today = getLocalTodayDateStr();
+  const recordedDay = readExplorePref('explore_active_day');
+  if (recordedDay !== today) {
+    clearDailyExploreSearchState();
+    writeExplorePref('explore_active_day', today);
+    return true;
+  }
+  return false;
+}
 
 function buildRentalsKey(
   loc: string,
@@ -138,6 +194,7 @@ function readSessionResults<T>(keyName: string, expectedKey: string): T[] | unde
 }
 
 export default function Explore() {
+  ensureFreshExploreDay();
   const navigate = useNavigate();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const openSearch = () => setIsSearchOpen(true);
@@ -153,11 +210,46 @@ export default function Explore() {
 
   useEffect(() => {
     const sync = () => setSearchMode(getExploreMode());
+    const checkDailyReset = () => {
+      if (!ensureFreshExploreDay()) return;
+      requestSeqRef.current++;
+      searchRequest.current?.abort();
+      searchRequest.current = null;
+      setHasSearched(false);
+      setHasSearchedPooling(false);
+      setLocation('');
+      setStartDate('');
+      setEndDate('');
+      setStartTime('');
+      setEndTime('');
+      setFilters({});
+      setDealers([]);
+      setPoolFrom('');
+      setPoolTo('');
+      setPoolDate('');
+      setPoolFromCoords(undefined);
+      setPoolToCoords(undefined);
+      setPoolRides([]);
+      setSelectedDealer(null);
+      setBookingRide(null);
+      setLoading(false);
+      setPoolLoading(false);
+      setSearchError(false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkDailyReset();
+      }
+    };
     window.addEventListener('ab_explore_mode_sync', sync);
     window.addEventListener('storage', sync);
+    window.addEventListener('focus', checkDailyReset);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('ab_explore_mode_sync', sync);
       window.removeEventListener('storage', sync);
+      window.removeEventListener('focus', checkDailyReset);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
   
@@ -323,6 +415,7 @@ export default function Explore() {
     const request = new AbortController();
     searchRequest.current = request;
     const seq = ++requestSeqRef.current;
+    const timeoutId = setTimeout(() => request.abort(), EXPLORE_REQUEST_TIMEOUT_MS);
     const activeVType = ((activeFilters?.vehicleType as 'cars' | 'bikes') || vehicleType);
     const activeSTime = String(activeFilters?.startTime ?? startTime ?? '');
     const activeETime = String(activeFilters?.endTime ?? endTime ?? '');
@@ -334,6 +427,7 @@ export default function Explore() {
       if (request.signal.aborted || seq !== requestSeqRef.current) return;
       recentDealers = results;
       recentRentalsKey = key;
+      recentRentalsFetchedAt = Date.now();
       writeSessionResults('explore_cached_dealers', key, results);
       setDealers(results);
     } catch {
@@ -345,6 +439,7 @@ export default function Explore() {
         }
       }
     } finally {
+      clearTimeout(timeoutId);
       if (seq === requestSeqRef.current) {
         searchRequest.current = null;
         setLoading(false);
@@ -355,13 +450,20 @@ export default function Explore() {
   useEffect(() => {
     const rentalsKey = buildRentalsKey(location, startDate, endDate, filters, vehicleType, startTime, endTime);
     const poolKey = buildPoolKey(poolFrom, poolTo, poolDate);
+    const now = Date.now();
 
     if (searchMode === 'pooling' && poolFrom && poolTo && poolDate && hasSearchedPooling) {
       const hasCached = recentPoolRides !== undefined && recentPoolKey === poolKey;
-      void loadPoolingResults(poolFrom, poolTo, poolDate, poolFromCoords, poolToCoords, hasCached);
+      const isCacheFresh = hasCached && (now - recentPoolFetchedAt) < EXPLORE_CACHE_TTL_MS;
+      if (!isCacheFresh) {
+        void loadPoolingResults(poolFrom, poolTo, poolDate, poolFromCoords, poolToCoords, hasCached);
+      }
     } else if (location && startDate && endDate && hasSearched) {
       const hasCached = recentDealers !== undefined && recentRentalsKey === rentalsKey;
-      void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, hasCached);
+      const isCacheFresh = hasCached && (now - recentRentalsFetchedAt) < EXPLORE_CACHE_TTL_MS;
+      if (!isCacheFresh) {
+        void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, hasCached);
+      }
     }
     return () => {
       requestSeqRef.current++;
@@ -404,6 +506,7 @@ export default function Explore() {
     const request = new AbortController();
     searchRequest.current = request;
     const seq = ++requestSeqRef.current;
+    const timeoutId = setTimeout(() => request.abort(), EXPLORE_REQUEST_TIMEOUT_MS);
     if (!background) setPoolLoading(true);
     const key = buildPoolKey(from, to, date);
     try {
@@ -445,6 +548,7 @@ export default function Explore() {
       if (!request.signal.aborted && seq === requestSeqRef.current) {
         recentPoolRides = rides;
         recentPoolKey = key;
+        recentPoolFetchedAt = Date.now();
         writeSessionResults('explore_cached_pool_rides', key, rides);
         setPoolRides(rides);
       }
@@ -454,6 +558,7 @@ export default function Explore() {
         recentPoolKey = key;
       }
     } finally {
+      clearTimeout(timeoutId);
       if (seq === requestSeqRef.current) {
         searchRequest.current = null;
         setPoolLoading(false);
@@ -1008,14 +1113,11 @@ export default function Explore() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 space-y-1.5">
+              <div className="min-w-0 space-y-1">
                 <h3 className="text-lg font-bold text-white">Route &amp; Seat Booking</h3>
                 <p className="text-xs text-gray-400 truncate">
                   {compactPlaceLabel(bookingRide.from)} → {compactPlaceLabel(bookingRide.to)} &bull; {formatShortPoolDate(bookingRide.date)} &bull; {bookingRide.time}
                 </p>
-                {bookingRide.rcNumber && (
-                  <RcPlateBadge plateNumber={bookingRide.rcNumber} size="sm" />
-                )}
               </div>
               <button
                 type="button"

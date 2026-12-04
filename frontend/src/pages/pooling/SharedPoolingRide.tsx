@@ -307,14 +307,11 @@ export default function SharedPoolingRide() {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 space-y-1.5">
+                <div className="min-w-0 space-y-1">
                   <h3 className="text-lg font-bold text-white">Confirm Pooling Seat</h3>
                   <p className="text-xs text-gray-400 truncate">
                     {ride.from} → {ride.to} &bull; {formatDateDDMMYYYY(ride.date)} &bull; {ride.time}
                   </p>
-                  {ride.rcNumber && (
-                    <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />
-                  )}
                 </div>
                 <button
                   type="button"

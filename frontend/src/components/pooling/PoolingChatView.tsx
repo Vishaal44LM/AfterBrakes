@@ -11,7 +11,6 @@ import {
   type PoolingChatThread,
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
-import RcPlateBadge from '../common/RcPlateBadge';
 
 interface PoolingChatViewProps {
   mode: 'customer' | 'host';
@@ -31,14 +30,6 @@ export function refreshPoolingChat(): Promise<void> {
     window.dispatchEvent(new CustomEvent('ab_pooling_chat_refresh', { detail: { resolve: finish } }));
     setTimeout(finish, 3000);
   });
-}
-
-function compactPlace(place: string): string {
-  const parts = String(place || '')
-    .split(',')
-    .map(p => p.trim())
-    .filter(p => p && !/^\d{6}$/.test(p) && p.toLowerCase() !== 'india');
-  return parts.length > 0 ? parts.slice(0, 2).join(', ') : place;
 }
 
 function mergeBookedThreads(
@@ -126,23 +117,14 @@ export default function PoolingChatView({
     [bookings, threads, mode]
   );
 
-  // Pick initial or active booked conversation directly without inner pages
+  // Open only the explicitly clicked thread, or a directly linked ?rideId thread
   const activeThread = useMemo(() => {
     if (bookedThreads.length === 0) return null;
     if (selectedId) {
-      const bySelected = bookedThreads.find(t => t.id === selectedId);
-      if (bySelected) return bySelected;
+      return bookedThreads.find(t => t.id === selectedId) || null;
     }
-    if (initialRideId) {
-      const byParam = bookedThreads.find(
-        t =>
-          t.rideId === initialRideId &&
-          (!initialParticipantId || t.passengerUserId === initialParticipantId)
-      );
-      if (byParam) return byParam;
-    }
-    return bookedThreads[0];
-  }, [bookedThreads, selectedId, initialRideId, initialParticipantId]);
+    return null;
+  }, [bookedThreads, selectedId]);
 
   useEffect(() => {
     if (!initialRideId) return;
@@ -233,7 +215,7 @@ export default function PoolingChatView({
     }
   };
 
-  if (!activeThread) {
+  if (bookedThreads.length === 0) {
     return (
       <div className="space-y-4 max-w-md mx-auto w-full">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Chat</h1>
@@ -249,15 +231,12 @@ export default function PoolingChatView({
     );
   }
 
-  const peerName = mode === 'host' ? activeThread.passengerName : activeThread.hostName;
-
-  return (
-    <div className="flex flex-col h-[calc(100dvh-10rem)] max-w-md mx-auto w-full">
-      {/* Compact horizontal selector only when multiple booked rides exist — zero inner pages */}
-      {bookedThreads.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-2.5 shrink-0 scrollbar-none">
-          {bookedThreads.map(t => {
-            const isActive = t.id === activeThread.id;
+  if (!activeThread) {
+    return (
+      <div className="space-y-4 max-w-md mx-auto w-full">
+        <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Chat</h1>
+        <div className="space-y-2.5">
+          {bookedThreads.map((t) => {
             const labelPeer = mode === 'host' ? t.passengerName : t.hostName;
             return (
               <button
@@ -267,32 +246,52 @@ export default function PoolingChatView({
                   setSelectedId(t.id);
                   setError('');
                 }}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors shrink-0 ${
-                  isActive
-                    ? 'bg-[#2B5CE0] border-[#2B5CE0] text-white'
-                    : 'bg-[#111111] border-gray-800 text-gray-300 hover:text-white'
-                }`}
+                className="w-full bg-[#111111] hover:bg-[#17171B] border border-gray-800 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
               >
-                {labelPeer} &bull; {compactPlace(t.rideFrom)} → {compactPlace(t.rideTo)}
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white truncate">{labelPeer}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {formatDateDDMMYYYY(t.rideDate)} &bull; {t.rideTime}
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-gray-400 shrink-0">Chat →</span>
               </button>
             );
           })}
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {/* Booked Ride Header */}
-      <div className="bg-[#111111] border border-gray-800 rounded-2xl px-4 py-3 mb-3 flex items-center justify-between gap-3 shrink-0">
+  const peerName = mode === 'host' ? activeThread.passengerName : activeThread.hostName;
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] bg-[#1E1E1E] flex flex-col max-w-md mx-auto w-full px-4"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)',
+      }}
+    >
+      {/* Compact Chat Header — Name, Date & Time only */}
+      <div className="bg-[#111111] border border-gray-800 rounded-2xl px-3.5 py-3 mb-3 flex items-center gap-3 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedId('');
+            setError('');
+          }}
+          className="px-2.5 py-1 rounded-xl bg-[#1C1C22] hover:bg-[#26262E] text-xs font-bold text-white shrink-0"
+          aria-label="Back to chats"
+        >
+          ←
+        </button>
         <div className="min-w-0 flex-1">
           <h1 className="text-sm font-bold text-white truncate">{peerName}</h1>
-          <p className="text-[11px] text-gray-400 truncate mt-0.5">
-            {compactPlace(activeThread.rideFrom)} → {compactPlace(activeThread.rideTo)} &bull; {formatDateDDMMYYYY(activeThread.rideDate)} &bull; {activeThread.rideTime}
+          <p className="text-[11px] text-gray-400 mt-0.5">
+            {formatDateDDMMYYYY(activeThread.rideDate)} &bull; {activeThread.rideTime}
           </p>
         </div>
-        {activeThread.rcNumber ? (
-          <RcPlateBadge plateNumber={activeThread.rcNumber} size="sm" />
-        ) : (
-          <span className="text-xs font-bold text-white shrink-0">₹{activeThread.pricePerSeat}</span>
-        )}
       </div>
 
       {/* Messages Area */}

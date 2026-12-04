@@ -233,21 +233,15 @@ export default function Bookings() {
 
               <div>
                 <h3 className="font-bold text-sm text-white leading-snug">{pb.from} → {pb.to}</h3>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {formatDateDDMMYYYY(pb.date)} &bull; {pb.time} &bull; Host: <span className="text-white font-semibold">{pb.hostName}</span>
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-gray-800/80 text-xs gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-gray-400 shrink-0">Ref:</span>
-                  <span className="font-mono text-white font-bold shrink-0">{pb.bookingReference}</span>
-                  {pb.rcNumber && <RcPlateBadge plateNumber={pb.rcNumber} size="sm" />}
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  <p className="text-xs text-gray-400 truncate">
+                    {formatDateDDMMYYYY(pb.date)} &bull; {pb.time} &bull; Host: <span className="text-white font-semibold">{pb.hostName}</span>
+                  </p>
+                  <span className="text-xs text-white font-bold shrink-0">₹{pb.totalAmount}</span>
                 </div>
-                <span className="text-white font-bold shrink-0">₹{pb.totalAmount}</span>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex gap-2 pt-1">
                 {pb.status === 'CONFIRMED' && (
                   <button
                     type="button"
@@ -260,9 +254,9 @@ export default function Bookings() {
                 {pb.hostPhone && (
                   <a
                     href={`tel:${pb.hostPhone.replace(/\s+/g, '')}`}
-                    className="flex-1 py-2 rounded-xl bg-[#1C1C22] border border-gray-800 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2 rounded-xl bg-[#1C1C22] border border-gray-800 text-xs font-semibold text-white text-center"
                   >
-                    <Phone size={12} /> Call
+                    Call
                   </a>
                 )}
                 <button

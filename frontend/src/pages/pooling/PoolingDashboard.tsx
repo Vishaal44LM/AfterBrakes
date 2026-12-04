@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarCheck, FileText, Phone, Plus, Trash2, User } from 'lucide-react';
+import { CalendarCheck, FileText, Plus, Trash2, User } from 'lucide-react';
 import {
   deletePoolingRide,
   getHostPoolingBookings,
@@ -19,7 +19,6 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { getGmapsLocationUrl } from '../../utils/maps';
 import PoolingChatView, { refreshPoolingChat } from '../../components/pooling/PoolingChatView';
 import RideShareModal from '../../components/pooling/RideShareModal';
-import RcPlateBadge from '../../components/common/RcPlateBadge';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
 import PullToRefresh from '../../components/common/PullToRefresh';
 
@@ -205,24 +204,9 @@ export default function PoolingDashboard() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300 font-medium pt-0.5">
-                        <svg
-                          className="w-3.5 h-3.5 text-gray-400 shrink-0"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                          <line x1="16" y1="2" x2="16" y2="6" />
-                          <line x1="8" y1="2" x2="8" y2="6" />
-                          <line x1="3" y1="10" x2="21" y2="10" />
-                        </svg>
                         <span>{formatShortRideDate(ride.date)}</span>
                         <span className="text-gray-600">&bull;</span>
                         <span className="text-gray-400 capitalize">{ride.vehicleType}</span>
-                        {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
                       </div>
                     </div>
 
@@ -349,24 +333,22 @@ export default function PoolingDashboard() {
                   const dLng = b.dropLng ?? b.toLng;
                   const pickupUrl = getGmapsLocationUrl(pLat, pLng, b.pickupLocation || b.from);
                   const dropUrl = getGmapsLocationUrl(dLat, dLng, b.dropLocation || b.to);
-                  const hasBothCoords = Number.isFinite(pLat) && Number.isFinite(pLng) && Number.isFinite(dLat) && Number.isFinite(dLng);
-                  const routeDirectionsUrl = hasBothCoords
-                    ? `https://www.google.com/maps/dir/?api=1&origin=${pLat},${pLng}&destination=${dLat},${dLng}`
-                    : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(b.pickupLocation || b.from)}&destination=${encodeURIComponent(b.dropLocation || b.to)}`;
                   return (
                   <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-bold text-white shrink-0">{b.bookingReference}</span>
-                        {b.rcNumber && <RcPlateBadge plateNumber={b.rcNumber} size="sm" />}
-                      </div>
+                      <span className="font-bold text-white truncate">
+                        {b.passengerName}
+                      </span>
                       <span className="px-2 py-0.5 rounded-full bg-[#1C1C22] text-gray-200 border border-gray-700 text-[10px] font-bold uppercase shrink-0">
                         {b.seatsBooked} {b.seatsBooked === 1 ? 'Seat' : 'Seats'}
                       </span>
                     </div>
                     <div>
                       <p className="text-sm font-bold text-white">{b.from} → {b.to}</p>
-                      <p className="text-gray-400 mt-0.5">{formatDateDDMMYYYY(b.date)} &bull; {b.time}</p>
+                      <div className="flex items-center justify-between gap-2 mt-0.5">
+                        <p className="text-gray-400">{formatDateDDMMYYYY(b.date)} &bull; {b.time}</p>
+                        <span className="text-white font-bold">₹{b.totalAmount}</span>
+                      </div>
                     </div>
 
                     <div className="bg-[#16161B] border border-gray-800 rounded-xl p-2.5 space-y-2">
@@ -381,7 +363,7 @@ export default function PoolingDashboard() {
                           rel="noopener noreferrer"
                           className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[10px] font-bold shrink-0"
                         >
-                          Maps ↗
+                          Maps
                         </a>
                       </div>
                       <div className="h-px bg-gray-800/80" />
@@ -390,41 +372,24 @@ export default function PoolingDashboard() {
                           <span className="text-gray-500">Drop: </span>
                           <span className="text-white font-semibold">{b.dropLocation || b.to}</span>
                         </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <a
-                            href={dropUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-2.5 py-1 rounded-lg bg-[#22222A] hover:bg-[#2E2E38] border border-gray-700 text-white text-[10px] font-bold"
-                          >
-                            Maps ↗
-                          </a>
-                          <a
-                            href={routeDirectionsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[10px] font-bold transition-colors"
-                          >
-                            Route ↗
-                          </a>
-                        </div>
+                        <a
+                          href={dropUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[10px] font-bold shrink-0"
+                        >
+                          Maps
+                        </a>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <div>
-                        <span className="text-gray-400">Passenger: </span>
-                        <span className="text-white font-semibold">{b.passengerName}</span>
-                      </div>
-                      <span className="text-white font-bold">₹{b.totalAmount}</span>
-                    </div>
                     <div className="flex gap-2 pt-1">
                       {b.passengerPhone && (
                         <a
                           href={`tel:${b.passengerPhone.replace(/\s+/g, '')}`}
-                          className="flex-1 py-2 rounded-xl bg-[#1A1A1E] border border-gray-800 text-white font-semibold flex items-center justify-center gap-1.5"
+                          className="flex-1 py-2 rounded-xl bg-[#1A1A1E] border border-gray-800 text-white font-semibold text-center"
                         >
-                          <Phone size={12} /> Call
+                          Call
                         </a>
                       )}
                       <button
