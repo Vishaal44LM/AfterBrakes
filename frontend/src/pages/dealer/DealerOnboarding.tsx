@@ -262,8 +262,10 @@ export default function DealerOnboarding() {
   });
   const [_ocrFeedback, setOcrFeedback] = useState<any>(null);
   const [isDlVerifying, setIsDlVerifying] = useState<boolean>(false);
+  const [isDlBackVerifying, setIsDlBackVerifying] = useState<boolean>(false);
   const [isAadhaarVerifying, setIsAadhaarVerifying] = useState<boolean>(false);
   const [dlError, setDlError] = useState<string>('');
+  const [dlBackError, setDlBackError] = useState<string>('');
   const [aadhaarError, setAadhaarError] = useState<string>('');
 
   // Step 4 state: Shop photo
@@ -388,6 +390,7 @@ export default function DealerOnboarding() {
             phone: parsed.phone || prev.phone,
             upiId: parsed.upiId || prev.upiId,
             dlFrontUrl: parsed.dlFrontUrl || prev.dlFrontUrl || '',
+            dlBackUrl: parsed.dlBackUrl || prev.dlBackUrl || '',
             aadhaarFrontUrl: parsed.aadhaarFrontUrl || prev.aadhaarFrontUrl || '',
             consentGiven: true
           }));
@@ -442,6 +445,7 @@ export default function DealerOnboarding() {
           phone: (dealer as any).phone || prev.phone,
           upiId: (dealer as any).upiId || prev.upiId,
           dlFrontUrl: (dealer as any).dlFrontUrl || prev.dlFrontUrl || '',
+          dlBackUrl: (dealer as any).dlBackUrl || prev.dlBackUrl || '',
           aadhaarFrontUrl: (dealer as any).aadhaarFrontUrl || prev.aadhaarFrontUrl || '',
           consentGiven: true
         }));
@@ -605,8 +609,8 @@ export default function DealerOnboarding() {
     e.target.value = '';
   };
 
-  // Handle Driving Licence upload with OCR verification & Supabase Storage upload
-  const handleDlUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle Driving Licence upload (Front & Back) with OCR verification & Supabase Storage upload
+  const handleDlUpload = async (side: 'front' | 'back', e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -615,30 +619,38 @@ export default function DealerOnboarding() {
       return;
     }
 
-    setDlError('');
-    setIsDlVerifying(true);
+    const fieldKey = side === 'front' ? 'dlFrontUrl' : 'dlBackUrl';
+    const setErr = side === 'front' ? setDlError : setDlBackError;
+    const setVerifying = side === 'front' ? setIsDlVerifying : setIsDlBackVerifying;
+
+    setErr('');
+    setVerifying(true);
     setErrorMessage('');
 
     try {
-      const isValid = await verifyDocumentWithOCR(file, 'DRIVING_LICENCE');
+      const isValid = await verifyDocumentWithOCR(
+        file,
+        side === 'front' ? 'DRIVING_LICENCE' : 'DRIVING_LICENCE_BACK'
+      );
       if (!isValid) {
-        setDlError('invalid documemt');
-        setIdentityData(prev => ({ ...prev, dlFrontUrl: '' }));
+        setErr('Invalid document — upload original photo');
+        setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
       } else {
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
         setIdentityData(prev => {
-          const updated = { ...prev, dlFrontUrl: publicUrl };
+          const updated = { ...prev, [fieldKey]: publicUrl };
           localStorage.setItem('ab_dealer_identity', JSON.stringify(updated));
           return updated;
         });
-        setDlError('');
+        setErr('');
+        clearInvalidField(fieldKey);
       }
     } catch (err) {
       console.warn('DL OCR error:', err);
-      setDlError('invalid documemt');
-      setIdentityData(prev => ({ ...prev, dlFrontUrl: '' }));
+      setErr('Invalid document — upload original photo');
+      setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
     } finally {
-      setIsDlVerifying(false);
+      setVerifying(false);
       e.target.value = '';
     }
   };
@@ -773,6 +785,7 @@ export default function DealerOnboarding() {
     const cleanUpi = identityData.upiId.trim();
     if (!cleanUpi || !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(cleanUpi)) missing.add('upiId');
     if (!identityData.dlFrontUrl) missing.add('dlFrontUrl');
+    if (!identityData.dlBackUrl) missing.add('dlBackUrl');
     if (!identityData.aadhaarFrontUrl) missing.add('aadhaarFrontUrl');
     if (!identityData.consentGiven) missing.add('consentGiven');
 
@@ -1468,79 +1481,95 @@ export default function DealerOnboarding() {
               </div>
             </div>
 
-            {/* Driving Licence Upload Card */}
-            <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('dlFrontUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+            {/* Driving Licence Front & Back Upload Card */}
+            <div className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${invalidFields.has('dlFrontUrl') || invalidFields.has('dlBackUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
               }`}>
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Driving Licence</h3>
-                  <p className="text-[11px] text-gray-400">Front document of your original driving licence</p>
+                  <p className="text-[11px] text-gray-400">Front &amp; back original driving licence photos</p>
                 </div>
                 <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">Required</span>
               </div>
 
-              {isDlVerifying ? (
-                <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
-                  <div className="flex items-center gap-2.5 text-xs text-gray-300">
-                    <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                    <span>Verifying document...</span>
-                  </div>
-                </div>
-              ) : identityData.dlFrontUrl ? (
-                /* Accepted: just show a blue tick mark, not a whole image or doc details */
-                <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex items-center justify-center">
-                  <div className="w-9 h-9 rounded-full bg-[#2B5CE0] flex items-center justify-center">
-                    <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIdentityData(prev => ({ ...prev, dlFrontUrl: '' }));
-                      setDlError('');
-                    }}
-                    className="absolute top-2.5 right-2.5 text-[11px] text-gray-400 hover:text-white px-2 py-0.5 rounded bg-[#202020] transition-colors"
-                  >
-                    Change
-                  </button>
-                </div>
-              ) : dlError ? (
-                /* Invalid: white text 'invalid documemt' without any lucide icons */
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-3 text-center">
-                  <span className="text-white text-xs font-semibold">invalid documemt</span>
-                  <span className="text-[10px] text-gray-400 mt-1 underline">Click to upload again</span>
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={(e) => {
-                      handleDlUpload(e);
-                      clearInvalidField('dlFrontUrl');
-                    }}
-                    className="hidden"
-                  />
-                </label>
-              ) : (
-                /* Idle upload field */
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl py-4 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818]">
-                  <svg className="w-6 h-6 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  <span className="text-xs text-gray-300 font-semibold">Upload Driving Licence Document</span>
-                  <span className="text-[10px] text-gray-500 mt-0.5">PDF, PNG or JPEG up to 10MB</span>
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={(e) => {
-                      handleDlUpload(e);
-                      clearInvalidField('dlFrontUrl');
-                    }}
-                    className="hidden"
-                  />
-                </label>
-              )}
+              <div className="grid grid-cols-2 gap-3">
+                {(['front', 'back'] as const).map((side) => {
+                  const isVerifying = side === 'front' ? isDlVerifying : isDlBackVerifying;
+                  const uploadedUrl = side === 'front' ? identityData.dlFrontUrl : identityData.dlBackUrl;
+                  const sideErr = side === 'front' ? dlError : dlBackError;
+                  const fieldKey = side === 'front' ? 'dlFrontUrl' : 'dlBackUrl';
+                  const resetErr = side === 'front' ? setDlError : setDlBackError;
+                  const label = side === 'front' ? 'DL Front' : 'DL Back';
+                  const uploadedText = side === 'front' ? 'Front uploaded' : 'Back uploaded';
+
+                  if (isVerifying) {
+                    return (
+                      <div key={side} className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex flex-col items-center justify-center gap-1.5">
+                        <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
+                        <span className="text-[10px] text-gray-400">Verifying...</span>
+                      </div>
+                    );
+                  }
+                  if (uploadedUrl) {
+                    return (
+                      <div key={side} className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
+                        <div className="w-8 h-8 rounded-full bg-[#2B5CE0] flex items-center justify-center">
+                          <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </div>
+                        <span className="text-[10px] font-semibold text-gray-300">{uploadedText}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
+                            resetErr('');
+                          }}
+                          className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
+                        >
+                          Change
+                        </button>
+                      </div>
+                    );
+                  }
+                  if (sideErr) {
+                    return (
+                      <label key={side} className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
+                        <span className="text-white text-[11px] font-semibold leading-tight">{sideErr}</span>
+                        <span className="text-[10px] text-gray-400 mt-1 underline">Upload original photo</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                          onChange={(e) => {
+                            void handleDlUpload(side, e);
+                            clearInvalidField(fieldKey);
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    );
+                  }
+                  return (
+                    <label key={side} className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
+                      <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                      <span className="text-[11px] text-gray-200 font-semibold">{label}</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                        onChange={(e) => {
+                          void handleDlUpload(side, e);
+                          clearInvalidField(fieldKey);
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Aadhaar Card Upload Card */}

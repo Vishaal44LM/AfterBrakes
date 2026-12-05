@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
+import { ChevronDown } from 'lucide-react';
 import type { PoolingBooking } from '../../services/poolingService';
 import type { Booking } from '../../services/customerBookings';
 
@@ -9,9 +10,62 @@ interface PoolingPayModalProps {
   onClose: () => void;
 }
 
+interface UpiAppOption {
+  id: string;
+  name: string;
+  href: string;
+  logo: ReactNode;
+}
+
+function GooglePayLogo() {
+  return (
+    <span className="w-6 h-6 rounded-md bg-white flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+      <svg className="w-4 h-4" viewBox="0 0 24 24">
+        <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97Z" />
+        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+      </svg>
+    </span>
+  );
+}
+
+function PhonePeLogo() {
+  return (
+    <span className="w-6 h-6 rounded-md bg-[#5F259F] flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+      <svg className="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M17.5 7.2V5.4H6.2v2.1h2.4v2.9c0 2.5 1.5 4.2 3.8 4.2 1.1 0 2-.4 2.7-1.1v5h2.4V9.3h1.9V7.2h-1.9Zm-2.4 3.4c0 1.2-.8 2.1-2 2.1-1.3 0-2.1-.9-2.1-2.2V7.5h4.1v3.1Z" />
+      </svg>
+    </span>
+  );
+}
+
+function PaytmLogo() {
+  return (
+    <span className="w-6 h-6 rounded-md bg-white flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+      <svg className="w-4 h-4" viewBox="0 0 24 24">
+        <path fill="#002970" d="M4.5 5.5h5.2c2.5 0 4.1 1.4 4.1 3.7 0 2.4-1.6 3.8-4.1 3.8H7.3v5.5H4.5V5.5Zm2.8 5.2h2.2c1 0 1.6-.5 1.6-1.5 0-.9-.6-1.4-1.6-1.4H7.3v2.9Z" />
+        <path fill="#00BAF2" d="M15.2 9.5h2.2v1c.5-.8 1.3-1.2 2.3-1.2.4 0 .8.1 1.1.2v2.3c-.3-.1-.7-.2-1-.2-1.3 0-2 .8-2 2.2v4.7h-2.6v-9Z" />
+      </svg>
+    </span>
+  );
+}
+
+function BhimUpiLogo() {
+  return (
+    <span className="w-6 h-6 rounded-md bg-[#181B22] border border-white/10 flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+      <svg className="w-4 h-4" viewBox="0 0 24 24">
+        <polygon fill="#FF7900" points="7,4 13.5,12 7,20 10.2,20 16.7,12 10.2,4" />
+        <polygon fill="#098E46" points="11.5,4 18,12 11.5,20 14.5,20 21,12 14.5,4" />
+      </svg>
+    </span>
+  );
+}
+
 export default function PoolingPayModal({ booking, rentalBooking, onClose }: PoolingPayModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   const isRental = !booking && Boolean(rentalBooking);
   const payeeName = booking
@@ -79,9 +133,19 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
 
   useEffect(() => {
     setCopied(false);
+    setOptionsOpen(false);
   }, [booking?.id, rentalBooking?.id]);
 
   if (!booking && !rentalBooking) return null;
+
+  const upiApps: UpiAppOption[] = upiParams
+    ? [
+        { id: 'gpay', name: 'Google Pay', href: `tez://upi/pay?${upiParams}`, logo: <GooglePayLogo /> },
+        { id: 'phonepe', name: 'PhonePe', href: `phonepe://pay?${upiParams}`, logo: <PhonePeLogo /> },
+        { id: 'paytm', name: 'Paytm', href: `paytmmp://pay?${upiParams}`, logo: <PaytmLogo /> },
+        { id: 'upi', name: 'Other UPI', href: genericUpiUri, logo: <BhimUpiLogo /> },
+      ]
+    : [];
 
   const handleCopyUpi = async () => {
     if (!upiId) return;
@@ -173,35 +237,45 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
               </div>
             </div>
 
-            {/* Direct UPI Apps Redirection */}
-            <div className="space-y-2">
-              <div className="grid grid-cols-3 gap-2">
-                <a
-                  href={`tez://upi/pay?${upiParams}`}
-                  className="py-3 rounded-xl bg-[#111111] hover:bg-[#19191E] border border-gray-700 text-center text-xs font-bold text-white transition-colors"
-                >
-                  Google Pay
-                </a>
-                <a
-                  href={`phonepe://pay?${upiParams}`}
-                  className="py-3 rounded-xl bg-[#111111] hover:bg-[#19191E] border border-gray-700 text-center text-xs font-bold text-white transition-colors"
-                >
-                  PhonePe
-                </a>
-                <a
-                  href={`paytmmp://pay?${upiParams}`}
-                  className="py-3 rounded-xl bg-[#111111] hover:bg-[#19191E] border border-gray-700 text-center text-xs font-bold text-white transition-colors"
-                >
-                  Paytm
-                </a>
-              </div>
-
-              <a
-                href={genericUpiUri}
-                className="block w-full py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-center text-sm font-bold text-white transition-colors shadow-md"
+            {/* Minimalistic Payment Options Drawer */}
+            <div className="pt-0.5">
+              <button
+                type="button"
+                aria-expanded={optionsOpen}
+                onClick={() => setOptionsOpen((prev) => !prev)}
+                className="w-full py-3 px-4 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 shadow-md active:scale-[0.99]"
               >
-                Pay ₹{fixedAmountNum.toLocaleString('en-IN')} via UPI App
-              </a>
+                <span>Payment Options</span>
+                <ChevronDown
+                  size={16}
+                  className={`transition-transform duration-300 ${optionsOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              <div
+                aria-hidden={!optionsOpen}
+                style={{ gridTemplateRows: optionsOpen ? '1fr' : '0fr' }}
+                className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  optionsOpen ? 'opacity-100 translate-y-0 mt-3' : 'opacity-0 -translate-y-1 pointer-events-none'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="grid grid-cols-2 gap-2.5 px-0.5 pb-1">
+                    {upiApps.map((app) => (
+                      <a
+                        key={app.id}
+                        href={app.href}
+                        className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E26] border border-white/[0.09] border-b-[3px] border-b-[#08080C] shadow-[0_6px_14px_-4px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1.5px] active:border-b transition-all"
+                      >
+                        {app.logo}
+                        <span className="text-xs font-bold text-white whitespace-nowrap truncate">
+                          {app.name}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           </>
         )}

@@ -12,6 +12,7 @@ export interface PoolingProfile {
   collegeIdFrontUrl: string;
   collegeIdBackUrl: string;
   dlUrl: string;
+  dlBackUrl?: string;
   upiId: string;
   verified: boolean;
   createdAt?: string;
@@ -196,6 +197,7 @@ export const savePoolingProfile = async (payload: {
   collegeIdFrontUrl: string;
   collegeIdBackUrl: string;
   dlUrl: string;
+  dlBackUrl?: string;
   upiId: string;
   name?: string;
 }): Promise<PoolingProfile> => {

@@ -516,6 +516,7 @@ export const submitIdentityVerification = async (data: {
       p.phone = data.phone;
       if (data.upiId) p.upiId = data.upiId;
       p.dlFrontUrl = data.dlFrontUrl;
+      if (data.dlBackUrl) p.dlBackUrl = data.dlBackUrl;
       p.aadhaarFrontUrl = data.aadhaarFrontUrl;
       p.identityStatus = 'APPROVED';
       localStorage.setItem('ab_dealer_profile', JSON.stringify(p));

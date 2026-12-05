@@ -1,5 +1,6 @@
 export type DocumentVerificationType =
   | 'DRIVING_LICENCE'
+  | 'DRIVING_LICENCE_BACK'
   | 'AADHAAR'
   | 'COLLEGE_ID_FRONT'
   | 'COLLEGE_ID_BACK';
@@ -197,6 +198,30 @@ export async function verifyDocumentWithOCR(
     /\b[A-Z]{2}[-\s]?[0-9]{2}[-\s]?[0-9]{4}/.test(upper) ||
     /\b[A-Z]{2}[0-9]{13,15}\b/.test(upper);
 
+  const hasDlBackKeywords =
+    hasDlKeywords ||
+    [
+      'MCWG',
+      'MCWOG',
+      'LMV',
+      'HMV',
+      'TRANS',
+      'COV',
+      'CLASS OF VEHICLE',
+      'VALIDITY',
+      'VALID TILL',
+      'DATE OF ISSUE',
+      'ISSUING AUTHORITY',
+      'LICENSING AUTHORITY',
+      'AUTHORIZATION TO DRIVE',
+      'BLOOD GROUP',
+      'BADGE',
+      'ENDORSEMENT',
+      'NON TRANSPORT',
+      'EMERGENCY',
+    ].some(kw => upper.includes(kw) || fileNameUpper.includes(kw)) ||
+    /\b(MCW|MCWG|MCWOG|LMV|COV|TRV)\b/.test(upper);
+
   const aadhaarKeywords = [
     'AADHAAR',
     'AADHAR',
@@ -218,6 +243,11 @@ export async function verifyDocumentWithOCR(
   if (expectedType === 'DRIVING_LICENCE') {
     if (hasAadhaarKeywords && !hasDlKeywords) return false;
     return hasDlKeywords;
+  }
+
+  if (expectedType === 'DRIVING_LICENCE_BACK') {
+    if (hasAadhaarKeywords && !hasDlBackKeywords) return false;
+    return hasDlBackKeywords;
   }
 
   if (expectedType === 'AADHAAR') {

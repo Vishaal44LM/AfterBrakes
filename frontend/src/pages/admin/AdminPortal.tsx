@@ -118,6 +118,7 @@ interface AdminPoolingMember {
   collegeIdFrontUrl: string;
   collegeIdBackUrl: string;
   dlUrl: string;
+  dlBackUrl?: string;
   upiId: string;
   ridesCount?: number;
   createdAt?: string;
@@ -221,7 +222,7 @@ export default function AdminPortal() {
         const members: AdminPoolingMember[] = poolingRes.data.members || [];
         setPoolingMembers(members);
         members.forEach((m) => {
-          [m.collegeIdFrontUrl, m.collegeIdBackUrl, m.dlUrl].filter(Boolean).forEach((u) => {
+          [m.collegeIdFrontUrl, m.collegeIdBackUrl, m.dlUrl, m.dlBackUrl].filter((u): u is string => Boolean(u)).forEach((u) => {
             if (!u.toLowerCase().endsWith('.pdf') && !u.includes('application/pdf')) {
               const img = new Image();
               img.src = u;
@@ -1088,11 +1089,21 @@ export default function AdminPortal() {
                         {member.dlUrl && (
                           <button
                             type="button"
-                            onClick={() => openDocument(member.dlUrl, `${member.name || member.email} - Driving Licence`)}
+                            onClick={() => openDocument(member.dlUrl, `${member.name || member.email} - Driving Licence Front`)}
                             className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
                           >
                             <FileText className="w-3 h-3 shrink-0" />
-                            <span>Licence</span>
+                            <span>{member.dlBackUrl ? 'DL Front' : 'Licence'}</span>
+                          </button>
+                        )}
+                        {member.dlBackUrl && (
+                          <button
+                            type="button"
+                            onClick={() => openDocument(member.dlBackUrl!, `${member.name || member.email} - Driving Licence Back`)}
+                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                          >
+                            <FileText className="w-3 h-3 shrink-0" />
+                            <span>DL Back</span>
                           </button>
                         )}
                       </div>

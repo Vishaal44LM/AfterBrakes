@@ -23,6 +23,7 @@ export interface PoolingProfile {
   collegeIdFrontUrl: string;
   collegeIdBackUrl: string;
   dlUrl: string;
+  dlBackUrl?: string;
   upiId: string;
   verified: boolean;
   createdAt: string;
@@ -419,11 +420,11 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
 
-  const { phone, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, upiId, name } = req.body || {};
-  if (!phone || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !String(upiId || '').trim()) {
+  const { phone, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, dlBackUrl, upiId, name } = req.body || {};
+  if (!phone || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !dlBackUrl || !String(upiId || '').trim()) {
     return res.status(400).json({
       success: false,
-      message: 'Phone number, College Name, College ID (front & back), Driving Licence, and UPI ID are required.',
+      message: 'Phone number, College Name, College ID (front & back), Driving Licence (front & back), and UPI ID are required.',
     });
   }
 
@@ -441,6 +442,7 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
     collegeIdFrontUrl: String(collegeIdFrontUrl),
     collegeIdBackUrl: String(collegeIdBackUrl),
     dlUrl: String(dlUrl),
+    dlBackUrl: String(dlBackUrl),
     upiId: String(upiId).trim(),
     verified: true,
     createdAt: existing?.createdAt || now,

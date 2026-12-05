@@ -72,6 +72,7 @@ export default function PoolingOnboarding() {
   const [collegeIdFrontUrl, setCollegeIdFrontUrl] = useState(() => cachedProfile?.collegeIdFrontUrl || '');
   const [collegeIdBackUrl, setCollegeIdBackUrl] = useState(() => cachedProfile?.collegeIdBackUrl || '');
   const [dlUrl, setDlUrl] = useState(() => cachedProfile?.dlUrl || '');
+  const [dlBackUrl, setDlBackUrl] = useState(() => cachedProfile?.dlBackUrl || '');
   const [upiId, setUpiId] = useState(() => cachedProfile?.upiId || '');
 
   const [isUploadingFront, setIsUploadingFront] = useState(false);
@@ -79,7 +80,9 @@ export default function PoolingOnboarding() {
   const [frontError, setFrontError] = useState('');
   const [backError, setBackError] = useState('');
   const [isDlVerifying, setIsDlVerifying] = useState(false);
+  const [isDlBackVerifying, setIsDlBackVerifying] = useState(false);
   const [dlError, setDlError] = useState('');
+  const [dlBackError, setDlBackError] = useState('');
 
   // Page 2 Create Ride state
   const [fromLocation, setFromLocation] = useState('');
@@ -126,6 +129,7 @@ export default function PoolingOnboarding() {
         if (profile.collegeIdFrontUrl) setCollegeIdFrontUrl(profile.collegeIdFrontUrl);
         if (profile.collegeIdBackUrl) setCollegeIdBackUrl(profile.collegeIdBackUrl);
         if (profile.dlUrl) setDlUrl(profile.dlUrl);
+        if (profile.dlBackUrl) setDlBackUrl(profile.dlBackUrl);
         if (profile.upiId) setUpiId(profile.upiId);
       }
       if (isAddRideMode && !hasProfile) {
@@ -284,31 +288,39 @@ export default function PoolingOnboarding() {
     }
   };
 
-  const handleDlUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDlUpload = async (side: 'front' | 'back', e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 25 * 1024 * 1024) {
       setErrorMessage('File size exceeds 25MB limit.');
       return;
     }
-    setDlError('');
-    setIsDlVerifying(true);
+    const setVerifying = side === 'front' ? setIsDlVerifying : setIsDlBackVerifying;
+    const setUrl = side === 'front' ? setDlUrl : setDlBackUrl;
+    const setErr = side === 'front' ? setDlError : setDlBackError;
+    const fieldKey = side === 'front' ? 'dlUrl' : 'dlBackUrl';
+
+    setErr('');
+    setVerifying(true);
     setErrorMessage('');
     try {
-      const isValid = await verifyDocumentWithOCR(file, 'DRIVING_LICENCE');
+      const isValid = await verifyDocumentWithOCR(
+        file,
+        side === 'front' ? 'DRIVING_LICENCE' : 'DRIVING_LICENCE_BACK'
+      );
       if (!isValid) {
-        setDlError('invalid documemt');
-        setDlUrl('');
+        setErr('Invalid document — upload original photo');
+        setUrl('');
       } else {
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
-        setDlUrl(publicUrl);
-        clearInvalid('dlUrl');
+        setUrl(publicUrl);
+        clearInvalid(fieldKey);
       }
     } catch {
-      setDlError('invalid documemt');
-      setDlUrl('');
+      setErr('Invalid document — upload original photo');
+      setUrl('');
     } finally {
-      setIsDlVerifying(false);
+      setVerifying(false);
       e.target.value = '';
     }
   };
@@ -321,6 +333,7 @@ export default function PoolingOnboarding() {
     if (!collegeIdFrontUrl) missing.add('collegeIdFrontUrl');
     if (!collegeIdBackUrl) missing.add('collegeIdBackUrl');
     if (!dlUrl) missing.add('dlUrl');
+    if (!dlBackUrl) missing.add('dlBackUrl');
     if (!upiId.trim() || !upiId.includes('@')) missing.add('upiId');
 
     if (missing.size > 0) {
@@ -351,6 +364,7 @@ export default function PoolingOnboarding() {
         collegeIdFrontUrl,
         collegeIdBackUrl,
         dlUrl,
+        dlBackUrl,
         upiId: upiId.trim(),
         name: userName,
       });
@@ -795,75 +809,96 @@ export default function PoolingOnboarding() {
               </div>
             </div>
 
-            {/* 4) Driving Licence */}
+            {/* 4) Driving Licence Front & Back */}
             <div
               className={`bg-[#111111] rounded-2xl p-4 space-y-3 transition-colors ${
-                invalidFields.has('dlUrl') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-800'
+                invalidFields.has('dlUrl') || invalidFields.has('dlBackUrl')
+                  ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                  : 'border border-gray-800'
               }`}
             >
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Driving Licence</h3>
-                  <p className="text-[11px] text-gray-400">Front document of your original driving licence</p>
+                  <p className="text-[11px] text-gray-400">Front &amp; back original driving licence photos</p>
                 </div>
                 <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">
                   Required
                 </span>
               </div>
 
-              {isDlVerifying ? (
-                <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
-                  <div className="flex items-center gap-2.5 text-xs text-gray-300">
-                    <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                    <span>Verifying document...</span>
-                  </div>
-                </div>
-              ) : dlUrl ? (
-                <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex items-center justify-center">
-                  <div className="w-9 h-9 rounded-full bg-[#2B5CE0] flex items-center justify-center">
-                    <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDlUrl('');
-                      setDlError('');
-                    }}
-                    className="absolute top-2.5 right-2.5 text-[11px] text-gray-400 hover:text-white px-2 py-0.5 rounded bg-[#202020] transition-colors"
-                  >
-                    Change
-                  </button>
-                </div>
-              ) : dlError ? (
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-3 text-center">
-                  <span className="text-white text-xs font-semibold">invalid documemt</span>
-                  <span className="text-[10px] text-gray-400 mt-1 underline">Click to upload again</span>
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={(e) => void handleDlUpload(e)}
-                    className="hidden"
-                  />
-                </label>
-              ) : (
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl py-4 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818]">
-                  <svg className="w-6 h-6 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  <span className="text-xs text-gray-300 font-semibold">Upload Driving Licence Document</span>
-                  <span className="text-[10px] text-gray-500 mt-0.5">PDF, PNG or JPEG up to 10MB</span>
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={(e) => void handleDlUpload(e)}
-                    className="hidden"
-                  />
-                </label>
-              )}
+              <div className="grid grid-cols-2 gap-3">
+                {(['front', 'back'] as const).map((side) => {
+                  const isVerifying = side === 'front' ? isDlVerifying : isDlBackVerifying;
+                  const uploadedUrl = side === 'front' ? dlUrl : dlBackUrl;
+                  const sideErr = side === 'front' ? dlError : dlBackError;
+                  const resetUrl = side === 'front' ? setDlUrl : setDlBackUrl;
+                  const resetErr = side === 'front' ? setDlError : setDlBackError;
+                  const label = side === 'front' ? 'DL Front' : 'DL Back';
+                  const uploadedText = side === 'front' ? 'Front uploaded' : 'Back uploaded';
+
+                  if (isVerifying) {
+                    return (
+                      <div key={side} className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex flex-col items-center justify-center gap-1.5">
+                        <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
+                        <span className="text-[10px] text-gray-400">Verifying...</span>
+                      </div>
+                    );
+                  }
+                  if (uploadedUrl) {
+                    return (
+                      <div key={side} className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
+                        <div className="w-8 h-8 rounded-full bg-[#2B5CE0] flex items-center justify-center">
+                          <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </div>
+                        <span className="text-[10px] font-semibold text-gray-300">{uploadedText}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetUrl('');
+                            resetErr('');
+                          }}
+                          className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
+                        >
+                          Change
+                        </button>
+                      </div>
+                    );
+                  }
+                  if (sideErr) {
+                    return (
+                      <label key={side} className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
+                        <span className="text-white text-[11px] font-semibold leading-tight">{sideErr}</span>
+                        <span className="text-[10px] text-gray-400 mt-1 underline">Upload original photo</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                          onChange={(e) => void handleDlUpload(side, e)}
+                          className="hidden"
+                        />
+                      </label>
+                    );
+                  }
+                  return (
+                    <label key={side} className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
+                      <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                      <span className="text-[11px] text-gray-200 font-semibold">{label}</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                        onChange={(e) => void handleDlUpload(side, e)}
+                        className="hidden"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             {/* 5) UPI ID */}
