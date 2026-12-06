@@ -361,7 +361,7 @@ export const sendInvoiceEmail = async (params: {
       </div>
 
       <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes Car &amp; Bike Rentals Marketplace App
+        After Brakes Car &amp; Bike Rentals and Student Pooling Marketplace App
       </div>
     </div>
   `;

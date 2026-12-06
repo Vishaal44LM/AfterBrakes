@@ -184,23 +184,118 @@ function findPoolingProfile(userId, userEmail) {
 function ownsUser(targetUserId, targetEmail, userId, userEmail) {
     return Boolean((userId && targetUserId === userId) || (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail));
 }
-function matchesLocation(query, candidate, qLat, qLng, cLat, cLng) {
+function getPoolingRideDepartureMs(date, time) {
+    var _a;
+    const cleanDate = String(date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate))
+        return null;
+    const match = String(time || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+    if (!match) {
+        const endOfDay = Date.parse(`${cleanDate}T23:59:59+05:30`);
+        return Number.isFinite(endOfDay) ? endOfDay : null;
+    }
+    let hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    const meridiem = (_a = match[3]) === null || _a === void 0 ? void 0 : _a.toUpperCase();
+    if (meridiem === 'PM' && hours < 12)
+        hours += 12;
+    else if (meridiem === 'AM' && hours === 12)
+        hours = 0;
+    const hh = String(Math.max(0, Math.min(23, hours))).padStart(2, '0');
+    const mm = String(Math.max(0, Math.min(59, minutes))).padStart(2, '0');
+    const ms = Date.parse(`${cleanDate}T${hh}:${mm}:00+05:30`);
+    return Number.isFinite(ms) ? ms : null;
+}
+function isPoolingRideExpired(ride, nowMs = Date.now()) {
+    const departureMs = getPoolingRideDepartureMs(ride.date, ride.time);
+    if (departureMs !== null) {
+        return nowMs > departureMs;
+    }
+    const todayIst = new Date(nowMs + 330 * 60000).toISOString().slice(0, 10);
+    return String(ride.date || '').slice(0, 10) < todayIst;
+}
+function pruneExpiredUnbookedRides() {
+    const nowMs = Date.now();
+    const bookedRideIds = new Set(Array.from(poolingBookings.values()).map(b => b.rideId));
+    let removed = false;
+    for (const [id, ride] of poolingRides.entries()) {
+        const hasBooking = bookedRideIds.has(ride.id) || ride.availableSeats < ride.totalSeats;
+        if (isPoolingRideExpired(ride, nowMs) && !hasBooking) {
+            poolingRides.delete(id);
+            removed = true;
+        }
+    }
+    if (removed) {
+        lastRefresh = Date.now();
+        void savePoolingStore();
+    }
+    return removed;
+}
+const DEFAULT_POOL_RADIUS_KM = 12;
+const geocodeCache = new Map();
+const GENERIC_PLACE_WORDS = new Set([
+    'india', 'tamil', 'nadu', 'karnataka', 'kerala', 'andhra', 'telangana', 'maharashtra',
+    'chennai', 'bengaluru', 'bangalore', 'hyderabad', 'mumbai', 'delhi', 'pune', 'coimbatore',
+    'metropolitan', 'area', 'district', 'city', 'town', 'village', 'road', 'street', 'main',
+    'cross', 'lane', 'avenue', 'nagar', 'colony', 'phase', 'sector', 'block', 'stage', 'gate',
+    'near', 'opp', 'opposite', 'university', 'college', 'institute', 'campus', 'station', 'stop',
+]);
+function resolvePlaceCoords(placeName) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a;
+        const key = placeName.trim().toLowerCase();
+        if (!key || key.length < 2)
+            return null;
+        if (geocodeCache.has(key))
+            return (_a = geocodeCache.get(key)) !== null && _a !== void 0 ? _a : null;
+        try {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(placeName.trim())}`;
+            const res = yield fetch(url, {
+                headers: { 'User-Agent': 'AfterBrakes-PoolingSearch/1.0' },
+                signal: AbortSignal.timeout(1800),
+            });
+            if (!res.ok) {
+                geocodeCache.set(key, null);
+                return null;
+            }
+            const items = (yield res.json());
+            const first = items === null || items === void 0 ? void 0 : items[0];
+            const lat = (first === null || first === void 0 ? void 0 : first.lat) ? Number(first.lat) : NaN;
+            const lng = (first === null || first === void 0 ? void 0 : first.lon) ? Number(first.lon) : NaN;
+            const coords = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+            geocodeCache.set(key, coords);
+            return coords;
+        }
+        catch (_b) {
+            geocodeCache.set(key, null);
+            return null;
+        }
+    });
+}
+function getLocationDistanceKm(query, candidate, qLat, qLng, cLat, cLng, radiusKm = DEFAULT_POOL_RADIUS_KM) {
     const cleanQuery = query.trim().toLowerCase();
     if (!cleanQuery)
-        return true;
-    const cleanCandidate = (candidate || '').trim().toLowerCase();
-    const queryWords = cleanQuery.split(/[\s,]+/).filter(w => w.length >= 3);
-    if (cleanCandidate.includes(cleanQuery) || cleanQuery.includes(cleanCandidate))
-        return true;
-    if (queryWords.some(word => cleanCandidate.includes(word)))
-        return true;
-    if (typeof qLat === 'number' && Number.isFinite(qLat) &&
-        typeof qLng === 'number' && Number.isFinite(qLng) &&
-        typeof cLat === 'number' && Number.isFinite(cLat) &&
-        typeof cLng === 'number' && Number.isFinite(cLng)) {
-        return (0, dealer_routes_1.calculateHaversineKm)(qLat, qLng, cLat, cLng) <= 25;
+        return { matched: true, distanceKm: 0 };
+    const hasQCoords = typeof qLat === 'number' && Number.isFinite(qLat) && typeof qLng === 'number' && Number.isFinite(qLng);
+    const hasCCoords = typeof cLat === 'number' && Number.isFinite(cLat) && typeof cLng === 'number' && Number.isFinite(cLng);
+    // Strict Haversine radius check when coordinates exist on both sides
+    if (hasQCoords && hasCCoords) {
+        const dist = (0, dealer_routes_1.calculateHaversineKm)(qLat, qLng, cLat, cLng);
+        return { matched: dist <= radiusKm, distanceKm: dist };
     }
-    return false;
+    // Fallback text matching strictly on primary locality tokens when coordinates are unavailable
+    const cleanCandidate = (candidate || '').trim().toLowerCase();
+    const primaryQuery = cleanQuery.split(',')[0].trim();
+    const primaryCandidate = cleanCandidate.split(',')[0].trim();
+    if (primaryQuery && primaryCandidate && (primaryCandidate === primaryQuery || primaryCandidate.includes(primaryQuery) || primaryQuery.includes(primaryCandidate))) {
+        return { matched: true, distanceKm: radiusKm * 0.5 };
+    }
+    const queryWords = primaryQuery.split(/[\s\-()]+/).filter(w => w.length >= 3 && !GENERIC_PLACE_WORDS.has(w));
+    const candidateWords = new Set(cleanCandidate.split(/[\s,\-()]+/).filter(w => w.length >= 3 && !GENERIC_PLACE_WORDS.has(w)));
+    if (queryWords.length > 0 && queryWords.some(word => candidateWords.has(word))) {
+        return { matched: true, distanceKm: radiusKm * 0.75 };
+    }
+    return { matched: false, distanceKm: Number.POSITIVE_INFINITY };
 }
 // GET /api/pooling/profile
 router.get('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => {
@@ -221,11 +316,11 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
-    const { phone, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, upiId, name } = req.body || {};
-    if (!phone || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !String(upiId || '').trim()) {
+    const { phone, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, dlBackUrl, upiId, name } = req.body || {};
+    if (!phone || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !dlBackUrl || !String(upiId || '').trim()) {
         return res.status(400).json({
             success: false,
-            message: 'Phone number, College Name, College ID (front & back), Driving Licence, and UPI ID are required.',
+            message: 'Phone number, College Name, College ID (front & back), Driving Licence (front & back), and UPI ID are required.',
         });
     }
     const existing = findPoolingProfile(userId, userEmail);
@@ -241,6 +336,7 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
         collegeIdFrontUrl: String(collegeIdFrontUrl),
         collegeIdBackUrl: String(collegeIdBackUrl),
         dlUrl: String(dlUrl),
+        dlBackUrl: String(dlBackUrl),
         upiId: String(upiId).trim(),
         verified: true,
         createdAt: (existing === null || existing === void 0 ? void 0 : existing.createdAt) || now,
@@ -261,8 +357,9 @@ router.get('/my-rides', dealer_routes_1.authenticateDealerUser, (req, res) => {
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
+    pruneExpiredUnbookedRides();
     const rides = Array.from(poolingRides.values())
-        .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail))
+        .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail) && !isPoolingRideExpired(r))
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     return res.json({ success: true, rides });
 });
@@ -286,22 +383,44 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     }
     const cleanDate = String(date).slice(0, 10);
     const nowLocal = new Date();
-    const localToday = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
-    if (cleanDate < localToday) {
-        return res.status(400).json({ success: false, message: 'Past dates cannot be selected for a ride.' });
+    const localToday = new Date(nowLocal.getTime() + 330 * 60000).toISOString().slice(0, 10);
+    if (cleanDate < localToday || isPoolingRideExpired({ date: cleanDate, time: String(time).trim() })) {
+        return res.status(400).json({ success: false, message: 'Past dates or departure times cannot be selected for a ride.' });
     }
-    const normalizedVehicleType = vehicleType === 'bike' ? 'bike' : 'car';
+    const normalizedVehicleType = vehicleType === 'scooty' ? 'scooty' : vehicleType === 'bike' ? 'bike' : 'car';
+    const isTwoWheeler = normalizedVehicleType === 'bike' || normalizedVehicleType === 'scooty';
     const seatsNum = Number(totalSeats);
-    if (normalizedVehicleType === 'bike' && seatsNum !== 1) {
-        return res.status(400).json({ success: false, message: 'Bike pooling supports strictly 1 seat.' });
+    if (isTwoWheeler && seatsNum !== 1) {
+        return res.status(400).json({ success: false, message: 'Bike and scooty pooling support strictly 1 seat.' });
     }
     if (!Number.isFinite(seatsNum) || seatsNum < 1 || seatsNum > 6) {
         return res.status(400).json({ success: false, message: 'Seats offered must be between 1 and 6.' });
     }
-    const resolvedSeats = normalizedVehicleType === 'bike' ? 1 : Math.round(seatsNum);
+    const resolvedSeats = isTwoWheeler ? 1 : Math.round(seatsNum);
     const fareNum = Number(pricePerSeat);
     if (!Number.isFinite(fareNum) || fareNum <= 0) {
         return res.status(400).json({ success: false, message: 'Per-seat fare must be greater than ₹0.' });
+    }
+    if (fareNum * resolvedSeats > 1000) {
+        return res.status(400).json({ success: false, message: 'Maximum fuel cost allowed is ₹1,000.' });
+    }
+    let resolvedFromLat = Number.isFinite(Number(fromLat)) ? Number(fromLat) : undefined;
+    let resolvedFromLng = Number.isFinite(Number(fromLng)) ? Number(fromLng) : undefined;
+    let resolvedToLat = Number.isFinite(Number(toLat)) ? Number(toLat) : undefined;
+    let resolvedToLng = Number.isFinite(Number(toLng)) ? Number(toLng) : undefined;
+    if (resolvedFromLat === undefined || resolvedFromLng === undefined || resolvedToLat === undefined || resolvedToLng === undefined) {
+        const [geoFrom, geoTo] = yield Promise.all([
+            resolvedFromLat === undefined || resolvedFromLng === undefined ? resolvePlaceCoords(String(from)) : Promise.resolve(null),
+            resolvedToLat === undefined || resolvedToLng === undefined ? resolvePlaceCoords(String(to)) : Promise.resolve(null),
+        ]);
+        if (geoFrom) {
+            resolvedFromLat = geoFrom.lat;
+            resolvedFromLng = geoFrom.lng;
+        }
+        if (geoTo) {
+            resolvedToLat = geoTo.lat;
+            resolvedToLng = geoTo.lng;
+        }
     }
     const now = new Date().toISOString();
     const id = `ride-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -316,10 +435,10 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
         rcNumber: cleanRcNumber,
         from: String(from).trim(),
         to: String(to).trim(),
-        fromLat: Number.isFinite(Number(fromLat)) ? Number(fromLat) : undefined,
-        fromLng: Number.isFinite(Number(fromLng)) ? Number(fromLng) : undefined,
-        toLat: Number.isFinite(Number(toLat)) ? Number(toLat) : undefined,
-        toLng: Number.isFinite(Number(toLng)) ? Number(toLng) : undefined,
+        fromLat: resolvedFromLat,
+        fromLng: resolvedFromLng,
+        toLat: resolvedToLat,
+        toLng: resolvedToLng,
         date: String(date).slice(0, 10),
         time: String(time).trim(),
         totalSeats: resolvedSeats,
@@ -355,31 +474,89 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
     if (poolingRides.size === 0) {
         yield refreshPoolingStore();
     }
-    const { from = '', to = '', date = '', fromLat, fromLng, toLat, toLng, } = req.query;
+    pruneExpiredUnbookedRides();
+    const { from = '', to = '', date = '', fromLat, fromLng, toLat, toLng, radiusKm: radiusKmRaw, } = req.query;
     const qFrom = String(from).trim();
     const qTo = String(to).trim();
     const qDate = String(date).slice(0, 10).trim();
-    const parsedFromLat = fromLat !== undefined ? Number(fromLat) : undefined;
-    const parsedFromLng = fromLng !== undefined ? Number(fromLng) : undefined;
-    const parsedToLat = toLat !== undefined ? Number(toLat) : undefined;
-    const parsedToLng = toLng !== undefined ? Number(toLng) : undefined;
-    const nowLocal = new Date();
-    const today = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
-    const rides = Array.from(poolingRides.values())
-        .filter(ride => {
+    const radiusNum = Number(radiusKmRaw);
+    const radiusKm = Number.isFinite(radiusNum) && radiusNum >= 1 && radiusNum <= 50 ? radiusNum : DEFAULT_POOL_RADIUS_KM;
+    let parsedFromLat = fromLat !== undefined && fromLat !== '' ? Number(fromLat) : undefined;
+    let parsedFromLng = fromLng !== undefined && fromLng !== '' ? Number(fromLng) : undefined;
+    let parsedToLat = toLat !== undefined && toLat !== '' ? Number(toLat) : undefined;
+    let parsedToLng = toLng !== undefined && toLng !== '' ? Number(toLng) : undefined;
+    if ((qFrom && (!Number.isFinite(parsedFromLat) || !Number.isFinite(parsedFromLng))) ||
+        (qTo && (!Number.isFinite(parsedToLat) || !Number.isFinite(parsedToLng)))) {
+        const geoRace = (place) => Promise.race([
+            resolvePlaceCoords(place),
+            new Promise(resolve => setTimeout(() => resolve(null), 650)),
+        ]);
+        const [geoFrom, geoTo] = yield Promise.all([
+            qFrom && (!Number.isFinite(parsedFromLat) || !Number.isFinite(parsedFromLng))
+                ? geoRace(qFrom)
+                : Promise.resolve(null),
+            qTo && (!Number.isFinite(parsedToLat) || !Number.isFinite(parsedToLng))
+                ? geoRace(qTo)
+                : Promise.resolve(null),
+        ]);
+        if (geoFrom) {
+            parsedFromLat = geoFrom.lat;
+            parsedFromLng = geoFrom.lng;
+        }
+        if (geoTo) {
+            parsedToLat = geoTo.lat;
+            parsedToLng = geoTo.lng;
+        }
+    }
+    const nowMs = Date.now();
+    const candidates = Array.from(poolingRides.values()).filter(ride => {
         if (ride.status !== 'ACTIVE' || ride.availableSeats <= 0)
             return false;
-        if (ride.date < today)
+        if (isPoolingRideExpired(ride, nowMs))
             return false;
         if (qDate && ride.date !== qDate)
             return false;
-        if (qFrom && !matchesLocation(qFrom, ride.from, parsedFromLat, parsedFromLng, ride.fromLat, ride.fromLng))
-            return false;
-        if (qTo && !matchesLocation(qTo, ride.to, parsedToLat, parsedToLng, ride.toLat, ride.toLng))
-            return false;
         return true;
+    });
+    // Never block search responses waiting on external geocoders for stored rides missing coords; backfill asynchronously
+    const ridesMissingCoords = candidates.filter(ride => (qFrom && (!Number.isFinite(ride.fromLat) || !Number.isFinite(ride.fromLng))) ||
+        (qTo && (!Number.isFinite(ride.toLat) || !Number.isFinite(ride.toLng))));
+    if (ridesMissingCoords.length > 0) {
+        void Promise.all(ridesMissingCoords.slice(0, 6).map((ride) => __awaiter(void 0, void 0, void 0, function* () {
+            if (qFrom && (!Number.isFinite(ride.fromLat) || !Number.isFinite(ride.fromLng))) {
+                const gf = yield resolvePlaceCoords(ride.from);
+                if (gf) {
+                    ride.fromLat = gf.lat;
+                    ride.fromLng = gf.lng;
+                }
+            }
+            if (qTo && (!Number.isFinite(ride.toLat) || !Number.isFinite(ride.toLng))) {
+                const gt = yield resolvePlaceCoords(ride.to);
+                if (gt) {
+                    ride.toLat = gt.lat;
+                    ride.toLng = gt.lng;
+                }
+            }
+        })));
+    }
+    const rides = candidates
+        .map(ride => {
+        const fromMatch = getLocationDistanceKm(qFrom, ride.from, parsedFromLat, parsedFromLng, ride.fromLat, ride.fromLng, radiusKm);
+        if (!fromMatch.matched)
+            return null;
+        const toMatch = getLocationDistanceKm(qTo, ride.to, parsedToLat, parsedToLng, ride.toLat, ride.toLng, radiusKm);
+        if (!toMatch.matched)
+            return null;
+        return {
+            ride,
+            totalDistanceKm: fromMatch.distanceKm + toMatch.distanceKm,
+        };
     })
-        .sort((a, b) => a.date.localeCompare(b.date) || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        .filter((entry) => entry !== null)
+        .sort((a, b) => a.totalDistanceKm - b.totalDistanceKm ||
+        a.ride.date.localeCompare(b.ride.date) ||
+        new Date(b.ride.createdAt).getTime() - new Date(a.ride.createdAt).getTime())
+        .map(entry => entry.ride);
     return res.json({ success: true, rides });
 }));
 // GET /api/pooling/rides/:id (Public share lookup by QR / link)
@@ -388,13 +565,14 @@ router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, functio
     if (!rideId) {
         return res.status(400).json({ success: false, message: 'Ride ID is required.' });
     }
+    pruneExpiredUnbookedRides();
     let ride = poolingRides.get(rideId);
     if (!ride) {
         yield refreshPoolingStore();
         ride = poolingRides.get(rideId);
     }
-    if (!ride || ride.status !== 'ACTIVE') {
-        return res.status(404).json({ success: false, message: 'Pooling ride not found.' });
+    if (!ride || ride.status !== 'ACTIVE' || isPoolingRideExpired(ride)) {
+        return res.status(404).json({ success: false, message: 'Pooling ride not found or has departed.' });
     }
     return res.json({ success: true, ride });
 }));
@@ -420,6 +598,9 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
     const decide = (currentRide) => {
         if (!currentRide || currentRide.status !== 'ACTIVE') {
             return { error: 'Ride is no longer available.' };
+        }
+        if (isPoolingRideExpired(currentRide)) {
+            return { error: 'This ride has already departed.' };
         }
         if (ownsUser(currentRide.hostUserId, currentRide.hostEmail, userId, userEmail)) {
             return { error: 'You cannot book a seat on your own ride.' };

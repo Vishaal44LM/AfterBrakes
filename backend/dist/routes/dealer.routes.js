@@ -879,10 +879,10 @@ router.post('/onboarding/identity', exports.authenticateDealerUser, (req, res) =
             message: 'Explicit consent is required to process identity verification documents.'
         });
     }
-    if (!legalName || !phone || !dlFrontUrl || !aadhaarFrontUrl) {
+    if (!legalName || !phone || !dlFrontUrl || !dlBackUrl || !aadhaarFrontUrl) {
         return res.status(400).json({
             success: false,
-            message: 'Full legal name, phone, and front images of both Driving Licence and Aadhaar are required.'
+            message: 'Full legal name, phone, front & back images of Driving Licence, and Aadhaar are required.'
         });
     }
     const cleanUpi = String(upiId || '').trim();
