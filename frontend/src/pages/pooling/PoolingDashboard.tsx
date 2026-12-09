@@ -84,7 +84,10 @@ export default function PoolingDashboard() {
     void loadData();
   }, []);
 
-  const handleTabChange = (tab: PoolingTab) => {
+  const handleTabChange = (tab: PoolingTab, preserveChatTarget = false) => {
+    if (!preserveChatTarget) {
+      setChatTarget({});
+    }
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
@@ -396,7 +399,7 @@ export default function PoolingDashboard() {
                         type="button"
                         onClick={() => {
                           setChatTarget({ rideId: b.rideId, participantId: b.passengerUserId });
-                          handleTabChange('chat');
+                          handleTabChange('chat', true);
                         }}
                         className="flex-1 py-2 rounded-xl bg-[#2B5CE0] text-white font-bold text-center"
                       >
@@ -417,6 +420,7 @@ export default function PoolingDashboard() {
             mode="host"
             initialRideId={chatTarget.rideId}
             initialParticipantId={chatTarget.participantId}
+            onCloseInitialTarget={() => setChatTarget({})}
           />
         )}
 

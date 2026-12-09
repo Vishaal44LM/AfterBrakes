@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
 import CatalogPhoto from '../common/CatalogPhoto';
-import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Search, Heart, X, MapPin, ExternalLink, Share2 } from 'lucide-react';
 import type { Dealer } from '../../services/exploreService';
 import type { Car } from './CarCard';
+import DealerShareModal from './DealerShareModal';
 import { useWishlist } from '../../context/WishlistContext';
 import { getDealerShopMapUrl } from '../../utils/maps';
 import { describeUnavailableDates } from '../../utils/dateUtils';
@@ -31,6 +32,7 @@ export default function DealerView(props: Omit<DealerListingsProps, 'wishlist'>)
 export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerListingsProps) {
   const preview = !wishlist;
   const [searchQuery, setSearchQuery] = useState('');
+  const [shareOpen, setShareOpen] = useState(false);
 
   const filteredCars = useMemo(() => {
     const allCars = dealer.cars;
@@ -79,7 +81,7 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
           <ArrowLeft size={24} className="text-white" />
         </button>
         <div className="flex-1 min-w-0">
-          <h2 className="font-bold text-lg text-white truncate">{dealer.name}</h2>
+          <h1 className="font-bold text-lg text-white truncate">{dealer.name}</h1>
           <a
             href={shopMapUrl}
             target="_blank"
@@ -92,6 +94,16 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
             <ExternalLink size={10} className="shrink-0 text-gray-400" />
           </a>
         </div>
+        {!preview && (
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            aria-label={`Share ${dealer.name}`}
+            className="p-2 rounded-full bg-black/60 hover:bg-black/80 text-white transition-colors shrink-0"
+          >
+            <Share2 size={17} stroke="white" strokeWidth={2.2} className="text-white" />
+          </button>
+        )}
       </div>
 
       <div className="p-4 sm:p-6 pb-24 max-w-5xl mx-auto">
@@ -144,7 +156,7 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
                 <div className="aspect-square w-full bg-gray-800 overflow-hidden relative">
                    <CatalogPhoto
                      src={car.photos?.[0]}
-                     alt={car.model}
+                     alt={`${car.manufacturer} ${car.model} rental at ${dealer.name}`}
                      imageWidth={LISTING_PHOTO_WIDTH}
                      loading={index < EAGER_LISTING_PHOTOS ? 'eager' : 'lazy'}
                      className="w-full h-full object-cover transition-opacity duration-150" 
@@ -232,6 +244,9 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
           </div>
         )}
       </div>
+      {shareOpen && (
+        <DealerShareModal dealer={dealer} onClose={() => setShareOpen(false)} />
+      )}
     </div>
   );
 }

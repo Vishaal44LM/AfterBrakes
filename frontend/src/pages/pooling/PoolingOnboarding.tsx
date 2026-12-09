@@ -8,8 +8,17 @@ import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import { uploadMediaToSupabase } from '../../utils/storageService';
-import { findAreas, findColleges, type AreaSuggestion } from '../../services/areaSearch';
+import { findAreas, findColleges, findInstantCuratedArea, type AreaSuggestion } from '../../services/areaSearch';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
+import {
+  calculateOneWayFuelCostInr,
+  calculateRoadAdjustedHaversineKm,
+  DEFAULT_MILEAGE_KMPL,
+  estimateDrivingDistanceKm,
+  getIndianCityFuelTrend,
+  readSavedMileageKmpl,
+  saveMileageKmpl,
+} from '../../utils/fuelPricing';
 import {
   createPoolingRide,
   getMyPoolingRides,
@@ -95,18 +104,93 @@ export default function PoolingOnboarding() {
   const [isLocatingFrom, setIsLocatingFrom] = useState(false);
 
   const [vehicleType, setVehicleType] = useState<'car' | 'bike' | 'scooty'>('car');
+  const [mileageInput, setMileageInput] = useState<string>(() => String(readSavedMileageKmpl('car')));
   const [rcNumber, setRcNumber] = useState(() => readSavedPoolingRcNumber() || readCachedMyRides()[0]?.rcNumber || '');
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
+  const [routeDistanceKm, setRouteDistanceKm] = useState<number | null>(null);
+  const [hasCustomTripTotal, setHasCustomTripTotal] = useState(false);
   const [tripTotal, setTripTotal] = useState<number>(200);
   const [showFareModal, setShowFareModal] = useState(false);
   const [draftTripTotal, setDraftTripTotal] = useState<string>('200');
   const [seats, setSeats] = useState<number>(2);
   const [mapPinTarget, setMapPinTarget] = useState<'from' | 'to'>('from');
   const isTwoWheeler = vehicleType === 'bike' || vehicleType === 'scooty';
+  const parsedMileage = parseFloat(mileageInput);
+  const effectiveMileage = Number.isFinite(parsedMileage) && parsedMileage >= 4 && parsedMileage <= 120
+    ? parsedMileage
+    : DEFAULT_MILEAGE_KMPL[vehicleType];
+  const fuelTrend = getIndianCityFuelTrend(`${fromLocation} ${toLocation} ${collegeName}`, rideDate);
   const resolvedSeats = isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats));
   const pricePerSeat = Math.max(1, Math.round(tripTotal / resolvedSeats));
   const dateInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const applyCalculatedCost = (distKm: number) => {
+      setRouteDistanceKm(distKm);
+      if (!hasCustomTripTotal) {
+        const autoCost = calculateOneWayFuelCostInr(distKm, effectiveMileage, fuelTrend.pricePerLitre);
+        setTripTotal(autoCost);
+      }
+    };
+
+    const resolveAndCompute = async () => {
+      let f = fromArea;
+      let t = toArea;
+      if (!f && fromLocation.trim().length >= 3) {
+        const instantF = findInstantCuratedArea(fromLocation.trim());
+        if (instantF) f = { name: instantF.name, lat: instantF.lat, lng: instantF.lng };
+      }
+      if (!t && toLocation.trim().length >= 3) {
+        const instantT = findInstantCuratedArea(toLocation.trim());
+        if (instantT) t = { name: instantT.name, lat: instantT.lat, lng: instantT.lng };
+      }
+
+      if (!f && fromLocation.trim().length >= 3) {
+        const list = await findAreas(fromLocation.trim(), controller.signal).catch(() => []);
+        if (!controller.signal.aborted && list[0]) f = list[0];
+      }
+      if (!t && toLocation.trim().length >= 3) {
+        const list = await findAreas(toLocation.trim(), controller.signal).catch(() => []);
+        if (!controller.signal.aborted && list[0]) t = list[0];
+      }
+
+      if (controller.signal.aborted || !f || !t) {
+        if (!fromLocation.trim() || !toLocation.trim()) setRouteDistanceKm(null);
+        return;
+      }
+
+      const instantKm = calculateRoadAdjustedHaversineKm(f.lat, f.lng, t.lat, t.lng);
+      applyCalculatedCost(instantKm);
+
+      const roadKm = await estimateDrivingDistanceKm(f, t, controller.signal);
+      if (!controller.signal.aborted) {
+        applyCalculatedCost(roadKm);
+      }
+    };
+
+    if (fromArea && toArea) {
+      const instantKm = calculateRoadAdjustedHaversineKm(fromArea.lat, fromArea.lng, toArea.lat, toArea.lng);
+      applyCalculatedCost(instantKm);
+      void estimateDrivingDistanceKm(fromArea, toArea, controller.signal).then((roadKm) => {
+        if (!controller.signal.aborted) applyCalculatedCost(roadKm);
+      });
+    } else if (fromLocation.trim().length >= 3 && toLocation.trim().length >= 3) {
+      timer = setTimeout(() => {
+        void resolveAndCompute();
+      }, 450);
+    } else {
+      setRouteDistanceKm(null);
+    }
+
+    return () => {
+      controller.abort();
+      if (timer) clearTimeout(timer);
+    };
+  }, [fromArea, toArea, fromLocation, toLocation, effectiveMileage, fuelTrend.pricePerLitre, hasCustomTripTotal]);
 
   // Slide to create ride state (Pointer capture + GPU translate3d)
   const sliderTrackRef = useRef<HTMLDivElement>(null);
@@ -414,6 +498,7 @@ export default function PoolingOnboarding() {
   const handleSaveFareModal = () => {
     const parsedTotal = parseInt(draftTripTotal, 10);
     if (Number.isFinite(parsedTotal) && parsedTotal > 0) {
+      setHasCustomTripTotal(true);
       setTripTotal(Math.min(1000, parsedTotal));
     }
     setShowFareModal(false);
@@ -943,9 +1028,9 @@ export default function PoolingOnboarding() {
               <h1 className="text-2xl font-bold text-white tracking-tight">Create a Ride</h1>
             </div>
 
-            {/* Vehicle Type Dropdown & RC Plate Number */}
+            {/* Vehicle Type Dropdown, Mileage (km/l) & RC Plate Number */}
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5">
                     Vehicle Type *
@@ -958,6 +1043,8 @@ export default function PoolingOnboarding() {
                         const next: 'car' | 'bike' | 'scooty' =
                           val === 'scooty' ? 'scooty' : val === 'bike' ? 'bike' : 'car';
                         setVehicleType(next);
+                        setHasCustomTripTotal(false);
+                        setMileageInput(String(readSavedMileageKmpl(next)));
                         if (next === 'bike' || next === 'scooty') {
                           setSeats(1);
                         } else if (seats <= 1) {
@@ -985,30 +1072,59 @@ export default function PoolingOnboarding() {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[22px]">
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
-                      RC Plate Number *
-                    </label>
-                    {rcNumber.trim().length > 0 && (
-                      <RcPlateBadge plateNumber={rcNumber} size="sm" />
-                    )}
-                  </div>
+                  <label
+                    htmlFor="pool-mileage-kmpl"
+                    className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5"
+                  >
+                    Mileage (km/l) *
+                  </label>
                   <input
-                    type="text"
-                    value={rcNumber}
+                    id="pool-mileage-kmpl"
+                    type="number"
+                    min="4"
+                    max="120"
+                    step="0.5"
+                    inputMode="decimal"
+                    value={mileageInput}
                     onChange={(e) => {
-                      const val = e.target.value.toUpperCase();
-                      setRcNumber(val);
-                      if (val.replace(/[^A-Z0-9]/g, '').length >= 5) {
-                        savePoolingRcNumber(val);
+                      const raw = e.target.value;
+                      setMileageInput(raw);
+                      setHasCustomTripTotal(false);
+                      const val = parseFloat(raw);
+                      if (Number.isFinite(val) && val >= 5 && val <= 120) {
+                        saveMileageKmpl(vehicleType, val);
                       }
-                      if (errorMessage) setErrorMessage('');
                     }}
-                    placeholder="TN 01 AW 8472"
-                    maxLength={16}
-                    className="w-full h-11 bg-[#1A1A1A] border border-gray-700 rounded-xl px-3.5 py-2 leading-normal text-white font-mono uppercase placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                    placeholder={String(DEFAULT_MILEAGE_KMPL[vehicleType])}
+                    className="w-full h-11 bg-[#1A1A1A] border border-gray-700 rounded-xl px-3.5 py-2 leading-normal text-white font-semibold placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
                   />
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[22px]">
+                  <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
+                    RC Plate Number *
+                  </label>
+                  {rcNumber.trim().length > 0 && (
+                    <RcPlateBadge plateNumber={rcNumber} size="sm" />
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={rcNumber}
+                  onChange={(e) => {
+                    const val = e.target.value.toUpperCase();
+                    setRcNumber(val);
+                    if (val.replace(/[^A-Z0-9]/g, '').length >= 5) {
+                      savePoolingRcNumber(val);
+                    }
+                    if (errorMessage) setErrorMessage('');
+                  }}
+                  placeholder="TN 01 AW 8472"
+                  maxLength={16}
+                  className="w-full h-11 bg-[#1A1A1A] border border-gray-700 rounded-xl px-3.5 py-2 leading-normal text-white font-mono uppercase placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                />
               </div>
             </div>
 
@@ -1234,12 +1350,29 @@ export default function PoolingOnboarding() {
 
               <div className="h-px bg-gray-800" />
 
+              <div className="flex items-center justify-between gap-2 text-[11px] text-gray-300">
+                <span className="truncate">
+                  {routeDistanceKm !== null
+                    ? `${routeDistanceKm.toFixed(1)} km`
+                    : 'Set route'}
+                  {' '}&bull;{' '}
+                  {effectiveMileage} km/l
+                  {' '}&bull;{' '}
+                  {fuelTrend.city} ₹{fuelTrend.pricePerLitre.toFixed(2)}/L
+                </span>
+                <span className="text-[10px] font-semibold text-gray-400 shrink-0">
+                  {fuelTrend.trendDirection === 'flat'
+                    ? 'Daily trend: Steady'
+                    : `Daily ${fuelTrend.trendDelta > 0 ? '+' : '-'}₹${Math.abs(fuelTrend.trendDelta).toFixed(2)}/L`}
+                </span>
+              </div>
+
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-gray-400">
                   Split equally &bull; {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'}
                 </span>
                 <span className="font-bold text-[#60A5FA] uppercase tracking-wider">
-                  Tap to Edit
+                  {hasCustomTripTotal ? 'Custom • Edit' : 'Auto • Edit'}
                 </span>
               </div>
             </button>

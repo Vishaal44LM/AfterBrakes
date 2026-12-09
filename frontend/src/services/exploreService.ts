@@ -511,3 +511,24 @@ export const fetchAvailableFilterOptions = async (
   return result;
 };
 
+export const fetchPublicDealerById = async (dealerId: string): Promise<Dealer | null> => {
+  const cleanId = String(dealerId || '').trim();
+  if (!cleanId) return null;
+  try {
+    const res = await axios.get(`${API_URL}/dealers/public/${encodeURIComponent(cleanId)}`, {
+      timeout: 6500,
+    });
+    if (res.data?.success && res.data.dealer) {
+      return res.data.dealer as Dealer;
+    }
+  } catch {
+    // Fallback to querying approved dealers list
+  }
+  try {
+    const all = await searchDealers('', '', '', { vehicleType: 'all' });
+    const match = all.find(d => d.id === cleanId);
+    if (match) return match;
+  } catch {}
+  return null;
+};
+

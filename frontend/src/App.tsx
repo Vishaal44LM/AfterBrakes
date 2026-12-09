@@ -18,8 +18,11 @@ import LegalPage from './pages/main/LegalPage';
 import DealerDashboard from './pages/dealer/DealerDashboard';
 import PoolingDashboard from './pages/pooling/PoolingDashboard';
 
+import { RouteSeo } from './utils/seo';
+
 const PaymentPlaceholder = lazy(() => import('./pages/main/PaymentPlaceholder'));
 const SharedPoolingRide = lazy(() => import('./pages/pooling/SharedPoolingRide'));
+const SharedDealerShop = lazy(() => import('./pages/explore/SharedDealerShop'));
 const InvoicePreview = lazy(() => import('./pages/InvoicePreview'));
 const AdminPortal = lazy(() => import('./pages/admin/AdminPortal'));
 
@@ -199,6 +202,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
+        <RouteSeo />
         <div
           aria-hidden="true"
           className="fixed inset-x-0 top-0 z-[70] bg-[#1E1E1E] pointer-events-none"
@@ -216,6 +220,13 @@ export default function App() {
               <Route path="/pooling/onboard" element={<NonAdminRoute><ProtectedRoute><PoolingOnboarding /></ProtectedRoute></NonAdminRoute>} />
               <Route path="/pooling/dashboard" element={<NonAdminRoute><ProtectedRoute><PoolingDashboard /></ProtectedRoute></NonAdminRoute>} />
               <Route path="/pooling/ride/:rideId" element={<NonAdminRoute><SharedPoolingRide /></NonAdminRoute>} />
+              <Route element={<NonAdminRoute><MarketplaceLayout /></NonAdminRoute>}>
+                <Route path="/shop/:dealerId" element={<SharedDealerShop />} />
+              </Route>
+              <Route path="/car-bike-rentals" element={<Navigate to="/explore" replace />} />
+              <Route path="/student-pooling" element={<Navigate to="/explore" replace />} />
+              <Route path="/privacy-policy" element={<Navigate to="/legal" replace />} />
+              <Route path="/terms-and-conditions" element={<Navigate to="/legal" replace />} />
               <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
               <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
               <Route path="/legal" element={<LegalPage side="customer" />} />

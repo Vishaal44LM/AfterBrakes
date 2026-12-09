@@ -1,0 +1,27 @@
+User-agent: *
+Allow: /
+Allow: /auth
+Allow: /explore
+Allow: /car-bike-rentals
+Allow: /student-pooling
+Allow: /legal
+Allow: /dealer/legal
+Allow: /pooling/legal
+Allow: /shop/
+Allow: /pooling/ride/
+
+Disallow: /admin
+Disallow: /api/
+Disallow: /payment
+Disallow: /bookings
+Disallow: /wishlists
+Disallow: /chat
+Disallow: /profile
+Disallow: /dealer/dashboard
+Disallow: /dealer/onboard
+Disallow: /pooling/dashboard
+Disallow: /pooling/onboard
+Disallow: /invoice-preview
+Disallow: /404
+
+Sitemap: https://afterbrakes.in/sitemap.xml

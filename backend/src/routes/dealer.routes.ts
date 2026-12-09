@@ -2914,6 +2914,98 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
   });
 });
 
+function buildPublicDealerPayload(
+  dealer: any,
+  dates: { startDate: string; endDate: string; startTime?: string; endTime?: string },
+  vehicleType?: string
+) {
+  if (!dealer || dealer.applicationStatus !== 'APPROVED') return null;
+
+  if (dates.startDate && dates.endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
+    const sStart = String(dates.startDate).slice(0, 10);
+    const sEnd = String(dates.endDate).slice(0, 10);
+    const isShopClosed = dealer.closedDates.some((cd: string) => {
+      const d = String(cd).slice(0, 10);
+      return d >= sStart && d <= sEnd;
+    });
+    if (isShopClosed) return null;
+  }
+
+  const allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
+  const approvedCars = allCars
+    .filter(vehicle => canListVehicle(vehicle, dates))
+    .map(v => ({
+      id: v.id,
+      vehicleType: v.vehicleType || 'car',
+      cc: v.cc || '',
+      manufacturer: v.manufacturer,
+      model: v.model,
+      variant: v.variant || '',
+      fuelType: v.fuelType,
+      transmission: v.transmission,
+      year: v.year,
+      seats: v.seats,
+      pricePerDay: v.pricePerDay,
+      discountedPrice: (v as any).discountedPrice !== undefined && Number((v as any).discountedPrice) > 0 ? Number((v as any).discountedPrice) : undefined,
+      rcNumber: v.rcNumber || '',
+      plateNumber: v.rcNumber || '',
+      availabilityStatus: v.availabilityStatus || 'AVAILABLE',
+      unavailableDates: v.unavailableDates ?? null,
+      bikeDeliveryEnabled: v.bikeDeliveryEnabled === true,
+      deliveryOption: v.vehicleType === 'bike' && !v.bikeDeliveryEnabled ? 'self_pickup' : v.deliveryOption || 'delivery_and_pickup',
+      isSanitized: v.isSanitized ?? true,
+      sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
+      dealerName: dealer.businessName,
+      dealerId: dealer.id,
+      dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
+      dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+      dealerTimingFrom: dealer.timingFrom || '9:00 AM',
+      dealerTimingTo: dealer.timingTo || '9:00 PM',
+      dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+      dealerClosedDates: dealer.closedDates || [],
+      dealerPhone: dealer.phone || '+91 7305260551',
+      dealerEmail: dealer.email || 'veeeeshaaaal@gmail.com',
+      ...vehicleAvailability(v.id, dates),
+      depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
+      hourlyRates: v.hourlyRates || undefined,
+      photos: v.photos && v.photos.length > 0 ? v.photos : [
+        'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
+      ]
+    }));
+
+  let availableCars = approvedCars;
+  if (vehicleType === 'bikes') {
+    availableCars = availableCars.filter(c => c.vehicleType === 'bike');
+  } else if (vehicleType === 'cars') {
+    availableCars = availableCars.filter(c => c.vehicleType !== 'bike');
+  }
+
+  return {
+    id: dealer.id,
+    name: dealer.businessName,
+    locality: dealer.locality,
+    city: dealer.city,
+    state: dealer.state,
+    pincode: dealer.pincode,
+    addressConfirmed: dealer.addressConfirmed,
+    location: `${dealer.locality || dealer.street || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
+    address: dealer.fullAddress || `${dealer.street || dealer.locality || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
+    fullAddress: dealer.fullAddress || `${dealer.street || dealer.locality || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
+    coordinates: { lat: dealer.latitude, lng: dealer.longitude },
+    rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
+    ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
+    image: dealer.shopPhoto || availableCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
+    startingPrice: availableCars.length > 0
+      ? Math.min(...availableCars.map(c => (c as any).discountedPrice && (c as any).discountedPrice > 0 && (c as any).discountedPrice < c.pricePerDay ? (c as any).discountedPrice : c.pricePerDay))
+      : 0,
+    cars: availableCars,
+    timingFrom: dealer.timingFrom || '9:00 AM',
+    timingTo: dealer.timingTo || '9:00 PM',
+    shopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
+    closedDates: dealer.closedDates || []
+  };
+}
+
 /**
  * GET /api/dealer/public/approved-dealers
  * Returns list of approved dealers & approved vehicles for Explore page integration
@@ -2930,94 +3022,13 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
   const approvedDealers: any[] = [];
 
   for (const dealer of memoryDealers.values()) {
-    if (dealer.applicationStatus !== 'APPROVED') continue;
-    // If dealer has marked shop closure on any date within requested search dates, do not show!
-    if (startDate && endDate && Array.isArray(dealer.closedDates) && dealer.closedDates.length > 0) {
-      const sStart = String(startDate).slice(0, 10);
-      const sEnd = String(endDate).slice(0, 10);
-      const isShopClosed = dealer.closedDates.some(cd => {
-        const d = String(cd).slice(0, 10);
-        return d >= sStart && d <= sEnd;
-      });
-      if (isShopClosed) {
-        continue;
-      }
-    }
-
-    if (dealer.applicationStatus === 'APPROVED') {
-      const allCars = Array.from(memoryVehicles.values()).filter(v => v.dealerId === dealer.id);
-
-      const approvedCars = allCars
-        .filter(vehicle => canListVehicle(vehicle, dates))
-        .map(v => {
-          return {
-            id: v.id,
-            vehicleType: v.vehicleType || 'car',
-            cc: v.cc || '',
-            manufacturer: v.manufacturer,
-            model: v.model,
-            variant: v.variant || '',
-            fuelType: v.fuelType,
-            transmission: v.transmission,
-            year: v.year,
-            seats: v.seats,
-            pricePerDay: v.pricePerDay,
-            discountedPrice: (v as any).discountedPrice !== undefined && Number((v as any).discountedPrice) > 0 ? Number((v as any).discountedPrice) : undefined,
-            rcNumber: v.rcNumber || '',
-            plateNumber: v.rcNumber || '',
-            availabilityStatus: v.availabilityStatus || 'AVAILABLE',
-            unavailableDates: v.unavailableDates ?? null,
-            bikeDeliveryEnabled: v.bikeDeliveryEnabled === true,
-            deliveryOption: v.vehicleType === 'bike' && !v.bikeDeliveryEnabled ? 'self_pickup' : v.deliveryOption || 'delivery_and_pickup',
-            isSanitized: v.isSanitized ?? true,
-            sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
-            dealerName: dealer.businessName,
-            dealerId: dealer.id,
-            dealerCoordinates: { lat: dealer.latitude, lng: dealer.longitude },
-            dealerAddress: dealer.fullAddress || (dealer.locality ? `${dealer.locality}, ${dealer.city}` : dealer.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
-            dealerTimingFrom: dealer.timingFrom || '9:00 AM',
-            dealerTimingTo: dealer.timingTo || '9:00 PM',
-            dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
-            dealerClosedDates: dealer.closedDates || [],
-            dealerPhone: dealer.phone || '+91 7305260551',
-            dealerEmail: dealer.email || 'veeeeshaaaal@gmail.com',
-            ...vehicleAvailability(v.id, dates),
-            depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
-            hourlyRates: v.hourlyRates || undefined,
-            photos: v.photos && v.photos.length > 0 ? v.photos : [
-              'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800'
-            ]
-          };
-        });
-
-      let availableCars = approvedCars;
-
-      if (vehicleType === 'bikes') {
-        availableCars = availableCars.filter(c => c.vehicleType === 'bike');
-      } else if (vehicleType === 'cars') {
-        availableCars = availableCars.filter(c => c.vehicleType !== 'bike');
-      }
-
-      if (availableCars.length > 0) {
-        approvedDealers.push({
-          id: dealer.id,
-          name: dealer.businessName,
-          locality: dealer.locality, city: dealer.city, state: dealer.state, pincode: dealer.pincode, addressConfirmed: dealer.addressConfirmed,
-          location: `${dealer.locality || dealer.street || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
-          address: dealer.fullAddress || `${dealer.street || dealer.locality || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
-          fullAddress: dealer.fullAddress || `${dealer.street || dealer.locality || 'Nandhivaram'}, ${dealer.city || 'Chennai'}`,
-          coordinates: { lat: dealer.latitude, lng: dealer.longitude },
-          rating: typeof dealer.rating === 'number' ? dealer.rating : 0,
-          ratingCount: typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0,
-          image: dealer.shopPhoto || availableCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
-          startingPrice: Math.min(...availableCars.map(c => (c as any).discountedPrice && (c as any).discountedPrice > 0 && (c as any).discountedPrice < c.pricePerDay ? (c as any).discountedPrice : c.pricePerDay)),
-          cars: availableCars,
-          timingFrom: dealer.timingFrom || '9:00 AM',
-          timingTo: dealer.timingTo || '9:00 PM',
-          shopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
-          closedDates: dealer.closedDates || []
-        });
-      }
+    const payload = buildPublicDealerPayload(
+      dealer,
+      dates,
+      typeof vehicleType === 'string' ? vehicleType : undefined
+    );
+    if (payload && payload.cars.length > 0) {
+      approvedDealers.push(payload);
     }
   }
 
@@ -3025,6 +3036,31 @@ router.get('/public/approved-dealers', async (req: Request, res: Response) => {
     success: true,
     dealers: approvedDealers
   });
+});
+
+/**
+ * GET /api/dealer/public/:dealerId
+ * Returns a single approved dealer and its currently available vehicles for direct share links
+ */
+router.get('/public/:dealerId', async (req: Request, res: Response) => {
+  if (!marketplaceAvailable()) return res.status(503).json({ message: 'The catalog is temporarily unavailable.' });
+  const dealerId = String(req.params.dealerId || '');
+  const dealer = memoryDealers.get(dealerId);
+  if (!dealer || dealer.applicationStatus !== 'APPROVED') {
+    return res.status(404).json({ success: false, message: 'Dealer shop not found.' });
+  }
+  const { startDate = '', endDate = '', startTime, endTime } = req.query;
+  const dates = {
+    startDate: String(startDate),
+    endDate: String(endDate),
+    startTime: typeof startTime === 'string' ? startTime : undefined,
+    endTime: typeof endTime === 'string' ? endTime : undefined,
+  };
+  const payload = buildPublicDealerPayload(dealer, dates);
+  if (!payload) {
+    return res.status(404).json({ success: false, message: 'Dealer shop unavailable for selected dates.' });
+  }
+  return res.json({ success: true, dealer: payload });
 });
 
 export default router;

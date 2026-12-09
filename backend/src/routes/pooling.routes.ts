@@ -122,7 +122,7 @@ export interface PoolingChatThread {
 }
 
 const poolingProfiles = new Map<string, PoolingProfile>();
-const poolingRides = new Map<string, PoolingRide>();
+export const poolingRides = new Map<string, PoolingRide>();
 const poolingBookings = new Map<string, PoolingBooking>();
 const poolingChats = new Map<string, PoolingChatThread>();
 const terminatedEmails = new Set<string>();

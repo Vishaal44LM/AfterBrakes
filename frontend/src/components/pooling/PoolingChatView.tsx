@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MessageSquare, X } from 'lucide-react';
 import {
   getCustomerPoolingBookings,
   getHostPoolingBookings,
@@ -16,6 +17,7 @@ interface PoolingChatViewProps {
   mode: 'customer' | 'host';
   initialRideId?: string;
   initialParticipantId?: string;
+  onCloseInitialTarget?: () => void;
 }
 
 export function refreshPoolingChat(): Promise<void> {
@@ -89,20 +91,26 @@ function mergeBookedThreads(
   );
 }
 
+function threadStableKey(t: Pick<PoolingChatThread, 'rideId' | 'passengerUserId'>): string {
+  return `${t.rideId}:${t.passengerUserId || ''}`;
+}
+
 export default function PoolingChatView({
   mode,
   initialRideId,
   initialParticipantId,
+  onCloseInitialTarget,
 }: PoolingChatViewProps) {
   const [bookings, setBookings] = useState<PoolingBooking[]>(() =>
     mode === 'host' ? readCachedHostBookings() : readCachedCustomerPoolingBookings()
   );
   const [threads, setThreads] = useState<PoolingChatThread[]>(() => readCachedChats());
-  const [selectedId, setSelectedId] = useState<string>('');
+  const [selectedKey, setSelectedKey] = useState<string>('');
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const consumedInitialKeyRef = useRef<string>('');
 
   const currentUser = (() => {
     try {
@@ -117,24 +125,38 @@ export default function PoolingChatView({
     [bookings, threads, mode]
   );
 
-  // Open only the explicitly clicked thread, or a directly linked ?rideId thread
+  // Open only the explicitly clicked thread (matched by stable ride+participant key across syncs)
   const activeThread = useMemo(() => {
-    if (bookedThreads.length === 0) return null;
-    if (selectedId) {
-      return bookedThreads.find(t => t.id === selectedId) || null;
-    }
-    return null;
-  }, [bookedThreads, selectedId]);
+    if (bookedThreads.length === 0 || !selectedKey) return null;
+    return bookedThreads.find(t => threadStableKey(t) === selectedKey) || null;
+  }, [bookedThreads, selectedKey]);
 
   useEffect(() => {
-    if (!initialRideId) return;
+    if (!initialRideId) {
+      consumedInitialKeyRef.current = '';
+      return;
+    }
+    const targetKey = `${initialRideId}:${initialParticipantId || ''}`;
+    if (consumedInitialKeyRef.current === targetKey) return;
     const match = bookedThreads.find(
       t =>
         t.rideId === initialRideId &&
         (!initialParticipantId || t.passengerUserId === initialParticipantId)
     );
-    if (match) setSelectedId(match.id);
+    if (match) {
+      consumedInitialKeyRef.current = targetKey;
+      setSelectedKey(threadStableKey(match));
+    }
   }, [initialRideId, initialParticipantId, bookedThreads]);
+
+  const handleCloseThread = () => {
+    setSelectedKey('');
+    setError('');
+    if (initialRideId) {
+      consumedInitialKeyRef.current = `${initialRideId}:${initialParticipantId || ''}`;
+      onCloseInitialTarget?.();
+    }
+  };
 
   const syncData = async () => {
     try {
@@ -198,7 +220,7 @@ export default function PoolingChatView({
       };
       return exists ? prev.map(t => (t.id === activeThread.id ? nextThread : t)) : [nextThread, ...prev];
     });
-    setSelectedId(activeThread.id);
+    setSelectedKey(threadStableKey(activeThread));
 
     setSending(true);
     try {
@@ -207,7 +229,7 @@ export default function PoolingChatView({
         participantId: activeThread.passengerUserId,
       });
       setThreads(prev => [updated, ...prev.filter(t => t.id !== updated.id)]);
-      setSelectedId(updated.id);
+      setSelectedKey(threadStableKey(updated));
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to send message.');
     } finally {
@@ -219,20 +241,23 @@ export default function PoolingChatView({
     return (
       <div className="space-y-4 max-w-md mx-auto w-full">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Chat</h1>
-        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center space-y-2 mt-4">
-          <h2 className="text-base font-bold text-white">No booked rides yet</h2>
-          <p className="text-xs text-gray-400">
-            {mode === 'host'
-              ? 'Booked passengers will appear here to chat.'
-              : 'Your booked pool ride will appear here to chat.'}
+        <div className="flex flex-col items-center justify-center text-center mt-20">
+          <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mb-4">
+            <MessageSquare className="text-gray-400" size={30} />
+          </div>
+          <h2 className="text-xl font-bold mb-2 text-white">No booked rides yet</h2>
+          <p className="text-gray-400 text-sm">
+            Your booked pool ride will appear here to chat
           </p>
         </div>
       </div>
     );
   }
 
-  if (!activeThread) {
-    return (
+  const peerName = activeThread ? (mode === 'host' ? activeThread.passengerName : activeThread.hostName) : '';
+
+  return (
+    <>
       <div className="space-y-4 max-w-md mx-auto w-full">
         <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Chat</h1>
         <div className="space-y-2.5">
@@ -243,7 +268,7 @@ export default function PoolingChatView({
                 key={t.id}
                 type="button"
                 onClick={() => {
-                  setSelectedId(t.id);
+                  setSelectedKey(threadStableKey(t));
                   setError('');
                 }}
                 className="w-full bg-[#111111] hover:bg-[#17171B] border border-gray-800 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
@@ -260,95 +285,109 @@ export default function PoolingChatView({
           })}
         </div>
       </div>
-    );
-  }
 
-  const peerName = mode === 'host' ? activeThread.passengerName : activeThread.hostName;
-
-  return (
-    <div
-      className="fixed inset-0 z-[60] bg-[#1E1E1E] flex flex-col max-w-md mx-auto w-full px-4"
-      style={{
-        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
-        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)',
-      }}
-    >
-      {/* Compact Chat Header — Name, Date & Time only */}
-      <div className="bg-[#111111] border border-gray-800 rounded-2xl px-3.5 py-3 mb-3 flex items-center gap-3 shrink-0">
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedId('');
-            setError('');
-          }}
-          className="px-2.5 py-1 rounded-xl bg-[#1C1C22] hover:bg-[#26262E] text-xs font-bold text-white shrink-0"
-          aria-label="Back to chats"
+      {/* Compact medium-sized bottom-up slide-up chat popup when a booked ride is clicked */}
+      {activeThread && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Chat with ${peerName}`}
+          className="fixed inset-0 z-[80] bg-black/75 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
+          onClick={handleCloseThread}
         >
-          ←
-        </button>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-sm font-bold text-white truncate">{peerName}</h1>
-          <p className="text-[11px] text-gray-400 mt-0.5">
-            {formatDateDDMMYYYY(activeThread.rideDate)} &bull; {activeThread.rideTime}
-          </p>
-        </div>
-      </div>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
+            className="w-full max-w-md h-[68dvh] max-h-[520px] min-h-[380px] bg-[#16161B] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-4 pt-3 flex flex-col shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
+          >
+            {/* Top Grab Handle */}
+            <div className="w-10 h-1 rounded-full bg-gray-600 mx-auto mb-2.5 shrink-0" />
 
-      {/* Messages Area */}
-      <div className="flex-1 bg-[#111111] border border-gray-800 rounded-2xl p-3.5 overflow-y-auto space-y-2.5">
-        {activeThread.messages.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-center px-4">
-            <p className="text-xs text-gray-400">
-              Message {peerName} about pickup &amp; ride timings.
-            </p>
-          </div>
-        ) : (
-          activeThread.messages.map(msg => {
-            const isMine =
-              (currentUser?.id && msg.senderUserId === currentUser.id) ||
-              (currentUser?.email &&
-                msg.senderEmail?.toLowerCase() === String(currentUser.email).toLowerCase()) ||
-              (mode === 'host' ? msg.senderRole === 'host' : msg.senderRole === 'passenger');
-            return (
-              <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                <div
-                  className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
-                    isMine
-                      ? 'bg-[#2B5CE0] text-white rounded-br-sm'
-                      : 'bg-[#222226] text-white border border-gray-800 rounded-bl-sm'
-                  }`}
-                >
-                  <p>{msg.text}</p>
-                </div>
-                <span className="text-[10px] text-gray-500 mt-0.5 px-1">
-                  {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </span>
+            {/* Compact Header — Name, Date & Time only */}
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl px-3.5 py-2.5 mb-2.5 flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleCloseThread}
+                className="px-2.5 py-1 rounded-xl bg-[#1C1C22] hover:bg-[#26262E] text-xs font-bold text-white shrink-0"
+                aria-label="Back to chats"
+              >
+                ←
+              </button>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-bold text-white truncate">{peerName}</h2>
+                <p className="text-[11px] text-gray-400 mt-0.5">
+                  {formatDateDDMMYYYY(activeThread.rideDate)} &bull; {activeThread.rideTime}
+                </p>
               </div>
-            );
-          })
-        )}
-        <div ref={messagesEndRef} />
-      </div>
+              <button
+                type="button"
+                onClick={handleCloseThread}
+                aria-label="Close chat"
+                className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-[#1C1C22] shrink-0"
+              >
+                <X size={16} />
+              </button>
+            </div>
 
-      {error && <p className="text-xs text-red-400 mt-2 text-center shrink-0">{error}</p>}
+            {/* Messages Area */}
+            <div className="flex-1 bg-[#111111] border border-gray-800 rounded-2xl p-3.5 overflow-y-auto overscroll-contain space-y-2.5">
+              {activeThread.messages.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-center px-4">
+                  <p className="text-xs text-gray-400">
+                    Message {peerName} about pickup &amp; ride timings.
+                  </p>
+                </div>
+              ) : (
+                activeThread.messages.map(msg => {
+                  const isMine =
+                    (currentUser?.id && msg.senderUserId === currentUser.id) ||
+                    (currentUser?.email &&
+                      msg.senderEmail?.toLowerCase() === String(currentUser.email).toLowerCase()) ||
+                    (mode === 'host' ? msg.senderRole === 'host' : msg.senderRole === 'passenger');
+                  return (
+                    <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                      <div
+                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
+                          isMine
+                            ? 'bg-[#2B5CE0] text-white rounded-br-sm'
+                            : 'bg-[#222226] text-white border border-gray-800 rounded-bl-sm'
+                        }`}
+                      >
+                        <p>{msg.text}</p>
+                      </div>
+                      <span className="text-[10px] text-gray-500 mt-0.5 px-1">
+                        {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={messagesEndRef} />
+            </div>
 
-      {/* Message Input */}
-      <form onSubmit={handleSend} className="mt-3 flex gap-2 shrink-0">
-        <input
-          type="text"
-          value={messageText}
-          onChange={(e) => setMessageText(e.target.value)}
-          placeholder="Message..."
-          className="flex-1 bg-[#111111] border border-gray-800 rounded-2xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
-        />
-        <button
-          type="submit"
-          disabled={!messageText.trim() || sending}
-          className="px-5 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-2xl transition-colors disabled:opacity-40 shrink-0"
-        >
-          {sending ? '…' : 'Send'}
-        </button>
-      </form>
-    </div>
+            {error && <p className="text-xs text-red-400 mt-2 text-center shrink-0">{error}</p>}
+
+            {/* Message Input */}
+            <form onSubmit={handleSend} className="mt-2.5 flex gap-2 shrink-0">
+              <input
+                type="text"
+                value={messageText}
+                onChange={(e) => setMessageText(e.target.value)}
+                placeholder="Message..."
+                className="flex-1 bg-[#111111] border border-gray-800 rounded-2xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+              />
+              <button
+                type="submit"
+                disabled={!messageText.trim() || sending}
+                className="px-5 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-2xl transition-colors disabled:opacity-40 shrink-0"
+              >
+                {sending ? '…' : 'Send'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

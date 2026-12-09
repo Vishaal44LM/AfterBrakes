@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { reverseGeocodeDetails } from '../../services/deliveryService';
-import { Star, Heart } from 'lucide-react';
+import { Star, Heart, Share2 } from 'lucide-react';
 import CatalogPhoto from '../common/CatalogPhoto';
+import DealerShareModal from './DealerShareModal';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
 import DiscountTagBadge from '../common/DiscountTagBadge';
@@ -84,6 +86,7 @@ export function DealershipCard({
   isWishlisted,
   toggleWishlist,
 }: DealerCardProps & { isWishlisted?: boolean; toggleWishlist?: () => void }) {
+  const [shareOpen, setShareOpen] = useState(false);
   const hourlyActive = isHourly ?? (sessionStorage.getItem('explore_is_hourly') === 'true');
   const computedHourlyRate = dealer.cars && dealer.cars.length > 0
     ? Math.min(...dealer.cars.map(c => c.hourlyRates?.[1] || Math.round(c.pricePerDay / (c.vehicleType === 'bike' ? 6 : 8))))
@@ -115,7 +118,7 @@ export function DealershipCard({
       <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-gray-900">
         <CatalogPhoto
           src={dealer.image}
-          alt={dealer.name}
+          alt={`${dealer.name} rentals in ${dealer.location || 'India'}`}
           imageWidth={DEALERSHIP_COVER_WIDTH}
           loading={prioritizePhoto ? 'eager' : 'lazy'}
           fetchPriority={prioritizePhoto ? 'high' : undefined}
@@ -135,7 +138,25 @@ export function DealershipCard({
             </div>
           );
         })()}
+        <button
+          type="button"
+          aria-label={`Share ${dealer.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setShareOpen(true);
+          }}
+          className={`absolute top-2.5 ${toggleWishlist ? 'right-12' : 'right-2.5'} p-1.5 bg-black/65 hover:bg-black/80 rounded-full transition-colors`}
+        >
+          <Share2
+            size={15}
+            stroke="white"
+            strokeWidth={2.3}
+            className="text-white stroke-white drop-shadow-sm transition-transform active:scale-90"
+          />
+        </button>
         {toggleWishlist && <button
+          type="button"
+          aria-label={isWishlisted ? `Remove ${dealer.name} from wishlist` : `Save ${dealer.name} to wishlist`}
           onClick={(e) => {
             e.stopPropagation();
             toggleWishlist();
@@ -176,6 +197,12 @@ export function DealershipCard({
           {hasAnyDiscount && <DiscountTagBadge className="mt-auto" />}
         </div>
       </div>
+
+      {shareOpen &&
+        createPortal(
+          <DealerShareModal dealer={dealer} onClose={() => setShareOpen(false)} />,
+          document.body
+        )}
     </div>
   );
 }

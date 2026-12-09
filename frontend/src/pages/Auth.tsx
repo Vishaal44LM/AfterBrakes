@@ -514,23 +514,25 @@ export default function Auth() {
             <div className="flex flex-col items-center justify-center text-center mb-5">
               <img 
                 src="/logo-cropped.webp"
-                alt="After Brakes" 
+                alt="After Brakes logo" 
+                width={96}
+                height={96}
                 loading="eager"
                 decoding="async"
                 fetchPriority="high"
                 className="h-24 w-24 object-contain mx-auto mb-2" 
               />
-              <h2 className="text-2xl font-semibold text-white">
+              <h1 className="text-2xl font-semibold text-white">
                 Log in or sign up
-              </h2>
+              </h1>
             </div>
           )}
 
           {step === 'OTP' && (
             <div className="mb-6 flex flex-col items-center justify-center text-center">
-              <h2 className="text-[30px] sm:text-[32px] leading-tight font-bold text-center text-white mb-3">
+              <h1 className="text-[30px] sm:text-[32px] leading-tight font-bold text-center text-white mb-3">
                 Confirm it's you
-              </h2>
+              </h1>
               <p className="text-[16px] sm:text-[17px] text-gray-400 text-center leading-relaxed mb-2 max-w-xs mx-auto">
                 We sent a code to <br />
                 <span className="text-gray-300 font-medium">{email}</span>.

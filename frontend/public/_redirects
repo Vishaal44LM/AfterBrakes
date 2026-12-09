@@ -1,1 +1,10 @@
-/*    /index.html   200
+/home                  /explore         301
+/find-rides            /explore         301
+/rentals               /car-bike-rentals 301
+/pooling               /student-pooling  301
+/privacy               /legal           301
+/privacy-policy        /legal           301
+/terms                 /legal           301
+/terms-and-conditions  /legal           301
+/404                   /404/index.html  404
+/*                     /index.html      200
