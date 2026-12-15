@@ -35,8 +35,6 @@ const path_1 = __importDefault(require("path"));
 const prisma_1 = require("../utils/prisma");
 const ocrService_1 = require("../utils/ocrService");
 const email_1 = require("../utils/email");
-const cashfreePayout_service_1 = require("../services/cashfreePayout.service");
-const cashfreePG_service_1 = require("../services/cashfreePG.service");
 const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const handover_1 = require("../utils/handover");
 const rentalDates_1 = require("../utils/rentalDates");
@@ -540,12 +538,12 @@ router.delete('/branches/:id', exports.authenticateDealerUser, (req, res) => __a
 }));
 /**
  * Permanently purges all data for a dealer and optionally the user account across:
- * - PostgreSQL Prisma (User, Dealer, Vehicles, IdentityDocs, Reviews, Bookings, CashfreeBeneficiary, OTP)
+ * - PostgreSQL Prisma (User, Dealer, Vehicles, IdentityDocs, Reviews, Bookings, OTP)
  * - In-Memory Stores (memoryDealers, memoryVehicles, memoryBookings)
  * - store.json on disk
  */
 const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(void 0, [userId_1, userEmail_1, ...args_1], void 0, function* (userId, userEmail, purgeUserRecord = true) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t;
     const cleanEmail = (userEmail || '').trim().toLowerCase();
     const dealerIds = new Set();
     // 1. Gather all associated dealer IDs from memory
@@ -584,16 +582,15 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
     // 3. Purge from PostgreSQL Prisma
     try {
         if (allDealerIds.length > 0) {
-            yield (_b = prisma_1.prisma.cashfreeBeneficiary) === null || _b === void 0 ? void 0 : _b.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_c = prisma_1.prisma.review) === null || _c === void 0 ? void 0 : _c.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_d = prisma_1.prisma.booking) === null || _d === void 0 ? void 0 : _d.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_e = prisma_1.prisma.vehicle) === null || _e === void 0 ? void 0 : _e.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_f = prisma_1.prisma.dealerIdentityDoc) === null || _f === void 0 ? void 0 : _f.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_g = prisma_1.prisma.identityDoc) === null || _g === void 0 ? void 0 : _g.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
-            yield (_h = prisma_1.prisma.dealer) === null || _h === void 0 ? void 0 : _h.deleteMany({ where: { id: { in: allDealerIds } } }).catch(() => { });
+            yield (_b = prisma_1.prisma.review) === null || _b === void 0 ? void 0 : _b.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_c = prisma_1.prisma.booking) === null || _c === void 0 ? void 0 : _c.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_d = prisma_1.prisma.vehicle) === null || _d === void 0 ? void 0 : _d.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_e = prisma_1.prisma.dealerIdentityDoc) === null || _e === void 0 ? void 0 : _e.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_f = prisma_1.prisma.identityDoc) === null || _f === void 0 ? void 0 : _f.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => { });
+            yield (_g = prisma_1.prisma.dealer) === null || _g === void 0 ? void 0 : _g.deleteMany({ where: { id: { in: allDealerIds } } }).catch(() => { });
         }
         if (userId || cleanEmail) {
-            const moreDealers = yield (_j = prisma_1.prisma.dealer) === null || _j === void 0 ? void 0 : _j.findMany({
+            const moreDealers = yield (_h = prisma_1.prisma.dealer) === null || _h === void 0 ? void 0 : _h.findMany({
                 where: {
                     OR: [
                         ...(userId ? [{ userId }] : []),
@@ -607,14 +604,13 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
             }).catch(() => []);
             const moreIds = Array.isArray(moreDealers) ? moreDealers.map((d) => d.id).filter(Boolean) : [];
             if (moreIds.length > 0) {
-                yield (_k = prisma_1.prisma.cashfreeBeneficiary) === null || _k === void 0 ? void 0 : _k.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
-                yield (_l = prisma_1.prisma.review) === null || _l === void 0 ? void 0 : _l.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
-                yield (_m = prisma_1.prisma.booking) === null || _m === void 0 ? void 0 : _m.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
-                yield (_o = prisma_1.prisma.vehicle) === null || _o === void 0 ? void 0 : _o.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
-                yield (_p = prisma_1.prisma.dealerIdentityDoc) === null || _p === void 0 ? void 0 : _p.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
-                yield (_q = prisma_1.prisma.dealer) === null || _q === void 0 ? void 0 : _q.deleteMany({ where: { id: { in: moreIds } } }).catch(() => { });
+                yield (_j = prisma_1.prisma.review) === null || _j === void 0 ? void 0 : _j.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_k = prisma_1.prisma.booking) === null || _k === void 0 ? void 0 : _k.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_l = prisma_1.prisma.vehicle) === null || _l === void 0 ? void 0 : _l.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_m = prisma_1.prisma.dealerIdentityDoc) === null || _m === void 0 ? void 0 : _m.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => { });
+                yield (_o = prisma_1.prisma.dealer) === null || _o === void 0 ? void 0 : _o.deleteMany({ where: { id: { in: moreIds } } }).catch(() => { });
             }
-            yield (_r = prisma_1.prisma.dealer) === null || _r === void 0 ? void 0 : _r.deleteMany({
+            yield (_p = prisma_1.prisma.dealer) === null || _p === void 0 ? void 0 : _p.deleteMany({
                 where: {
                     OR: [
                         ...(userId ? [{ userId }] : []),
@@ -625,7 +621,7 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
         }
         if (purgeUserRecord) {
             // Delete user's bookings (as customer or dealer)
-            yield (_s = prisma_1.prisma.booking) === null || _s === void 0 ? void 0 : _s.deleteMany({
+            yield (_q = prisma_1.prisma.booking) === null || _q === void 0 ? void 0 : _q.deleteMany({
                 where: {
                     OR: [
                         ...(allDealerIds.length > 0 ? [{ dealerId: { in: allDealerIds } }] : []),
@@ -635,7 +631,7 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
                 }
             }).catch(() => { });
             if (userId || cleanEmail) {
-                yield (_t = prisma_1.prisma.oTP) === null || _t === void 0 ? void 0 : _t.deleteMany({
+                yield (_r = prisma_1.prisma.oTP) === null || _r === void 0 ? void 0 : _r.deleteMany({
                     where: {
                         OR: [
                             ...(userId ? [{ userId }] : []),
@@ -644,7 +640,7 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
                     }
                 }).catch(() => { });
             }
-            yield (_u = prisma_1.prisma.user) === null || _u === void 0 ? void 0 : _u.deleteMany({
+            yield (_s = prisma_1.prisma.user) === null || _s === void 0 ? void 0 : _s.deleteMany({
                 where: {
                     OR: [
                         ...(userId ? [{ id: userId }] : []),
@@ -655,7 +651,7 @@ const purgeDealerAndUserData = (userId_1, userEmail_1, ...args_1) => __awaiter(v
         }
         else if (userId || cleanEmail) {
             // Revert user role back to CUSTOMER
-            yield (_v = prisma_1.prisma.user) === null || _v === void 0 ? void 0 : _v.updateMany({
+            yield (_t = prisma_1.prisma.user) === null || _t === void 0 ? void 0 : _t.updateMany({
                 where: {
                     OR: [
                         ...(userId ? [{ id: userId }] : []),
@@ -1407,30 +1403,13 @@ router.post('/onboarding/payout', exports.authenticateDealerUser, (req, res) => 
     dealer.bankAccountNumber = String(accountNumber).trim();
     dealer.bankIfsc = String(ifscCode).trim().toUpperCase();
     dealer.panNumber = String(panNumber).trim().toUpperCase();
-    // Register dealer with Cashfree Payouts as a verified beneficiary
-    const beneId = `dealer_${dealer.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-    const cfResult = yield (0, cashfreePayout_service_1.addCashfreeBeneficiary)({
-        beneId,
-        name: dealer.bankAccountHolder,
-        bankAccount: dealer.bankAccountNumber,
-        ifsc: dealer.bankIfsc,
-        email: dealer.email,
-        phone: dealer.phone,
-        address1: dealer.fullAddress || dealer.street,
-        city: dealer.city,
-        state: dealer.state,
-        pincode: dealer.pincode
-    });
-    if (cfResult.success && cfResult.beneId) {
-        dealer.cashfreeBeneficiaryId = cfResult.beneId;
-    }
+    const accountRef = `dealer_${dealer.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     dealer.payoutDetails = {
         accountHolderName: dealer.bankAccountHolder,
         accountNumber: dealer.bankAccountNumber,
         ifscCode: dealer.bankIfsc,
         panNumber: dealer.panNumber,
-        cashfreeBeneficiaryId: dealer.cashfreeBeneficiaryId || beneId,
-        account_id: dealer.cashfreeBeneficiaryId || beneId
+        account_id: accountRef
     };
     dealer.updatedAt = new Date().toISOString();
     exports.memoryDealers.set(dealer.id, dealer);
@@ -1451,13 +1430,9 @@ router.post('/onboarding/payout', exports.authenticateDealerUser, (req, res) => 
     }
     return res.json({
         success: true,
-        message: cfResult.success
-            ? 'Payout details saved and Cashfree Beneficiary registered successfully'
-            : 'Payout details saved successfully',
-        account_id: dealer.cashfreeBeneficiaryId || beneId,
-        beneficiary_id: dealer.cashfreeBeneficiaryId || beneId,
+        message: 'Payout details saved successfully',
+        account_id: accountRef,
         payoutDetails: dealer.payoutDetails,
-        cashfree: cfResult,
         dealer
     });
 }));
@@ -1483,7 +1458,7 @@ router.get('/onboarding/payout', (req, res) => __awaiter(void 0, void 0, void 0,
         accountNumber: dealer.bankAccountNumber || '',
         ifscCode: dealer.bankIfsc || '',
         panNumber: dealer.panNumber || '',
-        cashfreeBeneficiaryId: dealer.cashfreeBeneficiaryId || `dealer_${((dealer === null || dealer === void 0 ? void 0 : dealer.id) || '').replace(/[^a-zA-Z0-9_-]/g, '_')}`
+        account_id: `dealer_${((dealer === null || dealer === void 0 ? void 0 : dealer.id) || '').replace(/[^a-zA-Z0-9_-]/g, '_')}`
     } : null);
     const rawAcc = (payout === null || payout === void 0 ? void 0 : payout.accountNumber) || '';
     const maskedAcc = rawAcc.length > 4 ? `•••• ${rawAcc.slice(-4)}` : rawAcc;
@@ -1945,49 +1920,6 @@ router.delete('/bookings/:id', exports.authenticateDealerUser, (req, res) => __a
         return res.status(503).json({ message: 'Could not cancel your booking. Please try again.' });
     }
     return res.json({ success: true });
-}));
-/**
- * POST /api/dealer/payments/create-order
- * Create an official Cashfree Payment Gateway order and return payment_session_id
- */
-router.post('/payments/create-order', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    try {
-        const { amount, customerName, customerPhone, customerEmail, carId, dealerId, returnUrl, appId, secretKey } = req.body;
-        const orderId = `order_ab_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-        const pgResult = yield (0, cashfreePG_service_1.createCashfreePGOrder)({
-            appId,
-            secretKey,
-            orderId,
-            orderAmount: Number(amount) || 1,
-            orderCurrency: 'INR',
-            customerDetails: {
-                customerId: (customerPhone || customerEmail || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_'),
-                customerPhone: customerPhone || '9876543210',
-                customerEmail: customerEmail || 'customer@afterbrakes.com',
-                customerName: customerName || 'Valued Customer'
-            },
-            returnUrl: returnUrl || `${process.env.FRONTEND_URL || 'https://afterbrakes.in'}/bookings`
-        });
-        if (pgResult.success && pgResult.paymentSessionId) {
-            return res.json({
-                success: true,
-                orderId: pgResult.orderId,
-                paymentSessionId: pgResult.paymentSessionId
-            });
-        }
-        return res.status(400).json({
-            success: false,
-            message: pgResult.message || 'Failed to create Cashfree checkout session',
-            raw: pgResult.raw
-        });
-    }
-    catch (err) {
-        console.error('[Dealer Route] Error creating Cashfree order:', err);
-        return res.status(500).json({
-            success: false,
-            message: err.message || 'Internal error creating Cashfree payment session'
-        });
-    }
 }));
 /**
  * POST /api/dealer/send-invoice

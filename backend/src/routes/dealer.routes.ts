@@ -6,8 +6,6 @@ import path from 'path';
 import { prisma } from '../utils/prisma';
 import { processDocumentOCR, validateDLNumber, validateAadhaarNumber } from '../utils/ocrService';
 import { sendInvoiceEmail, sendVehicleLiveEmail } from '../utils/email';
-import { addCashfreeBeneficiary } from '../services/cashfreePayout.service';
-import { createCashfreePGOrder } from '../services/cashfreePG.service';
 import { deleteWishlistRecords, readLegacyMarketplaceRecords, readMarketplaceRecords, readWishlistRecords, updateMarketplaceVehicle, reserveMarketplaceVehicle, seedMarketplaceRecords, usesMarketplaceDatabase, writeMarketplaceChanges } from '../utils/marketplaceRecords';
 import type { MarketplaceChange, MarketplaceRecord } from '../utils/marketplaceRecords';
 import { calculateDistanceKm, deliveryTerms, fullDayBikeRental } from '../utils/handover';
@@ -52,13 +50,11 @@ export interface InMemoryDealer {
   bankAccountNumber?: string;
   bankIfsc?: string;
   panNumber?: string;
-  cashfreeBeneficiaryId?: string;
   payoutDetails?: {
     accountHolderName: string;
     accountNumber: string;
     ifscCode: string;
     panNumber: string;
-    cashfreeBeneficiaryId?: string;
     account_id?: string;
   };
   createdAt: string;
@@ -141,7 +137,6 @@ export interface InMemoryBooking {
   paymentMethod?: string;
   paymentStatus?: 'PAID' | 'PENDING' | 'FAILED';
   paymentId?: string;
-  cashfreeBeneficiaryId?: string;
   vehicleSnapshot?: object;
   isHourly?: boolean;
   hoursCount?: number;
@@ -697,7 +692,7 @@ router.delete('/branches/:id', authenticateDealerUser, async (req: Request, res:
 
 /**
  * Permanently purges all data for a dealer and optionally the user account across:
- * - PostgreSQL Prisma (User, Dealer, Vehicles, IdentityDocs, Reviews, Bookings, CashfreeBeneficiary, OTP)
+ * - PostgreSQL Prisma (User, Dealer, Vehicles, IdentityDocs, Reviews, Bookings, OTP)
  * - In-Memory Stores (memoryDealers, memoryVehicles, memoryBookings)
  * - store.json on disk
  */
@@ -747,7 +742,6 @@ export const purgeDealerAndUserData = async (
   // 3. Purge from PostgreSQL Prisma
   try {
     if (allDealerIds.length > 0) {
-      await (prisma as any).cashfreeBeneficiary?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
       await (prisma as any).review?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
       await (prisma as any).booking?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
       await (prisma as any).vehicle?.deleteMany({ where: { dealerId: { in: allDealerIds } } }).catch(() => {});
@@ -772,7 +766,6 @@ export const purgeDealerAndUserData = async (
 
       const moreIds = Array.isArray(moreDealers) ? moreDealers.map((d: any) => d.id).filter(Boolean) : [];
       if (moreIds.length > 0) {
-        await (prisma as any).cashfreeBeneficiary?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
         await (prisma as any).review?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
         await (prisma as any).booking?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
         await (prisma as any).vehicle?.deleteMany({ where: { dealerId: { in: moreIds } } }).catch(() => {});
@@ -1707,32 +1700,13 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
   dealer.bankIfsc = String(ifscCode).trim().toUpperCase();
   dealer.panNumber = String(panNumber).trim().toUpperCase();
 
-  // Register dealer with Cashfree Payouts as a verified beneficiary
-  const beneId = `dealer_${dealer.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-  const cfResult = await addCashfreeBeneficiary({
-    beneId,
-    name: dealer.bankAccountHolder,
-    bankAccount: dealer.bankAccountNumber,
-    ifsc: dealer.bankIfsc,
-    email: dealer.email,
-    phone: dealer.phone,
-    address1: dealer.fullAddress || dealer.street,
-    city: dealer.city,
-    state: dealer.state,
-    pincode: dealer.pincode
-  });
-
-  if (cfResult.success && cfResult.beneId) {
-    dealer.cashfreeBeneficiaryId = cfResult.beneId;
-  }
-
+  const accountRef = `dealer_${dealer.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   dealer.payoutDetails = {
     accountHolderName: dealer.bankAccountHolder,
     accountNumber: dealer.bankAccountNumber,
     ifscCode: dealer.bankIfsc,
     panNumber: dealer.panNumber,
-    cashfreeBeneficiaryId: dealer.cashfreeBeneficiaryId || beneId,
-    account_id: dealer.cashfreeBeneficiaryId || beneId
+    account_id: accountRef
   };
   dealer.updatedAt = new Date().toISOString();
 
@@ -1755,13 +1729,9 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
 
   return res.json({
     success: true,
-    message: cfResult.success
-      ? 'Payout details saved and Cashfree Beneficiary registered successfully'
-      : 'Payout details saved successfully',
-    account_id: dealer.cashfreeBeneficiaryId || beneId,
-    beneficiary_id: dealer.cashfreeBeneficiaryId || beneId,
+    message: 'Payout details saved successfully',
+    account_id: accountRef,
     payoutDetails: dealer.payoutDetails,
-    cashfree: cfResult,
     dealer
   });
 });
@@ -1790,7 +1760,7 @@ router.get('/onboarding/payout', async (req: Request, res: Response) => {
     accountNumber: dealer.bankAccountNumber || '',
     ifscCode: dealer.bankIfsc || '',
     panNumber: dealer.panNumber || '',
-    cashfreeBeneficiaryId: dealer.cashfreeBeneficiaryId || `dealer_${(dealer?.id || '').replace(/[^a-zA-Z0-9_-]/g, '_')}`
+    account_id: `dealer_${(dealer?.id || '').replace(/[^a-zA-Z0-9_-]/g, '_')}`
   } : null);
 
   const rawAcc = payout?.accountNumber || '';
@@ -2287,53 +2257,6 @@ router.delete('/bookings/:id', authenticateDealerUser, async (req: Request, res:
 
 });
 
-
-/**
- * POST /api/dealer/payments/create-order
- * Create an official Cashfree Payment Gateway order and return payment_session_id
- */
-router.post('/payments/create-order', async (req: Request, res: Response) => {
-  try {
-    const { amount, customerName, customerPhone, customerEmail, carId, dealerId, returnUrl, appId, secretKey } = req.body;
-    const orderId = `order_ab_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-
-    const pgResult = await createCashfreePGOrder({
-      appId,
-      secretKey,
-      orderId,
-      orderAmount: Number(amount) || 1,
-      orderCurrency: 'INR',
-      customerDetails: {
-        customerId: (customerPhone || customerEmail || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_'),
-        customerPhone: customerPhone || '9876543210',
-        customerEmail: customerEmail || 'customer@afterbrakes.com',
-        customerName: customerName || 'Valued Customer'
-      },
-      returnUrl: returnUrl || `${process.env.FRONTEND_URL || 'https://afterbrakes.in'}/bookings`
-
-    });
-
-    if (pgResult.success && pgResult.paymentSessionId) {
-      return res.json({
-        success: true,
-        orderId: pgResult.orderId,
-        paymentSessionId: pgResult.paymentSessionId
-      });
-    }
-
-    return res.status(400).json({
-      success: false,
-      message: pgResult.message || 'Failed to create Cashfree checkout session',
-      raw: pgResult.raw
-    });
-  } catch (err: any) {
-    console.error('[Dealer Route] Error creating Cashfree order:', err);
-    return res.status(500).json({
-      success: false,
-      message: err.message || 'Internal error creating Cashfree payment session'
-    });
-  }
-});
 
 /**
  * POST /api/dealer/send-invoice

@@ -46,9 +46,7 @@ export interface DealerPayoutDetails {
   accountNumber: string;
   ifscCode: string;
   panNumber: string;
-  cashfreeBeneficiaryId?: string;
   account_id?: string;
-  beneficiary_id?: string;
 }
 
 export interface VehicleListing {
