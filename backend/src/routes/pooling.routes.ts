@@ -399,6 +399,142 @@ function getLocationDistanceKm(
   return { matched: false, distanceKm: Number.POSITIVE_INFINITY };
 }
 
+// GET /api/pooling/fuel-price — Resolve Indian city/state retail petrol price cleanly
+const CITY_FUEL_RATES: Array<{ city: string; price: number; lat: number; lng: number; radiusKm: number; aliases: string[] }> = [
+  { city: 'Chennai', price: 100.80, lat: 13.0827, lng: 80.2707, radiusKm: 52, aliases: ['chennai', 'potheri', 'kattangulathur', 'kattankulathur', 'guduvancheri', 'urapakkam', 'tambaram', 'chengalpattu', 'kanchipuram', 'kelambakkam', 'sholinganallur', 'omr', 'avadi', 'sriperumbudur', 'srm'] },
+  { city: 'Puducherry', price: 96.26, lat: 11.9416, lng: 79.8083, radiusKm: 28, aliases: ['puducherry', 'pondicherry', 'pondy'] },
+  { city: 'Vellore', price: 101.55, lat: 12.9165, lng: 79.1325, radiusKm: 32, aliases: ['vellore', 'katpadi'] },
+  { city: 'Coimbatore', price: 101.64, lat: 11.0168, lng: 76.9558, radiusKm: 38, aliases: ['coimbatore', 'peelamedu', 'gandhipuram'] },
+  { city: 'Madurai', price: 102.18, lat: 9.9252, lng: 78.1198, radiusKm: 32, aliases: ['madurai'] },
+  { city: 'Tiruchirappalli', price: 101.42, lat: 10.7905, lng: 78.7047, radiusKm: 32, aliases: ['trichy', 'tiruchirappalli'] },
+  { city: 'Salem', price: 101.68, lat: 11.6643, lng: 78.1460, radiusKm: 30, aliases: ['salem'] },
+  { city: 'Erode', price: 101.52, lat: 11.3410, lng: 77.7172, radiusKm: 28, aliases: ['erode'] },
+  { city: 'Tiruppur', price: 101.48, lat: 11.1085, lng: 77.3411, radiusKm: 28, aliases: ['tiruppur', 'tirupur'] },
+  { city: 'Thanjavur', price: 101.70, lat: 10.7870, lng: 79.1378, radiusKm: 28, aliases: ['thanjavur', 'kumbakonam'] },
+  { city: 'Tirunelveli', price: 102.05, lat: 8.7139, lng: 77.7567, radiusKm: 28, aliases: ['tirunelveli'] },
+  { city: 'Hosur', price: 102.35, lat: 12.7409, lng: 77.8253, radiusKm: 22, aliases: ['hosur'] },
+  { city: 'Bengaluru', price: 102.92, lat: 12.9716, lng: 77.5946, radiusKm: 48, aliases: ['bengaluru', 'bangalore', 'electronic city', 'whitefield', 'koramangala'] },
+  { city: 'Mysuru', price: 102.56, lat: 12.2958, lng: 76.6394, radiusKm: 30, aliases: ['mysuru', 'mysore'] },
+  { city: 'Mangaluru', price: 102.14, lat: 12.9141, lng: 74.8560, radiusKm: 38, aliases: ['mangaluru', 'mangalore', 'manipal', 'udupi'] },
+  { city: 'Hubballi', price: 103.10, lat: 15.3647, lng: 75.1240, radiusKm: 32, aliases: ['hubballi', 'hubli', 'dharwad', 'belagavi'] },
+  { city: 'Mumbai', price: 103.50, lat: 19.0760, lng: 72.8777, radiusKm: 52, aliases: ['mumbai', 'navi mumbai', 'thane'] },
+  { city: 'Pune', price: 104.04, lat: 18.5204, lng: 73.8567, radiusKm: 42, aliases: ['pune', 'hinjewadi', 'pimpri'] },
+  { city: 'Nagpur', price: 103.96, lat: 21.1458, lng: 79.0882, radiusKm: 34, aliases: ['nagpur'] },
+  { city: 'Nashik', price: 104.12, lat: 19.9975, lng: 73.7898, radiusKm: 32, aliases: ['nashik'] },
+  { city: 'Hyderabad', price: 107.46, lat: 17.3850, lng: 78.4867, radiusKm: 48, aliases: ['hyderabad', 'secunderabad', 'gachibowli', 'madhapur'] },
+  { city: 'Warangal', price: 107.25, lat: 17.9689, lng: 79.5941, radiusKm: 30, aliases: ['warangal'] },
+  { city: 'Visakhapatnam', price: 108.35, lat: 17.6868, lng: 83.2185, radiusKm: 36, aliases: ['visakhapatnam', 'vizag'] },
+  { city: 'Vijayawada', price: 109.10, lat: 16.5062, lng: 80.6480, radiusKm: 34, aliases: ['vijayawada', 'guntur'] },
+  { city: 'Tirupati', price: 109.40, lat: 13.6288, lng: 79.4192, radiusKm: 28, aliases: ['tirupati'] },
+  { city: 'New Delhi', price: 94.77, lat: 28.6139, lng: 77.2090, radiusKm: 28, aliases: ['new delhi', 'delhi'] },
+  { city: 'Noida', price: 94.87, lat: 28.5355, lng: 77.3910, radiusKm: 26, aliases: ['noida', 'greater noida', 'ghaziabad'] },
+  { city: 'Gurugram', price: 95.25, lat: 28.4595, lng: 77.0266, radiusKm: 26, aliases: ['gurugram', 'gurgaon', 'faridabad'] },
+  { city: 'Lucknow', price: 94.69, lat: 26.8467, lng: 80.9462, radiusKm: 34, aliases: ['lucknow'] },
+  { city: 'Kanpur', price: 94.75, lat: 26.4499, lng: 80.3319, radiusKm: 32, aliases: ['kanpur'] },
+  { city: 'Varanasi', price: 95.10, lat: 25.3176, lng: 82.9739, radiusKm: 30, aliases: ['varanasi'] },
+  { city: 'Agra', price: 94.56, lat: 27.1767, lng: 78.0081, radiusKm: 28, aliases: ['agra'] },
+  { city: 'Chandigarh', price: 94.30, lat: 30.7333, lng: 76.7794, radiusKm: 28, aliases: ['chandigarh', 'mohali', 'panchkula'] },
+  { city: 'Ludhiana', price: 97.62, lat: 30.9010, lng: 75.8573, radiusKm: 30, aliases: ['ludhiana', 'jalandhar'] },
+  { city: 'Amritsar', price: 97.80, lat: 31.6340, lng: 74.8723, radiusKm: 30, aliases: ['amritsar'] },
+  { city: 'Kolkata', price: 105.01, lat: 22.5726, lng: 88.3639, radiusKm: 42, aliases: ['kolkata', 'howrah', 'salt lake'] },
+  { city: 'Kharagpur', price: 105.20, lat: 22.3460, lng: 87.2320, radiusKm: 28, aliases: ['kharagpur'] },
+  { city: 'Ahmedabad', price: 94.65, lat: 23.0225, lng: 72.5714, radiusKm: 38, aliases: ['ahmedabad', 'gandhinagar'] },
+  { city: 'Surat', price: 94.55, lat: 21.1702, lng: 72.8311, radiusKm: 34, aliases: ['surat'] },
+  { city: 'Vadodara', price: 94.48, lat: 22.3072, lng: 73.1812, radiusKm: 30, aliases: ['vadodara', 'baroda'] },
+  { city: 'Rajkot', price: 94.42, lat: 22.3039, lng: 70.8022, radiusKm: 30, aliases: ['rajkot'] },
+  { city: 'Jaipur', price: 104.72, lat: 26.9124, lng: 75.7873, radiusKm: 36, aliases: ['jaipur'] },
+  { city: 'Jodhpur', price: 104.88, lat: 26.2389, lng: 73.0243, radiusKm: 30, aliases: ['jodhpur'] },
+  { city: 'Udaipur', price: 105.30, lat: 24.5854, lng: 73.7125, radiusKm: 28, aliases: ['udaipur', 'pilani'] },
+  { city: 'Kota', price: 104.58, lat: 25.2138, lng: 75.8648, radiusKm: 28, aliases: ['kota'] },
+  { city: 'Kochi', price: 107.48, lat: 9.9312, lng: 76.2673, radiusKm: 38, aliases: ['kochi', 'ernakulam'] },
+  { city: 'Thiruvananthapuram', price: 107.56, lat: 8.5241, lng: 76.9366, radiusKm: 34, aliases: ['thiruvananthapuram', 'trivandrum'] },
+  { city: 'Kozhikode', price: 106.45, lat: 11.2588, lng: 75.7804, radiusKm: 32, aliases: ['kozhikode', 'calicut'] },
+  { city: 'Thrissur', price: 106.82, lat: 10.5276, lng: 76.2144, radiusKm: 28, aliases: ['thrissur'] },
+  { city: 'Bhopal', price: 106.52, lat: 23.2599, lng: 77.4126, radiusKm: 34, aliases: ['bhopal'] },
+  { city: 'Indore', price: 106.48, lat: 22.7196, lng: 75.8577, radiusKm: 34, aliases: ['indore'] },
+  { city: 'Bhubaneswar', price: 101.11, lat: 20.2961, lng: 85.8245, radiusKm: 34, aliases: ['bhubaneswar', 'cuttack', 'rourkela'] },
+  { city: 'Patna', price: 105.53, lat: 25.5941, lng: 85.1376, radiusKm: 34, aliases: ['patna'] },
+  { city: 'Ranchi', price: 97.81, lat: 23.3441, lng: 85.3096, radiusKm: 32, aliases: ['ranchi', 'jamshedpur'] },
+  { city: 'Raipur', price: 100.44, lat: 21.2514, lng: 81.6296, radiusKm: 32, aliases: ['raipur', 'bhilai'] },
+  { city: 'Guwahati', price: 98.19, lat: 26.1445, lng: 91.7362, radiusKm: 34, aliases: ['guwahati'] },
+  { city: 'Dehradun', price: 93.45, lat: 30.3165, lng: 78.0322, radiusKm: 34, aliases: ['dehradun', 'roorkee'] },
+  { city: 'Goa', price: 96.56, lat: 15.4909, lng: 73.8278, radiusKm: 38, aliases: ['goa', 'panaji'] },
+];
+
+const STATE_FUEL_DEFAULT_RATES: Array<{ keys: string[]; defaultCity: string; price: number }> = [
+  { keys: ['tamil nadu', 'tn'], defaultCity: 'Tamil Nadu', price: 101.40 },
+  { keys: ['puducherry', 'pondicherry'], defaultCity: 'Puducherry', price: 96.26 },
+  { keys: ['karnataka'], defaultCity: 'Karnataka', price: 102.92 },
+  { keys: ['maharashtra'], defaultCity: 'Maharashtra', price: 103.85 },
+  { keys: ['telangana'], defaultCity: 'Telangana', price: 107.46 },
+  { keys: ['andhra pradesh'], defaultCity: 'Andhra Pradesh', price: 108.90 },
+  { keys: ['kerala'], defaultCity: 'Kerala', price: 107.20 },
+  { keys: ['delhi'], defaultCity: 'New Delhi', price: 94.77 },
+  { keys: ['uttar pradesh'], defaultCity: 'Uttar Pradesh', price: 94.82 },
+  { keys: ['haryana'], defaultCity: 'Haryana', price: 95.25 },
+  { keys: ['punjab'], defaultCity: 'Punjab', price: 97.45 },
+  { keys: ['chandigarh'], defaultCity: 'Chandigarh', price: 94.30 },
+  { keys: ['west bengal'], defaultCity: 'West Bengal', price: 105.01 },
+  { keys: ['gujarat'], defaultCity: 'Gujarat', price: 94.65 },
+  { keys: ['rajasthan'], defaultCity: 'Rajasthan', price: 104.72 },
+  { keys: ['madhya pradesh'], defaultCity: 'Madhya Pradesh', price: 106.50 },
+  { keys: ['odisha', 'orissa'], defaultCity: 'Odisha', price: 101.11 },
+  { keys: ['bihar'], defaultCity: 'Bihar', price: 105.53 },
+  { keys: ['jharkhand'], defaultCity: 'Jharkhand', price: 97.81 },
+  { keys: ['chhattisgarh'], defaultCity: 'Chhattisgarh', price: 100.44 },
+  { keys: ['assam'], defaultCity: 'Assam', price: 98.19 },
+  { keys: ['uttarakhand'], defaultCity: 'Uttarakhand', price: 93.45 },
+  { keys: ['goa'], defaultCity: 'Goa', price: 96.56 },
+];
+
+router.get('/fuel-price', (req: Request, res: Response) => {
+  const qCity = String(req.query.city || '').trim();
+  const qState = String(req.query.state || '').trim();
+  const qLoc = String(req.query.location || '').trim();
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    let best: { city: string; price: number; dist: number } | null = null;
+    for (const c of CITY_FUEL_RATES) {
+      const dist = calculateHaversineKm(lat, lng, c.lat, c.lng);
+      if (dist <= c.radiusKm && (!best || dist < best.dist)) {
+        best = { city: c.city, price: c.price, dist };
+      }
+    }
+    if (best) {
+      return res.json({ success: true, city: best.city, pricePerLitre: best.price });
+    }
+  }
+
+  const hay = `${qCity} ${qLoc}`.toLowerCase().trim();
+  if (hay) {
+    for (const c of CITY_FUEL_RATES) {
+      if (c.aliases.some(a => hay.includes(a)) || hay.includes(c.city.toLowerCase())) {
+        return res.json({ success: true, city: c.city, pricePerLitre: c.price });
+      }
+    }
+  }
+
+  const stateHay = `${qState} ${qLoc}`.toLowerCase();
+  const stateHit = STATE_FUEL_DEFAULT_RATES.find(s =>
+    s.keys.some(k => stateHay.includes(k))
+  );
+  if (stateHit) {
+    return res.json({
+      success: true,
+      city: qCity || stateHit.defaultCity,
+      pricePerLitre: stateHit.price,
+    });
+  }
+
+  return res.json({
+    success: true,
+    city: qCity || 'India Avg',
+    pricePerLitre: 101.50,
+  });
+});
+
 // GET /api/pooling/profile
 router.get('/profile', authenticateDealerUser, (req: Request, res: Response) => {
   const { userId, userEmail } = getUserContext(req);

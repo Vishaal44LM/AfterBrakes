@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import logoPreloaderInline from '../../public/logo-preloader.webp?inline';
 
 interface PreloaderProps {
   isExiting?: boolean;
@@ -23,13 +24,13 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
     document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
 
-    // Smoothly trigger the entrance zoom & fade in
-    const timer = setTimeout(() => {
+    // Smoothly trigger frame-aligned entrance zoom & fade in
+    const rafId = requestAnimationFrame(() => {
       setEntered(true);
-    }, 40);
+    });
 
     return () => {
-      clearTimeout(timer);
+      cancelAnimationFrame(rafId);
       document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
     };
@@ -66,9 +67,9 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
         }}
       >
         <img
-          src="/logo-preloader.webp"
+          src={logoPreloaderInline}
           alt="After Brakes"
-          decoding="async"
+          decoding="sync"
           loading="eager"
           fetchPriority="high"
           className="w-36 h-36 sm:w-44 sm:h-44 md:w-48 md:h-48 max-w-[50vw] max-h-[50vw] object-contain transition-all duration-700"

@@ -191,6 +191,22 @@ function renderRouteHtml(template: string, route: StaticSeoRoute): string {
     .replace('<div id="root"></div>', `<div id="root">${semanticBody}</div>`);
 }
 
+function getInlinePreloaderLogoDataUri(): string | null {
+  const logoPath = path.resolve(process.cwd(), 'public', 'logo-preloader.webp');
+  if (!fs.existsSync(logoPath)) return null;
+  const base64 = fs.readFileSync(logoPath).toString('base64');
+  return `data:image/webp;base64,${base64}`;
+}
+
+function inlineSplashLogo(html: string): string {
+  const dataUri = getInlinePreloaderLogoDataUri();
+  if (!dataUri) return html;
+  return html.replace(
+    /(<div id="startup-logo">[\s\S]*?<img\s+[^>]*?)src="\/logo-preloader\.webp"/i,
+    `$1src="${dataUri}"`
+  );
+}
+
 function seoPrerenderPlugin(): Plugin {
   let outDir = 'dist';
   return {
@@ -198,11 +214,15 @@ function seoPrerenderPlugin(): Plugin {
     configResolved(config) {
       outDir = config.build.outDir || 'dist';
     },
+    transformIndexHtml(html) {
+      return inlineSplashLogo(html);
+    },
     closeBundle() {
       const distRoot = path.resolve(process.cwd(), outDir);
       const indexFile = path.join(distRoot, 'index.html');
       if (!fs.existsSync(indexFile)) return;
-      const baseHtml = fs.readFileSync(indexFile, 'utf8');
+      const baseHtml = inlineSplashLogo(fs.readFileSync(indexFile, 'utf8'));
+      fs.writeFileSync(indexFile, baseHtml, 'utf8');
 
       for (const route of STATIC_ROUTES) {
         const targetPath = path.join(distRoot, route.outFile);

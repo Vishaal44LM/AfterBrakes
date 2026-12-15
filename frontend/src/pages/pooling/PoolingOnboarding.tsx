@@ -15,9 +15,11 @@ import {
   calculateRoadAdjustedHaversineKm,
   DEFAULT_MILEAGE_KMPL,
   estimateDrivingDistanceKm,
-  getIndianCityFuelTrend,
   readSavedMileageKmpl,
+  resolveAccurateCityFuelInfo,
+  resolveIndianCityFuelInstant,
   saveMileageKmpl,
+  type CityFuelInfo,
 } from '../../utils/fuelPricing';
 import {
   createPoolingRide,
@@ -109,10 +111,10 @@ export default function PoolingOnboarding() {
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
   const [routeDistanceKm, setRouteDistanceKm] = useState<number | null>(null);
-  const [hasCustomTripTotal, setHasCustomTripTotal] = useState(false);
+  const [fuelInfo, setFuelInfo] = useState<CityFuelInfo>(() =>
+    resolveIndianCityFuelInstant({ fromText: '' })
+  );
   const [tripTotal, setTripTotal] = useState<number>(200);
-  const [showFareModal, setShowFareModal] = useState(false);
-  const [draftTripTotal, setDraftTripTotal] = useState<string>('200');
   const [seats, setSeats] = useState<number>(2);
   const [mapPinTarget, setMapPinTarget] = useState<'from' | 'to'>('from');
   const isTwoWheeler = vehicleType === 'bike' || vehicleType === 'scooty';
@@ -120,7 +122,6 @@ export default function PoolingOnboarding() {
   const effectiveMileage = Number.isFinite(parsedMileage) && parsedMileage >= 4 && parsedMileage <= 120
     ? parsedMileage
     : DEFAULT_MILEAGE_KMPL[vehicleType];
-  const fuelTrend = getIndianCityFuelTrend(`${fromLocation} ${toLocation} ${collegeName}`, rideDate);
   const resolvedSeats = isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats));
   const pricePerSeat = Math.max(1, Math.round(tripTotal / resolvedSeats));
   const dateInputRef = useRef<HTMLInputElement>(null);
@@ -129,15 +130,15 @@ export default function PoolingOnboarding() {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const applyCalculatedCost = (distKm: number) => {
-      setRouteDistanceKm(distKm);
-      if (!hasCustomTripTotal) {
-        const autoCost = calculateOneWayFuelCostInr(distKm, effectiveMileage, fuelTrend.pricePerLitre);
-        setTripTotal(autoCost);
+    const applyCalculatedCost = (distKm: number | null, cityData: CityFuelInfo) => {
+      setFuelInfo(cityData);
+      if (distKm !== null) {
+        setRouteDistanceKm(distKm);
+        setTripTotal(calculateOneWayFuelCostInr(distKm, effectiveMileage, cityData.pricePerLitre));
       }
     };
 
-    const resolveAndCompute = async () => {
+    const resolveRouteAndFuel = async () => {
       let f = fromArea;
       let t = toArea;
       if (!f && fromLocation.trim().length >= 3) {
@@ -158,30 +159,53 @@ export default function PoolingOnboarding() {
         if (!controller.signal.aborted && list[0]) t = list[0];
       }
 
-      if (controller.signal.aborted || !f || !t) {
+      if (controller.signal.aborted) return;
+
+      const activeCoords = f ? { lat: f.lat, lng: f.lng } : t ? { lat: t.lat, lng: t.lng } : undefined;
+      const instantFuel = resolveIndianCityFuelInstant({
+        fromText: fromLocation,
+        toText: toLocation,
+        coords: activeCoords,
+      });
+
+      const instantDist = f && t
+        ? calculateRoadAdjustedHaversineKm(f.lat, f.lng, t.lat, t.lng)
+        : null;
+
+      applyCalculatedCost(instantDist, instantFuel);
+      if (!f || !t) {
         if (!fromLocation.trim() || !toLocation.trim()) setRouteDistanceKm(null);
-        return;
       }
 
-      const instantKm = calculateRoadAdjustedHaversineKm(f.lat, f.lng, t.lat, t.lng);
-      applyCalculatedCost(instantKm);
+      const [resolvedFuel, roadKm] = await Promise.all([
+        resolveAccurateCityFuelInfo({
+          fromText: fromLocation,
+          toText: toLocation,
+          coords: activeCoords,
+          signal: controller.signal,
+        }),
+        f && t ? estimateDrivingDistanceKm(f, t, controller.signal) : Promise.resolve(null),
+      ]);
 
-      const roadKm = await estimateDrivingDistanceKm(f, t, controller.signal);
       if (!controller.signal.aborted) {
-        applyCalculatedCost(roadKm);
+        applyCalculatedCost(roadKm ?? instantDist, resolvedFuel);
       }
     };
 
+    // Always resolve city immediately when typing or pinning even before both endpoints are set
+    const instantCity = resolveIndianCityFuelInstant({
+      fromText: fromLocation,
+      toText: toLocation,
+      coords: fromArea ? { lat: fromArea.lat, lng: fromArea.lng } : toArea ? { lat: toArea.lat, lng: toArea.lng } : undefined,
+    });
+    setFuelInfo(instantCity);
+
     if (fromArea && toArea) {
-      const instantKm = calculateRoadAdjustedHaversineKm(fromArea.lat, fromArea.lng, toArea.lat, toArea.lng);
-      applyCalculatedCost(instantKm);
-      void estimateDrivingDistanceKm(fromArea, toArea, controller.signal).then((roadKm) => {
-        if (!controller.signal.aborted) applyCalculatedCost(roadKm);
-      });
-    } else if (fromLocation.trim().length >= 3 && toLocation.trim().length >= 3) {
+      void resolveRouteAndFuel();
+    } else if (fromLocation.trim().length >= 3 || toLocation.trim().length >= 3) {
       timer = setTimeout(() => {
-        void resolveAndCompute();
-      }, 450);
+        void resolveRouteAndFuel();
+      }, 350);
     } else {
       setRouteDistanceKm(null);
     }
@@ -190,7 +214,7 @@ export default function PoolingOnboarding() {
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [fromArea, toArea, fromLocation, toLocation, effectiveMileage, fuelTrend.pricePerLitre, hasCustomTripTotal]);
+  }, [fromArea, toArea, fromLocation, toLocation, effectiveMileage]);
 
   // Slide to create ride state (Pointer capture + GPU translate3d)
   const sliderTrackRef = useRef<HTMLDivElement>(null);
@@ -488,20 +512,6 @@ export default function PoolingOnboarding() {
     setToLocation(tempLoc);
     setToArea(tempArea);
     setActiveField(null);
-  };
-
-  const openFareModal = () => {
-    setDraftTripTotal(String(Math.min(1000, tripTotal)));
-    setShowFareModal(true);
-  };
-
-  const handleSaveFareModal = () => {
-    const parsedTotal = parseInt(draftTripTotal, 10);
-    if (Number.isFinite(parsedTotal) && parsedTotal > 0) {
-      setHasCustomTripTotal(true);
-      setTripTotal(Math.min(1000, parsedTotal));
-    }
-    setShowFareModal(false);
   };
 
   const handleSeatsChange = (nextSeats: number) => {
@@ -1043,7 +1053,6 @@ export default function PoolingOnboarding() {
                         const next: 'car' | 'bike' | 'scooty' =
                           val === 'scooty' ? 'scooty' : val === 'bike' ? 'bike' : 'car';
                         setVehicleType(next);
-                        setHasCustomTripTotal(false);
                         setMileageInput(String(readSavedMileageKmpl(next)));
                         if (next === 'bike' || next === 'scooty') {
                           setSeats(1);
@@ -1089,7 +1098,6 @@ export default function PoolingOnboarding() {
                     onChange={(e) => {
                       const raw = e.target.value;
                       setMileageInput(raw);
-                      setHasCustomTripTotal(false);
                       const val = parseFloat(raw);
                       if (Number.isFinite(val) && val >= 5 && val <= 120) {
                         saveMileageKmpl(vehicleType, val);
@@ -1323,12 +1331,8 @@ export default function PoolingOnboarding() {
               heightClass="h-44"
             />
 
-            {/* Card 2: Per seat & Trip total */}
-            <button
-              type="button"
-              onClick={openFareModal}
-              className="w-full text-left bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3 cursor-pointer hover:border-gray-700 transition-colors"
-            >
+            {/* Card 2: Automated Per seat & Fuel cost */}
+            <div className="w-full text-left bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
               <div className="grid grid-cols-2 items-center gap-3">
                 <div>
                   <span className="text-[11px] font-medium text-gray-400 block">Per seat</span>
@@ -1337,14 +1341,11 @@ export default function PoolingOnboarding() {
                   </span>
                 </div>
 
-                <div className="border-l border-gray-800 pl-4 flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-medium text-gray-400 block">Fuel cost</span>
-                    <span className="text-2xl font-extrabold text-white tracking-tight mt-0.5 block">
-                      ₹{tripTotal.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                  <span className="text-gray-400 text-sm">›</span>
+                <div className="border-l border-gray-800 pl-4">
+                  <span className="text-[11px] font-medium text-gray-400 block">Fuel cost</span>
+                  <span className="text-2xl font-extrabold text-white tracking-tight mt-0.5 block">
+                    ₹{tripTotal.toLocaleString('en-IN')}
+                  </span>
                 </div>
               </div>
 
@@ -1358,24 +1359,14 @@ export default function PoolingOnboarding() {
                   {' '}&bull;{' '}
                   {effectiveMileage} km/l
                   {' '}&bull;{' '}
-                  {fuelTrend.city} ₹{fuelTrend.pricePerLitre.toFixed(2)}/L
-                </span>
-                <span className="text-[10px] font-semibold text-gray-400 shrink-0">
-                  {fuelTrend.trendDirection === 'flat'
-                    ? 'Daily trend: Steady'
-                    : `Daily ${fuelTrend.trendDelta > 0 ? '+' : '-'}₹${Math.abs(fuelTrend.trendDelta).toFixed(2)}/L`}
+                  {fuelInfo.city} ₹{fuelInfo.pricePerLitre.toFixed(2)}/L
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-gray-400">
-                  Split equally &bull; {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'}
-                </span>
-                <span className="font-bold text-[#60A5FA] uppercase tracking-wider">
-                  {hasCustomTripTotal ? 'Custom • Edit' : 'Auto • Edit'}
-                </span>
+              <div className="text-[11px] text-gray-400">
+                Split equally &bull; {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'}
               </div>
-            </button>
+            </div>
 
             {/* Card 3: Total seats (1 only for Bike/Scooty, 1 up to 6 for Car) */}
             <div className="space-y-2">
@@ -1465,80 +1456,6 @@ export default function PoolingOnboarding() {
           </div>
         )}
       </div>
-
-      {/* Minimal Fare Edit Modal Popup (Both Per Seat & Trip Total) */}
-      {showFareModal && (
-        <div
-          className="fixed inset-0 z-[9999] bg-black/75 flex items-center justify-center p-5"
-          onClick={() => setShowFareModal(false)}
-        >
-          <div
-            className="w-full max-w-xs bg-[#141418] border border-gray-800 rounded-3xl p-5 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div>
-              <h3 className="text-base font-bold text-white">Edit Fuel Cost</h3>
-              <p className="text-[11px] text-gray-400 mt-0.5">
-                Total fuel cost divided equally across {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'} (non-profit split only)
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                    Fuel cost (₹)
-                  </label>
-                  <span className="text-[10px] font-semibold text-gray-400">Max ₹1,000</span>
-                </div>
-                <input
-                  type="number"
-                  min="1"
-                  max="1000"
-                  autoFocus
-                  inputMode="numeric"
-                  value={draftTripTotal}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    if (!raw) {
-                      setDraftTripTotal('');
-                      return;
-                    }
-                    const num = parseInt(raw, 10);
-                    if (!Number.isFinite(num)) return;
-                    setDraftTripTotal(num > 1000 ? '1000' : String(Math.max(0, num)));
-                  }}
-                  className="w-full bg-[#1C1C22] border border-gray-700 focus:border-[#2B5CE0] rounded-xl px-3 py-2.5 text-lg font-bold text-white font-mono focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-between bg-[#1A1A20] border border-gray-800 rounded-xl px-3.5 py-2.5 text-xs">
-                <span className="text-gray-400 font-medium">Per seat cost</span>
-                <span className="text-sm font-extrabold text-white">
-                  ₹{Math.max(1, Math.round((Math.min(1000, Math.max(1, parseInt(draftTripTotal, 10) || 0))) / resolvedSeats)).toLocaleString('en-IN')} / seat
-                </span>
-              </div>
-            </div>
-
-            <div className="flex gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowFareModal(false)}
-                className="flex-1 py-2.5 rounded-xl bg-[#222228] hover:bg-[#2C2C34] text-xs font-semibold text-gray-300 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveFareModal}
-                className="flex-1 py-2.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-xs font-bold text-white transition-colors"
-              >
-                Save
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Bottom Next/Save Action Bar for Step 1 */}
       {step === 1 && (

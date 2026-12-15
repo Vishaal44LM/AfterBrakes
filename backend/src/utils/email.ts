@@ -68,7 +68,7 @@ export const sendOTP = async (email: string, otp: string) => {
         This code will expire in <strong style="color: #ffffff;">10 minutes</strong>. For your security, never share this code with anyone.
       </p>
       <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes • Self-Drive Rentals &amp; Marketplace
+        After Brakes - Self Drive Rentals and Student Pooling
       </div>
     </div>
   `;
@@ -201,7 +201,7 @@ export const sendVehicleLiveEmail = async (params: {
         </p>
       </div>
       <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes • Self-Drive Rentals &amp; Marketplace
+        After Brakes - Self Drive Rentals and Student Pooling
       </div>
     </div>
   `;
@@ -361,7 +361,7 @@ export const sendInvoiceEmail = async (params: {
       </div>
 
       <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes Car &amp; Bike Rentals and Student Pooling Marketplace App
+        After Brakes - Self Drive Rentals and Student Pooling
       </div>
     </div>
   `;

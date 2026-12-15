@@ -73,7 +73,7 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
         This code will expire in <strong style="color: #ffffff;">10 minutes</strong>. For your security, never share this code with anyone.
       </p>
       <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes • Self-Drive Rentals &amp; Marketplace
+        After Brakes - Self Drive Rentals and Student Pooling
       </div>
     </div>
   `;
@@ -200,7 +200,7 @@ const sendVehicleLiveEmail = (params) => __awaiter(void 0, void 0, void 0, funct
         </p>
       </div>
       <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes • Self-Drive Rentals &amp; Marketplace
+        After Brakes - Self Drive Rentals and Student Pooling
       </div>
     </div>
   `;
@@ -349,7 +349,7 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
       </div>
 
       <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes Car &amp; Bike Rentals Marketplace App
+        After Brakes - Self Drive Rentals and Student Pooling
       </div>
     </div>
   `;
