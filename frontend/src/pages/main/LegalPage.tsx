@@ -15,212 +15,207 @@ interface Section {
 const PRIVACY_SECTIONS: Section[] = [
   {
     title: 'Information We Collect',
-    content: `We collect information you provide directly to us when you register, book a vehicle (Car, Motorcycle, or Scooter), or partner with us as a host. This includes your full legal name, phone number, email address, physical delivery and pickup addresses, and device identifiers. To ensure community safety and fulfill regulatory requirements for motor vehicle rentals, we also collect Government identification proofs (Driving Licence and Aadhaar documents) for KYC verification.`,
+    content: `We collect information you provide directly to us when you register, book a self-drive rental (Car, Motorcycle, or Scooter), use Student Pooling (Car, Bike, or Scooty), or partner with us as a host. This includes your full legal name, phone number, email address, physical delivery and pickup addresses, route coordinates, and device/session identifiers. To maintain community safety and fulfill Indian motor vehicle regulations, we also collect Government identification proofs (Driving Licence front & back and Aadhaar documents) for KYC verification.`,
   },
   {
-    title: 'KYC & Government ID Verification Data',
-    content: `Under applicable Indian transport regulations, renting a motor vehicle requires mandatory verification of driver qualifications. We collect and verify your Driving Licence to ensure category compliance (LMV for cars; MCWG/MCWOG for motorcycles and scooters). Aadhaar card documents and numbers are securely processed strictly for identity confirmation and fraud prevention at vehicle handover, in full compliance with UIDAI guidelines. We do not use identity documents for marketing or profiling.`,
+    title: 'KYC, Original Document & OCR Verification Data',
+    content: `Under applicable Indian transport laws, renting or hosting a motor vehicle requires mandatory verification of valid driver qualifications. We collect and verify original colour photographs of your Driving Licence (both front and back sides where required) to confirm category compliance (LMV for cars; MCWG/MCWOG for motorcycles and scooters). Black-and-white photocopies (xerox), blurry captures, or tampered scans are automatically rejected by client-side document checks. Aadhaar documents are processed strictly for identity confirmation and fraud prevention at handover in accordance with UIDAI guidelines, and never used for advertising or profiling.`,
   },
   {
-    title: 'Location Data & Doorstep Delivery Tracking',
-    content: `After Brakes uses real-time device location to display nearby dealer hubs, filter vehicles by proximity, calculate accurate doorstep delivery and return pickup routes, and determine transparent distance-based delivery fees. Location sharing is requested when you search or request doorstep delivery. For host vehicles equipped with GPS telematics, location data is monitored solely for delivery coordination, state border geofencing, and theft/emergency recovery.`,
+    title: 'Location Data, Explore Radius & Doorstep Tracking',
+    content: `After Brakes uses device location and selected map pins to display nearby dealer hubs, match Student Pooling rides within pickup and drop radius limits, compute accurate doorstep delivery and return pickup routes, and calculate distance-based delivery or fuel-split estimates. Location permission is requested only when searching or pinning pickup/drop points. Where host vehicles are equipped with GPS telematics, location data is used strictly for delivery coordination, permit geofencing, and emergency/theft recovery.`,
   },
   {
     title: 'How We Use Your Information',
-    content: `Your information is utilized to: (a) facilitate vehicle discovery, reservation, and booking confirmation for cars and bikes; (b) coordinate doorstep vehicle handover and return inspections with dealer partners; (c) communicate booking status, digital invoices, and KYC approval updates via email and platform messaging; (d) manage security deposit verifications; (e) resolve traffic violations or toll charges incurred during rentals; and (f) comply with statutory legal and law enforcement obligations.`,
+    content: `Your information is used to: (a) facilitate discovery, booking confirmation, and cancellation updates for self-drive rentals and student pool seats; (b) coordinate doorstep handovers, mutual inspections, and on-route pool pickups; (c) generate and email digital PDF booking invoices and transactional OTP/status alerts; (d) process UPI/online payments and track refundable security deposits; (e) reconcile traffic e-challans or FASTag tolls incurred during rentals; and (f) satisfy statutory obligations under Indian law.`,
   },
   {
-    title: 'Data Sharing with Dealers & Partners',
-    content: `When your booking is confirmed, relevant trip details (your name, verified contact number, delivery location, and booking reference) are shared exclusively with the assigned dealer host to execute vehicle delivery and pre-trip handover. Hosts are legally bound not to misuse customer data or initiate off-platform solicitation. We never sell your personal information to third-party advertisers.`,
+    title: 'Data Sharing with Dealers, Poolers & In-App Chat',
+    content: `When a rental booking is confirmed, your trip details (name, verified phone number, delivery/pickup location, and booking reference) are shared exclusively with the assigned dealer host for handover coordination. For Student Pooling, in-app chat is restricted solely to users sharing a confirmed seat booking on that ride, and your contact details are never sold to third-party marketers or data brokers.`,
   },
   {
     title: 'Data Retention & Account Deletion',
-    content: `We retain your profile and KYC data as long as your account remains active or as needed to provide platform services. You may request account closure and deletion of your personal records by contacting support at afterbrakes@gmail.com, provided there are no active bookings, pending traffic challans, or unresolved damage claims. Invoices and transaction receipts are archived for statutory periods mandated under Indian tax laws.`,
+    content: `We retain your profile, verified KYC proofs, and booking records while your account stays active or as required to operate platform services. You may request account closure and erasure of personal data at any time by writing to afterbrakes@gmail.com, subject to clearing active bookings, pending traffic challans, or unresolved damage claims. Statutory tax invoices and payment logs are archived for periods mandated under Indian financial and tax laws.`,
   },
   {
-    title: 'Cookies & Platform Storage',
-    content: `We use essential cookies and browser storage to maintain secure authentication sessions, remember your vehicle preferences (Cars/Bikes, hourly/daily filters), and retain cookie consent choices. You can manage cookies via your browser settings, though disabling essential cookies may impact app functionality.`,
+    title: 'Cookies, Caching & App Storage',
+    content: `We use essential cookies and browser local storage to maintain secure authentication sessions, keep explore mode preferences (Rentals vs. Student Pooling), cache active bookings for fast pull-to-refresh updates, and remember your cookie consent selection. Disabling essential browser storage may limit sign-in or booking functionality.`,
   },
   {
-    title: 'Data Security & Grievance Redressal',
-    content: `We enforce industry-standard security safeguards including TLS/HTTPS data-in-transit encryption, JWT authentication, and restricted database access controls. For privacy inquiries or grievances under the Information Technology Act, 2000 and Digital Personal Data Protection rules, contact our Grievance Officer at afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
+    title: 'Data Security & DPDP Grievance Redressal',
+    content: `We enforce TLS/HTTPS transport encryption, signed JWT authentication, role-isolated API controls, and restricted administrative document access. In accordance with the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023 (DPDP Act) and applicable Rules, you may exercise access, correction, or deletion rights or submit privacy grievances to our Grievance Officer at afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
   },
 ];
 
 const TERMS_SECTIONS: Section[] = [
   {
     title: 'Acceptance of Terms & Platform Scope',
-    content: `By accessing or using the After Brakes marketplace platform ("Service"), you agree to be bound by these Terms and Conditions. After Brakes is an online self-drive vehicle rental marketplace connecting customers directly with verified host dealers offering multi-category rentals including Cars, Motorcycles (Bikes), and Scooters/Scooties. These terms apply to all visitors, registered renters, and dealer partners.`,
+    content: `By accessing or using After Brakes ("Service"), you agree to these Terms and Conditions. After Brakes is a technology marketplace connecting users directly with verified rental dealers offering Cars, Motorcycles (Bikes), and Scooters/Scooties, alongside non-commercial peer-to-peer Student Pooling. These Terms apply to all visitors, customers, poolers, and dealer partners.`,
   },
   {
-    title: 'Eligibility & Driving Licence Requirements (Cars & Bikes)',
-    content: `Renters must be at least 18 years of age (21 years for premium cars or high-capacity motorcycles) and hold a valid, active Indian Driving Licence appropriate for the booked category: Light Motor Vehicle (LMV) licence for cars; Motorcycle with Gear (MCWG) licence for geared motorcycles; and Motorcycle without Gear (MCWOG) or MCWG licence for scooters/scooties. Learner's Licences (LLR) and expired licences are strictly rejected. Original physical licences and Aadhaar proofs must be presented at vehicle handover.`,
+    title: 'Eligibility & Original Driving Licence Requirements',
+    content: `Renters must be at least 18 years of age (21 years for select cars or higher-capacity motorcycles) and hold a valid, active Indian Driving Licence covering the booked class: Light Motor Vehicle (LMV) for cars; Motorcycle with Gear (MCWG) for geared motorcycles; and MCWOG or MCWG for scooters/scooties. Learner's Licences (LLR), expired licences, and photocopies are strictly invalid. Original physical licences and Aadhaar proof must be presented at vehicle handover.`,
   },
   {
     title: 'Mandatory Helmet & Two-Wheeler Safety Gear Policy',
-    content: `In strict compliance with Section 129 of the Motor Vehicles Act, wearing an ISI or DOT-certified protective helmet is mandatory for BOTH the rider and pillion passenger at all times when operating any rented Motorcycle or Scooter. Failure to wear a helmet is a punishable offence under Indian law. Hosts provide compliant helmets upon request. Renters are strictly prohibited from operating two-wheelers without approved helmets. Pillion capacity is strictly limited to one person; tripling, overloading, stunt riding, and racing are strictly prohibited and result in immediate rental termination and deposit forfeiture.`,
+    content: `Under Section 129 of the Motor Vehicles Act, 1988 (as amended), wearing a BIS/ISI-certified protective helmet fastened securely is mandatory for BOTH rider and pillion passenger at all times on any Motorcycle or Scooter. Dealers provide compliant helmets upon request. Pillion capacity is strictly limited to 1 passenger; tripling, stunt riding, street racing, or operating without a helmet is illegal and results in immediate booking termination and full deposit forfeiture.`,
   },
   {
-    title: 'After Brakes Vehicle Booking Framework & Policy',
-    content: `After Brakes connects renters with local verified dealer hosts with a streamlined direct booking process:
-• Exclusive Fleet Reservation: Upon booking confirmation, the host dealer immediately locks and sets aside the vehicle exclusively for your itinerary, removing it from marketplace availability.
-• Renter Commitment: Because fleet partners commit resources and hold vehicles exclusively for your dates and time slots, confirmed bookings are final, reserved with strict customer commitment, and not subject to cancellation, dropouts, or early return credits.
-• Direct Payment at Handover: Rental charges and security deposit are settled directly with the host at vehicle handover / pickup.
-• In-Person Inspection Protocol: At pickup or doorstep delivery, renters must present their original physical Driving Licence and Government ID (Aadhaar). Both parties conduct a mutual inspection recording odometer, fuel/battery level, and exterior condition before vehicle keys are handed over.`,
+    title: 'Vehicle Booking Lifecycle, Cancellations & Handover',
+    content: `After Brakes provides transparent booking management with real-time status tracking (Active, In Progress, Completed, and Cancelled):
+• Reservation & Fleet Hold: Confirming a rental reserves the dealer's vehicle exclusively for your selected dates and timings.
+• Cancellations: If plans change prior to handover, renters may cancel eligible bookings directly from the Bookings page; cancelled bookings are recorded visibly for both customer and dealer without phantom active holds.
+• Pre-Trip Joint Inspection: At pickup or doorstep delivery, renter and dealer must verify original KYC proofs (DL & Aadhaar) and record odometer reading, fuel/battery percentage, and exterior condition before key release.`,
   },
   {
-    title: 'Refundable Security Deposit & Payment Terms',
-    content: `A refundable security deposit is maintained for every vehicle rental, displayed separately on its own field below the rental total and never bundled into the rental amount. 
-• The security deposit is held in fiduciary trust during your rental period.
-• The deposit is 100% refunded in full upon safe return of the vehicle, subject to a mutual post-trip inspection verifying absence of new damages, matching fuel/battery charge levels with handover records, and settlement of any traffic e-challans or late return charges.`,
+    title: 'Payments, Digital Invoices & Refundable Security Deposit',
+    content: `Rental charges are displayed transparently alongside any applicable refundable security deposit listed separately from rental tariff:
+• Payment Options: Renters can pay rental amounts directly via supported UPI/online payment flows or directly with the host dealer at handover as listed on the booking. Digital PDF invoices can be emailed directly from Bookings.
+• Deposit Custody & Refund: Security deposits are held strictly in fiduciary trust and refunded 100% upon safe vehicle return, subject only to mutual post-trip verification covering physical damage, fuel/charge deficits, late-return excess hours, or documented traffic e-challans.`,
   },
   {
-    title: 'Host Non-Fulfillment & Replacement Guarantee',
-    content: `In the rare event that a host dealer is unable to fulfill a confirmed reservation due to an unforeseen pre-trip mechanical breakdown or verified fleet unavailability, After Brakes will either coordinate an equivalent or upgraded vehicle at zero additional cost or release the booking reservation immediately so you can select another vehicle.`,
+    title: 'Host Non-Fulfillment & Replacement Support',
+    content: `If a dealer host cannot fulfill a confirmed reservation due to unforeseen mechanical failure or verified fleet unavailability prior to pickup, After Brakes will assist in arranging an equivalent/upgraded alternative vehicle or releasing the booking immediately so you can rebook cleanly.`,
   },
   {
-    title: 'Doorstep Delivery, Pickup & Pre-Trip Joint Inspection',
-    content: `When doorstep delivery is selected, the host delivers the vehicle to your specified address at the scheduled time. Renter and host must conduct a mutual pre-trip inspection recording: (a) odometer reading; (b) fuel level or EV battery percentage; and (c) any existing exterior scratches, dents, or mechanical defects via walkaround photos or video. The vehicle must be returned in the same condition.`,
+    title: 'Doorstep Delivery, Pickup & Mutual Inspection',
+    content: `Where doorstep delivery is offered and selected, the dealer delivers and collects the vehicle at your pinned delivery/return addresses at scheduled times. Both parties must document pre-trip and return condition via walkaround photos/video; vehicles must be returned in matching roadworthy condition.`,
   },
   {
     title: 'Fuel Policy & Electric Vehicle (EV) Charging',
-    content: `For Internal Combustion Engine (ICE) vehicles (petrol/diesel cars and bikes), a "same-to-same" fuel policy applies. The vehicle must be returned with the same fuel gauge level as documented at handover. Any fuel deficit is charged to the renter at prevailing fuel rates plus a refueling convenience fee. For Electric Vehicles (EV cars and scooties), vehicles must be returned with at least 20% battery charge (or matching handover percentage). Renters bear all public charging costs during the rental.`,
+    content: `Internal Combustion Engine (ICE) cars, bikes, and scooties follow a "same-to-same" fuel policy matching the handover fuel gauge. Any shortfall is settled at prevailing local fuel rates. Electric Vehicles (EVs) must be returned with at least 20% state of charge (or matching handover level), with public charging borne by the renter.`,
   },
   {
     title: 'Traffic Rules, e-Challans, Speed Limits & FASTag',
-    content: `Renters must strictly obey Indian road rules, traffic signals, and statutory speed limits (maximum 80-100 km/h for cars; 60-70 km/h for two-wheelers, or lower as posted). The renter is 100% legally and financially liable for all traffic violations, speeding camera tickets, red-light jumps, no-helmet fines, and parking penalties incurred between delivery and return times. Highway FASTag toll charges are tracked and reconciled upon vehicle return.`,
+    content: `Renters must obey Indian road rules, traffic signals, and posted speed limits (typically 80-100 km/h for cars and 60-70 km/h for two-wheelers unless lower limits apply). The renter bears 100% legal and financial liability for all traffic violations, red-light/speed camera fines, no-helmet challans, parking penalties, and highway FASTag toll charges incurred during the rental window.`,
   },
   {
-    title: 'Late Return, Grace Period & Excess Hour Tariffs',
-    content: `Vehicles must be returned on or before the scheduled return time. A grace period of 30 minutes is permitted. Extensions must be requested in advance through the app or host. Unauthorized late returns beyond the grace period incur standard hourly rental rates plus late return penalty surcharges to compensate for scheduling disruption.`,
-  },
-  {
-    title: 'Vehicle Maintenance, Punctures & Breakdown Assistance',
-    content: `Hosts ensure vehicles are roadworthy and serviced prior to delivery. Tire punctures occurring during the rental period are the operational responsibility of the renter. In the event of an unexpected mechanical breakdown or accident, the renter must immediately notify the host and After Brakes customer support and must not abandon the vehicle. Driving or riding under the influence of alcohol, drugs, or intoxicating substances is strictly prohibited and immediately voids all insurance coverages.`,
+    title: 'Late Return, Grace Period & Breakdown Protocol',
+    content: `A 30-minute grace period applies after scheduled return time. Unapproved extensions or late returns incur standard hourly excess tariffs plus scheduling-impact surcharges. Tire punctures occurring during the rental are managed by the renter. In case of breakdown or accident, immediately alert the dealer and After Brakes support without abandoning the vehicle. Driving under the influence of alcohol or intoxicants is zero-tolerance and voids all insurance coverage.`,
   },
   {
     title: 'Limitation of Liability & Insurance Disclaimer',
-    content: `After Brakes operates solely as a technology platform connecting renters with independent dealer hosts and does not own the listed fleet. Vehicles are covered under the host's third-party / commercial insurance policies. To the maximum extent permitted by law, After Brakes is not liable for personal injuries, accidents, third-party liabilities, or loss of personal belongings. Renter liability is governed by applicable vehicle insurance terms and conditions.`,
+    content: `After Brakes operates solely as a technology facilitator connecting renters with independent dealer partners and does not own listed vehicles. Rental vehicles carry the host's valid third-party / commercial motor insurance. To the fullest extent permitted by law, After Brakes is not liable for indirect losses, personal injuries, accidents, or unattended personal belongings.`,
   },
   {
-    title: 'Customer Support & Legal Inquiries',
-    content: `For booking coordination, roadside assistance guidance, or general inquiries, contact After Brakes official support at afterbrakes@gmail.com. Registered Office: 512, A block SIS SAFAA, Guduvanchery, 603202, Tamil Nadu, India.`,
+    title: 'Customer Support & Registered Office',
+    content: `For booking support, invoice assistance, or legal notices, contact After Brakes at afterbrakes@gmail.com. Registered Office: 512, A block SIS SAFAA, Guduvanchery, Chennai - 603202, Tamil Nadu, India.`,
   },
   {
     title: 'Governing Law & Dispute Resolution',
-    content: `These Terms are governed by and construed in accordance with the substantive laws of India. Any legal dispute, controversy, or claim arising out of or related to these Terms or vehicle rentals on After Brakes shall be subject to the exclusive jurisdiction of the competent courts in Chennai, Tamil Nadu.`,
+    content: `These Terms are governed by the laws of India. Any dispute arising out of or relating to After Brakes rentals or platform services shall fall under the exclusive jurisdiction of competent courts in Chennai, Tamil Nadu, India.`,
   },
 ];
 
 const DEALER_PRIVACY_SECTIONS: Section[] = [
   {
     title: 'Information We Collect from Dealers & Hosts',
-    content: `We collect information necessary to onboard and verify your host profile and list and manage your fleet. This includes your business/dealership legal name, contact details, email address, physical hub/shop address, shop facade photos, and vehicle compliance documents (Registration Certificates [RC], commercial insurance, and PUC certificates).`,
+    content: `We collect business and operator details required to verify your dealership and publish your fleet listings, including legal owner/host name, business name, phone number, email address, shop physical address and facade photo, dealer shop timings, UPI/settlement details, and fleet compliance documents (Vehicle Registration Certificates [RC], commercial insurance, and PUC certificates).`,
   },
   {
-    title: 'KYC, Identity & Commercial Verification Data',
-    content: `Under applicable Indian transport regulations, dealer partners must provide valid Government-issued identity proofs (PAN card and Aadhaar documentation of the registered proprietor or authorized corporate signatory) alongside commercial vehicle permits. This information is verified strictly to validate host legitimacy, prevent fraudulent vehicle listings, and safeguard platform transactions.`,
+    title: 'Dealer KYC & Front/Back Driving Licence Verification',
+    content: `To prevent fraudulent listings and comply with Indian transport regulations, host partners submit clear, original colour photographs of their Driving Licence (both Front and Back sides) and Government Aadhaar identification alongside valid vehicle RC and commercial documentation. Photocopies (xerox) are rejected during verification. Identity documents are inspected exclusively for onboarding approval and compliance oversight and are never sold or shared for marketing.`,
   },
   {
-    title: 'Shop Location & Hub Geospatial Coordinates',
-    content: `We collect and store your verified shop GPS coordinates to display your hub on the customer exploration map, calculate precise doorstep delivery and return pickup distances, compute automated delivery charges, and direct renters to your physical hub for in-person vehicle handovers.`,
+    title: 'Shop Coordinates, Share Links & Customer Discovery',
+    content: `Your verified shop GPS coordinates power customer map search, proximity sorting, doorstep delivery distance calculations, and direct Google Maps directions. When you share your Dealer Shop link or QR code, prospective renters can view your dealership profile and currently available fleet listings directly.`,
   },
   {
     title: 'How We Use Dealer Information',
-    content: `Dealer information is utilized to: (a) publish and manage your Car, Motorcycle, and Scooter listings; (b) route confirmed reservations and delivery itineraries to your Dealer Dashboard; (c) send real-time alerts for new bookings and return inspections; and (d) arbitrate damage claims, traffic challan reconciliations, or customer disputes.`,
+    content: `Dealer information is used to: (a) verify partner identity and approve vehicle listings; (b) display real-time Car, Motorcycle, and Scooter availability; (c) route Active, In Progress, Completed, and Cancelled bookings inside your Fleet Bookings dashboard; (d) send booking notifications and digital tax invoices; and (e) assist with damage, challan, or deposit dispute resolution.`,
   },
   {
     title: 'Data Retention & Partner Security',
-    content: `Your profile and fleet listings remain active as long as your dealership maintains an active host account. We employ TLS/HTTPS transport-layer encryption and restricted role-based administrative access to protect all host information. Host records are never shared with unauthorized third parties or sold to marketing entities.`,
+    content: `Your dealership profile, compliance files, and booking logs remain stored while your host account is active and as needed for statutory audit or tax compliance. All data is protected with TLS encryption, JWT session verification, and role-gated administrative controls under the IT Act, 2000 and DPDP Act, 2023.`,
   },
   {
-    title: 'Cookies, Session & Local Storage',
-    content: `We use secure authentication tokens, essential cookies, and local browser storage to keep you logged in to your Dealer Dashboard, retain fleet filtering selections, and cache preferences for fast, responsive navigation.`,
+    title: 'Cookies & Dashboard Storage',
+    content: `Essential cookies and browser storage maintain your authenticated Fleet Manager session, booking status filters (All / Active / In Progress / Completed / Cancelled), and local cache preferences for responsive performance.`,
   },
   {
-    title: 'Grievance Redressal & Host Inquiries',
-    content: `For any inquiries regarding host onboarding, fleet verification, or privacy rights, dealers can reach our Grievance Department at afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
+    title: 'Grievance Redressal & Partner Support',
+    content: `Dealers may contact our Partner Verification & Grievance Team at afterbrakes@gmail.com (512, A block SIS SAFAA, Guduvanchery, Chennai - 603202, Tamil Nadu, India).`,
   },
 ];
 
 const DEALER_TERMS_EXTRA: Section[] = [
   {
-    title: 'Fleet Standards for Cars, Bikes & Scooters',
-    content: `All vehicles listed on After Brakes must possess valid Registration Certificates (RC), active comprehensive insurance, valid Pollution Under Control (PUC) certificates, and road fitness. Two-wheelers must have fully operational headlamps, brake lights, turn indicators, dual rear-view mirrors, functional horns, and roadworthy tires with adequate tread depth. Dealers must provide clean, sanitized vehicles and supply at least one ISI-certified helmet with every bike/scooter booking upon customer request.`,
+    title: 'Fleet Roadworthiness & Legal Compliance',
+    content: `All Cars, Motorcycles, and Scooters listed by a dealer must hold valid Registration Certificates (RC), active motor insurance covering rental use, valid PUC certificates, and safe mechanical condition. Two-wheelers must maintain functional headlamps, indicators, brake lights, dual mirrors, horn, sound tires, and BIS/ISI-certified helmets available for both rider and pillion.`,
   },
   {
-    title: 'Mandatory Customer Handover Verification Protocol',
-    content: `Prior to releasing vehicle keys, dealers are legally required to verify the renter's original Driving Licence (confirming valid LMV for cars, MCWG for geared bikes, or MCWOG/MCWG for scooters) and match the customer's Aadhaar identification. Releasing a vehicle to an unverified individual or unlicensed driver is a severe violation that results in immediate, permanent platform expulsion and legal liability.`,
+    title: 'Mandatory Renter Verification Before Key Handover',
+    content: `Before releasing keys for pickup or doorstep delivery, dealers are strictly required to inspect the renter's original Driving Licence (valid LMV, MCWG, or MCWOG matching the vehicle) and Aadhaar identity proof, and document pre-trip condition photos/video. Handing over keys to an unlicensed or unverified driver triggers immediate account termination and full legal responsibility.`,
   },
   {
-    title: 'Security Deposit Custody & Fair Refund Ethics',
-    content: `Dealers collect and hold the refundable security deposit in fiduciary trust. Deductions are strictly limited to verifiable vehicle damage, documented traffic e-challans incurred during the rental, or fuel/battery deficits supported by timestamped pre-trip and post-trip photo/video evidence. Arbitrary or retaliatory deposit withholding is strictly prohibited and subject to dealer penalties and de-listing.`,
+    title: 'Fleet Bookings Status Accuracy & Cancellation Visibility',
+    content: `Dealers must keep fleet availability accurate and honor confirmed reservations. Fleet Bookings accurately tracks Active, In Progress, Completed, and Cancelled bookings by scheduled date and time. Cancelling confirmed bookings without a documented emergency or mechanical failure impairs marketplace ranking and may lead to suspension.`,
   },
   {
-    title: 'Strict Booking Fulfillment Enforcement for Hosts',
-    content: `Once a booking is confirmed, dealer hosts are strictly bound to honor the reservation. Cancelling a confirmed booking without an emergency, verified mechanical failure will result in loss of platform visibility or account suspension. All fleet availability must be kept up-to-date in real time.`,
+    title: 'Security Deposit Custody & Transparent Settlement',
+    content: `Refundable security deposits collected by dealers are held strictly in fiduciary trust. Deductions are permitted solely for verifiable new damage, unreturned fuel/charge deficits, excess late hours, or official traffic e-challans evidenced by timestamped handover/return records. Unjustified deposit withholding results in penalties and partner de-listing.`,
   },
   {
-    title: '0% Platform Fee Policy & Direct Payment Model',
-    content: `After Brakes charges 0% commission on dealer bookings. Host dealers receive 100% of their listed vehicle rental price settled directly by customers at vehicle handover, fostering direct, transparent partnerships without intermediate payment withholding.`,
+    title: '0% Commission Model & Direct Settlement',
+    content: `After Brakes charges 0% commission on dealer fleet bookings. Dealers retain 100% of their listed rental tariff, settled directly via handover collection or enabled UPI/payment options without hidden platform deductions.`,
   },
 ];
 
 const POOLING_PRIVACY_SECTIONS: Section[] = [
   {
-    title: 'Information We Collect from Poolers & Pool Hailers',
-    content: `When you verify your pooling profile, offer a ride, or book a pool seat on After Brakes, we collect your name, university or college name, verified phone number, registered email address, UPI ID (for direct fuel-cost split settlement), and vehicle details including vehicle category (Car or Bike) and Registration Certificate (RC) plate number.`,
+    title: 'Information We Collect in Student Pooling',
+    content: `When you verify a pooling profile, post a ride, or book a seat, we collect your name, college or university name, verified phone number, registered email address, UPI ID (strictly for fuel-cost split payout on confirmed rides), and vehicle details including category (Car, Bike, or Scooty), saved mileage (km/l), and RC plate number. Your UPI ID is never displayed publicly on your Pooling Profile card.`,
   },
   {
-    title: 'Student ID, Driving Licence & Original Document Verification',
-    content: `To keep Student Pooling restricted to genuine campus commuters, poolers upload their official College/Student ID card and active Indian Driving Licence (LMV for cars; MCWG/MCWOG for two-wheelers). Uploaded proofs must be clear, uncropped original photographs/images — photocopies (xerox), screen captures, or tampered scans are rejected. Proofs are stored strictly for identity verification and safety oversight and are never used for advertising or profiling.`,
+    title: 'Original Student ID & Driving Licence (Front & Back)',
+    content: `To keep Student Pooling restricted to verified campus commuters, hosts must upload clear, uncropped original colour photographs of BOTH the Front and Back of their College/Student ID card and BOTH the Front and Back of their valid Indian Driving Licence (LMV for cars; MCWG/MCWOG for bikes and scooties). B&W photocopies (xerox) or tampered images are rejected. Verification documents are used exclusively for identity vetting and community safety, never for advertising.`,
   },
   {
-    title: 'Admin Inspection & Account Termination Records',
-    content: `Platform administrators may review submitted Student ID cards and Driving Licences solely to confirm authenticity and community safety. If an account is found submitting invalid, forged, or non-legitimate proofs or misusing Student Pooling, administrators may permanently terminate platform access for that specific email address.`,
+    title: 'Admin Review & Account Termination',
+    content: `Platform administrators may review uploaded Student ID and Driving Licence images solely to verify authenticity. Accounts found submitting forged, mismatched, or xerox documents, or violating white-board cost-sharing rules, are subject to immediate ride removal and permanent account ban for that email address.`,
   },
   {
-    title: 'Route Coordinates & On-Route Pin Locations',
-    content: `Poolers select and pin their exact From (pickup) and To (destination) coordinates using area search and map pinpoints. When a pool hailer books a seat, their selected on-route pickup and drop coordinates are attached to the booking and converted into direct Google Maps links for the pooler's trip navigation.`,
+    title: 'Route Pins, Search Radius Matching & City Fuel Rates',
+    content: `Poolers pin exact departure (From) and destination (To) coordinates when creating a ride; the platform resolves the departure city to apply accurate Indian city retail petrol rates automatically alongside route distance and vehicle mileage. When pool hailers search Explore, rides are matched accurately within route pickup and drop radius limits, and confirmed pickup/drop pins are converted into direct map navigation links for both rider and passenger.`,
   },
   {
-    title: 'UPI Fuel-Split Settlement, In-App Chat & Ride QR Sharing',
-    content: `Your listed UPI ID is revealed only to passengers with a confirmed seat booking so they can pay their exact shared fuel-cost portion directly. In-app pooling chat is strictly limited to users who share a confirmed booking on that ride. When you share a ride via QR code or share link, publicly viewable ride details (route, date, time, seats left, host name, college, and RC plate number) are shown so fellow students can inspect and book seats.`,
+    title: 'Direct UPI Payment Options, Compact Chat & Ride Sharing',
+    content: `Confirmed passengers see clean UPI payment app options and QR checkout linked solely to the pooler's verified UPI ID to settle their exact equal fuel split. In-app chat opens strictly per booked ride/participant without exposing private licence plates or internal clutter. When a ride QR code or share URL is shared, only public trip summary details (route, date, time, available seats, host name, college, and vehicle type) are displayed for booking.`,
   },
   {
-    title: 'Data Retention & Grievance Redressal',
-    content: `Your pooling profile, verification proofs, posted rides, and booking records remain active while you use the platform. You may request account deletion or contact our Grievance Officer at afterbrakes@gmail.com (Chennai, Tamil Nadu, India) under the Information Technology Act, 2000 and DPDP rules.`,
+    title: 'Data Retention & DPDP Grievance Redressal',
+    content: `Verification files, posted rides, confirmed bookings, and chat threads remain stored while active; unbooked expired rides automatically leave active search after departure time passes, while booked rides move cleanly into completed booking history. You can request account deletion or raise privacy requests under the IT Act, 2000 and DPDP Act, 2023 by emailing afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
   },
 ];
 
 const POOLING_TERMS_SECTIONS: Section[] = [
   {
-    title: 'Peer-to-Peer Student Pooling Scope',
-    content: `After Brakes Student Pooling connects verified college students offering empty seats on personal commute routes (Car Pooling: 1 to 6 seats; Bike Pooling: strictly 1 seat) with fellow students traveling along the same route. After Brakes acts strictly as a technology facilitator for non-commercial campus cost-sharing and does not operate taxis, commercial cabs, or stage-carriage transport.`,
+    title: 'Non-Commercial Student Pooling Scope',
+    content: `After Brakes Student Pooling connects verified college students offering empty seats on personal commutes (Car Pooling: 1 to 6 seats; Bike Pooling: strictly 1 seat; Scooty Pooling: strictly 1 seat) with fellow students traveling along the same route. After Brakes acts strictly as a peer-to-peer campus commute facilitator and does not operate taxis, commercial cabs, or stage carriages.`,
   },
   {
-    title: 'Student Verification, Original Proofs & RC Plate Accuracy',
-    content: `Poolers must submit genuine, original photographs of their valid Student ID card and valid Indian Driving Licence before posting rides. Every ride listing must specify the accurate vehicle type (Car Pooling or Bike Pooling) and the exact RC plate number of the vehicle being driven. Submitting photocopies (xerox), false documents, or inaccurate vehicle plates is grounds for immediate removal and email-level account termination.`,
+    title: 'Student Verification, Front & Back Proofs & RC Plate',
+    content: `Hosts must submit authentic, original photographs of their College/Student ID (Front & Back) and valid Indian Driving Licence (Front & Back) prior to listing rides. Every listing must declare the correct vehicle category (Car, Bike, or Scooty) and accurate vehicle RC plate number (saved securely for convenience on repeat rides). Forged proofs or wrong plates result in immediate suspension.`,
   },
   {
-    title: 'Bike Pooling Limit & Mandatory Helmet Compliance',
-    content: `Bike Pooling listings are strictly capped at 1 passenger (pillion) seat. In accordance with Section 129 of the Motor Vehicles Act, both the student rider and the pillion passenger must wear ISI/DOT-certified protective helmets throughout the journey. Tripling, overloading, or unsafe riding is strictly prohibited.`,
+    title: 'Two-Wheeler Seat Cap & Mandatory Helmet Law',
+    content: `Bike Pooling and Scooty Pooling rides are strictly limited to 1 passenger seat (pillion). In mandatory compliance with Section 129 of the Motor Vehicles Act, BOTH the student host rider and pillion passenger must wear certified ISI/DOT helmets throughout the ride. Tripling, overloading, or helmetless riding is strictly prohibited.`,
   },
   {
-    title: 'White-Board Plate Non-Profit Fuel-Cost Splitting & Direct UPI Payment',
-    content: `In strict compliance with Indian Motor Vehicles regulations for private non-transport (white-board registration plate) vehicles, poolers are strictly prohibited from earning any profit, commission, or commercial fare markup from Student Pooling. Poolers may enter ONLY the actual total Fuel Cost for the commute, which is automatically split equally across offered seats strictly for non-commercial fuel-cost sharing. Any attempt to overcharge beyond shared fuel expenses or operate white-board vehicles for profit will result in immediate ride removal and permanent account termination. Upon booking confirmation, the passenger settles their equal fuel-cost share directly to the pooler's verified UPI ID using the in-app UPI QR code or payment app redirect; After Brakes charges 0% commission and never holds payments.`,
+    title: 'Automated White-Board Non-Profit Fuel-Cost Sharing',
+    content: `In strict compliance with Indian Motor Vehicles Act rules governing private white-board (non-transport) vehicles and MoRTH carpooling cost-sharing guidelines, poolers are strictly prohibited from charging fares for profit, markup, or commercial hire. Total one-way fuel cost is calculated automatically by the platform using exact route distance, declared vehicle mileage (km/l), and local city petrol price (within capped fair limits), and split equally across seats—hosts cannot manually inflate or edit the calculated fuel cost. After Brakes charges 0% commission; passengers pay their exact shared fuel split directly via UPI apps or QR code.`,
   },
   {
-    title: 'Route Pinpoints, On-Route Pickup & Ride Commitment',
-    content: `Poolers must accurately pin departure and destination locations when creating a ride. Pool hailers must pin pickup and drop locations that lie reasonably along the pooler's route without forcing excessive detours. Once a seat booking is confirmed, both pooler and hailer are expected to coordinate pickup timing cleanly through confirmed-ride chat and honor the scheduled departure.`,
+    title: 'Route Radius, Expired Rides & Booking Commitments',
+    content: `Poolers must pin accurate departure and return points. Hailers must choose pickup and drop pins lying reasonably along the route. Rides whose departure date and time have passed automatically expire from Explore search and Your Rides if unbooked; booked rides transition automatically into Bookings history. Both host and hailer must coordinate pickup timings respectfully through ride chat and honor confirmed bookings.`,
   },
   {
-    title: 'Safe Driving, Vehicle Compliance & Community Conduct',
-    content: `Vehicles used for student pooling must hold valid registration (RC), active motor insurance, and valid PUC certification. Drivers must comply with Indian traffic laws and speed limits and are strictly prohibited from driving under the influence of alcohol or intoxicating substances. Commercial taxi solicitation, profiteering, or hire-and-reward use on private white-board plate pooling listings is strictly forbidden.`,
+    title: 'Vehicle Compliance & Conduct Standards',
+    content: `Vehicles used in Student Pooling must hold valid RC, active motor insurance, and valid PUC certification. Drivers must follow speed limits and traffic rules with zero tolerance for drunk/intoxicated driving, harassment, or commercial taxi solicitation on white-board plates.`,
   },
   {
     title: 'Limitation of Liability & Governing Law',
-    content: `Participation in Student Pooling is voluntary and at each member's discretion between independent student peers. To the fullest extent permitted by law, After Brakes is not liable for trip delays, cancellations, traffic incidents, or personal disputes. These Terms are governed by the laws of India with jurisdiction in Chennai, Tamil Nadu (Support: afterbrakes@gmail.com, 512, A block SIS SAFAA, Guduvanchery, 603202).`,
+    content: `Student Pooling participation is voluntary between verified student peers. To the fullest extent permitted by law, After Brakes is not liable for trip cancellations, delays, road incidents, or personal disputes between peers. These Terms are governed by the laws of India under the exclusive jurisdiction of courts in Chennai, Tamil Nadu (Support: afterbrakes@gmail.com, 512, A block SIS SAFAA, Guduvanchery, Chennai - 603202).`,
   },
 ];
 
@@ -272,7 +267,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
       ? [...TERMS_SECTIONS, ...DEALER_TERMS_EXTRA]
       : side === 'pooling'
       ? POOLING_TERMS_SECTIONS
-      : TERMS_SECTIONS.filter(s => s.title !== 'Fuel Policy & Electric Vehicle (EV) Charging');
+      : TERMS_SECTIONS;
 
   const tabs = [
     { id: 'privacy' as const, label: 'Privacy' },
@@ -325,10 +320,10 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                   newUrl.searchParams.set('tab', tab.id);
                   window.history.replaceState({}, '', newUrl.toString());
                 }}
-                className={`py-2 rounded-xl text-xs font-semibold text-center transition-all duration-200 text-white ${
+                className={`py-2 rounded-xl text-xs text-center transition-all duration-200 ${
                   isActive
-                    ? 'bg-[#2A2A2A] border border-white font-bold'
-                    : 'hover:bg-[#1A1A1A] font-normal text-gray-400'
+                    ? 'bg-[#2A2A2A] border border-white font-bold text-white'
+                    : 'hover:bg-[#1A1A1A] font-medium text-gray-400 hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -344,7 +339,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
         <div className="flex items-center gap-2 bg-[#111111] border border-gray-800 rounded-xl px-4 py-2.5">
           <div className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
           <p className="text-[11px] text-white">
-            Last updated: <span className="text-white font-medium">November 2026</span>
+            Last updated: <span className="text-white font-medium">December 2026</span>
           </p>
         </div>
 
@@ -355,10 +350,10 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
               <span className="text-[13px] font-bold text-white block mb-2">Privacy & Data Protection</span>
               <p className="text-[12px] text-white leading-relaxed">
                 {side === 'dealer'
-                  ? "After Brakes is committed to protecting our host and dealer partners' information. This policy explains what data we collect, our KYC verification standards, and your rights."
+                  ? "After Brakes protects host and dealer partner information under Indian data protection standards. This policy covers fleet documents, front & back Driving Licence and Aadhaar KYC checks, shop coordinates, and partner rights."
                   : side === 'pooling'
-                  ? 'After Brakes Student Pooling protects verified campus commuters. This policy explains how student IDs, driving licences, route pins, UPI details, and ride chats are handled.'
-                  : 'After Brakes is committed to protecting your personal information. This policy explains what data we collect, how we use it, our KYC verification standards for car and bike rentals, and your rights as a platform user.'}
+                  ? 'After Brakes Student Pooling protects verified campus commuters. This policy explains how front & back Student IDs and Driving Licences, automated city fuel rates, route pins, direct UPI settlement, and ride chats are handled.'
+                  : 'After Brakes is committed to protecting your personal data across self-drive rentals and student pooling. This policy explains what data we collect, front & back KYC checks, location matching, and your DPDP Act rights.'}
               </p>
             </>
           )}
@@ -369,14 +364,14 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                   ? 'Host & Dealer Partner Agreement'
                   : side === 'pooling'
                   ? 'Student Pooling Terms of Service'
-                  : 'Rental Terms of Service'}
+                  : 'Rental & Platform Terms of Service'}
               </span>
               <p className="text-[12px] text-white leading-relaxed">
                 {side === 'dealer'
-                  ? 'These terms govern your partnership with After Brakes as a verified host listing Cars, Motorcycles, and Scooters. Please review fleet safety standards, KYC verification duties, and deposit handling policies.'
+                  ? 'These terms govern your dealership partnership with After Brakes for Cars, Motorcycles, and Scooters, including fleet compliance, original KYC checks at handover, booking lifecycle tracking, and 0% commission deposit ethics.'
                   : side === 'pooling'
-                  ? 'These terms govern offering and booking shared student car and bike rides on After Brakes, including authentic ID verification, RC plate requirements, 1-seat bike cap, and direct UPI fare splitting.'
-                  : 'By booking or operating vehicles on After Brakes, you agree to these terms. Review licence requirements for cars and two-wheelers, mandatory helmet rules, deposit terms, and our booking commitment policy.'}
+                  ? 'These terms govern offering and booking shared Student Pooling rides across Car, Bike, and Scooty categories, including front & back ID verification, 1-seat two-wheeler caps, automated non-profit fuel sharing, and direct UPI payments.'
+                  : 'By booking or operating vehicles on After Brakes, you agree to these terms covering Car, Bike, and Scooter rentals, original licence requirements, mandatory helmet rules, deposit protection, cancellations, and Student Pooling compliance.'}
               </p>
             </>
           )}
