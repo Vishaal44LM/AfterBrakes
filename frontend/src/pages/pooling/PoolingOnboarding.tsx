@@ -125,6 +125,7 @@ export default function PoolingOnboarding() {
   const resolvedSeats = isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats));
   const pricePerSeat = Math.max(1, Math.round(tripTotal / resolvedSeats));
   const dateInputRef = useRef<HTMLInputElement>(null);
+  const docUploadSeqRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -340,11 +341,16 @@ export default function PoolingOnboarding() {
 
   const handleUploadCollegeId = async (side: 'front' | 'back', e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (file.size > 25 * 1024 * 1024) {
       setErrorMessage('File size exceeds 25MB limit.');
       return;
     }
+    const seqKey = `college_${side}`;
+    const seq = (docUploadSeqRef.current[seqKey] || 0) + 1;
+    docUploadSeqRef.current[seqKey] = seq;
+
     if (side === 'front') {
       setFrontError('');
       setIsUploadingFront(true);
@@ -353,6 +359,12 @@ export default function PoolingOnboarding() {
       setIsUploadingBack(true);
     }
     setErrorMessage('');
+    const safetyTimer = setTimeout(() => {
+      if (docUploadSeqRef.current[seqKey] === seq) {
+        if (side === 'front') setIsUploadingFront(false);
+        else setIsUploadingBack(false);
+      }
+    }, 25000);
     try {
       const collegeTokens = collegeName.split(/\s+/).filter(w => w.length >= 3);
       const isValid = await verifyDocumentWithOCR(
@@ -360,6 +372,7 @@ export default function PoolingOnboarding() {
         side === 'front' ? 'COLLEGE_ID_FRONT' : 'COLLEGE_ID_BACK',
         collegeTokens
       );
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (!isValid) {
         if (side === 'front') {
           setFrontError('Invalid document — upload original photo');
@@ -372,6 +385,7 @@ export default function PoolingOnboarding() {
       }
 
       const url = await uploadMediaToSupabase(file, 'documents');
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (side === 'front') {
         setCollegeIdFrontUrl(url);
         setFrontError('');
@@ -382,6 +396,7 @@ export default function PoolingOnboarding() {
         clearInvalid('collegeIdBackUrl');
       }
     } catch {
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (side === 'front') {
         setFrontError('Invalid document — upload original photo');
         setCollegeIdFrontUrl('');
@@ -390,14 +405,17 @@ export default function PoolingOnboarding() {
         setCollegeIdBackUrl('');
       }
     } finally {
-      if (side === 'front') setIsUploadingFront(false);
-      else setIsUploadingBack(false);
-      e.target.value = '';
+      clearTimeout(safetyTimer);
+      if (docUploadSeqRef.current[seqKey] === seq) {
+        if (side === 'front') setIsUploadingFront(false);
+        else setIsUploadingBack(false);
+      }
     }
   };
 
   const handleDlUpload = async (side: 'front' | 'back', e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (file.size > 25 * 1024 * 1024) {
       setErrorMessage('File size exceeds 25MB limit.');
@@ -407,29 +425,42 @@ export default function PoolingOnboarding() {
     const setUrl = side === 'front' ? setDlUrl : setDlBackUrl;
     const setErr = side === 'front' ? setDlError : setDlBackError;
     const fieldKey = side === 'front' ? 'dlUrl' : 'dlBackUrl';
+    const seqKey = `dl_${side}`;
+    const seq = (docUploadSeqRef.current[seqKey] || 0) + 1;
+    docUploadSeqRef.current[seqKey] = seq;
 
     setErr('');
     setVerifying(true);
     setErrorMessage('');
+    const safetyTimer = setTimeout(() => {
+      if (docUploadSeqRef.current[seqKey] === seq) {
+        setVerifying(false);
+      }
+    }, 25000);
     try {
       const isValid = await verifyDocumentWithOCR(
         file,
         side === 'front' ? 'DRIVING_LICENCE' : 'DRIVING_LICENCE_BACK'
       );
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (!isValid) {
         setErr('Invalid document — upload original photo');
         setUrl('');
       } else {
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        if (docUploadSeqRef.current[seqKey] !== seq) return;
         setUrl(publicUrl);
         clearInvalid(fieldKey);
       }
     } catch {
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
       setErr('Invalid document — upload original photo');
       setUrl('');
     } finally {
-      setVerifying(false);
-      e.target.value = '';
+      clearTimeout(safetyTimer);
+      if (docUploadSeqRef.current[seqKey] === seq) {
+        setVerifying(false);
+      }
     }
   };
 

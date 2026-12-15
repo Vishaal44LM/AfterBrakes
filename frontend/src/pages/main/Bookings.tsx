@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { knownCustomerBookings, loadCustomerBookings, notifyBookingChange, readCachedBookings, sameReservation, subscribeToBookings, type Booking } from '../../services/customerBookings';
-import { getCustomerPoolingBookings, readCachedCustomerPoolingBookings, type PoolingBooking } from '../../services/poolingService';
+import { getCustomerPoolingBookings, isPoolingRideExpired, readCachedCustomerPoolingBookings, type PoolingBooking } from '../../services/poolingService';
+import PoolingBookingCard from '../../components/pooling/PoolingBookingCard';
 import PoolingPayModal from '../../components/pooling/PoolingPayModal';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
@@ -50,6 +51,7 @@ export default function Bookings() {
   const navigate = useNavigate();
   const [bookings, setBookings] = useState(readCachedBookings);
   const [poolingBookings, setPoolingBookings] = useState<PoolingBooking[]>(readCachedCustomerPoolingBookings);
+  const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
   const [payBooking, setPayBooking] = useState<PoolingBooking | null>(null);
   const [payRentalBooking, setPayRentalBooking] = useState<Booking | null>(null);
   const [loadingBookings, setLoadingBookings] = useState(() => !knownCustomerBookings());
@@ -72,7 +74,7 @@ export default function Bookings() {
     if (!knownCustomerBookings()) setLoadingBookings(true);
     try {
       await loadCustomerBookings(force);
-      const pBookings = await getCustomerPoolingBookings().catch(() => []);
+      const pBookings = await getCustomerPoolingBookings().catch(() => readCachedCustomerPoolingBookings());
       if (active.current) {
         setBookings(readCachedBookings());
         setPoolingBookings(pBookings);
@@ -194,8 +196,27 @@ export default function Bookings() {
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
     >
       <div className="w-full mb-5">
-        <h1 className="text-2xl font-bold text-white tracking-tight">Bookings</h1>
+        <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Bookings</h1>
       </div>
+
+      {(bookings.length > 0 || poolingBookings.length > 0) && (
+        <div className="flex gap-2 overflow-x-auto pb-1 mb-4 scrollbar-none">
+          {(['all', 'upcoming', 'completed'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setBookingFilter(f)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold capitalize whitespace-nowrap transition-colors ${
+                bookingFilter === f
+                  ? 'bg-[#2B5CE0] text-white'
+                  : 'bg-[#181818] border border-gray-800 text-gray-400 hover:text-white'
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      )}
       
       {syncError && (
         <div role="alert" className="mb-4 flex items-center justify-between gap-2 text-xs text-gray-300">
@@ -215,61 +236,41 @@ export default function Bookings() {
           <h2 className="text-xl font-bold mb-2 text-white">No bookings yet</h2>
           <p className="text-gray-400 text-sm">You don't have any upcoming trips.</p>
         </div>
-      ) : (
-        <div className="space-y-3.5">
-          {poolingBookings.map((pb) => (
-            <div key={pb.id} className="bg-[#121212] rounded-2xl p-3.5 shadow-sm border border-gray-800/90 flex flex-col gap-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="px-2 py-0.5 rounded-full bg-[#1C1C22] text-gray-200 border border-gray-700 text-[10px] font-bold uppercase shrink-0">
-                    Pooling &bull; {pb.vehicleType === 'scooty' ? 'Scooty' : pb.vehicleType === 'bike' ? 'Bike' : 'Car'}
-                  </span>
-                  <span className="text-xs font-semibold text-gray-400 truncate">{pb.collegeName}</span>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#2B5CE0] text-white shrink-0">
-                  {pb.seatsBooked} {pb.seatsBooked === 1 ? 'Seat' : 'Seats'}
-                </span>
-              </div>
-
-              <div>
-                <h3 className="font-bold text-sm text-white leading-snug">{pb.from} → {pb.to}</h3>
-                <div className="flex items-center justify-between gap-2 mt-1">
-                  <p className="text-xs text-gray-400 truncate">
-                    {formatDateDDMMYYYY(pb.date)} &bull; {pb.time} &bull; Host: <span className="text-white font-semibold">{pb.hostName}</span>
-                  </p>
-                  <span className="text-xs text-white font-bold shrink-0">₹{pb.totalAmount}</span>
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-1">
-                {pb.status === 'CONFIRMED' && (
-                  <button
-                    type="button"
-                    onClick={() => setPayBooking(pb)}
-                    className="flex-1 py-2 rounded-xl bg-[#2b5ce0] hover:bg-[#2550c0] text-xs font-bold text-white transition-colors"
-                  >
-                    Pay ₹{pb.totalAmount}
-                  </button>
-                )}
-                {pb.hostPhone && (
-                  <a
-                    href={`tel:${pb.hostPhone.replace(/\s+/g, '')}`}
-                    className="flex-1 py-2 rounded-xl bg-[#1C1C22] border border-gray-800 text-xs font-semibold text-white text-center"
-                  >
-                    Call
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => navigate(`/chat?rideId=${encodeURIComponent(pb.rideId)}`)}
-                  className="flex-1 py-2 rounded-xl bg-[#1C1C22] hover:bg-[#25252C] border border-gray-800 text-xs font-bold text-white"
-                >
-                  Chat
-                </button>
-              </div>
+      ) : (() => {
+        const filteredPooling = poolingBookings.filter((pb) => {
+          const isPast = isPoolingRideExpired(pb.date, pb.time) || pb.status === 'CANCELLED';
+          if (bookingFilter === 'all') return true;
+          if (bookingFilter === 'upcoming') return !isPast;
+          return isPast;
+        });
+        const filteredRentals = bookings.filter((b) => {
+          const st = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
+          const isPast = st === 'COMPLETED' || st === 'CANCELLED';
+          if (bookingFilter === 'all') return true;
+          if (bookingFilter === 'upcoming') return !isPast;
+          return isPast;
+        });
+        if (filteredPooling.length === 0 && filteredRentals.length === 0) {
+          return (
+            <div className="bg-[#121212] rounded-2xl p-8 border border-gray-800/90 text-center space-y-2 mt-4">
+              <Calendar className="mx-auto text-gray-600" size={32} />
+              <h3 className="text-base font-bold text-white">No {bookingFilter} bookings</h3>
+              <p className="text-xs text-gray-400">Your {bookingFilter} rides and rentals will appear here.</p>
             </div>
+          );
+        }
+        return (
+        <div className="space-y-3.5">
+          {filteredPooling.map((pb) => (
+            <PoolingBookingCard
+              key={pb.id}
+              variant="passenger"
+              booking={pb}
+              onPay={() => setPayBooking(pb)}
+              onChat={() => navigate(`/chat?rideId=${encodeURIComponent(pb.rideId)}`)}
+            />
           ))}
-          {bookings.map(b => {
+          {filteredRentals.map(b => {
             const rawPlate = (b.car as any)?.rcNumber || (b.car as any)?.plateNumber || '';
             const displayPlate = formatPlateNumber(rawPlate);
 
@@ -545,7 +546,8 @@ export default function Bookings() {
             );
           })}
         </div>
-      )}
+        );
+      })()}
 
       {/* Floating 1-Click Toast Confirmation */}
       {toastEmail && (

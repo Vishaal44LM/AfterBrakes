@@ -609,9 +609,12 @@ export default function DealerOnboarding() {
     e.target.value = '';
   };
 
+  const docUploadSeqRef = useRef<Record<string, number>>({});
+
   // Handle Driving Licence upload (Front & Back) with OCR verification & Supabase Storage upload
   const handleDlUpload = async (side: 'front' | 'back', e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 25 * 1024 * 1024) {
@@ -622,21 +625,31 @@ export default function DealerOnboarding() {
     const fieldKey = side === 'front' ? 'dlFrontUrl' : 'dlBackUrl';
     const setErr = side === 'front' ? setDlError : setDlBackError;
     const setVerifying = side === 'front' ? setIsDlVerifying : setIsDlBackVerifying;
+    const seqKey = `dl_${side}`;
+    const seq = (docUploadSeqRef.current[seqKey] || 0) + 1;
+    docUploadSeqRef.current[seqKey] = seq;
 
     setErr('');
     setVerifying(true);
     setErrorMessage('');
+    const safetyTimer = setTimeout(() => {
+      if (docUploadSeqRef.current[seqKey] === seq) {
+        setVerifying(false);
+      }
+    }, 25000);
 
     try {
       const isValid = await verifyDocumentWithOCR(
         file,
         side === 'front' ? 'DRIVING_LICENCE' : 'DRIVING_LICENCE_BACK'
       );
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (!isValid) {
         setErr('Invalid document — upload original photo');
         setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
       } else {
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        if (docUploadSeqRef.current[seqKey] !== seq) return;
         setIdentityData(prev => {
           const updated = { ...prev, [fieldKey]: publicUrl };
           localStorage.setItem('ab_dealer_identity', JSON.stringify(updated));
@@ -647,17 +660,21 @@ export default function DealerOnboarding() {
       }
     } catch (err) {
       console.warn('DL OCR error:', err);
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
       setErr('Invalid document — upload original photo');
       setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
     } finally {
-      setVerifying(false);
-      e.target.value = '';
+      clearTimeout(safetyTimer);
+      if (docUploadSeqRef.current[seqKey] === seq) {
+        setVerifying(false);
+      }
     }
   };
 
   // Handle Aadhaar upload with OCR verification & Supabase Storage upload
   const handleAadhaarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 25 * 1024 * 1024) {
@@ -665,17 +682,28 @@ export default function DealerOnboarding() {
       return;
     }
 
+    const seqKey = 'aadhaar_front';
+    const seq = (docUploadSeqRef.current[seqKey] || 0) + 1;
+    docUploadSeqRef.current[seqKey] = seq;
+
     setAadhaarError('');
     setIsAadhaarVerifying(true);
     setErrorMessage('');
+    const safetyTimer = setTimeout(() => {
+      if (docUploadSeqRef.current[seqKey] === seq) {
+        setIsAadhaarVerifying(false);
+      }
+    }, 25000);
 
     try {
       const isValid = await verifyDocumentWithOCR(file, 'AADHAAR');
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (!isValid) {
-        setAadhaarError('invalid documemt');
+        setAadhaarError('Invalid document — upload original photo');
         setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
       } else {
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        if (docUploadSeqRef.current[seqKey] !== seq) return;
         setIdentityData(prev => {
           const updated = { ...prev, aadhaarFrontUrl: publicUrl };
           localStorage.setItem('ab_dealer_identity', JSON.stringify(updated));
@@ -685,11 +713,14 @@ export default function DealerOnboarding() {
       }
     } catch (err) {
       console.warn('Aadhaar OCR error:', err);
-      setAadhaarError('invalid documemt');
+      if (docUploadSeqRef.current[seqKey] !== seq) return;
+      setAadhaarError('Invalid document — upload original photo');
       setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
     } finally {
-      setIsAadhaarVerifying(false);
-      e.target.value = '';
+      clearTimeout(safetyTimer);
+      if (docUploadSeqRef.current[seqKey] === seq) {
+        setIsAadhaarVerifying(false);
+      }
     }
   };
 

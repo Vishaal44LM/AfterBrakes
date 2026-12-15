@@ -16,7 +16,7 @@ import {
   type PoolingRide,
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
-import { getGmapsLocationUrl } from '../../utils/maps';
+import PoolingBookingCard from '../../components/pooling/PoolingBookingCard';
 import PoolingChatView, { refreshPoolingChat } from '../../components/pooling/PoolingChatView';
 import RideShareModal from '../../components/pooling/RideShareModal';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
@@ -329,86 +329,17 @@ export default function PoolingDashboard() {
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredBookings.map((b) => {
-                  const pLat = b.pickupLat ?? b.fromLat;
-                  const pLng = b.pickupLng ?? b.fromLng;
-                  const dLat = b.dropLat ?? b.toLat;
-                  const dLng = b.dropLng ?? b.toLng;
-                  const pickupUrl = getGmapsLocationUrl(pLat, pLng, b.pickupLocation || b.from);
-                  const dropUrl = getGmapsLocationUrl(dLat, dLng, b.dropLocation || b.to);
-                  return (
-                  <div key={b.id} className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-white truncate">
-                        {b.passengerName}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#1C1C22] text-gray-200 border border-gray-700 text-[10px] font-bold uppercase shrink-0">
-                        {b.seatsBooked} {b.seatsBooked === 1 ? 'Seat' : 'Seats'}
-                      </span>
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-white">{b.from} → {b.to}</p>
-                      <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className="text-gray-400">{formatDateDDMMYYYY(b.date)} &bull; {b.time}</p>
-                        <span className="text-white font-bold">₹{b.totalAmount}</span>
-                      </div>
-                    </div>
-
-                    <div className="bg-[#16161B] border border-gray-800 rounded-xl p-2.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-gray-300 truncate">
-                          <span className="text-gray-500">Pickup: </span>
-                          <span className="text-white font-semibold">{b.pickupLocation || b.from}</span>
-                        </span>
-                        <a
-                          href={pickupUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[10px] font-bold shrink-0"
-                        >
-                          Maps
-                        </a>
-                      </div>
-                      <div className="h-px bg-gray-800/80" />
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-gray-300 truncate">
-                          <span className="text-gray-500">Drop: </span>
-                          <span className="text-white font-semibold">{b.dropLocation || b.to}</span>
-                        </span>
-                        <a
-                          href={dropUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[10px] font-bold shrink-0"
-                        >
-                          Maps
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2 pt-1">
-                      {b.passengerPhone && (
-                        <a
-                          href={`tel:${b.passengerPhone.replace(/\s+/g, '')}`}
-                          className="flex-1 py-2 rounded-xl bg-[#1A1A1E] border border-gray-800 text-white font-semibold text-center"
-                        >
-                          Call
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setChatTarget({ rideId: b.rideId, participantId: b.passengerUserId });
-                          handleTabChange('chat', true);
-                        }}
-                        className="flex-1 py-2 rounded-xl bg-[#2B5CE0] text-white font-bold text-center"
-                      >
-                        Chat
-                      </button>
-                    </div>
-                  </div>
-                );
-                })}
+                {filteredBookings.map((b) => (
+                  <PoolingBookingCard
+                    key={b.id}
+                    variant="host"
+                    booking={b}
+                    onChat={() => {
+                      setChatTarget({ rideId: b.rideId, participantId: b.passengerUserId });
+                      handleTabChange('chat', true);
+                    }}
+                  />
+                ))}
               </div>
             )}
           </div>

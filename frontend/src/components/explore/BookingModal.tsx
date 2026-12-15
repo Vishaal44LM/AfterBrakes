@@ -13,6 +13,7 @@ import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { uploadMediaToSupabase } from '../../utils/storageService';
+import { recognizeDocumentText } from '../../utils/documentOcr';
 
 function parseTimeToMinutes(t?: string): number {
   if (!t) return 0;
@@ -183,10 +184,9 @@ export default function BookingModal({
     }
 
     try {
-      const { default: Tesseract } = await import('tesseract.js');
-      const result = await Tesseract.recognize(file, 'eng');
-      const text = result.data.text.toUpperCase();
-      const isDL = text.includes('DRIVING') || text.includes('LICENCE') || text.includes('LICENSE') || text.includes('DL-') || text.includes('D.L');
+      const result = await recognizeDocumentText(file, 12000);
+      const text = result.text.toUpperCase();
+      const isDL = result.engineFailed || text.includes('DRIVING') || text.includes('LICENCE') || text.includes('LICENSE') || text.includes('DL-') || text.includes('D.L');
       if (!isDL) {
         setDlError('This does not appear to be a Driving Licence. Please upload the correct document.');
         setDlUrl('');
@@ -230,10 +230,9 @@ export default function BookingModal({
     }
 
     try {
-      const { default: Tesseract } = await import('tesseract.js');
-      const result = await Tesseract.recognize(file, 'eng');
-      const text = result.data.text.toUpperCase();
-      const isAadhaar = text.includes('AADHAAR') || text.includes('AADHAR') || text.includes('UNIQUE IDENTIFICATION') || text.includes('UIDAI') || /\d{4}\s\d{4}\s\d{4}/.test(text);
+      const result = await recognizeDocumentText(file, 12000);
+      const text = result.text.toUpperCase();
+      const isAadhaar = result.engineFailed || text.includes('AADHAAR') || text.includes('AADHAR') || text.includes('UNIQUE IDENTIFICATION') || text.includes('UIDAI') || /\d{4}\s\d{4}\s\d{4}/.test(text);
       if (!isAadhaar) {
         setAadhaarError('This does not appear to be an Aadhaar Card. Please upload the correct document.');
         setAadhaarUrl('');

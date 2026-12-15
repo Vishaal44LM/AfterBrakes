@@ -116,3 +116,47 @@ export const HIGH_ACCURACY_GEO_OPTIONS: PositionOptions = {
   maximumAge: 15000
 };
 
+const STATE_OR_COUNTRY_TAIL_RE =
+  /^(india|tamil\s*nadu|karnataka|kerala|maharashtra|telangana|andhra\s*pradesh|delhi|new\s*delhi|gujarat|rajasthan|west\s*bengal|uttar\s*pradesh|haryana|punjab|goa|puducherry|pondicherry|chandigarh|odisha|bihar|assam|madhya\s*pradesh|jharkhand|chhattisgarh|uttarakhand|\d{6})$/i;
+
+/**
+ * Condenses verbose geocoder addresses (e.g. "Urapakkam, Chennai Metropolitan Area, Tamil Nadu")
+ * into clean, readable 1-2 part place labels ("Urapakkam, Chennai").
+ */
+export function formatCompactPlace(raw?: string | null): string {
+  if (!raw || !raw.trim()) return '';
+  if (/^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(raw.trim())) return 'Pinned Location';
+
+  const parts = raw
+    .split(',')
+    .map((p) =>
+      p
+        .replace(/\bmetropolitan\s+(area|region)\b/gi, '')
+        .replace(/\burban\s+agglomeration\b/gi, '')
+        .replace(/\bdistrict\b/gi, '')
+        .replace(/\s+\d{6}\b/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    )
+    .filter((p) => p.length > 0 && !STATE_OR_COUNTRY_TAIL_RE.test(p));
+
+  const unique: string[] = [];
+  for (const part of parts) {
+    const lower = part.toLowerCase();
+    const isDup = unique.some((u) => {
+      const uLower = u.toLowerCase();
+      return (
+        uLower === lower ||
+        (uLower.length > 3 && lower.includes(uLower)) ||
+        (lower.length > 3 && uLower.includes(lower))
+      );
+    });
+    if (!isDup) unique.push(part);
+  }
+
+  if (unique.length === 0) {
+    return raw.split(',')[0]?.trim() || raw.trim();
+  }
+  return unique.slice(0, 2).join(', ');
+}
+

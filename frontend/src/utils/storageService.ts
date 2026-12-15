@@ -37,8 +37,33 @@ export async function compressImageToWebP(
   const { maxDimension = 1920, quality = 0.85 } = options;
 
   return new Promise((resolve, reject) => {
+    let settled = false;
     let srcUrl = '';
     let shouldRevoke = false;
+
+    const finishResolve = (blob: Blob) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      if (shouldRevoke) URL.revokeObjectURL(srcUrl);
+      resolve(blob);
+    };
+
+    const finishReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      if (shouldRevoke) URL.revokeObjectURL(srcUrl);
+      reject(err);
+    };
+
+    const timeoutId = setTimeout(() => {
+      if (input instanceof Blob) {
+        finishResolve(input);
+      } else {
+        finishReject(new Error('Image compression timed out'));
+      }
+    }, 8000);
 
     if (typeof input === 'string') {
       srcUrl = input;
@@ -49,11 +74,8 @@ export async function compressImageToWebP(
 
     const img = new Image();
     img.decoding = 'async';
-    img.crossOrigin = 'anonymous';
 
     img.onload = () => {
-      if (shouldRevoke) URL.revokeObjectURL(srcUrl);
-
       let { width, height } = img;
 
       // Calculate proportional downscale if exceeding maxDimension
@@ -73,7 +95,7 @@ export async function compressImageToWebP(
 
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        reject(new Error('Canvas 2D context not available'));
+        finishReject(new Error('Canvas 2D context not available'));
         return;
       }
 
@@ -85,13 +107,14 @@ export async function compressImageToWebP(
       canvas.toBlob(
         (blob) => {
           if (blob?.type === 'image/webp') {
-            resolve(blob);
+            finishResolve(blob);
           } else {
             // Fallback to JPEG if browser canvas cannot export WebP
             canvas.toBlob(
               (fallbackBlob) => {
-                if (fallbackBlob) resolve(fallbackBlob);
-                else reject(new Error('Failed to encode image to blob'));
+                if (fallbackBlob) finishResolve(fallbackBlob);
+                else if (input instanceof Blob) finishResolve(input);
+                else finishReject(new Error('Failed to encode image to blob'));
               },
               'image/jpeg',
               0.88
@@ -104,8 +127,7 @@ export async function compressImageToWebP(
     };
 
     img.onerror = (err) => {
-      if (shouldRevoke) URL.revokeObjectURL(srcUrl);
-      reject(err);
+      finishReject(err);
     };
 
     img.src = srcUrl;
@@ -150,18 +172,26 @@ export async function uploadMediaToSupabase(
     const filePath = `${folder}/${uniqueId}.${fileExtension}`;
 
     const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${BUCKET_NAME}/${filePath}`;
+    const controller = new AbortController();
+    const uploadTimer = setTimeout(() => controller.abort(), 20000);
 
-    const response = await fetch(uploadUrl, {
-      method: 'POST',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': contentType,
-        ...(folder !== 'documents' && { 'Cache-Control': 'max-age=604800' }),
-        'x-upsert': 'true',
-      },
-      body: uploadBlob,
-    });
+    let response: Response;
+    try {
+      response = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': contentType,
+          ...(folder !== 'documents' && { 'Cache-Control': 'max-age=604800' }),
+          'x-upsert': 'true',
+        },
+        body: uploadBlob,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(uploadTimer);
+    }
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
