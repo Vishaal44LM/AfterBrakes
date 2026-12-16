@@ -191,6 +191,7 @@ function DealerVehicleCard({
   vehicle,
   warmPhoto,
   availabilityError,
+  onViewDetails,
   onEdit,
   onDelete,
   onUpdateAvailability,
@@ -247,7 +248,10 @@ function DealerVehicleCard({
     <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 shadow-sm space-y-3 relative">
       <div className="flex gap-3">
         {/* Multi-image thumbnail carousel */}
-        <div className="w-28 h-20 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700 relative flex items-center justify-center group">
+        <div
+          onClick={() => onViewDetails?.(vehicle)}
+          className="w-28 h-20 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700 relative flex items-center justify-center group cursor-pointer"
+        >
           {photos.length > 0 ? (
             <CatalogPhoto
               src={photos[photoIdx] || photos[0]}
@@ -854,7 +858,11 @@ export default function DealerDashboard() {
   const handleSaveVehicleEdit = async () => {
     if (!editingVehicle) return;
     try {
-      const payload: Partial<VehicleListing> = {
+      const payload: Partial<VehicleListing> & {
+        discountedPrice?: number | null;
+        includedKmPerDay?: number | null;
+        extraKmCharge?: number | null;
+      } = {
         manufacturer: editManufacturer.trim() || editingVehicle.manufacturer,
         model: editModel.trim() || editingVehicle.model,
         variant: editVariant.trim(),
@@ -866,18 +874,18 @@ export default function DealerDashboard() {
         airConditioning: editAirConditioning,
         hasAc: editAirConditioning !== 'No',
         pricePerDay: Number(editPrice),
-        discountedPrice: editDiscountedPrice > 0 && editDiscountedPrice < Number(editPrice) ? editDiscountedPrice : undefined,
+        discountedPrice: editDiscountedPrice > 0 && editDiscountedPrice < Number(editPrice) ? editDiscountedPrice : null,
         depositAmount: Number(editDepositAmount) || 0,
         hourlyRates: editHourlyRates,
         availabilityStatus: editAvailability,
         unavailableDates: isRestrictedStatus(editAvailability) ? editRange : null,
         isSanitized: editIsSanitized,
         mileagePolicy: editMileagePolicy,
-        includedKmPerDay: editMileagePolicy === 'limited' ? Number(editIncludedKm) : undefined,
-        extraKmCharge: editMileagePolicy === 'limited' ? Number(editExtraKmCharge) : undefined
+        includedKmPerDay: editMileagePolicy === 'limited' ? Number(editIncludedKm) : null,
+        extraKmCharge: editMileagePolicy === 'limited' ? Number(editExtraKmCharge) : null
       };
 
-      const updated = await updateDealerVehicle(editingVehicle.id, payload);
+      const updated = await updateDealerVehicle(editingVehicle.id, payload as Partial<VehicleListing>);
       setVehicles(prev => {
         const next = prev.map(v => v.id === updated.id ? { ...v, ...updated } : v);
         localStorage.setItem('ab_dealer_vehicles', JSON.stringify(next));
@@ -1045,34 +1053,41 @@ export default function DealerDashboard() {
         } catch {}
       }
       if (!vehicleName || vehicleName.trim() === '' || vehicleName.toLowerCase() === 'booked vehicle') {
-        vehicleName = 'Volkswagen Virtus';
+        vehicleName = 'Rental Vehicle';
       }
       const invoiceNum = formatBookingId(b.id);
       const totalAmount = b.estimatedTotal || (b.rentalPrice + (b.hasDelivery ? b.deliveryFee ?? 350 : 0));
 
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-      await axios.post(`${apiUrl}/dealer/send-invoice`, {
-        email: customerEmail,
-        customerName: b.customerName || 'Valued Customer',
-        vehicleName,
-        invoiceNum,
-        totalAmount,
-        depositAmount: b.depositAmount || vehicle?.depositAmount || 0,
-        startDate: b.startDate,
-        endDate: b.endDate,
-        startTime: b.startTime,
-        endTime: b.endTime,
-        pdfBase64
-      });
+      const token = localStorage.getItem('token');
+      await axios.post(
+        `${apiUrl}/dealer/send-invoice`,
+        {
+          email: customerEmail,
+          customerName: b.customerName || 'Valued Customer',
+          vehicleName,
+          invoiceNum,
+          totalAmount,
+          depositAmount: b.depositAmount || vehicle?.depositAmount || 0,
+          startDate: b.startDate,
+          endDate: b.endDate,
+          startTime: b.startTime,
+          endTime: b.endTime,
+          pdfBase64
+        },
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
 
       setSentInvoiceId(b.id);
       setToastEmail(customerEmail);
       setTimeout(() => setSentInvoiceId(null), 5000);
       setTimeout(() => setToastEmail(null), 4500);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Send invoice error:', err);
+      alert(err?.response?.data?.error || 'Could not send invoice email. Please try again.');
     } finally {
       setSendingInvoiceId(null);
+      setActiveOffscreenBooking(null);
     }
   };
 

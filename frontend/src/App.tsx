@@ -5,21 +5,21 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
-import DealerOnboarding from './pages/dealer/DealerOnboarding';
-import PoolingOnboarding from './pages/pooling/PoolingOnboarding';
-import MarketplaceLayout from './layouts/MarketplaceLayout';
 import MainLayout from './layouts/MainLayout';
 import Explore from './pages/main/Explore';
-import Bookings from './pages/main/Bookings';
-import Wishlists from './pages/main/Wishlists';
-import Chat from './pages/main/Chat';
-import Profile from './pages/main/Profile';
-import LegalPage from './pages/main/LegalPage';
-import DealerDashboard from './pages/dealer/DealerDashboard';
-import PoolingDashboard from './pages/pooling/PoolingDashboard';
 
 import { RouteSeo } from './utils/seo';
 
+const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
+const DealerOnboarding = lazy(() => import('./pages/dealer/DealerOnboarding'));
+const PoolingOnboarding = lazy(() => import('./pages/pooling/PoolingOnboarding'));
+const Bookings = lazy(() => import('./pages/main/Bookings'));
+const Wishlists = lazy(() => import('./pages/main/Wishlists'));
+const Chat = lazy(() => import('./pages/main/Chat'));
+const Profile = lazy(() => import('./pages/main/Profile'));
+const LegalPage = lazy(() => import('./pages/main/LegalPage'));
+const DealerDashboard = lazy(() => import('./pages/dealer/DealerDashboard'));
+const PoolingDashboard = lazy(() => import('./pages/pooling/PoolingDashboard'));
 const PaymentPlaceholder = lazy(() => import('./pages/main/PaymentPlaceholder'));
 const SharedPoolingRide = lazy(() => import('./pages/pooling/SharedPoolingRide'));
 const SharedDealerShop = lazy(() => import('./pages/explore/SharedDealerShop'));
@@ -42,9 +42,17 @@ const isAdminUser = (): boolean => {
   }
 };
 
+function getAuthToken() {
+  try {
+    return localStorage.getItem('token');
+  } catch {
+    return null;
+  }
+}
+
 // Route guard: only allow authenticated users; strictly isolates admin account to /admin
 function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode; adminOnly?: boolean }) {
-  const token = localStorage.getItem('token');
+  const token = useSyncExternalStore(subscribeToAccountChanges, getAuthToken);
   if (!token) {
     return <Navigate to="/auth" replace />;
   }
@@ -113,7 +121,7 @@ function CustomerMarketplaceRoute() {
 
 // OAuth callbacks must finish before redirecting to the account home.
 function PublicAuthRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('token');
+  const token = useSyncExternalStore(subscribeToAccountChanges, getAuthToken);
   const isOAuthCallback =
     window.location.search.includes('token=') ||
     window.location.search.includes('error=') ||
@@ -145,8 +153,14 @@ function SessionSync() {
       headers: { Authorization: `Bearer ${token}` },
       signal: request.signal,
     }).then(response => {
+      if (response.status === 401 && !request.signal.aborted) {
+        try { localStorage.removeItem('token'); localStorage.removeItem('user'); sessionStorage.clear(); } catch {}
+        window.dispatchEvent(new CustomEvent('ab_auth_sync'));
+        return null;
+      }
       if (response.status === 403 && !request.signal.aborted) {
         try { localStorage.clear(); sessionStorage.clear(); } catch {}
+        window.dispatchEvent(new CustomEvent('ab_auth_sync'));
         window.location.href = '/auth?error=AccountTerminated';
         return null;
       }
@@ -221,8 +235,8 @@ export default function App() {
           <DealerLaunchRoute>
             <Routes>
               <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
-              <Route path="/dealer/onboard" element={<NonAdminRoute><DealerOnboarding /></NonAdminRoute>} />
-              <Route path="/dealer/dashboard" element={<NonAdminRoute><DealerDashboard /></NonAdminRoute>} />
+              <Route path="/dealer/onboard" element={<NonAdminRoute><ProtectedRoute><DealerOnboarding /></ProtectedRoute></NonAdminRoute>} />
+              <Route path="/dealer/dashboard" element={<NonAdminRoute><ProtectedRoute><DealerDashboard /></ProtectedRoute></NonAdminRoute>} />
               <Route path="/pooling/onboard" element={<NonAdminRoute><ProtectedRoute><PoolingOnboarding /></ProtectedRoute></NonAdminRoute>} />
               <Route path="/pooling/dashboard" element={<NonAdminRoute><ProtectedRoute><PoolingDashboard /></ProtectedRoute></NonAdminRoute>} />
               <Route path="/pooling/ride/:rideId" element={<NonAdminRoute><SharedPoolingRide /></NonAdminRoute>} />

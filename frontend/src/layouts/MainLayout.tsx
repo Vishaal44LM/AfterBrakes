@@ -89,14 +89,22 @@ export default function MainLayout() {
     return () => window.removeEventListener('ab_check_ratings', checkPendingRatings);
   }, [location.pathname]);
 
+  const lastWarmAtRef = useRef(0);
+
   useEffect(() => {
     const warmTabs = () => {
-      if (localStorage.getItem('token')) {
+      if (!localStorage.getItem('token')) return;
+      const now = Date.now();
+      if (now - lastWarmAtRef.current < 5000) return;
+      lastWarmAtRef.current = now;
+      if (window.location.pathname !== '/bookings') {
         void loadCustomerBookings().catch(() => {});
         void getCustomerPoolingBookings().catch(() => {});
-        void getPoolingChats().catch(() => {});
-        void getPoolingProfile().catch(() => {});
       }
+      if (window.location.pathname !== '/chat') {
+        void getPoolingChats().catch(() => {});
+      }
+      void getPoolingProfile().catch(() => {});
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') warmTabs();

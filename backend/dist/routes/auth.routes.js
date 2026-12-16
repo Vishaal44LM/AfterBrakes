@@ -53,13 +53,21 @@ const prisma_1 = require("../utils/prisma");
 const dealer_routes_1 = require("./dealer.routes");
 const pooling_routes_1 = require("./pooling.routes");
 const router = (0, express_1.Router)();
+function isAllowedRedirectHost(hostname) {
+    const host = String(hostname || '').toLowerCase();
+    return (host === 'afterbrakes.in' ||
+        host.endsWith('.afterbrakes.in') ||
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host.endsWith('.onrender.com'));
+}
 function getFrontendUrl(req) {
     var _a;
     // 1. Check OAuth state parameter (exact origin user clicked login from)
     if (((_a = req === null || req === void 0 ? void 0 : req.query) === null || _a === void 0 ? void 0 : _a.state) && typeof req.query.state === 'string') {
         try {
             const u = new URL(req.query.state);
-            if (u.hostname.includes('afterbrakes.in') || u.hostname.includes('localhost') || u.hostname.includes('onrender.com')) {
+            if (isAllowedRedirectHost(u.hostname) && (u.protocol === 'https:' || u.protocol === 'http:')) {
                 return `${u.protocol}//${u.host}`;
             }
         }
@@ -71,7 +79,7 @@ function getFrontendUrl(req) {
         if (origin) {
             try {
                 const u = new URL(origin);
-                if (u.hostname.includes('afterbrakes.in') || u.hostname.includes('localhost') || u.hostname.includes('onrender.com')) {
+                if (isAllowedRedirectHost(u.hostname) && (u.protocol === 'https:' || u.protocol === 'http:')) {
                     return `${u.protocol}//${u.host}`;
                 }
             }
@@ -191,7 +199,7 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         let name;
         let phone;
         try {
-            const dbUser = yield prisma_1.prisma.user.findUnique({ where: { email } }).catch(() => null);
+            const dbUser = cleanEmail ? yield prisma_1.prisma.user.findUnique({ where: { email: cleanEmail } }).catch(() => null) : null;
             if (dbUser === null || dbUser === void 0 ? void 0 : dbUser.name)
                 name = dbUser.name;
         }
@@ -246,6 +254,11 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         const { name, phone, universityEmail } = req.body || {};
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        yield (0, pooling_routes_1.ensureTerminatedEmailsLoaded)();
+        if (cleanEmail && (0, pooling_routes_1.isAccountTerminated)(cleanEmail)) {
+            return res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
+        }
         const cleanName = typeof name === 'string' && name.trim() ? name.trim() : undefined;
         const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
         const cleanUniversityEmail = typeof universityEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(universityEmail.trim())
@@ -254,29 +267,32 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         if (!cleanName && !cleanPhone && !cleanUniversityEmail) {
             return res.status(400).json({ message: 'Name, phone, or university email is required' });
         }
-        const existingMem = (0, auth_controller_1.getUserProfileForUser)(decoded.id, email);
-        (0, auth_controller_1.saveUserToStore)(decoded.id, email, cleanName || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.name), cleanPhone, cleanUniversityEmail);
+        const existingMem = (0, auth_controller_1.getUserProfileForUser)(decoded.id, cleanEmail || email);
+        (0, auth_controller_1.saveUserToStore)(decoded.id, cleanEmail || email, cleanName || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.name), cleanPhone, cleanUniversityEmail);
         try {
-            if (cleanName) {
+            if (cleanName && cleanEmail) {
                 yield prisma_1.prisma.user.update({
-                    where: { email },
+                    where: { email: cleanEmail },
                     data: { name: cleanName },
                 }).catch(() => null);
             }
         }
         catch (_a) { }
+        if (cleanPhone || cleanUniversityEmail) {
+            yield (0, pooling_routes_1.refreshPoolingStore)();
+        }
         if (cleanPhone) {
-            (0, pooling_routes_1.syncUserPhoneAcrossPooling)(decoded.id, email, cleanPhone);
+            (0, pooling_routes_1.syncUserPhoneAcrossPooling)(decoded.id, cleanEmail, cleanPhone);
         }
         if (cleanUniversityEmail) {
-            (0, pooling_routes_1.syncUserUniversityEmail)(decoded.id, email, cleanUniversityEmail);
+            (0, pooling_routes_1.syncUserUniversityEmail)(decoded.id, cleanEmail, cleanUniversityEmail);
         }
         return res.json({
             success: true,
             name: cleanName || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.name),
             phone: cleanPhone || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.phone) || '',
-            universityEmail: cleanUniversityEmail || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.universityEmail) || (0, pooling_routes_1.resolveUserUniversityEmail)(decoded.id, email) || '',
-            email,
+            universityEmail: cleanUniversityEmail || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.universityEmail) || (0, pooling_routes_1.resolveUserUniversityEmail)(decoded.id, cleanEmail) || '',
+            email: cleanEmail || email,
         });
     }
     catch (_b) {
@@ -291,19 +307,28 @@ router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* (
         return res.status(401).json({ message: 'Unauthorized' });
     }
     const token = authHeader.split(' ')[1];
+    let decoded;
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+        decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    }
+    catch (_b) {
+        return res.status(401).json({ message: 'Invalid token' });
+    }
+    try {
         const userId = decoded.id;
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id) || ((_a = (0, auth_controller_1.getUserProfileForUser)(decoded.id)) === null || _a === void 0 ? void 0 : _a.email);
-        (0, auth_controller_1.deleteUserFromStore)(userId, email);
-        yield (0, dealer_routes_1.purgeDealerAndUserData)(userId, email, true);
-        if (email)
-            yield (0, dealer_routes_1.clearCustomerWishlist)(email);
-        return res.json({ success: true, message: 'User account deleted successfully' });
+        const cleanEmail = email ? String(email).trim().toLowerCase() : undefined;
+        if (cleanEmail) {
+            yield prisma_1.prisma.user.deleteMany({ where: { email: cleanEmail } }).catch(() => null);
+            yield (0, dealer_routes_1.clearCustomerWishlist)(cleanEmail);
+        }
+        yield (0, dealer_routes_1.purgeDealerAndUserData)(userId, cleanEmail, true);
+        yield (0, pooling_routes_1.purgePoolingUser)(userId, cleanEmail);
+        (0, auth_controller_1.deleteUserFromStore)(userId, cleanEmail);
+        return res.json({ success: true, message: 'Account deleted successfully' });
     }
-    catch (err) {
-        console.error('Error during account deletion:', err);
-        return res.status(401).json({ message: 'Invalid token' });
+    catch (_c) {
+        return res.status(500).json({ message: 'Failed to delete account' });
     }
 }));
 exports.default = router;

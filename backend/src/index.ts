@@ -175,12 +175,14 @@ app.get('/sitemap.xml', (req, res) => {
   res.type('application/xml').status(200).send(xml);
 });
 
-app.get(['/privacy', '/privacy-policy', '/terms', '/terms-and-conditions'], (req, res) => {
-  res.redirect(301, '/legal');
+app.get(['/privacy', '/privacy-policy', '/terms', '/terms-and-conditions'], (_req, res) => {
+  const siteOrigin = (process.env.FRONTEND_URL || 'https://afterbrakes.in').trim().replace(/\/$/, '');
+  res.redirect(301, `${siteOrigin}/legal`);
 });
 
-app.get(['/home', '/find-rides'], (req, res) => {
-  res.redirect(301, '/explore');
+app.get(['/home', '/find-rides'], (_req, res) => {
+  const siteOrigin = (process.env.FRONTEND_URL || 'https://afterbrakes.in').trim().replace(/\/$/, '');
+  res.redirect(301, `${siteOrigin}/explore`);
 });
 
 app.use('/api/auth', authRoutes);

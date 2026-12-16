@@ -5,16 +5,27 @@ import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
-import { ensureTerminatedEmailsLoaded, isAccountTerminated, resolveUserPhone, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
+import { ensureTerminatedEmailsLoaded, isAccountTerminated, purgePoolingUser, refreshPoolingStore, resolveUserPhone, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
 
 const router = Router();
+
+function isAllowedRedirectHost(hostname: string): boolean {
+  const host = String(hostname || '').toLowerCase();
+  return (
+    host === 'afterbrakes.in' ||
+    host.endsWith('.afterbrakes.in') ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.onrender.com')
+  );
+}
 
 function getFrontendUrl(req?: any): string {
   // 1. Check OAuth state parameter (exact origin user clicked login from)
   if (req?.query?.state && typeof req.query.state === 'string') {
     try {
       const u = new URL(req.query.state);
-      if (u.hostname.includes('afterbrakes.in') || u.hostname.includes('localhost') || u.hostname.includes('onrender.com')) {
+      if (isAllowedRedirectHost(u.hostname) && (u.protocol === 'https:' || u.protocol === 'http:')) {
         return `${u.protocol}//${u.host}`;
       }
     } catch {}
@@ -26,7 +37,7 @@ function getFrontendUrl(req?: any): string {
     if (origin) {
       try {
         const u = new URL(origin);
-        if (u.hostname.includes('afterbrakes.in') || u.hostname.includes('localhost') || u.hostname.includes('onrender.com')) {
+        if (isAllowedRedirectHost(u.hostname) && (u.protocol === 'https:' || u.protocol === 'http:')) {
           return `${u.protocol}//${u.host}`;
         }
       } catch {}
@@ -162,7 +173,7 @@ router.get('/me', async (req, res) => {
     let name: string | undefined;
     let phone: string | undefined;
     try {
-      const dbUser = await prisma.user.findUnique({ where: { email } }).catch(() => null);
+      const dbUser = cleanEmail ? await prisma.user.findUnique({ where: { email: cleanEmail } }).catch(() => null) : null;
       if (dbUser?.name) name = dbUser.name;
     } catch {}
 
@@ -219,6 +230,11 @@ router.put('/me', async (req, res) => {
     const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
     const { name, phone, universityEmail } = req.body || {};
     const email = decoded.email || getVerifiedEmailForUser(decoded.id);
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    await ensureTerminatedEmailsLoaded();
+    if (cleanEmail && isAccountTerminated(cleanEmail)) {
+      return res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
+    }
     const cleanName = typeof name === 'string' && name.trim() ? name.trim() : undefined;
     const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
     const cleanUniversityEmail =
@@ -230,31 +246,34 @@ router.put('/me', async (req, res) => {
       return res.status(400).json({ message: 'Name, phone, or university email is required' });
     }
 
-    const existingMem = getUserProfileForUser(decoded.id, email);
-    saveUserToStore(decoded.id, email, cleanName || existingMem?.name, cleanPhone, cleanUniversityEmail);
+    const existingMem = getUserProfileForUser(decoded.id, cleanEmail || email);
+    saveUserToStore(decoded.id, cleanEmail || email, cleanName || existingMem?.name, cleanPhone, cleanUniversityEmail);
 
     try {
-      if (cleanName) {
+      if (cleanName && cleanEmail) {
         await prisma.user.update({
-          where: { email },
+          where: { email: cleanEmail },
           data: { name: cleanName },
         }).catch(() => null);
       }
     } catch {}
 
+    if (cleanPhone || cleanUniversityEmail) {
+      await refreshPoolingStore();
+    }
     if (cleanPhone) {
-      syncUserPhoneAcrossPooling(decoded.id, email, cleanPhone);
+      syncUserPhoneAcrossPooling(decoded.id, cleanEmail, cleanPhone);
     }
     if (cleanUniversityEmail) {
-      syncUserUniversityEmail(decoded.id, email, cleanUniversityEmail);
+      syncUserUniversityEmail(decoded.id, cleanEmail, cleanUniversityEmail);
     }
 
     return res.json({
       success: true,
       name: cleanName || existingMem?.name,
       phone: cleanPhone || existingMem?.phone || '',
-      universityEmail: cleanUniversityEmail || existingMem?.universityEmail || resolveUserUniversityEmail(decoded.id, email) || '',
-      email,
+      universityEmail: cleanUniversityEmail || existingMem?.universityEmail || resolveUserUniversityEmail(decoded.id, cleanEmail) || '',
+      email: cleanEmail || email,
     });
   } catch {
     return res.status(401).json({ message: 'Invalid token' });
@@ -268,19 +287,28 @@ router.delete('/me', async (req, res) => {
     return res.status(401).json({ message: 'Unauthorized' });
   }
   const token = authHeader.split(' ')[1];
+  let decoded: any;
   try {
-    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+  } catch {
+    return res.status(401).json({ message: 'Invalid token' });
+  }
+  try {
     const userId = decoded.id;
     const email = decoded.email || getVerifiedEmailForUser(decoded.id) || getUserProfileForUser(decoded.id)?.email;
+    const cleanEmail = email ? String(email).trim().toLowerCase() : undefined;
 
-    deleteUserFromStore(userId, email);
-    await purgeDealerAndUserData(userId, email, true);
-    if (email) await clearCustomerWishlist(email);
+    if (cleanEmail) {
+      await prisma.user.deleteMany({ where: { email: cleanEmail } }).catch(() => null);
+      await clearCustomerWishlist(cleanEmail);
+    }
+    await purgeDealerAndUserData(userId, cleanEmail, true);
+    await purgePoolingUser(userId, cleanEmail);
+    deleteUserFromStore(userId, cleanEmail);
 
-    return res.json({ success: true, message: 'User account deleted successfully' });
-  } catch (err) {
-    console.error('Error during account deletion:', err);
-    return res.status(401).json({ message: 'Invalid token' });
+    return res.json({ success: true, message: 'Account deleted successfully' });
+  } catch {
+    return res.status(500).json({ message: 'Failed to delete account' });
   }
 });
 

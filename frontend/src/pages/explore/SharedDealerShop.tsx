@@ -49,9 +49,7 @@ export default function SharedDealerShop() {
           setError('This dealer shop is unavailable or no longer active.');
           return;
         }
-        const availableCars = (found.cars || []).filter(
-          (c) => !unavailableForRental(c) && (c.availabilityStatus === undefined || c.availabilityStatus === 'AVAILABLE')
-        );
+        const availableCars = (found.cars || []).filter((c) => !unavailableForRental(c));
         setDealer({ ...found, cars: availableCars });
       })
       .catch(() => {

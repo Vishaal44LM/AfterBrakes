@@ -207,51 +207,23 @@ export default function AdminPortal() {
       };
 
       const [statsRes, dealersRes, customersRes, invoicesRes, vehiclesRes, poolingRes] = await Promise.all([
-        axios.get(`${apiBase}/admin/stats`, config).catch(() => ({ data: { stats: null } })),
-        axios.get(`${apiBase}/admin/dealers`, config).catch(() => ({ data: { dealers: [] } })),
-        axios.get(`${apiBase}/admin/customers`, config).catch(() => ({ data: { customers: [] } })),
-        axios.get(`${apiBase}/admin/invoices`, config).catch(() => ({ data: { invoices: [] } })),
-        axios.get(`${apiBase}/admin/vehicles`, config).catch(() => ({ data: { vehicles: [] } })),
-        axios.get(`${apiBase}/admin/pooling`, config).catch(() => ({ data: { members: [] } }))
+        axios.get(`${apiBase}/admin/stats`, config),
+        axios.get(`${apiBase}/admin/dealers`, config),
+        axios.get(`${apiBase}/admin/customers`, config),
+        axios.get(`${apiBase}/admin/invoices`, config),
+        axios.get(`${apiBase}/admin/vehicles`, config),
+        axios.get(`${apiBase}/admin/pooling`, config)
       ]);
 
       if (statsRes.data?.stats) setStats(statsRes.data.stats);
-      if (dealersRes.data?.dealers) {
-        setDealers(dealersRes.data.dealers);
-        // Preload all document images immediately into browser cache for 0ms instant preview
-        dealersRes.data.dealers.forEach((d: AdminDealer) => {
-          const urls = [
-            d.shopPhoto,
-            d.identityDoc?.aadhaarFrontUrl,
-            d.identityDoc?.aadhaarBackUrl,
-            d.identityDoc?.dlFrontUrl,
-            d.identityDoc?.dlBackUrl
-          ].filter(Boolean) as string[];
-          urls.forEach((u) => {
-            if (!u.toLowerCase().endsWith('.pdf') && !u.includes('application/pdf')) {
-              const img = new Image();
-              img.src = u;
-            }
-          });
-        });
-      }
+      if (dealersRes.data?.dealers) setDealers(dealersRes.data.dealers);
       if (customersRes.data?.customers) setCustomers(customersRes.data.customers);
       if (invoicesRes.data?.invoices) setInvoices(invoicesRes.data.invoices);
       if (vehiclesRes.data?.vehicles) setVehicles(vehiclesRes.data.vehicles);
-      if (poolingRes.data?.members) {
-        const members: AdminPoolingMember[] = poolingRes.data.members || [];
-        setPoolingMembers(members);
-        members.forEach((m) => {
-          [m.collegeIdFrontUrl, m.collegeIdBackUrl, m.dlUrl, m.dlBackUrl].filter((u): u is string => Boolean(u)).forEach((u) => {
-            if (!u.toLowerCase().endsWith('.pdf') && !u.includes('application/pdf')) {
-              const img = new Image();
-              img.src = u;
-            }
-          });
-        });
-      }
-    } catch (err) {
+      if (poolingRes.data?.members) setPoolingMembers(poolingRes.data.members || []);
+    } catch (err: any) {
       console.warn('Admin portal data load error:', err);
+      setActionError(err?.response?.data?.message || 'Could not load the latest admin data. Pull down to retry.');
     } finally {
       setLoading(false);
     }
@@ -272,6 +244,7 @@ export default function AdminPortal() {
     setActionError('');
     setActionLoadingId(dealerId);
     try {
+      const wasPending = dealers.find(d => d.id === dealerId)?.applicationStatus === 'PENDING_REVIEW';
       const res = await axios.post(`${apiBase}/admin/dealers/${dealerId}/approve`, {}, { ...getHeaders(), timeout: 4000 });
       if (res.data?.success) {
         setDealers(prev => prev.map(d => d.id === dealerId ? { ...d, applicationStatus: 'APPROVED' } : d));
@@ -279,7 +252,7 @@ export default function AdminPortal() {
           ? { ...v, listingStatus: 'APPROVED', dealerStatus: 'APPROVED' }
           : (v.dealerId === dealerId ? { ...v, dealerStatus: 'APPROVED' } : v)
         ));
-        if (stats) {
+        if (stats && wasPending) {
           setStats({
             ...stats,
             pendingDealers: Math.max(0, stats.pendingDealers - 1),
@@ -329,10 +302,11 @@ export default function AdminPortal() {
     setActionLoadingId(id);
     try {
       if (kind === 'dealer') {
+        const wasPending = dealers.find(d => d.id === id)?.applicationStatus === 'PENDING_REVIEW';
         const res = await axios.post(`${apiBase}/admin/dealers/${id}/reject`, { reason }, { ...getHeaders(), timeout: 4000 });
         if (res.data?.success) {
           setDealers(prev => prev.map(d => d.id === id ? { ...d, applicationStatus: 'REJECTED', rejectionReason: reason } : d));
-          if (stats) {
+          if (stats && wasPending) {
             setStats({
               ...stats,
               pendingDealers: Math.max(0, stats.pendingDealers - 1),

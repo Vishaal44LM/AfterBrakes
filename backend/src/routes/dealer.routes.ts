@@ -191,34 +191,28 @@ export const loadStoreFromDisk = () => {
   }
 };
 
+let dealerLocalWriteQueue = Promise.resolve();
+
 const writeLocalStore = () => {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    let existingUsers: any[] = [];
-    if (fs.existsSync(STORE_FILE)) {
-      try {
-        const raw = fs.readFileSync(STORE_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.users)) existingUsers = parsed.users;
-      } catch {}
-    }
-    const data = {
-      dealers: Array.from(memoryDealers.values()),
-      vehicles: Array.from(memoryVehicles.values()).map(v => ({
-        ...v,
-        sanitizationPolicy: v.sanitizationPolicy && v.sanitizationPolicy.includes('Deep cleaned')
-          ? v.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned')
-          : v.sanitizationPolicy
-      })),
-      bookings: Array.from(memoryBookings.values()),
-      users: existingUsers
-    };
-    fs.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
-  } catch (err) {
+  const data = {
+    dealers: Array.from(memoryDealers.values()),
+    vehicles: Array.from(memoryVehicles.values()).map(v => ({
+      ...v,
+      sanitizationPolicy: v.sanitizationPolicy && v.sanitizationPolicy.includes('Deep cleaned')
+        ? v.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned')
+        : v.sanitizationPolicy
+    })),
+    bookings: Array.from(memoryBookings.values()),
+  };
+  const payload = JSON.stringify(data, null, 2);
+  dealerLocalWriteQueue = dealerLocalWriteQueue.then(async () => {
+    await fs.promises.mkdir(DATA_DIR, { recursive: true });
+    const tmp = `${STORE_FILE}.tmp`;
+    await fs.promises.writeFile(tmp, payload, 'utf-8');
+    await fs.promises.rename(tmp, STORE_FILE);
+  }).catch((err) => {
     console.warn('Error saving store to disk:', err);
-  }
+  });
 };
 
 // Initialize from disk
@@ -306,8 +300,10 @@ export function saveStoreToDisk() {
   return write;
 }
 
-router.use(async (_req, _res, next) => {
-  await refreshMarketplace();
+router.use(async (req: Request, _res: Response, next) => {
+  if (req.path !== '/search') {
+    await refreshMarketplace();
+  }
   next();
 });
 
@@ -367,12 +363,16 @@ export const getDealerId = (req: Request): string => {
   const userEmail = (req as any).userEmail;
   const cleanEmail = (userEmail || '').trim().toLowerCase();
 
+  if (!userId && !cleanEmail) {
+    return 'dealer-guest';
+  }
+
   if (branchId && typeof branchId === 'string' && branchId.trim()) {
     const trimmed = branchId.trim();
     if (memoryDealers.has(trimmed)) {
       const d = memoryDealers.get(trimmed)!;
       const dEmail = (d.email || '').trim().toLowerCase();
-      if (!userId || d.userId === userId || (cleanEmail && dEmail === cleanEmail)) {
+      if ((userId && d.userId === userId) || (cleanEmail && dEmail === cleanEmail)) {
         return trimmed;
       }
     }
@@ -432,6 +432,7 @@ export const findDealerForUser = async (
   await refreshMarketplace();
   // The marketplace records include branch-specific data and status.
   let pendingDealer: InMemoryDealer | undefined;
+  let rejectedDealer: InMemoryDealer | undefined;
   for (const dealer of memoryDealers.values()) {
     const dEmail = (dealer.email || '').trim().toLowerCase();
     const isOwner = (userId && dealer.userId === userId) || (cleanEmail && dEmail === cleanEmail);
@@ -453,6 +454,8 @@ export const findDealerForUser = async (
         };
       } else if (dealer.applicationStatus === 'PENDING_REVIEW') {
         pendingDealer ??= dealer;
+      } else if (dealer.applicationStatus === 'REJECTED') {
+        rejectedDealer ??= dealer;
       }
     }
   }
@@ -467,6 +470,22 @@ export const findDealerForUser = async (
         email: pendingDealer.email || cleanEmail,
         rating: typeof pendingDealer.rating === 'number' ? pendingDealer.rating : 0,
         ratingCount: typeof pendingDealer.ratingCount === 'number' ? pendingDealer.ratingCount : 0,
+        vehicles,
+        vehicleCount: vehicles.length
+      }
+    };
+  }
+
+  if (rejectedDealer) {
+    const vehicles = Array.from(memoryVehicles.values()).filter(v => v.dealerId === rejectedDealer.id);
+    return {
+      isDealer: false,
+      isPendingReview: false,
+      dealer: {
+        ...rejectedDealer,
+        email: rejectedDealer.email || cleanEmail,
+        rating: typeof rejectedDealer.rating === 'number' ? rejectedDealer.rating : 0,
+        ratingCount: typeof rejectedDealer.ratingCount === 'number' ? rejectedDealer.ratingCount : 0,
         vehicles,
         vehicleCount: vehicles.length
       }
@@ -584,6 +603,7 @@ router.get('/me', authenticateDealerUser, async (req: Request, res: Response) =>
  */
 router.get('/branches', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
   const userEmail = (req as any).userEmail;
   const cleanEmail = (userEmail || '').trim().toLowerCase();
   const currentId = getDealerId(req);
@@ -644,10 +664,15 @@ router.get('/branches', authenticateDealerUser, async (req: Request, res: Respon
  * Discards an in-progress draft branch
  */
 router.post('/branches/discard-draft', authenticateDealerUser, async (req: Request, res: Response) => {
+  const userId = (req as any).userId;
+  const cleanEmail = String((req as any).userEmail || '').trim().toLowerCase();
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const { branchId } = req.body;
   if (branchId && typeof branchId === 'string') {
     const d = memoryDealers.get(branchId);
-    if (d && (d.applicationStatus === 'DRAFT' || !d.shopPhoto)) {
+    const isOwner = Boolean(d && ((d.userId && d.userId === userId) || (cleanEmail && d.email?.trim().toLowerCase() === cleanEmail)));
+    if (d && isOwner && d.applicationStatus === 'DRAFT') {
       memoryDealers.delete(branchId);
       for (const [vId, v] of memoryVehicles.entries()) {
         if (v.dealerId === branchId) {
@@ -665,9 +690,17 @@ router.post('/branches/discard-draft', authenticateDealerUser, async (req: Reque
  * Permanently deletes a dealer branch and its associated vehicles
  */
 router.delete('/branches/:id', authenticateDealerUser, async (req: Request, res: Response) => {
+  const userId = (req as any).userId;
+  const cleanEmail = String((req as any).userEmail || '').trim().toLowerCase();
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const branchId = String(req.params.id);
   if (!branchId) {
     return res.status(400).json({ success: false, message: 'Branch ID required' });
+  }
+  const existing = memoryDealers.get(branchId);
+  if (!existing || !((existing.userId && existing.userId === userId) || (cleanEmail && existing.email?.trim().toLowerCase() === cleanEmail))) {
+    return res.status(404).json({ success: false, message: 'Branch not found' });
   }
 
   memoryDealers.delete(branchId);
@@ -705,6 +738,7 @@ export const purgeDealerAndUserData = async (
   userEmail?: string,
   purgeUserRecord: boolean = true
 ): Promise<void> => {
+  await refreshMarketplace(true);
   const cleanEmail = (userEmail || '').trim().toLowerCase();
   const dealerIds = new Set<string>();
 
@@ -931,6 +965,8 @@ export const purgeDealerAndUserData = async (
 router.delete('/me', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
   const userEmail = (req as any).userEmail;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const dId = getDealerId(req);
 
   try {
@@ -961,6 +997,8 @@ router.delete('/me', authenticateDealerUser, async (req: Request, res: Response)
  */
 router.post('/onboarding/address', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const {
     businessName,
     country = 'India',
@@ -1044,7 +1082,7 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
   await saveStoreToDisk();
 
   try {
-    if (userId) {
+    if (userId && !isBranch) {
       await (prisma as any).dealer?.upsert({
         where: { userId },
         update: {
@@ -1099,6 +1137,8 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
  * Sets or updates dealer shop closure / leave dates
  */
 router.post(['/closed-dates', '/calendar/closed-dates'], authenticateDealerUser, async (req: Request, res: Response) => {
+  if (!(req as any).userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const { closedDates } = req.body;
   if (!Array.isArray(closedDates)) {
     return res.status(400).json({ success: false, message: 'closedDates array required' });
@@ -1126,6 +1166,8 @@ router.post(['/closed-dates', '/calendar/closed-dates'], authenticateDealerUser,
  */
 router.post('/onboarding/identity', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const {
     legalName,
     phone,
@@ -1243,6 +1285,8 @@ router.post('/onboarding/identity', authenticateDealerUser, async (req: Request,
  */
 router.post('/onboarding/shop-photo', authenticateDealerUser, async (req: Request, res: Response) => {
   const userId = (req as any).userId;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const userEmail = (req as any).userEmail ? String((req as any).userEmail).trim().toLowerCase() : undefined;
   const { shopPhoto } = req.body;
 
@@ -1315,8 +1359,10 @@ router.post('/onboarding/shop-photo', authenticateDealerUser, async (req: Reques
  * Explicitly marks dealer application as under review
  */
 router.post('/onboarding/submit-review', authenticateDealerUser, async (req: Request, res: Response) => {
-  const dealerId = getDealerId(req);
   const userId = (req as any).userId;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
+  const dealerId = getDealerId(req);
   const userEmail = (req as any).userEmail ? String((req as any).userEmail).trim().toLowerCase() : undefined;
 
   let dealer = memoryDealers.get(dealerId);
@@ -1581,8 +1627,9 @@ router.put('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Re
   }
 
   // Update allowed fields
-  const updates = req.body;
-  if (updates.pricePerDay && Number(updates.pricePerDay) <= 0) {
+  if (!(req as any).userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  const updates = req.body || {};
+  if ('pricePerDay' in updates && (!Number.isFinite(Number(updates.pricePerDay)) || Number(updates.pricePerDay) <= 0)) {
     return res.status(400).json({
       success: false,
       message: 'Price per day must be positive.'
@@ -1615,8 +1662,36 @@ router.put('/vehicles/:id', authenticateDealerUser, async (req: Request, res: Re
     }
     const bikeDeliveryEnabled = current.vehicleType === 'bike' && ('deliveryOption' in updates
       ? updates.deliveryOption === 'delivery_and_pickup' : current.bikeDeliveryEnabled === true);
-    const updated: InMemoryVehicle = { ...current, ...updates, bikeDeliveryEnabled, availabilityStatus: status, unavailableDates: range,
-      listingStatus: current.listingStatus || 'PENDING_REVIEW', id: current.id, dealerId: current.dealerId, updatedAt: new Date().toISOString() };
+    const updated: InMemoryVehicle = {
+      ...current,
+      ...(typeof updates.manufacturer === 'string' && updates.manufacturer.trim() ? { manufacturer: updates.manufacturer.trim() } : {}),
+      ...(typeof updates.model === 'string' && updates.model.trim() ? { model: updates.model.trim() } : {}),
+      ...('variant' in updates ? { variant: String(updates.variant || '') } : {}),
+      ...('year' in updates && Number.isFinite(Number(updates.year)) ? { year: Number(updates.year) } : {}),
+      ...(typeof updates.fuelType === 'string' ? { fuelType: updates.fuelType } : {}),
+      ...(typeof updates.transmission === 'string' ? { transmission: updates.transmission } : {}),
+      ...('seats' in updates && Number.isFinite(Number(updates.seats)) ? { seats: Number(updates.seats) } : {}),
+      ...('rcNumber' in updates ? { rcNumber: String(updates.rcNumber || '').trim().toUpperCase() } : {}),
+      ...('airConditioning' in updates ? { airConditioning: updates.airConditioning } : {}),
+      ...('hasAc' in updates ? { hasAc: Boolean(updates.hasAc) } : {}),
+      ...('pricePerDay' in updates ? { pricePerDay: Number(updates.pricePerDay) } : {}),
+      ...('discountedPrice' in updates ? { discountedPrice: updates.discountedPrice === null || Number(updates.discountedPrice) <= 0 ? undefined : Number(updates.discountedPrice) } : {}),
+      ...('depositAmount' in updates ? { depositAmount: Number(updates.depositAmount) || 0 } : {}),
+      ...('hourlyRates' in updates ? { hourlyRates: updates.hourlyRates } : {}),
+      ...('isSanitized' in updates ? { isSanitized: Boolean(updates.isSanitized) } : {}),
+      ...('mileagePolicy' in updates ? { mileagePolicy: updates.mileagePolicy } : {}),
+      ...('includedKmPerDay' in updates ? { includedKmPerDay: updates.includedKmPerDay === null ? undefined : Number(updates.includedKmPerDay) } : {}),
+      ...('extraKmCharge' in updates ? { extraKmCharge: updates.extraKmCharge === null ? undefined : Number(updates.extraKmCharge) } : {}),
+      ...('deliveryOption' in updates ? { deliveryOption: updates.deliveryOption } : {}),
+      ...(Array.isArray(updates.photos) ? { photos: updates.photos } : {}),
+      bikeDeliveryEnabled,
+      availabilityStatus: status,
+      unavailableDates: range,
+      listingStatus: current.listingStatus || 'PENDING_REVIEW',
+      id: current.id,
+      dealerId: current.dealerId,
+      updatedAt: new Date().toISOString()
+    };
     return { vehicle: updated };
   };
 
@@ -1668,6 +1743,10 @@ router.delete('/vehicles/:id', authenticateDealerUser, async (req: Request, res:
  * Save dealer payout bank details & PAN
  */
 router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, res: Response) => {
+  const userId = (req as any).userId;
+  const cleanEmail = String((req as any).userEmail || '').trim().toLowerCase();
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const dealerId = getDealerId(req);
   const { accountHolderName, accountNumber, ifscCode, panNumber, branchId } = req.body;
 
@@ -1678,7 +1757,13 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
     });
   }
 
-  const targetId = branchId || dealerId;
+  let targetId = dealerId;
+  if (branchId && typeof branchId === 'string') {
+    const branchDealer = memoryDealers.get(branchId);
+    if (branchDealer && (branchDealer.userId === userId || (cleanEmail && branchDealer.email?.trim().toLowerCase() === cleanEmail))) {
+      targetId = branchId;
+    }
+  }
   let dealer = memoryDealers.get(targetId) || memoryDealers.get(dealerId);
   if (!dealer) {
     dealer = {
@@ -1744,20 +1829,24 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
  * GET /api/dealer/onboarding/payout
  * Retrieve dealer payout bank details & PAN (supports query by dealerId for checkout settlement display)
  */
-router.get('/onboarding/payout', async (req: Request, res: Response) => {
+router.get('/onboarding/payout', authenticateDealerUser, async (req: Request, res: Response) => {
   const queryDealerId = req.query.dealerId as string;
+  const userId = (req as any).userId;
+  const cleanEmail = String((req as any).userEmail || '').trim().toLowerCase();
   let dealerId = queryDealerId;
 
   if (!dealerId) {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      try {
-        dealerId = getDealerId(req);
-      } catch {}
-    }
+    if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+    dealerId = getDealerId(req);
   }
 
-  const dealer = (dealerId ? memoryDealers.get(dealerId) : null) || Array.from(memoryDealers.values())[0];
+  const dealer = dealerId ? memoryDealers.get(dealerId) : undefined;
+  if (!dealer) {
+    return res.json({ success: true, payoutDetails: null, dealerName: 'After Brakes Partner' });
+  }
+  const isOwner = Boolean(
+    userId && (dealer.userId === userId || (cleanEmail && dealer.email?.trim().toLowerCase() === cleanEmail))
+  );
 
   const payout = dealer?.payoutDetails || (dealer?.bankAccountNumber ? {
     accountHolderName: dealer.bankAccountHolder || '',
@@ -1773,8 +1862,14 @@ router.get('/onboarding/payout', async (req: Request, res: Response) => {
   return res.json({
     success: true,
     payoutDetails: payout ? {
-      ...payout,
-      maskedAccountNumber: maskedAcc
+      accountHolderName: payout.accountHolderName,
+      account_id: payout.account_id,
+      maskedAccountNumber: maskedAcc,
+      ...(isOwner ? {
+        accountNumber: payout.accountNumber,
+        ifscCode: payout.ifscCode,
+        panNumber: payout.panNumber,
+      } : {}),
     } : null,
     dealerName: dealer?.businessName || 'After Brakes Partner'
   });
@@ -1787,12 +1882,14 @@ router.get('/onboarding/payout', async (req: Request, res: Response) => {
 router.post('/onboarding/discard-draft', authenticateDealerUser, async (req: Request, res: Response) => {
   const dealerId = getDealerId(req);
   const userId = (req as any).userId;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const userEmail = (req as any).userEmail ? String((req as any).userEmail).trim().toLowerCase() : undefined;
 
-  // 1. Purge from in-memory store
+  // 1. Purge only incomplete DRAFT applications from in-memory store (never PENDING_REVIEW/APPROVED)
   for (const [id, d] of Array.from(memoryDealers.entries())) {
     const matches = (id === dealerId) || (userId && d.userId === userId) || (userEmail && d.email?.trim().toLowerCase() === userEmail);
-    if (matches && d.applicationStatus !== 'APPROVED') {
+    if (matches && d.applicationStatus === 'DRAFT') {
       memoryDealers.delete(id);
       for (const [vId, v] of Array.from(memoryVehicles.entries())) {
         if (v.dealerId === id) memoryVehicles.delete(vId);
@@ -1830,8 +1927,10 @@ router.post('/onboarding/discard-draft', authenticateDealerUser, async (req: Req
  * Final application submission: Transitions status to PENDING_REVIEW for admin manual review
  */
 router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, res: Response) => {
-  const dealerId = getDealerId(req);
   const userId = (req as any).userId;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
+  const dealerId = getDealerId(req);
   const userEmail = (req as any).userEmail;
   const cleanEmail = (userEmail || '').trim().toLowerCase();
 
@@ -1946,15 +2045,20 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
     }
     const vehicle = memoryVehicles.get(b.vehicleId);
     const targetDealerId = (b.dealerId || vehicle?.dealerId || '') as string;
-    const dealer = (targetDealerId ? memoryDealers.get(targetDealerId) : undefined) || memoryDealers.values().next().value;
+    const dealer = targetDealerId ? memoryDealers.get(targetDealerId) : undefined;
+    const compactVehicle = vehicle ? {
+      ...vehicle,
+      photos: Array.isArray(vehicle.photos) ? vehicle.photos.slice(0, 1) : [],
+    } : undefined;
+    const { dlDocUrl: _dlDoc, aadhaarDocUrl: _aadhaarDoc, ...safeBooking } = b as any;
     return {
-      ...b,
+      ...safeBooking,
       status: resolvedStatus,
-      vehicle: vehicle || undefined,
-      dealerPhone: b.dealerPhone || dealer?.phone || '+91 7305260551',
-      dealerEmail: b.dealerEmail || dealer?.email || 'veeeeshaaaal@gmail.com',
+      vehicle: compactVehicle,
+      dealerPhone: b.dealerPhone || dealer?.phone || '',
+      dealerEmail: b.dealerEmail || dealer?.email || '',
       dealerName: b.dealerName || dealer?.businessName || (vehicle as any)?.dealerName || 'After Brakes',
-      dealerAddress: b.dealerAddress || dealer?.fullAddress || (vehicle as any)?.dealerAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202'
+      dealerAddress: b.dealerAddress || dealer?.fullAddress || (vehicle as any)?.dealerAddress || ''
     };
   });
 
@@ -2111,6 +2215,15 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
   const email = userEmail.trim().toLowerCase();
   const dealer = memoryDealers.get(dealerId);
   const vehicle = memoryVehicles.get(vehicleId);
+  const effectiveDailyRate = vehicle
+    ? (vehicle.discountedPrice && vehicle.discountedPrice > 0 && vehicle.discountedPrice < vehicle.pricePerDay
+        ? vehicle.discountedPrice
+        : vehicle.pricePerDay)
+    : undefined;
+  const computedPrice = (!req.body.isHourly && effectiveDailyRate && effectiveDailyRate > 0)
+    ? effectiveDailyRate * days
+    : price;
+  const serverDeposit = vehicle ? Number(vehicle.depositAmount || 0) : (req.body.depositAmount ? Number(req.body.depositAmount) : 0);
 
   const newBooking: InMemoryBooking = {
     id,
@@ -2126,8 +2239,8 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     startTime,
     endTime,
     durationDays: days,
-    rentalPrice: price,
-    depositAmount: req.body.depositAmount ? Number(req.body.depositAmount) : 0,
+    rentalPrice: computedPrice,
+    depositAmount: serverDeposit,
     hasDelivery: Boolean(hasDelivery),
     deliveryFee: 0,
     deliveryAddress,
@@ -2137,7 +2250,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     pickupLat: pickupLat ? Number(pickupLat) : undefined,
     pickupLng: pickupLng ? Number(pickupLng) : undefined,
     sameAsDelivery: Boolean(sameAsDelivery),
-    estimatedTotal: price,
+    estimatedTotal: computedPrice,
     status: 'UPCOMING',
     createdAt: new Date().toISOString(),
     dlDocUrl: req.body.dlDocUrl || undefined,
@@ -2266,7 +2379,8 @@ router.delete('/bookings/:id', authenticateDealerUser, async (req: Request, res:
  * POST /api/dealer/send-invoice
  * Send invoice PDF and summary via email
  */
-router.post('/send-invoice', async (req: Request, res: Response) => {
+router.post('/send-invoice', authenticateDealerUser, async (req: Request, res: Response) => {
+  if (!(req as any).userId) return res.status(401).json({ success: false, error: 'Authentication required' });
   try {
     const { email, customerName, vehicleName, invoiceNum, totalAmount, depositAmount, pdfBase64, startDate, endDate, startTime, endTime } = req.body;
     if (!email) {
@@ -2330,7 +2444,12 @@ router.post('/send-invoice', async (req: Request, res: Response) => {
  * POST /api/dealer/admin/verify
  * Integration point for administrative verification of dealer or vehicle
  */
-router.post('/admin/verify', async (req: Request, res: Response) => {
+router.post('/admin/verify', authenticateDealerUser, async (req: Request, res: Response) => {
+  const callerEmail = String((req as any).userEmail || '').trim().toLowerCase();
+  if (!(req as any).userId || callerEmail !== 'afterbrakes@gmail.com') {
+    return res.status(403).json({ success: false, message: 'Admin access required.' });
+  }
+  await refreshMarketplace(true);
   const { targetType, targetId, decision, rejectionReason } = req.body;
 
   if (targetType === 'dealer') {
@@ -2391,6 +2510,8 @@ router.post('/admin/verify', async (req: Request, res: Response) => {
  * Allows customer to rate a dealer (1-5 stars) after a drive
  */
 const handleRateDealer = async (req: Request, res: Response) => {
+  if (!(req as any).userId) return res.status(401).json({ success: false, message: 'Sign in required to rate.' });
+  await refreshMarketplace(true);
   const targetId = req.params.id || req.body.dealerId;
   const { rating, bookingId, feedback } = req.body;
   const numRating = Number(rating);
@@ -2463,8 +2584,8 @@ const handleRateDealer = async (req: Request, res: Response) => {
   });
 };
 
-router.post('/rate', handleRateDealer);
-router.post('/:id/rate', handleRateDealer);
+router.post('/rate', authenticateDealerUser, handleRateDealer);
+router.post('/:id/rate', authenticateDealerUser, handleRateDealer);
 
 function toCustomerVehicle(v: InMemoryVehicle, dealer: InMemoryDealer, dates: RentalDates) {
   return {
@@ -2544,9 +2665,7 @@ router.get('/search', async (req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.set('Pragma', 'no-cache');
   res.set('Expires', '0');
-  if (req.query.refresh === '1') {
-    await refreshMarketplace(true);
-  }
+  await refreshMarketplace(req.query.refresh === '1');
   if (!marketplaceAvailable()) return res.status(503).json({ message: 'The catalog is temporarily unavailable.' });
   const {
     location = '',
@@ -2642,6 +2761,7 @@ router.get('/search', async (req: Request, res: Response) => {
     if (seats) {
       if (seats === '4/5') filteredCars = filteredCars.filter(c => c.seats <= 5);
       else if (seats === '6/7') filteredCars = filteredCars.filter(c => c.seats >= 6);
+      else if (!isNaN(Number(seats))) filteredCars = filteredCars.filter(c => c.seats === Number(seats));
     }
     if (maxPrice && !isNaN(Number(maxPrice))) {
       filteredCars = filteredCars.filter(c => {
@@ -2666,6 +2786,9 @@ router.get('/search', async (req: Request, res: Response) => {
         && (distance === undefined || distance <= deliveryTerms(car.vehicleType).radiusKm)
         && (car.vehicleType !== 'bike' || !dates.startDate || !dates.endDate || !dates.startTime || !dates.endTime || fullDayBikeRental(dates, false)));
       if (!filteredCars.length) continue;
+    } else if (deliveryType === 'self') {
+      filteredCars = filteredCars.filter(car => String(car.deliveryOption || '') !== 'delivery_only');
+      if (!filteredCars.length) continue;
     }
     if (maxDistance && !isNaN(Number(maxDistance)) && distanceKm !== undefined && distanceKm > Number(maxDistance)) {
       continue;
@@ -2685,6 +2808,7 @@ router.get('/search', async (req: Request, res: Response) => {
  * Dynamic filter options based strictly on currently listed vehicles from dealers
  */
 router.get(['/filter-options', '/public/filter-options'], async (req: Request, res: Response) => {
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Catalog unavailable.' });
   const { vehicleType = 'cars' } = req.query;
 
   const manufacturersSet = new Set<string>();
@@ -2697,6 +2821,8 @@ router.get(['/filter-options', '/public/filter-options'], async (req: Request, r
 
   for (const v of memoryVehicles.values()) {
     if (v.listingStatus === 'REJECTED' || v.listingStatus === 'DRAFT') continue;
+    const ownerDealer = memoryDealers.get(v.dealerId);
+    if (!ownerDealer || ownerDealer.applicationStatus !== 'APPROVED') continue;
     if (!canListVehicle(v)) continue;
 
     const isBike = v.vehicleType === 'bike';
@@ -2756,6 +2882,9 @@ router.get(['/filter-options', '/public/filter-options'], async (req: Request, r
  * Two-way sync of dealer profile & fleet between client and server
  */
 router.post('/sync', authenticateDealerUser, async (req: Request, res: Response) => {
+  const userId = (req as any).userId;
+  if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
   const { profile, vehicles, branches } = req.body;
   const dealerId = getDealerId(req);
   const cleanEmail = ((req as any).userEmail || profile?.email || '').trim().toLowerCase();
@@ -2896,8 +3025,8 @@ function buildPublicDealerPayload(
       dealerTimingTo: dealer.timingTo || '9:00 PM',
       dealerShopTimings: dealer.shopTimings || `${dealer.timingFrom || '9:00 AM'} - ${dealer.timingTo || '9:00 PM'}`,
       dealerClosedDates: dealer.closedDates || [],
-      dealerPhone: dealer.phone || '+91 7305260551',
-      dealerEmail: dealer.email || 'veeeeshaaaal@gmail.com',
+      dealerPhone: dealer.phone || '',
+      dealerEmail: dealer.email || '',
       ...vehicleAvailability(v.id, dates),
       depositAmount: v.depositAmount ? Number(v.depositAmount) : 0,
       hourlyRates: v.hourlyRates || undefined,

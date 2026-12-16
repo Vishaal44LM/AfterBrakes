@@ -82,6 +82,7 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
         try {
             const res = yield fetch('https://api.resend.com/emails', {
                 method: 'POST',
+                signal: AbortSignal.timeout(4500),
                 headers: {
                     'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
                     'Content-Type': 'application/json'
@@ -111,6 +112,7 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
         try {
             const res = yield fetch('https://api.brevo.com/v3/smtp/email', {
                 method: 'POST',
+                signal: AbortSignal.timeout(4500),
                 headers: {
                     'api-key': process.env.BREVO_API_KEY.trim(),
                     'Content-Type': 'application/json'
@@ -156,10 +158,16 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
             console.warn(`[Email Service - SMTP] SMTP send failed for ${email}:`, (smtpErr === null || smtpErr === void 0 ? void 0 : smtpErr.message) || smtpErr);
         }
     }
+    const allowDevOtp = process.env.ALLOW_DEV_OTP === 'true' ||
+        process.env.NODE_ENV === 'development' ||
+        process.env.NODE_ENV === 'test';
     console.log(`=========================================`);
-    console.log(`[EMAIL DISPATCH NOTICE] OTP generated for ${email}: ${otp}`);
+    console.log(`[EMAIL DISPATCH NOTICE] OTP generated for ${email}: ${allowDevOtp ? otp : '[hidden]'}`);
     console.log(`=========================================`);
-    return `dev_otp_${otp}`;
+    if (allowDevOtp) {
+        return `dev_otp_${otp}`;
+    }
+    throw new Error('No email delivery provider succeeded');
 });
 exports.sendOTP = sendOTP;
 const sendVehicleLiveEmail = (params) => __awaiter(void 0, void 0, void 0, function* () {
@@ -209,6 +217,7 @@ const sendVehicleLiveEmail = (params) => __awaiter(void 0, void 0, void 0, funct
         try {
             const res = yield fetch('https://api.resend.com/emails', {
                 method: 'POST',
+                signal: AbortSignal.timeout(5000),
                 headers: {
                     'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
                     'Content-Type': 'application/json'
@@ -238,6 +247,7 @@ const sendVehicleLiveEmail = (params) => __awaiter(void 0, void 0, void 0, funct
         try {
             const res = yield fetch('https://api.brevo.com/v3/smtp/email', {
                 method: 'POST',
+                signal: AbortSignal.timeout(5000),
                 headers: {
                     'api-key': process.env.BREVO_API_KEY.trim(),
                     'Content-Type': 'application/json'
@@ -365,6 +375,7 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
             }
             const res = yield fetch('https://api.resend.com/emails', {
                 method: 'POST',
+                signal: AbortSignal.timeout(5500),
                 headers: {
                     'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
                     'Content-Type': 'application/json'

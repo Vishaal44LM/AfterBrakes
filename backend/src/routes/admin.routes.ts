@@ -81,38 +81,54 @@ router.get('/stats', async (req: Request, res: Response) => {
     let totalRevenue = 0;
 
     // 1. Prisma DB Stats with rapid timeout protection
+    let dbDealerIds = new Set<string>();
+    let dbBookingIds = new Set<string>();
     try {
       const [
-        tDealers,
-        pDealers,
-        aDealers,
-        rDealers,
+        dbDealers,
         tCust,
-        tInv,
-        revAgg
+        dbBookings,
       ] = await dbTimeout<any>(Promise.all([
-        (prisma as any).dealer?.count() || 0,
-        (prisma as any).dealer?.count({ where: { applicationStatus: 'PENDING_REVIEW' } }) || 0,
-        (prisma as any).dealer?.count({ where: { applicationStatus: 'APPROVED' } }) || 0,
-        (prisma as any).dealer?.count({ where: { applicationStatus: 'REJECTED' } }) || 0,
+        (prisma as any).dealer?.findMany({ select: { id: true, applicationStatus: true } }) || [],
         (prisma as any).user?.count() || 0,
-        (prisma as any).booking?.count() || 0,
-        (prisma as any).booking?.aggregate({
-          _sum: { estimatedTotal: true },
-          where: { status: { not: 'CANCELLED' } }
-        }) || { _sum: { estimatedTotal: 0 } }
-      ]), [0, 0, 0, 0, 0, 0, { _sum: { estimatedTotal: 0 } }], 1500);
+        (prisma as any).booking?.findMany({ select: { id: true, status: true, estimatedTotal: true } }) || [],
+      ]), [[], 0, []], 1500);
 
-      totalDealers = tDealers || 0;
-      pendingDealers = pDealers || 0;
-      approvedDealers = aDealers || 0;
-      rejectedDealers = rDealers || 0;
       totalCustomers = tCust || 0;
-      totalInvoices = tInv || 0;
-      totalRevenue = revAgg?._sum?.estimatedTotal || 0;
+      const mergedDealers = new Map<string, string>();
+      for (const d of (Array.isArray(dbDealers) ? dbDealers : [])) {
+        if (d?.id) {
+          dbDealerIds.add(d.id);
+          mergedDealers.set(d.id, d.applicationStatus || 'PENDING_REVIEW');
+        }
+      }
+      for (const d of memoryDealers.values()) {
+        mergedDealers.set(d.id, d.applicationStatus || 'PENDING_REVIEW');
+      }
+      totalDealers = mergedDealers.size;
+      for (const st of mergedDealers.values()) {
+        if (st === 'PENDING_REVIEW') pendingDealers++;
+        else if (st === 'APPROVED') approvedDealers++;
+        else if (st === 'REJECTED') rejectedDealers++;
+      }
+
+      const mergedBookings = new Map<string, { status: string; total: number }>();
+      for (const b of (Array.isArray(dbBookings) ? dbBookings : [])) {
+        if (b?.id) {
+          dbBookingIds.add(b.id);
+          mergedBookings.set(b.id, { status: b.status || 'UPCOMING', total: Number(b.estimatedTotal) || 0 });
+        }
+      }
+      for (const b of memoryBookings.values()) {
+        mergedBookings.set(b.id, { status: b.status || 'UPCOMING', total: Number(b.estimatedTotal) || 0 });
+      }
+      totalInvoices = mergedBookings.size;
+      for (const b of mergedBookings.values()) {
+        if (b.status !== 'CANCELLED') totalRevenue += b.total;
+      }
     } catch {}
 
-    // 2. Fallback / Merge with Memory Store if Prisma returns 0 or offline
+    // 2. Fallback / Merge with Memory Store if DB call failed
     if (totalDealers === 0 && memoryDealers.size > 0) {
       totalDealers = memoryDealers.size;
       pendingDealers = Array.from(memoryDealers.values()).filter(d => d.applicationStatus === 'PENDING_REVIEW').length;
@@ -399,8 +415,10 @@ router.post('/dealers/:dealerId/reject', async (req: Request, res: Response) => 
 
     // 2. Update PostgreSQL Prisma
     try {
+      const orConds: any[] = [{ id: dealerId }];
+      if (d?.userId) orConds.push({ userId: d.userId });
       const dbDealer = await (prisma as any).dealer?.findFirst({
-        where: { OR: [{ id: dealerId }, { userId: d?.userId }] }
+        where: { OR: orConds }
       });
       if (dbDealer) {
         await (prisma as any).dealer?.update({
@@ -454,7 +472,8 @@ router.get('/customers', async (req: Request, res: Response) => {
 
       if (Array.isArray(users)) {
         for (const u of users) {
-          customersMap.set(u.id, {
+          const emailKey = String(u.email || '').trim().toLowerCase() || u.id;
+          customersMap.set(emailKey, {
             id: u.id,
             email: u.email,
             name: u.name || 'User',
@@ -470,13 +489,14 @@ router.get('/customers', async (req: Request, res: Response) => {
 
     // 2. Fallback to unique customer names/emails found in memoryBookings
     for (const b of memoryBookings.values()) {
-      if (b.customerEmail && !customersMap.has(b.customerEmail)) {
-        customersMap.set(b.customerEmail, {
-          id: b.userId || `cust-${b.customerEmail}`,
+      const emailKey = String(b.customerEmail || '').trim().toLowerCase();
+      if (emailKey && !customersMap.has(emailKey)) {
+        customersMap.set(emailKey, {
+          id: b.userId || `cust-${emailKey}`,
           email: b.customerEmail,
           name: b.customerName || 'Customer',
           provider: 'email',
-          bookingCount: Array.from(memoryBookings.values()).filter(x => x.customerEmail === b.customerEmail).length,
+          bookingCount: Array.from(memoryBookings.values()).filter(x => String(x.customerEmail || '').trim().toLowerCase() === emailKey).length,
           createdAt: b.createdAt || new Date().toISOString()
         });
       }

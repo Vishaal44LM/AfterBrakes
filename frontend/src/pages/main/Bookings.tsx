@@ -73,8 +73,10 @@ export default function Bookings() {
     setSyncError('');
     if (!knownCustomerBookings()) setLoadingBookings(true);
     try {
-      await loadCustomerBookings(force);
-      const pBookings = await getCustomerPoolingBookings().catch(() => readCachedCustomerPoolingBookings());
+      const [, pBookings] = await Promise.all([
+        loadCustomerBookings(force),
+        getCustomerPoolingBookings().catch(() => readCachedCustomerPoolingBookings()),
+      ]);
       if (active.current) {
         setBookings(readCachedBookings());
         setPoolingBookings(pBookings);
@@ -165,30 +167,41 @@ export default function Bookings() {
       const vehicleName = `${b.car.manufacturer} ${b.car.model}`;
       const invoiceNum = b.bookingReference || formatBookingId(b.id);
 
-      await axios.post(`${API_URL}/dealer/send-invoice`, {
-        email: customerEmail,
-        customerName: b.customerName || b.renterName || 'Valued Customer',
-        vehicleName,
-        invoiceNum,
-        totalAmount: b.estimatedTotal,
-        depositAmount: (b as any).depositAmount || b.car?.depositAmount || 0,
-        startDate: b.startDate,
-        endDate: b.endDate,
-        startTime: b.startTime,
-        endTime: b.endTime,
-        pdfBase64
-      });
+      const token = localStorage.getItem('token');
+      await axios.post(
+        `${API_URL}/dealer/send-invoice`,
+        {
+          email: customerEmail,
+          customerName: b.customerName || b.renterName || 'Valued Customer',
+          vehicleName,
+          invoiceNum,
+          totalAmount: b.estimatedTotal,
+          depositAmount: (b as any).depositAmount || b.car?.depositAmount || 0,
+          startDate: b.startDate,
+          endDate: b.endDate,
+          startTime: b.startTime,
+          endTime: b.endTime,
+          pdfBase64
+        },
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
 
       setSentInvoiceId(b.id);
       setToastEmail(customerEmail);
       setTimeout(() => {
-        setSentInvoiceId(null);
+        if (active.current) setSentInvoiceId(null);
       }, 5000);
       setTimeout(() => {
-        setToastEmail(null);
+        if (active.current) setToastEmail(null);
       }, 4500);
     } catch (err) {
       console.error('Send invoice error:', err);
+      if (active.current) {
+        setToastMessage('Could not email invoice. Please try again.');
+        setTimeout(() => {
+          if (active.current) setToastMessage(null);
+        }, 3500);
+      }
     } finally {
       setSendingInvoiceId(null);
       setActiveOffscreenBooking(null);

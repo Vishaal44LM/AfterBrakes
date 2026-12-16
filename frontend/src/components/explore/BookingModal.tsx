@@ -178,7 +178,11 @@ export default function BookingModal({
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
         setDlUrl(publicUrl);
         localStorage.setItem('ab_user_dl_doc', publicUrl);
-      } catch {}
+      } catch {
+        setDlError('Could not upload Driving Licence PDF. Please try again.');
+        setDlUrl('');
+        setDlFile(null);
+      }
       setIsDlVerifying(false);
       return;
     }
@@ -202,7 +206,11 @@ export default function BookingModal({
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
         setDlUrl(publicUrl);
         localStorage.setItem('ab_user_dl_doc', publicUrl);
-      } catch {}
+      } catch {
+        setDlError('Could not upload Driving Licence. Please try again.');
+        setDlUrl('');
+        setDlFile(null);
+      }
     } finally {
       setIsDlVerifying(false);
     }
@@ -224,7 +232,11 @@ export default function BookingModal({
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
         setAadhaarUrl(publicUrl);
         localStorage.setItem('ab_user_aadhaar_doc', publicUrl);
-      } catch {}
+      } catch {
+        setAadhaarError('Could not upload Aadhaar PDF. Please try again.');
+        setAadhaarUrl('');
+        setAadhaarFile(null);
+      }
       setIsAadhaarVerifying(false);
       return;
     }
@@ -248,7 +260,11 @@ export default function BookingModal({
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
         setAadhaarUrl(publicUrl);
         localStorage.setItem('ab_user_aadhaar_doc', publicUrl);
-      } catch {}
+      } catch {
+        setAadhaarError('Could not upload Aadhaar Card. Please try again.');
+        setAadhaarUrl('');
+        setAadhaarFile(null);
+      }
     } finally {
       setIsAadhaarVerifying(false);
     }

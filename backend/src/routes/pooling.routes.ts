@@ -7,6 +7,7 @@ import { getUserProfileForUser, saveUserToStore } from '../controllers/auth.cont
 import {
   readPoolingRecords,
   reservePoolingRideSeats,
+  seedMarketplaceRecords,
   usesMarketplaceDatabase,
   writeMarketplaceChanges,
   type MarketplaceChange,
@@ -163,27 +164,29 @@ function loadLocalStore() {
 }
 loadLocalStore();
 
+let poolingWriteQueue = Promise.resolve();
+
 function writeLocalStore() {
-  try {
-    fs.writeFileSync(
-      DATA_FILE,
-      JSON.stringify(
-        {
-          profiles: Array.from(poolingProfiles.entries()),
-          rides: Array.from(poolingRides.entries()),
-          bookings: Array.from(poolingBookings.entries()),
-          chats: Array.from(poolingChats.entries()),
-          terminatedEmails: Array.from(terminatedEmails.values()),
-          accountPhones: Array.from(accountPhones.entries()),
-          accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
-        },
-        null,
-        2
-      )
-    );
-  } catch (err) {
+  const payload = JSON.stringify(
+    {
+      profiles: Array.from(poolingProfiles.entries()),
+      rides: Array.from(poolingRides.entries()),
+      bookings: Array.from(poolingBookings.entries()),
+      chats: Array.from(poolingChats.entries()),
+      terminatedEmails: Array.from(terminatedEmails.values()),
+      accountPhones: Array.from(accountPhones.entries()),
+      accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
+    },
+    null,
+    2
+  );
+  poolingWriteQueue = poolingWriteQueue.then(async () => {
+    const tmp = `${DATA_FILE}.tmp`;
+    await fs.promises.writeFile(tmp, payload, 'utf8');
+    await fs.promises.rename(tmp, DATA_FILE);
+  }).catch((err) => {
     console.warn('[Pooling] Local store write notice:', err);
-  }
+  });
 }
 
 function currentPoolingRecords(): MarketplaceRecord[] {
@@ -211,10 +214,17 @@ export async function refreshPoolingStore(force = false) {
   refreshPromise ??= (async () => {
     await writeQueue;
     const rev = version;
-    const records = await Promise.race([
+    let records = await Promise.race([
       readPoolingRecords(),
       new Promise<MarketplaceRecord[]>((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 1800)),
     ]);
+    if (lastRefresh === 0 && records.length === 0) {
+      const localSeed = currentPoolingRecords();
+      if (localSeed.length > 0) {
+        await seedMarketplaceRecords(localSeed).catch(() => {});
+        records = await readPoolingRecords();
+      }
+    }
     if (rev !== version) return;
     poolingProfiles.clear();
     poolingRides.clear();
@@ -281,8 +291,14 @@ function savePoolingStore() {
   return write;
 }
 
-router.use(async (_req, _res, next) => {
-  await refreshPoolingStore();
+router.use(async (req, res, next) => {
+  if (req.path !== '/rides/search') {
+    await refreshPoolingStore();
+  }
+  const { userEmail } = getUserContext(req);
+  if (userEmail && isAccountTerminated(userEmail)) {
+    return res.status(403).json({ success: false, message: 'This account has been terminated by After Brakes Admin.' });
+  }
   next();
 });
 
@@ -684,21 +700,28 @@ export async function resolveUserPhone(
   }
   if (cleanUserId || cleanEmail) {
     try {
-      const recentRental = await prisma.booking.findFirst({
-        where: {
-          OR: [
-            ...(cleanUserId ? [{ userId: cleanUserId }] : []),
-            ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' as const } }] : []),
-          ],
-        },
-        orderBy: { createdAt: 'desc' },
-        select: { customerPhone: true },
-      });
+      const recentRental = await Promise.race([
+        prisma.booking.findFirst({
+          where: {
+            OR: [
+              ...(cleanUserId ? [{ userId: cleanUserId }] : []),
+              ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' as const } }] : []),
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { customerPhone: true },
+        }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 900)),
+      ]);
       if (recentRental?.customerPhone && recentRental.customerPhone.trim()) {
-        return recentRental.customerPhone.trim();
+        const found = recentRental.customerPhone.trim();
+        if (cleanEmail) accountPhones.set(`email:${cleanEmail}`, found);
+        if (cleanUserId) accountPhones.set(`id:${cleanUserId}`, found);
+        return found;
       }
     } catch {}
   }
+  if (cleanEmail && !fallback) accountPhones.set(`email:${cleanEmail}`, '');
   return (fallback || '').trim();
 }
 
@@ -852,6 +875,9 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     return res.status(400).json({ success: false, message: 'Please enter a valid RC plate number.' });
   }
   const cleanDate = String(date).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate) || isNaN(Date.parse(`${cleanDate}T00:00:00Z`))) {
+    return res.status(400).json({ success: false, message: 'Enter a valid travel date (YYYY-MM-DD).' });
+  }
   const nowLocal = new Date();
   const localToday = new Date(nowLocal.getTime() + 330 * 60_000).toISOString().slice(0, 10);
   if (cleanDate < localToday || isPoolingRideExpired({ date: cleanDate, time: String(time).trim() })) {
@@ -945,6 +971,15 @@ router.delete('/rides/:id', authenticateDealerUser, async (req: Request, res: Re
   const ride = poolingRides.get(rideId);
   if (!ride || !ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail)) {
     return res.status(404).json({ success: false, message: 'Ride not found.' });
+  }
+  const hasActiveBookings = Array.from(poolingBookings.values()).some(
+    b => b.rideId === rideId && b.status === 'CONFIRMED'
+  );
+  if (hasActiveBookings && !isPoolingRideExpired(ride)) {
+    return res.status(409).json({
+      success: false,
+      message: 'Cannot delete a ride that already has confirmed seat bookings.',
+    });
   }
 
   poolingRides.delete(rideId);
@@ -1112,7 +1147,11 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
     return res.status(401).json({ success: false, message: 'Sign in to book a pooling seat.' });
   }
   const rideId = String(req.params.id);
-  const seatsRequested = Math.max(1, Math.min(6, Number(req.body?.seats || 1)));
+  const rawSeats = req.body?.seats === undefined ? 1 : Number(req.body.seats);
+  if (!Number.isInteger(rawSeats) || rawSeats < 1 || rawSeats > 6) {
+    return res.status(400).json({ success: false, message: 'Seats requested must be a whole number between 1 and 6.' });
+  }
+  const seatsRequested = rawSeats;
   const passengerName = String(req.body?.passengerName || userEmail?.split('@')[0] || 'Student').trim();
   const bodyPassengerPhone = String(req.body?.passengerPhone || '').trim();
   const passengerPhone = bodyPassengerPhone || (await resolveUserPhone(userId, userEmail, ''));
@@ -1198,6 +1237,13 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
 
     poolingRides.set(rideId, result.ride);
     poolingBookings.set(result.booking.id, result.booking);
+    version++;
+    if (usesMarketplaceDatabase) {
+      const rideRec = { scope: 'pooling_ride' as const, id: rideId, data: result.ride };
+      const bookRec = { scope: 'pooling_booking' as const, id: result.booking.id, data: result.booking };
+      persisted.set(recordKey(rideRec), { record: rideRec, json: JSON.stringify(result.ride) });
+      persisted.set(recordKey(bookRec), { record: bookRec, json: JSON.stringify(result.booking) });
+    }
     if (bodyPassengerPhone) {
       syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone);
     }
@@ -1433,7 +1479,7 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
     return res.status(404).json({ success: false, message: 'Ride not found.' });
   }
 
-  const text = String(req.body?.text || '').trim();
+  const text = String(req.body?.text || '').trim().slice(0, 1000);
   if (!text) {
     return res.status(400).json({ success: false, message: 'Message cannot be empty.' });
   }
@@ -1485,8 +1531,13 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
     }
     const passengerKey = bookingMatch.passengerUserId || userId || userEmail;
     const id = `chat:${rideId}:${passengerKey}`;
+    const candidate = threadIdQuery ? poolingChats.get(threadIdQuery) : undefined;
     thread =
-      (threadIdQuery && poolingChats.get(threadIdQuery)) ||
+      (candidate &&
+      candidate.rideId === rideId &&
+      ownsUser(candidate.passengerUserId, candidate.passengerEmail, userId, userEmail)
+        ? candidate
+        : undefined) ||
       poolingChats.get(id) ||
       Array.from(poolingChats.values()).find(
         t => t.rideId === rideId && ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail)
@@ -1516,7 +1567,7 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
     createdAt: new Date().toISOString(),
   };
 
-  thread.messages = [...thread.messages, msg];
+  thread.messages = [...thread.messages, msg].slice(-200);
   thread.updatedAt = msg.createdAt;
   poolingChats.set(thread.id, thread);
   lastRefresh = Date.now();
@@ -1554,9 +1605,17 @@ export async function getAdminPoolingMembers() {
 }
 
 export async function terminatePoolingAccountByEmail(email: string, userId?: string, profileId?: string) {
-  await refreshPoolingStore();
+  await purgePoolingUserInternal(userId, email, profileId, true);
+}
+
+export async function purgePoolingUser(userId?: string, email?: string) {
+  await purgePoolingUserInternal(userId, email, undefined, false);
+}
+
+async function purgePoolingUserInternal(userId?: string, email?: string, profileId?: string, blockEmail = false) {
+  await refreshPoolingStore(true);
   const cleanEmail = String(email || '').trim().toLowerCase();
-  if (cleanEmail) {
+  if (blockEmail && cleanEmail) {
     terminatedEmails.add(cleanEmail);
   }
 

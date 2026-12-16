@@ -60,6 +60,7 @@ if (REDIS_CONNECTION_URL) {
       }
     }
   });
+  redis.connect().catch(() => {});
 
   redis.on('connect', () => {
     console.log('[RateLimiter:Redis] Connected successfully to Redis.');
@@ -304,6 +305,8 @@ function isInventoryBookingPath(req) {
   const url = (req.originalUrl || req.url || '').toLowerCase();
   return (
     url.includes('/api/bookings') ||
+    url.includes('/api/dealer/bookings') ||
+    (url.includes('/api/pooling/rides/') && url.includes('/book')) ||
     url.includes('/api/payments')
   );
 }

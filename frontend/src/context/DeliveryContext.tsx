@@ -301,12 +301,16 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     }
     setActiveMapTab(initialTab);
 
-    // Every time user opens the map: default delivery location to live location inside the service radius
+    // Keep user's pinned delivery location if already set; otherwise seed from live location
     const targetDealer = resolvedCoords || { lat: 12.834, lng: 80.065 };
-    const live = getUserLiveCoordinates();
-    const clampedLive = clampToRadius(live.lat, live.lng, targetDealer, radiusKm);
+    const existingDelivery = deliveryLocation;
+    const baseDelivery = existingDelivery || (() => {
+      const live = getUserLiveCoordinates();
+      return { address: 'Current Location', lat: live.lat, lng: live.lng };
+    })();
+    const clampedLive = clampToRadius(baseDelivery.lat, baseDelivery.lng, targetDealer, radiusKm);
     const liveLoc: DeliveryLocation = {
-      address: 'Current Location',
+      address: baseDelivery.address || 'Current Location',
       lat: clampedLive.lat,
       lng: clampedLive.lng
     };
@@ -324,22 +328,19 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('ab_pickup_location', JSON.stringify(fixedPick));
     }
 
-    // Resolve clean street/area address via reverse geocode
-    const revision = ++locationRevision.current;
-    reverseGeocodeLocation(clampedLive.lat, clampedLive.lng).then(address => {
-      if (locationRevision.current !== revision) return;
-      const detailedLoc: DeliveryLocation = {
-        address,
-        lat: clampedLive.lat,
-        lng: clampedLive.lng
-      };
-      setDeliveryLocationState(detailedLoc);
-      localStorage.setItem('ab_delivery_location', JSON.stringify(detailedLoc));
-      if (sameAsDelivery) {
-        setPickupLocationState(detailedLoc);
-        localStorage.setItem('ab_pickup_location', JSON.stringify(detailedLoc));
-      }
-    }).catch(() => {});
+    if (!existingDelivery) {
+      const revision = ++locationRevision.current;
+      reverseGeocodeLocation(clampedLive.lat, clampedLive.lng).then(address => {
+        if (locationRevision.current !== revision) return;
+        const resolved: DeliveryLocation = { address, lat: clampedLive.lat, lng: clampedLive.lng };
+        setDeliveryLocationState(resolved);
+        localStorage.setItem('ab_delivery_location', JSON.stringify(resolved));
+        if (sameAsDelivery) {
+          setPickupLocationState(resolved);
+          localStorage.setItem('ab_pickup_location', JSON.stringify(resolved));
+        }
+      }).catch(() => {});
+    }
 
     setIsMapModalOpen(true);
   };

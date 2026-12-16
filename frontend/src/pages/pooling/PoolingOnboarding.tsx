@@ -1562,7 +1562,7 @@ export default function PoolingOnboarding() {
               </button>
               <button
                 type="button"
-                disabled={isSubmitting || isDlVerifying || isUploadingFront || isUploadingBack}
+                disabled={isSubmitting || isDlVerifying || isDlBackVerifying || isUploadingFront || isUploadingBack}
                 onClick={() => void handleStep1Next()}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >

@@ -22,6 +22,7 @@ exports.isAccountTerminated = isAccountTerminated;
 exports.ensureTerminatedEmailsLoaded = ensureTerminatedEmailsLoaded;
 exports.getAdminPoolingMembers = getAdminPoolingMembers;
 exports.terminatePoolingAccountByEmail = terminatePoolingAccountByEmail;
+exports.purgePoolingUser = purgePoolingUser;
 const express_1 = require("express");
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
@@ -75,21 +76,24 @@ function loadLocalStore() {
     }
 }
 loadLocalStore();
+let poolingWriteQueue = Promise.resolve();
 function writeLocalStore() {
-    try {
-        fs_1.default.writeFileSync(DATA_FILE, JSON.stringify({
-            profiles: Array.from(poolingProfiles.entries()),
-            rides: Array.from(exports.poolingRides.entries()),
-            bookings: Array.from(poolingBookings.entries()),
-            chats: Array.from(poolingChats.entries()),
-            terminatedEmails: Array.from(terminatedEmails.values()),
-            accountPhones: Array.from(accountPhones.entries()),
-            accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
-        }, null, 2));
-    }
-    catch (err) {
+    const payload = JSON.stringify({
+        profiles: Array.from(poolingProfiles.entries()),
+        rides: Array.from(exports.poolingRides.entries()),
+        bookings: Array.from(poolingBookings.entries()),
+        chats: Array.from(poolingChats.entries()),
+        terminatedEmails: Array.from(terminatedEmails.values()),
+        accountPhones: Array.from(accountPhones.entries()),
+        accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
+    }, null, 2);
+    poolingWriteQueue = poolingWriteQueue.then(() => __awaiter(this, void 0, void 0, function* () {
+        const tmp = `${DATA_FILE}.tmp`;
+        yield fs_1.default.promises.writeFile(tmp, payload, 'utf8');
+        yield fs_1.default.promises.rename(tmp, DATA_FILE);
+    })).catch((err) => {
         console.warn('[Pooling] Local store write notice:', err);
-    }
+    });
 }
 function currentPoolingRecords() {
     return [
@@ -117,10 +121,17 @@ function refreshPoolingStore() {
         refreshPromise !== null && refreshPromise !== void 0 ? refreshPromise : (refreshPromise = (() => __awaiter(this, void 0, void 0, function* () {
             yield writeQueue;
             const rev = version;
-            const records = yield Promise.race([
+            let records = yield Promise.race([
                 (0, marketplaceRecords_1.readPoolingRecords)(),
                 new Promise((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 1800)),
             ]);
+            if (lastRefresh === 0 && records.length === 0) {
+                const localSeed = currentPoolingRecords();
+                if (localSeed.length > 0) {
+                    yield (0, marketplaceRecords_1.seedMarketplaceRecords)(localSeed).catch(() => { });
+                    records = yield (0, marketplaceRecords_1.readPoolingRecords)();
+                }
+            }
             if (rev !== version)
                 return;
             poolingProfiles.clear();
@@ -199,8 +210,14 @@ function savePoolingStore() {
     });
     return write;
 }
-router.use((_req, _res, next) => __awaiter(void 0, void 0, void 0, function* () {
-    yield refreshPoolingStore();
+router.use((req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
+    if (req.path !== '/rides/search') {
+        yield refreshPoolingStore();
+    }
+    const { userEmail } = getUserContext(req);
+    if (userEmail && isAccountTerminated(userEmail)) {
+        return res.status(403).json({ success: false, message: 'This account has been terminated by After Brakes Admin.' });
+    }
     next();
 }));
 function getUserContext(req) {
@@ -565,22 +582,32 @@ function resolveUserPhone(userId, email, fallback) {
         }
         if (cleanUserId || cleanEmail) {
             try {
-                const recentRental = yield prisma_1.prisma.booking.findFirst({
-                    where: {
-                        OR: [
-                            ...(cleanUserId ? [{ userId: cleanUserId }] : []),
-                            ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' } }] : []),
-                        ],
-                    },
-                    orderBy: { createdAt: 'desc' },
-                    select: { customerPhone: true },
-                });
+                const recentRental = yield Promise.race([
+                    prisma_1.prisma.booking.findFirst({
+                        where: {
+                            OR: [
+                                ...(cleanUserId ? [{ userId: cleanUserId }] : []),
+                                ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' } }] : []),
+                            ],
+                        },
+                        orderBy: { createdAt: 'desc' },
+                        select: { customerPhone: true },
+                    }),
+                    new Promise((resolve) => setTimeout(() => resolve(null), 900)),
+                ]);
                 if ((recentRental === null || recentRental === void 0 ? void 0 : recentRental.customerPhone) && recentRental.customerPhone.trim()) {
-                    return recentRental.customerPhone.trim();
+                    const found = recentRental.customerPhone.trim();
+                    if (cleanEmail)
+                        accountPhones.set(`email:${cleanEmail}`, found);
+                    if (cleanUserId)
+                        accountPhones.set(`id:${cleanUserId}`, found);
+                    return found;
                 }
             }
             catch (_b) { }
         }
+        if (cleanEmail && !fallback)
+            accountPhones.set(`email:${cleanEmail}`, '');
         return (fallback || '').trim();
     });
 }
@@ -709,6 +736,9 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
         return res.status(400).json({ success: false, message: 'Please enter a valid RC plate number.' });
     }
     const cleanDate = String(date).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate) || isNaN(Date.parse(`${cleanDate}T00:00:00Z`))) {
+        return res.status(400).json({ success: false, message: 'Enter a valid travel date (YYYY-MM-DD).' });
+    }
     const nowLocal = new Date();
     const localToday = new Date(nowLocal.getTime() + 330 * 60000).toISOString().slice(0, 10);
     if (cleanDate < localToday || isPoolingRideExpired({ date: cleanDate, time: String(time).trim() })) {
@@ -794,6 +824,13 @@ router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) =
     const ride = exports.poolingRides.get(rideId);
     if (!ride || !ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail)) {
         return res.status(404).json({ success: false, message: 'Ride not found.' });
+    }
+    const hasActiveBookings = Array.from(poolingBookings.values()).some(b => b.rideId === rideId && b.status === 'CONFIRMED');
+    if (hasActiveBookings && !isPoolingRideExpired(ride)) {
+        return res.status(409).json({
+            success: false,
+            message: 'Cannot delete a ride that already has confirmed seat bookings.',
+        });
     }
     exports.poolingRides.delete(rideId);
     lastRefresh = Date.now();
@@ -920,7 +957,11 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
         return res.status(401).json({ success: false, message: 'Sign in to book a pooling seat.' });
     }
     const rideId = String(req.params.id);
-    const seatsRequested = Math.max(1, Math.min(6, Number(((_a = req.body) === null || _a === void 0 ? void 0 : _a.seats) || 1)));
+    const rawSeats = ((_a = req.body) === null || _a === void 0 ? void 0 : _a.seats) === undefined ? 1 : Number(req.body.seats);
+    if (!Number.isInteger(rawSeats) || rawSeats < 1 || rawSeats > 6) {
+        return res.status(400).json({ success: false, message: 'Seats requested must be a whole number between 1 and 6.' });
+    }
+    const seatsRequested = rawSeats;
     const passengerName = String(((_b = req.body) === null || _b === void 0 ? void 0 : _b.passengerName) || (userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student').trim();
     const bodyPassengerPhone = String(((_c = req.body) === null || _c === void 0 ? void 0 : _c.passengerPhone) || '').trim();
     const passengerPhone = bodyPassengerPhone || (yield resolveUserPhone(userId, userEmail, ''));
@@ -962,6 +1003,13 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
         }
         exports.poolingRides.set(rideId, result.ride);
         poolingBookings.set(result.booking.id, result.booking);
+        version++;
+        if (marketplaceRecords_1.usesMarketplaceDatabase) {
+            const rideRec = { scope: 'pooling_ride', id: rideId, data: result.ride };
+            const bookRec = { scope: 'pooling_booking', id: result.booking.id, data: result.booking };
+            persisted.set(recordKey(rideRec), { record: rideRec, json: JSON.stringify(result.ride) });
+            persisted.set(recordKey(bookRec), { record: bookRec, json: JSON.stringify(result.booking) });
+        }
         if (bodyPassengerPhone) {
             syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone);
         }
@@ -1122,7 +1170,7 @@ router.post('/chats/:rideId/messages', dealer_routes_1.authenticateDealerUser, (
     if (!ride) {
         return res.status(404).json({ success: false, message: 'Ride not found.' });
     }
-    const text = String(((_a = req.body) === null || _a === void 0 ? void 0 : _a.text) || '').trim();
+    const text = String(((_a = req.body) === null || _a === void 0 ? void 0 : _a.text) || '').trim().slice(0, 1000);
     if (!text) {
         return res.status(400).json({ success: false, message: 'Message cannot be empty.' });
     }
@@ -1162,8 +1210,13 @@ router.post('/chats/:rideId/messages', dealer_routes_1.authenticateDealerUser, (
         }
         const passengerKey = bookingMatch.passengerUserId || userId || userEmail;
         const id = `chat:${rideId}:${passengerKey}`;
+        const candidate = threadIdQuery ? poolingChats.get(threadIdQuery) : undefined;
         thread =
-            (threadIdQuery && poolingChats.get(threadIdQuery)) ||
+            (candidate &&
+                candidate.rideId === rideId &&
+                ownsUser(candidate.passengerUserId, candidate.passengerEmail, userId, userEmail)
+                ? candidate
+                : undefined) ||
                 poolingChats.get(id) ||
                 Array.from(poolingChats.values()).find(t => t.rideId === rideId && ownsUser(t.passengerUserId, t.passengerEmail, userId, userEmail));
         if (!thread) {
@@ -1182,7 +1235,7 @@ router.post('/chats/:rideId/messages', dealer_routes_1.authenticateDealerUser, (
         text,
         createdAt: new Date().toISOString(),
     };
-    thread.messages = [...thread.messages, msg];
+    thread.messages = [...thread.messages, msg].slice(-200);
     thread.updatedAt = msg.createdAt;
     poolingChats.set(thread.id, thread);
     lastRefresh = Date.now();
@@ -1220,10 +1273,20 @@ function getAdminPoolingMembers() {
 }
 function terminatePoolingAccountByEmail(email, userId, profileId) {
     return __awaiter(this, void 0, void 0, function* () {
+        yield purgePoolingUserInternal(userId, email, profileId, true);
+    });
+}
+function purgePoolingUser(userId, email) {
+    return __awaiter(this, void 0, void 0, function* () {
+        yield purgePoolingUserInternal(userId, email, undefined, false);
+    });
+}
+function purgePoolingUserInternal(userId_1, email_1, profileId_1) {
+    return __awaiter(this, arguments, void 0, function* (userId, email, profileId, blockEmail = false) {
         var _a, _b, _c, _d;
-        yield refreshPoolingStore();
+        yield refreshPoolingStore(true);
         const cleanEmail = String(email || '').trim().toLowerCase();
-        if (cleanEmail) {
+        if (blockEmail && cleanEmail) {
             terminatedEmails.add(cleanEmail);
         }
         for (const [k, p] of poolingProfiles.entries()) {

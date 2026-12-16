@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 
 import { calculateDistanceKm, deliveryTerms, fullDayBikeRental } from '../utils/handover';
+import { memoryDealers } from './dealer.routes';
 
 const router = Router();
 
@@ -47,10 +48,11 @@ router.post('/validate', (req: Request, res: Response) => {
   let targetDealerLng = dealerLng;
 
   if ((targetDealerLat === undefined || targetDealerLng === undefined) && dealerId) {
-    const known = DEALER_COORDINATES[dealerId];
+    const cleanDealerId = String(dealerId);
+    const known = DEALER_COORDINATES[cleanDealerId] || memoryDealers.get(cleanDealerId);
     if (known) {
-      targetDealerLat = known.lat;
-      targetDealerLng = known.lng;
+      targetDealerLat = 'latitude' in known ? known.latitude : known.lat;
+      targetDealerLng = 'longitude' in known ? known.longitude : known.lng;
     }
   }
 
@@ -75,7 +77,7 @@ router.post('/validate', (req: Request, res: Response) => {
   );
 
   // If pickup location is provided, calculate pickup distance; otherwise default to same as delivery
-  const separatePickup = pickupLat !== undefined || pickupLng !== undefined;
+  const separatePickup = (pickupLat !== undefined && pickupLat !== null && pickupLat !== '') || (pickupLng !== undefined && pickupLng !== null && pickupLng !== '');
   if (separatePickup && (!validCoordinate(pickupLat, 90) || !validCoordinate(pickupLng, 180))) {
     return res.status(400).json({ success: false, eligible: false, fee: 0, message: 'Select a valid return pickup location.' });
   }

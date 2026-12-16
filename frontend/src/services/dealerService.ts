@@ -67,10 +67,10 @@ export interface VehicleListing {
   isSanitized: boolean;
   sanitizationPolicy?: string;
   mileagePolicy: 'unlimited' | 'limited';
-  includedKmPerDay?: number;
-  extraKmCharge?: number;
+  includedKmPerDay?: number | null;
+  extraKmCharge?: number | null;
   pricePerDay: number;
-  discountedPrice?: number;
+  discountedPrice?: number | null;
   depositAmount?: number;
   hourlyRates?: Record<number, number>;
   photos: string[];
@@ -210,11 +210,11 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
       const isDemoServerRating = serverDealer.rating === 4.3 || cachedParsed?.rating === 4.3;
       const mergedDealer: DealerProfile = {
         ...cachedParsed,
-        ...serverDealer,
         ...(activeBranchFromList ? activeBranchFromList : {}),
-        id: activeBranchFromList?.id || serverDealer.id || cachedParsed?.id || 'dealer-fallback_user_id',
-        businessName: (isTargetBranch && activeBranchFromList?.businessName) ? activeBranchFromList.businessName : (serverDealer.businessName || cachedParsed?.businessName || 'After Brakes'),
-        shopPhoto: (isTargetBranch && activeBranchFromList?.shopPhoto) ? activeBranchFromList.shopPhoto : (serverDealer.shopPhoto || cachedParsed?.shopPhoto || cachedPhoto || undefined),
+        ...serverDealer,
+        id: serverDealer.id || activeBranchFromList?.id || cachedParsed?.id || 'dealer-main',
+        businessName: serverDealer.businessName || (isTargetBranch ? activeBranchFromList?.businessName : undefined) || cachedParsed?.businessName || 'After Brakes',
+        shopPhoto: serverDealer.shopPhoto || (isTargetBranch ? activeBranchFromList?.shopPhoto : undefined) || cachedParsed?.shopPhoto || cachedPhoto || undefined,
         rating: isDemoServerRating ? 0 : (typeof serverDealer.rating === 'number' ? serverDealer.rating : (cachedParsed?.rating ?? 0)),
         ratingCount: isDemoServerRating ? 0 : (typeof serverDealer.ratingCount === 'number' ? serverDealer.ratingCount : (cachedParsed?.ratingCount ?? 0)),
         applicationStatus: 'APPROVED'
@@ -256,6 +256,12 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
         }
       } catch {}
       return { isDealer: false, isPendingReview: true, dealer: pendingDealer };
+    }
+
+    if (res.data?.dealer?.applicationStatus === 'REJECTED') {
+      const rejectedDealer = { ...cachedParsed, ...res.data.dealer, applicationStatus: 'REJECTED' as const };
+      localStorage.setItem('ab_dealer_profile', JSON.stringify(rejectedDealer));
+      return { isDealer: false, isPendingReview: false, dealer: rejectedDealer };
     }
 
     if (res.data?.isDealer === false || (res.data?.success && (!res.data?.dealer || res.data?.dealer?.applicationStatus !== 'APPROVED'))) {
@@ -472,23 +478,18 @@ export const saveBusinessAddress = async (address: {
   };
   localStorage.setItem('ab_dealer_profile', JSON.stringify(updatedProfile));
 
-  try {
-    const res = await axios.post(`${API_URL}/dealer/onboarding/address`, data, { headers: getAuthHeaders() });
-    if (res.data?.success && res.data.dealer) {
-      const merged: DealerProfile = { 
-        ...updatedProfile, 
-        ...res.data.dealer,
-        businessName: data.businessName || res.data.dealer.businessName || updatedProfile.businessName,
-        shopPhoto: res.data.dealer.shopPhoto || existingPhoto,
-        applicationStatus: isAlreadyApproved ? 'APPROVED' : (res.data.dealer.applicationStatus || 'DRAFT')
-      };
-      localStorage.setItem('ab_dealer_profile', JSON.stringify(merged));
-      return merged;
-    }
-  } catch (e) {
-    console.warn('Address API error, saved locally', e);
+  const res = await axios.post(`${API_URL}/dealer/onboarding/address`, data, { headers: getAuthHeaders() });
+  if (res.data?.success && res.data.dealer) {
+    const merged: DealerProfile = {
+      ...updatedProfile,
+      ...res.data.dealer,
+      businessName: data.businessName || res.data.dealer.businessName || updatedProfile.businessName,
+      shopPhoto: res.data.dealer.shopPhoto || existingPhoto,
+      applicationStatus: isAlreadyApproved ? 'APPROVED' : (res.data.dealer.applicationStatus || 'DRAFT')
+    };
+    localStorage.setItem('ab_dealer_profile', JSON.stringify(merged));
+    return merged;
   }
-
   return updatedProfile;
 };
 
@@ -520,13 +521,8 @@ export const submitIdentityVerification = async (data: {
       localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
     } catch {}
   }
-  try {
-    const res = await axios.post(`${API_URL}/dealer/onboarding/identity`, data, { headers: getAuthHeaders() });
-    return res.data;
-  } catch (e) {
-    console.warn('Identity API error', e);
-    return { success: true };
-  }
+  const res = await axios.post(`${API_URL}/dealer/onboarding/identity`, data, { headers: getAuthHeaders() });
+  return res.data;
 };
 
 export const uploadShopPhoto = async (shopPhoto: string, branchId?: string) => {
@@ -540,18 +536,13 @@ export const uploadShopPhoto = async (shopPhoto: string, branchId?: string) => {
         localStorage.setItem(draftKey, JSON.stringify(draft));
       }
     } catch {}
-    try {
-      const res = await axios.post(`${API_URL}/dealer/onboarding/shop-photo`, { shopPhoto }, {
-        headers: {
-          ...getAuthHeaders(),
-          'x-branch-id': branchId
-        }
-      });
-      return res.data;
-    } catch (e) {
-      console.warn('Branch shop photo API error', e);
-      return { success: true, shopPhoto };
-    }
+    const res = await axios.post(`${API_URL}/dealer/onboarding/shop-photo`, { shopPhoto }, {
+      headers: {
+        ...getAuthHeaders(),
+        'x-branch-id': branchId
+      }
+    });
+    return res.data;
   }
 
   localStorage.setItem('ab_dealer_shop_photo', shopPhoto);
@@ -578,13 +569,8 @@ export const uploadShopPhoto = async (shopPhoto: string, branchId?: string) => {
       }
     } catch {}
   }
-  try {
-    const res = await axios.post(`${API_URL}/dealer/onboarding/shop-photo`, { shopPhoto }, { headers: getAuthHeaders() });
-    return res.data;
-  } catch (e) {
-    console.warn('Shop photo API error', e);
-    return { success: true, shopPhoto, applicationStatus: 'PENDING_REVIEW' };
-  }
+  const res = await axios.post(`${API_URL}/dealer/onboarding/shop-photo`, { shopPhoto }, { headers: getAuthHeaders() });
+  return res.data;
 };
 
 export const submitDealerForReview = async (): Promise<{ success: boolean; message: string; applicationStatus: string }> => {
@@ -607,6 +593,9 @@ export const submitDealerForReview = async (): Promise<{ success: boolean; messa
 };
 
 export const saveVehicleListing = async (data: Partial<VehicleListing> & { isDraft?: boolean }) => {
+  if (data.id) {
+    return updateDealerVehicle(data.id, data, data.dealerId);
+  }
   const { data: response } = await axios.post(`${API_URL}/dealer/vehicles`, data, { headers: getAuthHeaders(data.dealerId) });
   if (!response?.success || !response.vehicle) throw new Error('Could not save the vehicle listing.');
   const vehicle: VehicleListing = response.vehicle;
@@ -1088,32 +1077,27 @@ export const saveDealerPayoutSetup = async (data: DealerPayoutDetails & { branch
   }
   localStorage.setItem('ab_dealer_payout', JSON.stringify(data));
 
-  try {
-    const res = await axios.post(`${API_URL}/dealer/onboarding/payout`, data, { headers: getAuthHeaders() });
-    if (res.data?.payoutDetails) {
-      localStorage.setItem('ab_dealer_payout', JSON.stringify(res.data.payoutDetails));
-    } else if (res.data?.account_id) {
-      localStorage.setItem('ab_dealer_payout', JSON.stringify({ ...data, account_id: res.data.account_id, beneficiary_id: res.data.account_id }));
-    }
-    return res.data;
-  } catch (e) {
-    console.warn('Payout setup API error, saved locally', e);
-    return { success: true, payoutDetails: data };
+  const res = await axios.post(`${API_URL}/dealer/onboarding/payout`, data, { headers: getAuthHeaders() });
+  if (res.data?.payoutDetails) {
+    localStorage.setItem('ab_dealer_payout', JSON.stringify(res.data.payoutDetails));
+  } else if (res.data?.account_id) {
+    localStorage.setItem('ab_dealer_payout', JSON.stringify({ ...data, account_id: res.data.account_id, beneficiary_id: res.data.account_id }));
   }
+  return res.data;
 };
 
 export const getDealerPayoutSetup = async (): Promise<DealerPayoutDetails | null> => {
-  const cached = localStorage.getItem('ab_dealer_payout');
-  if (cached) {
-    try { return JSON.parse(cached); } catch {}
-  }
   try {
-    const res = await axios.get(`${API_URL}/dealer/onboarding/payout`, { headers: getAuthHeaders() });
+    const res = await axios.get(`${API_URL}/dealer/onboarding/payout`, { headers: getAuthHeaders(), timeout: 8000 });
     if (res.data?.success && res.data.payoutDetails) {
       localStorage.setItem('ab_dealer_payout', JSON.stringify(res.data.payoutDetails));
       return res.data.payoutDetails;
     }
   } catch {}
+  const cached = localStorage.getItem('ab_dealer_payout');
+  if (cached) {
+    try { return JSON.parse(cached); } catch {}
+  }
   return null;
 };
 

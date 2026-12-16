@@ -976,7 +976,7 @@ export default function DealerOnboarding() {
       setIsSubmitting(true);
       try {
         const bikePrice = Number(currentBike.pricePerDay) || 0;
-        await saveVehicleListing({
+        const savedBike = await saveVehicleListing({
           ...currentBike,
           dealerId: isBranchMode ? branchIdRef.current : undefined,
           vehicleType: 'bike',
@@ -990,6 +990,9 @@ export default function DealerOnboarding() {
           extraKmCharge: currentBike.mileagePolicy === 'limited' ? (Number(currentBike.extraKmCharge) || undefined) : undefined,
           photos: currentBike.photos
         });
+        if (savedBike?.id) {
+          setBikesList(prev => prev.map((item, idx) => idx === currentBikeIndex ? { ...item, id: savedBike.id } : item));
+        }
 
         if (currentBikeIndex < totalBikesCount - 1) {
           setCurrentBikeIndex(prev => prev + 1);
@@ -1052,7 +1055,7 @@ export default function DealerOnboarding() {
       setIsSubmitting(true);
       try {
         const carPrice = Number(currentCar.pricePerDay) || 0;
-        await saveVehicleListing({
+        const savedCar = await saveVehicleListing({
           ...currentCar,
           dealerId: isBranchMode ? branchIdRef.current : undefined,
           vehicleType: 'car',
@@ -1068,6 +1071,9 @@ export default function DealerOnboarding() {
           extraKmCharge: currentCar.mileagePolicy === 'limited' ? (Number(currentCar.extraKmCharge) || undefined) : undefined,
           photos: currentCar.photos
         });
+        if (savedCar?.id) {
+          setCarsList(prev => prev.map((item, idx) => idx === currentCarIndex ? { ...item, id: savedCar.id } : item));
+        }
 
         if (currentCarIndex < totalCarsCount - 1) {
           setCurrentCarIndex(prev => prev + 1);
@@ -1438,7 +1444,7 @@ export default function DealerOnboarding() {
                   onLocationChange={(lat, lng, addressInfo) => {
                     setAddressData(prev => ({
                       ...prev, latitude: lat, longitude: lng,
-                      pincode: addressInfo?.pincode || '',
+                      pincode: addressInfo?.pincode || prev.pincode || '',
                       ...(addressInfo && {
                         ...addressInfo,
                         street: addressInfo.street || prev.street,

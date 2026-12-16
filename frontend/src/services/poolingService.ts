@@ -199,7 +199,11 @@ export const getPoolingProfile = async (): Promise<{
     }
     localStorage.removeItem('ab_pooling_profile');
     return { hasProfile: false, profile: null, prefill };
-  } catch {
+  } catch (err: any) {
+    if (err?.response?.status === 401 || err?.response?.status === 403) {
+      localStorage.removeItem('ab_pooling_profile');
+      return { hasProfile: false, profile: null };
+    }
     try {
       const cached = localStorage.getItem('ab_pooling_profile');
       if (cached) {
@@ -376,9 +380,8 @@ export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
 
 function notifyPoolingUpdated(type: string, payload?: unknown) {
   try {
-    sessionStorage.removeItem('explore_cached_pool_rides:key');
-    sessionStorage.removeItem('explore_cached_pool_rides:data');
-    sessionStorage.removeItem('explore_cached_pool_rides:ts');
+    sessionStorage.removeItem('explore_cached_pool_rides');
+    localStorage.removeItem('explore_cached_pool_rides');
   } catch {}
   window.dispatchEvent(new CustomEvent('ab_pooling_updated', { detail: { type, payload } }));
 }

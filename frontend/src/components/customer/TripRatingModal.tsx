@@ -177,30 +177,7 @@ export default function TripRatingModal({
       }, 1400);
     } catch (err: any) {
       console.error('Failed to submit rating:', err);
-      // Even if network fails, save locally
-      try {
-        const savedRaw = localStorage.getItem('ab_bookings');
-        if (savedRaw) {
-          const list = JSON.parse(savedRaw);
-          const updated = list.map((b: any) => {
-            const isMatch = b.id === booking.id ||
-              (b.car?.id === booking.car?.id && 
-               (b.startDate || '').slice(0, 10) === (booking.startDate || '').slice(0, 10) &&
-               (b.endDate || '').slice(0, 10) === (booking.endDate || '').slice(0, 10));
-            if (isMatch) {
-              return { ...b, rated: true, rating };
-            }
-            return b;
-          });
-          const deduped = deduplicateBookings(updated);
-          localStorage.setItem('ab_bookings', JSON.stringify(deduped));
-        }
-      } catch {}
-      setSubmitted(true);
-      if (onRated) onRated(rating);
-      setTimeout(() => {
-        onClose();
-      }, 1400);
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Could not submit rating. Please try again.');
     } finally {
       setIsSubmitting(false);
     }

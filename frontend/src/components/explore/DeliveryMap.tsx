@@ -163,11 +163,18 @@ export default function DeliveryMap({
     });
   };
 
+  const activeMapTabRef = useRef(activeMapTab);
+  activeMapTabRef.current = activeMapTab;
+  const dealerCoordsLat = effectiveDealerCoords.lat;
+  const dealerCoordsLng = effectiveDealerCoords.lng;
+
   // Request browser live geolocation and track live position changes
   useEffect(() => {
     if (!navigator.geolocation) return;
+    let active = true;
 
     const handlePos = async (pos: GeolocationPosition) => {
+      if (!active) return;
       const lat = pos.coords.latitude;
       const lng = pos.coords.longitude;
       const accuracy = pos.coords.accuracy;
@@ -180,13 +187,14 @@ export default function DeliveryMap({
       // If user hasn't manually moved pin away to a custom spot, keep delivery marker on live location (clamped to service)
       if (!hasCustomPushedPinRef.current) {
         const clamped = clampToDealerRadius(lat, lng);
-        if (deliveryMarkerRef.current && activeMapTab === 'delivery') {
+        if (deliveryMarkerRef.current && activeMapTabRef.current === 'delivery') {
           deliveryMarkerRef.current.setLatLng([clamped.lat, clamped.lng]);
         }
         if (mapInstanceRef.current) {
           mapInstanceRef.current.panTo([clamped.lat, clamped.lng]);
         }
         const address = await reverseGeocodeLocation(clamped.lat, clamped.lng);
+        if (!active || hasCustomPushedPinRef.current) return;
         setDeliveryLocation({ address, lat: clamped.lat, lng: clamped.lng }, effectiveDealerCoords, radiusKm);
       }
     };
@@ -206,9 +214,10 @@ export default function DeliveryMap({
     );
 
     return () => {
+      active = false;
       navigator.geolocation.clearWatch(watchId);
     };
-  }, [radiusKm, dealerCoords, activeMapTab]);
+  }, [radiusKm, dealerCoordsLat, dealerCoordsLng]);
 
   // Initialize or update Leaflet map
   useEffect(() => {
@@ -369,7 +378,15 @@ export default function DeliveryMap({
         radiusCircleRef.current = null;
       }
     };
-  }, [radiusKm, dealerCoords, isExpanded, mapStatus]);
+  }, [radiusKm, dealerCoordsLat, dealerCoordsLng, mapStatus]);
+
+  useEffect(() => {
+    if (!mapInstanceRef.current) return;
+    const t = setTimeout(() => {
+      mapInstanceRef.current?.invalidateSize();
+    }, 150);
+    return () => clearTimeout(t);
+  }, [isExpanded]);
 
   // Update markers when locations or sameAsDelivery change
   useEffect(() => {

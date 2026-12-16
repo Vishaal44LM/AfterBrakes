@@ -261,40 +261,42 @@ export default function Profile() {
       );
     }
 
-    tasks.push(
-      getDealerProfile().then((res) => {
-        if (res.isDealer && res.dealer && res.dealer.applicationStatus === 'APPROVED') {
-          setIsDealer(true);
-          setIsPendingReview(false);
-          try {
-            const userRaw = localStorage.getItem('user');
-            const prevUser = userRaw ? JSON.parse(userRaw) : {};
-            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
-          } catch {}
-        } else if (res.isPendingReview) {
-          setIsDealer(false);
-          setIsPendingReview(true);
-        } else if (!res.isDealer && !res.isPendingReview) {
-          setIsDealer(false);
-          setIsPendingReview(false);
-          localStorage.removeItem('ab_dealer_profile');
-          localStorage.removeItem('ab_dealer_identity');
-          localStorage.removeItem('ab_dealer_shop_photo');
-          localStorage.removeItem('ab_active_branch_id');
-          localStorage.removeItem('ab_dealer_branches');
-          localStorage.removeItem('ab_has_completed_onboarding');
-          try {
-            const userRaw = localStorage.getItem('user');
-            const prevUser = userRaw ? JSON.parse(userRaw) : {};
-            localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
-          } catch {}
-        }
-      }).catch(() => {
-        if (!checkIsDealerLocally()) {
-          setIsDealer(false);
-        }
-      })
-    );
+    if (!token) {
+      tasks.push(
+        getDealerProfile().then((res) => {
+          if (res.isDealer && res.dealer && res.dealer.applicationStatus === 'APPROVED') {
+            setIsDealer(true);
+            setIsPendingReview(false);
+            try {
+              const userRaw = localStorage.getItem('user');
+              const prevUser = userRaw ? JSON.parse(userRaw) : {};
+              localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'DEALER', isDealer: true, applicationStatus: 'APPROVED' }));
+            } catch {}
+          } else if (res.isPendingReview) {
+            setIsDealer(false);
+            setIsPendingReview(true);
+          } else if (!res.isDealer && !res.isPendingReview) {
+            setIsDealer(false);
+            setIsPendingReview(false);
+            localStorage.removeItem('ab_dealer_profile');
+            localStorage.removeItem('ab_dealer_identity');
+            localStorage.removeItem('ab_dealer_shop_photo');
+            localStorage.removeItem('ab_active_branch_id');
+            localStorage.removeItem('ab_dealer_branches');
+            localStorage.removeItem('ab_has_completed_onboarding');
+            try {
+              const userRaw = localStorage.getItem('user');
+              const prevUser = userRaw ? JSON.parse(userRaw) : {};
+              localStorage.setItem('user', JSON.stringify({ ...prevUser, role: 'CUSTOMER', isDealer: false, isPendingReview: false, applicationStatus: null }));
+            } catch {}
+          }
+        }).catch(() => {
+          if (!checkIsDealerLocally()) {
+            setIsDealer(false);
+          }
+        })
+      );
+    }
 
     await Promise.allSettled(tasks);
   };

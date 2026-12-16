@@ -13,6 +13,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.verifyOTP = exports.requestOTP = exports.generateAndSendOTP = exports.getUserProfileForUser = exports.getVerifiedEmailForUser = exports.deleteUserFromStore = exports.saveUserToStore = exports.loadUsersFromStore = exports.memoryUsers = void 0;
+const crypto_1 = __importDefault(require("crypto"));
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
 const prisma_1 = require("../utils/prisma");
@@ -23,13 +24,29 @@ const pooling_routes_1 = require("../routes/pooling.routes");
 const OTP_COOLDOWN_MS = 60 * 1000; // 1 minute
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 const DATA_DIR = path_1.default.resolve(__dirname, '../../data');
-const STORE_FILE = path_1.default.join(DATA_DIR, 'store.json');
+const LEGACY_STORE_FILE = path_1.default.join(DATA_DIR, 'store.json');
+const USERS_STORE_FILE = path_1.default.join(DATA_DIR, 'users_store.json');
+let userWriteQueue = Promise.resolve();
 // IN-MEMORY & FILE-BACKED USER STORE for testing/fallback
 exports.memoryUsers = new Map();
+function queueUsersStoreWrite() {
+    const uniqueUsers = Array.from(new Map(Array.from(exports.memoryUsers.values())
+        .filter(u => u && u.email)
+        .map(u => [u.email.trim().toLowerCase(), u])).values());
+    userWriteQueue = userWriteQueue.then(() => __awaiter(this, void 0, void 0, function* () {
+        yield fs_1.default.promises.mkdir(DATA_DIR, { recursive: true });
+        const tmp = `${USERS_STORE_FILE}.tmp`;
+        yield fs_1.default.promises.writeFile(tmp, JSON.stringify({ users: uniqueUsers }, null, 2), 'utf-8');
+        yield fs_1.default.promises.rename(tmp, USERS_STORE_FILE);
+    })).catch((err) => {
+        console.warn('Error saving users store:', err);
+    });
+}
 const loadUsersFromStore = () => {
     try {
-        if (fs_1.default.existsSync(STORE_FILE)) {
-            const raw = fs_1.default.readFileSync(STORE_FILE, 'utf-8');
+        const sourceFile = fs_1.default.existsSync(USERS_STORE_FILE) ? USERS_STORE_FILE : LEGACY_STORE_FILE;
+        if (fs_1.default.existsSync(sourceFile)) {
+            const raw = fs_1.default.readFileSync(sourceFile, 'utf-8');
             const data = JSON.parse(raw);
             if (Array.isArray(data.users)) {
                 for (const u of data.users) {
@@ -48,30 +65,15 @@ const loadUsersFromStore = () => {
 exports.loadUsersFromStore = loadUsersFromStore;
 const saveUserToStore = (id, email, name, phone, universityEmail) => {
     try {
-        const existing = exports.memoryUsers.get(id) || exports.memoryUsers.get(email);
+        const cleanEmail = email.trim().toLowerCase();
+        const existing = exports.memoryUsers.get(id) || exports.memoryUsers.get(cleanEmail) || exports.memoryUsers.get(email);
         const resolvedName = (name && name.trim()) || (existing === null || existing === void 0 ? void 0 : existing.name) || 'User';
         const resolvedPhone = phone !== undefined ? phone.trim() : ((existing === null || existing === void 0 ? void 0 : existing.phone) || '');
         const resolvedUniEmail = universityEmail !== undefined ? universityEmail.trim().toLowerCase() : ((existing === null || existing === void 0 ? void 0 : existing.universityEmail) || '');
-        const userObj = Object.assign(Object.assign({ id,
-            email, name: resolvedName }, (resolvedPhone ? { phone: resolvedPhone } : {})), (resolvedUniEmail ? { universityEmail: resolvedUniEmail } : {}));
+        const userObj = Object.assign(Object.assign({ id, email: cleanEmail, name: resolvedName }, (resolvedPhone ? { phone: resolvedPhone } : {})), (resolvedUniEmail ? { universityEmail: resolvedUniEmail } : {}));
         exports.memoryUsers.set(id, userObj);
-        exports.memoryUsers.set(email, userObj);
-        let data = {};
-        if (fs_1.default.existsSync(STORE_FILE)) {
-            data = JSON.parse(fs_1.default.readFileSync(STORE_FILE, 'utf-8'));
-        }
-        if (!Array.isArray(data.users)) {
-            data.users = [];
-        }
-        const idx = data.users.findIndex((u) => u.id === id || u.email === email);
-        if (idx >= 0) {
-            data.users[idx] = Object.assign(Object.assign(Object.assign(Object.assign({}, data.users[idx]), { id,
-                email, name: (name && name.trim()) || data.users[idx].name || 'User' }), (resolvedPhone ? { phone: resolvedPhone } : {})), (resolvedUniEmail ? { universityEmail: resolvedUniEmail } : {}));
-        }
-        else {
-            data.users.push(userObj);
-        }
-        fs_1.default.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
+        exports.memoryUsers.set(cleanEmail, userObj);
+        queueUsersStoreWrite();
     }
     catch (err) {
         console.warn('Error saving user to store:', err);
@@ -82,16 +84,11 @@ const deleteUserFromStore = (id, email) => {
     try {
         if (id)
             exports.memoryUsers.delete(id);
-        if (email)
+        if (email) {
             exports.memoryUsers.delete(email);
-        exports.memoryUsers.delete('fallback_user_id');
-        if (fs_1.default.existsSync(STORE_FILE)) {
-            const data = JSON.parse(fs_1.default.readFileSync(STORE_FILE, 'utf-8'));
-            if (Array.isArray(data.users)) {
-                data.users = data.users.filter((u) => u.id !== id && u.email !== email && u.id !== 'fallback_user_id');
-            }
-            fs_1.default.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
+            exports.memoryUsers.delete(email.trim().toLowerCase());
         }
+        queueUsersStoreWrite();
     }
     catch (err) {
         console.warn('Error deleting user from store:', err);
@@ -134,6 +131,13 @@ const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [
     const cleanEmail = email.trim().toLowerCase();
     const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits
     const expiresAt = Date.now() + OTP_EXPIRY_MS;
+    if (memoryOTP.size > 500) {
+        const now = Date.now();
+        for (const [k, entry] of memoryOTP.entries()) {
+            if (entry.expiresAt < now)
+                memoryOTP.delete(k);
+        }
+    }
     // Immediate in-memory registration ensures OTP is instantly verifiable
     memoryOTP.set(cleanEmail, { code, expiresAt });
     // Asynchronously persist to Postgres in background
@@ -169,9 +173,14 @@ const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [
         });
         return { code, previewUrl: null };
     }
-    // Transmit email (via HTTP API or SMTP)
     try {
-        const previewUrl = yield (0, email_1.sendOTP)(cleanEmail, code);
+        const rawPreviewUrl = yield (0, email_1.sendOTP)(cleanEmail, code);
+        const allowDevPreview = process.env.ALLOW_DEV_OTP === 'true' ||
+            process.env.NODE_ENV === 'development' ||
+            process.env.NODE_ENV === 'test';
+        const previewUrl = rawPreviewUrl && String(rawPreviewUrl).startsWith('dev_otp_') && !allowDevPreview
+            ? null
+            : rawPreviewUrl;
         return { code, previewUrl };
     }
     catch (err) {
@@ -235,7 +244,7 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             return;
         }
         let isValid = false;
-        let userId = 'fallback_user_id';
+        let userId = `user-${crypto_1.default.createHash('sha1').update(cleanEmail).digest('hex').slice(0, 16)}`;
         // Check in-memory OTP first for instantaneous zero-latency verification (<1ms)
         const memRecord = memoryOTP.get(cleanEmail);
         if (memRecord && memRecord.code === cleanOtp && memRecord.expiresAt >= Date.now()) {
@@ -258,34 +267,37 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
                 console.warn('[Database] Prisma query failed in verifyOTP, memory check was used', dbError);
             }
         }
-        // Universal fallback for testing or when outbound email is blocked on cloud host
-        if (!isValid && (cleanOtp === '123456' || (process.env.MASTER_OTP && cleanOtp === process.env.MASTER_OTP))) {
-            console.log(`[Auth] Master/fallback OTP code accepted for ${cleanEmail}`);
+        // Development / explicit override OTP fallback only (disabled in production)
+        const allowDevBypass = process.env.ALLOW_DEV_OTP === 'true' ||
+            process.env.NODE_ENV === 'development' ||
+            process.env.NODE_ENV === 'test';
+        const matchesMasterOtp = Boolean(process.env.MASTER_OTP && cleanOtp === process.env.MASTER_OTP);
+        if (!isValid && (matchesMasterOtp || (allowDevBypass && cleanOtp === '123456'))) {
+            console.log(`[Auth] Master/dev OTP code accepted for ${cleanEmail}`);
             isValid = true;
         }
         if (!isValid) {
             res.status(400).json({ message: 'Invalid or expired OTP' });
             return;
         }
-        // Resolve userId asynchronously if needed
-        try {
-            const dbUser = yield prisma_1.prisma.user.findUnique({ where: { email: cleanEmail } }).catch(() => null);
-            if (dbUser)
-                userId = dbUser.id;
-        }
-        catch (_b) { }
-        (0, exports.saveUserToStore)(userId, cleanEmail);
-        const token = (0, jwt_1.generateToken)(userId, cleanEmail);
-        // Fetch profile name if available
+        // Fetch/ensure DB user & profile name in a single lowercased lookup
         let name;
         try {
-            const dbUser = yield prisma_1.prisma.user.findUnique({ where: { email } }).catch(() => null);
-            if (dbUser === null || dbUser === void 0 ? void 0 : dbUser.name)
-                name = dbUser.name;
+            let dbUser = yield prisma_1.prisma.user.findUnique({ where: { email: cleanEmail } }).catch(() => null);
+            if (!dbUser) {
+                dbUser = yield prisma_1.prisma.user.create({ data: { email: cleanEmail, provider: 'email' } }).catch(() => null);
+            }
+            if (dbUser) {
+                userId = dbUser.id;
+                if (dbUser.name)
+                    name = dbUser.name;
+            }
         }
-        catch (_c) { }
+        catch (_b) { }
+        (0, exports.saveUserToStore)(userId, cleanEmail, name);
+        const token = (0, jwt_1.generateToken)(userId, cleanEmail);
         if (!name) {
-            const memUser = (0, exports.getUserProfileForUser)(userId, email);
+            const memUser = (0, exports.getUserProfileForUser)(userId, cleanEmail);
             if ((memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User')
                 name = memUser.name;
         }

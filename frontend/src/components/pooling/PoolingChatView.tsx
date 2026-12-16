@@ -165,7 +165,12 @@ export default function PoolingChatView({
     }
   };
 
+  const syncInFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+
   const syncData = async () => {
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     try {
       const [loadedBookings, loadedThreads] = await Promise.all([
         (mode === 'host' ? getHostPoolingBookings() : getCustomerPoolingBookings()).catch(() =>
@@ -173,14 +178,18 @@ export default function PoolingChatView({
         ),
         getPoolingChats().catch(() => readCachedChats()),
       ]);
+      if (!mountedRef.current) return;
       setBookings(loadedBookings);
       setThreads(loadedThreads);
     } catch {
       // Preserve cached state silently
+    } finally {
+      syncInFlightRef.current = false;
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void syncData();
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -193,6 +202,7 @@ export default function PoolingChatView({
     };
     window.addEventListener('ab_pooling_chat_refresh', handleRefreshEvent);
     return () => {
+      mountedRef.current = false;
       clearInterval(interval);
       window.removeEventListener('ab_pooling_chat_refresh', handleRefreshEvent);
     };
