@@ -5,7 +5,7 @@ import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
-import { ensureTerminatedEmailsLoaded, isAccountTerminated, resolveUserPhone, syncUserPhoneAcrossPooling } from './pooling.routes';
+import { ensureTerminatedEmailsLoaded, isAccountTerminated, resolveUserPhone, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
 
 const router = Router();
 
@@ -187,11 +187,15 @@ router.get('/me', async (req, res) => {
       phone = dealerCheck.dealer.phone;
     }
 
+    const resolvedUniversityEmail =
+      memUser?.universityEmail || resolveUserUniversityEmail(decoded.id, cleanEmail) || '';
+
     return res.json({
       id: decoded.id,
       email,
       name,
       phone: phone || '',
+      universityEmail: resolvedUniversityEmail,
       role,
       isDealer,
       isPendingReview,
@@ -213,17 +217,21 @@ router.put('/me', async (req, res) => {
   const token = authHeader.split(' ')[1];
   try {
     const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
-    const { name, phone } = req.body || {};
+    const { name, phone, universityEmail } = req.body || {};
     const email = decoded.email || getVerifiedEmailForUser(decoded.id);
     const cleanName = typeof name === 'string' && name.trim() ? name.trim() : undefined;
     const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
+    const cleanUniversityEmail =
+      typeof universityEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(universityEmail.trim())
+        ? universityEmail.trim().toLowerCase()
+        : undefined;
 
-    if (!cleanName && !cleanPhone) {
-      return res.status(400).json({ message: 'Name or phone is required' });
+    if (!cleanName && !cleanPhone && !cleanUniversityEmail) {
+      return res.status(400).json({ message: 'Name, phone, or university email is required' });
     }
 
     const existingMem = getUserProfileForUser(decoded.id, email);
-    saveUserToStore(decoded.id, email, cleanName || existingMem?.name, cleanPhone);
+    saveUserToStore(decoded.id, email, cleanName || existingMem?.name, cleanPhone, cleanUniversityEmail);
 
     try {
       if (cleanName) {
@@ -237,11 +245,15 @@ router.put('/me', async (req, res) => {
     if (cleanPhone) {
       syncUserPhoneAcrossPooling(decoded.id, email, cleanPhone);
     }
+    if (cleanUniversityEmail) {
+      syncUserUniversityEmail(decoded.id, email, cleanUniversityEmail);
+    }
 
     return res.json({
       success: true,
       name: cleanName || existingMem?.name,
       phone: cleanPhone || existingMem?.phone || '',
+      universityEmail: cleanUniversityEmail || existingMem?.universityEmail || resolveUserUniversityEmail(decoded.id, email) || '',
       email,
     });
   } catch {

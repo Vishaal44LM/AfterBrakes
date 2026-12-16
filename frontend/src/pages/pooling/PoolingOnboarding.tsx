@@ -26,6 +26,9 @@ import {
   createPoolingRide,
   getMyPoolingRides,
   getPoolingProfile,
+  getSavedAccountPhone,
+  getSavedUniversityEmail,
+  isValidUniversityEmail,
   readCachedMyRides,
   readSavedPoolingRcNumber,
   savePoolingProfile,
@@ -76,7 +79,8 @@ export default function PoolingOnboarding() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Page 1 Verification state (hydrated immediately from local cache)
-  const [phone, setPhone] = useState(() => cachedProfile?.phone || '');
+  const [phone, setPhone] = useState(() => cachedProfile?.phone || getSavedAccountPhone());
+  const [universityEmail, setUniversityEmail] = useState(() => cachedProfile?.universityEmail || getSavedUniversityEmail());
   const [collegeName, setCollegeName] = useState(() => cachedProfile?.collegeName || '');
   const [collegeSuggestions, setCollegeSuggestions] = useState<string[]>([]);
   const [isSearchingCollege, setIsSearchingCollege] = useState(false);
@@ -232,9 +236,14 @@ export default function PoolingOnboarding() {
   }, [step]);
 
   useEffect(() => {
-    getPoolingProfile().then(({ hasProfile, profile }) => {
+    getPoolingProfile().then(({ hasProfile, profile, prefill }) => {
+      if (profile?.phone) setPhone(profile.phone);
+      else if (prefill?.phone) setPhone(prev => prev.trim() || prefill.phone!);
+
+      if (profile?.universityEmail) setUniversityEmail(profile.universityEmail);
+      else if (prefill?.universityEmail) setUniversityEmail(prev => prev.trim() || prefill.universityEmail!);
+
       if (profile) {
-        if (profile.phone) setPhone(profile.phone);
         if (profile.collegeName) setCollegeName(profile.collegeName);
         if (profile.collegeIdFrontUrl) setCollegeIdFrontUrl(profile.collegeIdFrontUrl);
         if (profile.collegeIdBackUrl) setCollegeIdBackUrl(profile.collegeIdBackUrl);
@@ -468,7 +477,9 @@ export default function PoolingOnboarding() {
   const handleStep1Next = async () => {
     const missing = new Set<string>();
     const normalizedPhone = normalizeIndianPhoneNumber(phone);
+    const cleanUniEmail = universityEmail.trim().toLowerCase();
     if (!normalizedPhone) missing.add('phone');
+    if (!isValidUniversityEmail(cleanUniEmail)) missing.add('universityEmail');
     if (!collegeName.trim()) missing.add('collegeName');
     if (!collegeIdFrontUrl) missing.add('collegeIdFrontUrl');
     if (!collegeIdBackUrl) missing.add('collegeIdBackUrl');
@@ -480,6 +491,8 @@ export default function PoolingOnboarding() {
       setInvalidFields(missing);
       if (missing.has('phone') && phone.trim()) {
         setErrorMessage('Enter a valid 10-digit Indian mobile number.');
+      } else if (missing.has('universityEmail') && universityEmail.trim()) {
+        setErrorMessage('Enter a valid university email address.');
       } else if (missing.has('upiId') && upiId.trim()) {
         setErrorMessage('Enter a valid UPI ID (e.g. name@okaxis).');
       } else {
@@ -500,6 +513,7 @@ export default function PoolingOnboarding() {
       } catch {}
       await savePoolingProfile({
         phone: normalizedPhone,
+        universityEmail: cleanUniEmail,
         collegeName: collegeName.trim(),
         collegeIdFrontUrl,
         collegeIdBackUrl,
@@ -510,10 +524,14 @@ export default function PoolingOnboarding() {
       });
       const token = localStorage.getItem('token');
       const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-      if (token && normalizedPhone) {
+      if (token && (normalizedPhone || cleanUniEmail)) {
         void axios.put(
           `${apiBase}/auth/me`,
-          { ...(userName ? { name: userName } : {}), phone: normalizedPhone },
+          {
+            ...(userName ? { name: userName } : {}),
+            ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+            ...(cleanUniEmail ? { universityEmail: cleanUniEmail } : {}),
+          },
           { headers: { Authorization: `Bearer ${token}` } }
         ).catch(() => {});
       }
@@ -765,6 +783,29 @@ export default function PoolingOnboarding() {
                   }}
                   inputClassName="bg-[#1A1A1A] border-gray-700/80"
                   hasError={invalidFields.has('phone')}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="pooling-university-email" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
+                  University Email *
+                </label>
+                <input
+                  id="pooling-university-email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  value={universityEmail}
+                  onChange={(e) => {
+                    setUniversityEmail(e.target.value);
+                    clearInvalid('universityEmail');
+                  }}
+                  placeholder="e.g. name@srmist.edu.in"
+                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
+                    invalidFields.has('universityEmail')
+                      ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                      : 'border border-gray-700/80 focus:border-[#2B5CE0]'
+                  }`}
                 />
               </div>
 
@@ -1103,9 +1144,9 @@ export default function PoolingOnboarding() {
                       }}
                       className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3.5 pr-9 py-2 leading-normal font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
                     >
-                      <option value="car">Car Pooling</option>
-                      <option value="bike">Bike Pooling</option>
-                      <option value="scooty">Scooty Pooling</option>
+                      <option value="car">Car</option>
+                      <option value="bike">Bike</option>
+                      <option value="scooty">Scooty</option>
                     </select>
                     <svg
                       className="w-3.5 h-3.5 text-white pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"

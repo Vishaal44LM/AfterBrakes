@@ -21,6 +21,7 @@ export interface PoolingProfile {
   email?: string;
   name?: string;
   phone: string;
+  universityEmail?: string;
   collegeName: string;
   collegeIdFrontUrl: string;
   collegeIdBackUrl: string;
@@ -68,6 +69,7 @@ export interface PoolingBooking {
   passengerUserId: string;
   passengerName: string;
   passengerEmail?: string;
+  passengerUniversityEmail?: string;
   passengerPhone?: string;
   seatsBooked: number;
   pricePerSeat: number;
@@ -129,8 +131,13 @@ const poolingBookings = new Map<string, PoolingBooking>();
 const poolingChats = new Map<string, PoolingChatThread>();
 const terminatedEmails = new Set<string>();
 const accountPhones = new Map<string, string>();
+const accountUniversityEmails = new Map<string, string>();
 
 const DATA_FILE = path.join(__dirname, '../../pooling_store.json');
+
+function isValidEmailFormat(val: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(val || '').trim());
+}
 
 function loadLocalStore() {
   try {
@@ -145,6 +152,9 @@ function loadLocalStore() {
       });
       if (Array.isArray(raw.accountPhones)) raw.accountPhones.forEach(([k, v]: [string, string]) => {
         if (typeof k === 'string' && typeof v === 'string' && v.trim()) accountPhones.set(k, v.trim());
+      });
+      if (Array.isArray(raw.accountUniversityEmails)) raw.accountUniversityEmails.forEach(([k, v]: [string, string]) => {
+        if (typeof k === 'string' && typeof v === 'string' && v.trim()) accountUniversityEmails.set(k, v.trim().toLowerCase());
       });
     }
   } catch (err) {
@@ -165,6 +175,7 @@ function writeLocalStore() {
           chats: Array.from(poolingChats.entries()),
           terminatedEmails: Array.from(terminatedEmails.values()),
           accountPhones: Array.from(accountPhones.entries()),
+          accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
         },
         null,
         2
@@ -183,6 +194,7 @@ function currentPoolingRecords(): MarketplaceRecord[] {
     ...Array.from(poolingChats, ([id, data]) => ({ scope: 'pooling_chat' as const, id, data })),
     ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked' as const, id: email, data: { email } })),
     ...Array.from(accountPhones, ([id, phone]) => ({ scope: 'account_phone' as const, id, data: { phone } })),
+    ...Array.from(accountUniversityEmails, ([id, universityEmail]) => ({ scope: 'account_university_email' as const, id, data: { universityEmail } })),
   ];
 }
 
@@ -210,6 +222,7 @@ export async function refreshPoolingStore(force = false) {
     poolingChats.clear();
     terminatedEmails.clear();
     accountPhones.clear();
+    accountUniversityEmails.clear();
     for (const { scope, id, data } of records) {
       if (scope === 'pooling_profile') poolingProfiles.set(id, data as PoolingProfile);
       if (scope === 'pooling_ride') poolingRides.set(id, data as PoolingRide);
@@ -219,6 +232,10 @@ export async function refreshPoolingStore(force = false) {
       if (scope === 'account_phone') {
         const ph = String((data as any)?.phone || '').trim();
         if (ph) accountPhones.set(id, ph);
+      }
+      if (scope === 'account_university_email') {
+        const ue = String((data as any)?.universityEmail || '').trim().toLowerCase();
+        if (ue) accountUniversityEmails.set(id, ue);
       }
     }
     persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
@@ -550,16 +567,27 @@ router.get('/fuel-price', (req: Request, res: Response) => {
 });
 
 // GET /api/pooling/profile
-router.get('/profile', authenticateDealerUser, (req: Request, res: Response) => {
+router.get('/profile', authenticateDealerUser, async (req: Request, res: Response) => {
   const { userId, userEmail } = getUserContext(req);
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
   const profile = findPoolingProfile(userId, userEmail);
+  const prefillPhone = profile?.phone || (await resolveUserPhone(userId, userEmail, ''));
+  const prefillUniversityEmail = profile?.universityEmail || resolveUserUniversityEmail(userId, userEmail);
   return res.json({
     success: true,
     hasProfile: Boolean(profile?.verified),
-    profile: profile || null,
+    profile: profile
+      ? {
+          ...profile,
+          ...(prefillUniversityEmail ? { universityEmail: prefillUniversityEmail } : {}),
+        }
+      : null,
+    prefill: {
+      phone: prefillPhone || '',
+      universityEmail: prefillUniversityEmail || '',
+    },
   });
 });
 
@@ -570,15 +598,18 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
 
-  const { phone, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, dlBackUrl, upiId, name } = req.body || {};
-  if (!phone || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !dlBackUrl || !String(upiId || '').trim()) {
+  const { phone, universityEmail, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, dlBackUrl, upiId, name } = req.body || {};
+  const existing = findPoolingProfile(userId, userEmail);
+  const resolvedUniEmail = String(universityEmail || existing?.universityEmail || resolveUserUniversityEmail(userId, userEmail) || '')
+    .trim()
+    .toLowerCase();
+  if (!phone || !isValidEmailFormat(resolvedUniEmail) || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !dlBackUrl || !String(upiId || '').trim()) {
     return res.status(400).json({
       success: false,
-      message: 'Phone number, College Name, College ID (front & back), Driving Licence (front & back), and UPI ID are required.',
+      message: 'Phone number, valid University Email, College Name, College ID (front & back), Driving Licence (front & back), and UPI ID are required.',
     });
   }
 
-  const existing = findPoolingProfile(userId, userEmail);
   const id = existing?.id || (userId ? `pool-${userId}` : `pool-${Date.now()}`);
   const now = new Date().toISOString();
 
@@ -588,6 +619,7 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
     email: userEmail || existing?.email || '',
     name: String(name || existing?.name || userEmail?.split('@')[0] || 'Student').trim(),
     phone: String(phone).trim(),
+    universityEmail: resolvedUniEmail,
     collegeName: String(collegeName).trim(),
     collegeIdFrontUrl: String(collegeIdFrontUrl),
     collegeIdBackUrl: String(collegeIdBackUrl),
@@ -601,8 +633,9 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
 
   poolingProfiles.set(id, record);
   syncUserPhoneAcrossPooling(record.userId, record.email, record.phone);
+  syncUserUniversityEmail(record.userId, record.email, record.universityEmail);
   if (record.email) {
-    saveUserToStore(record.userId, record.email, record.name, record.phone);
+    saveUserToStore(record.userId, record.email, record.name, record.phone, record.universityEmail);
     if (record.name) {
       void prisma.user
         .updateMany({
@@ -667,6 +700,72 @@ export async function resolveUserPhone(
     } catch {}
   }
   return (fallback || '').trim();
+}
+
+export function resolveUserUniversityEmail(
+  userId?: string,
+  email?: string,
+  fallback?: string
+): string {
+  const cleanUserId = (userId || '').trim();
+  const cleanEmail = (email || '').trim().toLowerCase();
+
+  const poolingProf = findPoolingProfile(cleanUserId, cleanEmail);
+  if (poolingProf?.universityEmail && isValidEmailFormat(poolingProf.universityEmail)) {
+    return poolingProf.universityEmail.trim().toLowerCase();
+  }
+  if (cleanEmail && accountUniversityEmails.has(`email:${cleanEmail}`)) {
+    return accountUniversityEmails.get(`email:${cleanEmail}`)!;
+  }
+  if (cleanUserId && accountUniversityEmails.has(`id:${cleanUserId}`)) {
+    return accountUniversityEmails.get(`id:${cleanUserId}`)!;
+  }
+  const memUser = getUserProfileForUser(cleanUserId, cleanEmail);
+  if (memUser?.universityEmail && isValidEmailFormat(memUser.universityEmail)) {
+    return memUser.universityEmail.trim().toLowerCase();
+  }
+  return fallback && isValidEmailFormat(fallback) ? fallback.trim().toLowerCase() : '';
+}
+
+export function syncUserUniversityEmail(
+  userId?: string,
+  email?: string,
+  universityEmail?: string
+): void {
+  const cleanUni = String(universityEmail || '').trim().toLowerCase();
+  if (!isValidEmailFormat(cleanUni)) return;
+  let changed = false;
+
+  const cleanUserId = (userId || '').trim();
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (cleanEmail && accountUniversityEmails.get(`email:${cleanEmail}`) !== cleanUni) {
+    accountUniversityEmails.set(`email:${cleanEmail}`, cleanUni);
+    changed = true;
+  }
+  if (cleanUserId && accountUniversityEmails.get(`id:${cleanUserId}`) !== cleanUni) {
+    accountUniversityEmails.set(`id:${cleanUserId}`, cleanUni);
+    changed = true;
+  }
+
+  const prof = findPoolingProfile(cleanUserId, cleanEmail);
+  if (prof && prof.universityEmail !== cleanUni) {
+    prof.universityEmail = cleanUni;
+    changed = true;
+  }
+
+  for (const booking of poolingBookings.values()) {
+    if (ownsUser(booking.passengerUserId, booking.passengerEmail, cleanUserId, cleanEmail)) {
+      if (booking.passengerUniversityEmail !== cleanUni) {
+        booking.passengerUniversityEmail = cleanUni;
+        changed = true;
+      }
+    }
+  }
+
+  if (changed) {
+    lastRefresh = Date.now();
+    void savePoolingStore();
+  }
 }
 
 export function syncUserPhoneAcrossPooling(
@@ -1017,6 +1116,10 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
   const passengerName = String(req.body?.passengerName || userEmail?.split('@')[0] || 'Student').trim();
   const bodyPassengerPhone = String(req.body?.passengerPhone || '').trim();
   const passengerPhone = bodyPassengerPhone || (await resolveUserPhone(userId, userEmail, ''));
+  const bodyUniEmail = String(req.body?.passengerUniversityEmail || '').trim().toLowerCase();
+  const passengerUniversityEmail =
+    (isValidEmailFormat(bodyUniEmail) ? bodyUniEmail : '') ||
+    resolveUserUniversityEmail(userId, userEmail, '');
   const pickupLocation = String(req.body?.pickupLocation || '').trim();
   const pickupLat = Number.isFinite(Number(req.body?.pickupLat)) ? Number(req.body?.pickupLat) : undefined;
   const pickupLng = Number.isFinite(Number(req.body?.pickupLng)) ? Number(req.body?.pickupLng) : undefined;
@@ -1056,6 +1159,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       passengerUserId: userId || userEmail,
       passengerName,
       passengerEmail: userEmail,
+      ...(passengerUniversityEmail ? { passengerUniversityEmail } : {}),
       passengerPhone,
       seatsBooked: seatsRequested,
       pricePerSeat: currentRide.pricePerSeat,
@@ -1094,6 +1198,21 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
 
     poolingRides.set(rideId, result.ride);
     poolingBookings.set(result.booking.id, result.booking);
+    if (bodyPassengerPhone) {
+      syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone);
+    }
+    if (passengerUniversityEmail) {
+      syncUserUniversityEmail(userId, userEmail, passengerUniversityEmail);
+    }
+    if (userEmail && (bodyPassengerPhone || passengerUniversityEmail)) {
+      saveUserToStore(
+        userId || userEmail,
+        userEmail,
+        passengerName,
+        bodyPassengerPhone || undefined,
+        passengerUniversityEmail || undefined
+      );
+    }
     await savePoolingStore();
 
     return res.json({ success: true, booking: result.booking, ride: result.ride });

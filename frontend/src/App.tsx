@@ -5,7 +5,6 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
-import PublicLanding from './pages/PublicLanding';
 import DealerOnboarding from './pages/dealer/DealerOnboarding';
 import PoolingOnboarding from './pages/pooling/PoolingOnboarding';
 import MarketplaceLayout from './layouts/MarketplaceLayout';
@@ -205,13 +204,6 @@ function SessionSync() {
   return null;
 }
 
-function HomeEntryRoute() {
-  if (localStorage.getItem('token')) {
-    return <Navigate to={accountHome()} replace />;
-  }
-  return <PublicLanding mode="home" />;
-}
-
 export default function App() {
   return (
     <ErrorBoundary>
@@ -237,8 +229,8 @@ export default function App() {
               <Route element={<NonAdminRoute><MarketplaceLayout /></NonAdminRoute>}>
                 <Route path="/shop/:dealerId" element={<SharedDealerShop />} />
               </Route>
-              <Route path="/car-bike-rentals" element={<PublicLanding mode="rentals" />} />
-              <Route path="/student-pooling" element={<PublicLanding mode="pooling" />} />
+              <Route path="/car-bike-rentals" element={<Navigate to="/explore" replace />} />
+              <Route path="/student-pooling" element={<Navigate to="/explore" replace />} />
               <Route path="/privacy-policy" element={<Navigate to="/legal" replace />} />
               <Route path="/terms-and-conditions" element={<Navigate to="/legal" replace />} />
               <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
@@ -258,7 +250,7 @@ export default function App() {
                   </Route>
                 </Route>
               </Route>
-              <Route path="/" element={<HomeEntryRoute />} />
+              <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : accountHome()} replace />} />
               <Route path="/404" element={<NotFound />} />
               <Route path="*" element={<NotFound />} />
             </Routes>

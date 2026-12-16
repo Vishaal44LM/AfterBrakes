@@ -8,6 +8,7 @@ export interface PoolingProfile {
   email?: string;
   name?: string;
   phone: string;
+  universityEmail?: string;
   collegeName: string;
   collegeIdFrontUrl: string;
   collegeIdBackUrl: string;
@@ -55,6 +56,7 @@ export interface PoolingBooking {
   passengerUserId: string;
   passengerName: string;
   passengerEmail?: string;
+  passengerUniversityEmail?: string;
   passengerPhone?: string;
   seatsBooked: number;
   pricePerSeat: number;
@@ -167,24 +169,46 @@ export function isPoolingRideExpired(date: string, time: string, nowMs = Date.no
   return Number.isFinite(rideMs) ? nowMs > rideMs : false;
 }
 
-export const getPoolingProfile = async (): Promise<{ hasProfile: boolean; profile: PoolingProfile | null }> => {
+export const getPoolingProfile = async (): Promise<{
+  hasProfile: boolean;
+  profile: PoolingProfile | null;
+  prefill?: { phone?: string; universityEmail?: string };
+}> => {
   try {
     const { data } = await axios.get(`${API_URL}/pooling/profile`, {
       headers: getAuthHeaders(),
       timeout: 10000,
     });
+    const prefill = data?.prefill as { phone?: string; universityEmail?: string } | undefined;
+    if (prefill?.phone && !getSavedAccountPhone()) {
+      syncAccountFieldsLocally({ phone: prefill.phone });
+    }
+    if (prefill?.universityEmail && !getSavedUniversityEmail()) {
+      syncAccountFieldsLocally({ universityEmail: prefill.universityEmail });
+    }
     if (data?.profile) {
       localStorage.setItem('ab_pooling_profile', JSON.stringify(data.profile));
-      return { hasProfile: Boolean(data.hasProfile), profile: data.profile };
+      const p = data.profile as PoolingProfile;
+      if (p.phone || p.universityEmail) {
+        syncAccountFieldsLocally({
+          ...(p.phone ? { phone: p.phone } : {}),
+          ...(p.universityEmail ? { universityEmail: p.universityEmail } : {}),
+        });
+      }
+      return { hasProfile: Boolean(data.hasProfile), profile: p, prefill };
     }
     localStorage.removeItem('ab_pooling_profile');
-    return { hasProfile: false, profile: null };
+    return { hasProfile: false, profile: null, prefill };
   } catch {
     try {
       const cached = localStorage.getItem('ab_pooling_profile');
       if (cached) {
         const parsed = JSON.parse(cached) as PoolingProfile;
-        return { hasProfile: Boolean(parsed?.verified), profile: parsed };
+        return {
+          hasProfile: Boolean(parsed?.verified),
+          profile: parsed,
+          prefill: { phone: parsed?.phone || '', universityEmail: parsed?.universityEmail || '' },
+        };
       }
     } catch {}
     return { hasProfile: false, profile: null };
@@ -193,6 +217,7 @@ export const getPoolingProfile = async (): Promise<{ hasProfile: boolean; profil
 
 export const savePoolingProfile = async (payload: {
   phone: string;
+  universityEmail: string;
   collegeName: string;
   collegeIdFrontUrl: string;
   collegeIdBackUrl: string;
@@ -208,21 +233,14 @@ export const savePoolingProfile = async (payload: {
   if (!data?.success || !data.profile) {
     throw new Error(data?.message || 'Failed to save student verification');
   }
-  localStorage.setItem('ab_pooling_profile', JSON.stringify(data.profile));
-  try {
-    const savedPhone = (data.profile as PoolingProfile).phone;
-    if (savedPhone) {
-      const userProfRaw = localStorage.getItem('ab_user_profile');
-      const userProf = userProfRaw ? JSON.parse(userProfRaw) : {};
-      localStorage.setItem('ab_user_profile', JSON.stringify({ ...userProf, phone: savedPhone }));
-      const userRaw = localStorage.getItem('user');
-      if (userRaw) {
-        const u = JSON.parse(userRaw);
-        localStorage.setItem('user', JSON.stringify({ ...u, phone: savedPhone }));
-      }
-    }
-  } catch {}
-  return data.profile as PoolingProfile;
+  const savedProfile = data.profile as PoolingProfile;
+  localStorage.setItem('ab_pooling_profile', JSON.stringify(savedProfile));
+  syncAccountFieldsLocally({
+    ...(savedProfile.phone ? { phone: savedProfile.phone } : {}),
+    ...(savedProfile.universityEmail ? { universityEmail: savedProfile.universityEmail } : {}),
+    ...(savedProfile.name ? { name: savedProfile.name } : {}),
+  });
+  return savedProfile;
 };
 
 let recentMyRides: PoolingRide[] | undefined;
@@ -365,6 +383,36 @@ function notifyPoolingUpdated(type: string, payload?: unknown) {
   window.dispatchEvent(new CustomEvent('ab_pooling_updated', { detail: { type, payload } }));
 }
 
+export function isValidUniversityEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+}
+
+function syncAccountFieldsLocally(fields: { phone?: string; universityEmail?: string; name?: string }) {
+  try {
+    const patch: Record<string, string> = {};
+    if (fields.phone?.trim()) patch.phone = fields.phone.trim();
+    if (fields.universityEmail?.trim()) patch.universityEmail = fields.universityEmail.trim().toLowerCase();
+    if (fields.name?.trim()) patch.name = fields.name.trim();
+    if (Object.keys(patch).length === 0) return;
+
+    const rawProfile = localStorage.getItem('ab_user_profile');
+    const prevProfile = rawProfile ? JSON.parse(rawProfile) : {};
+    localStorage.setItem('ab_user_profile', JSON.stringify({ ...prevProfile, ...patch }));
+
+    const rawUser = localStorage.getItem('user');
+    if (rawUser) {
+      const prevUser = JSON.parse(rawUser);
+      localStorage.setItem('user', JSON.stringify({ ...prevUser, ...patch }));
+    }
+
+    const rawPool = localStorage.getItem('ab_pooling_profile');
+    if (rawPool) {
+      const prevPool = JSON.parse(rawPool);
+      localStorage.setItem('ab_pooling_profile', JSON.stringify({ ...prevPool, ...patch }));
+    }
+  } catch {}
+}
+
 export function getSavedAccountPhone(): string {
   try {
     const sources = [
@@ -382,32 +430,44 @@ export function getSavedAccountPhone(): string {
   return '';
 }
 
+export function getSavedUniversityEmail(): string {
+  try {
+    const sources = [
+      JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}')?.universityEmail,
+      JSON.parse(localStorage.getItem('ab_user_profile') || '{}')?.universityEmail,
+      JSON.parse(localStorage.getItem('user') || '{}')?.universityEmail,
+    ];
+    for (const raw of sources) {
+      const s = String(raw || '').trim().toLowerCase();
+      if (isValidUniversityEmail(s)) return s;
+    }
+  } catch {}
+  return '';
+}
+
 export async function syncSavedAccountPhone(phone: string, name?: string): Promise<void> {
   const cleanPhone = String(phone || '').trim();
   if (!cleanPhone) return;
-  try {
-    const rawProfile = localStorage.getItem('ab_user_profile');
-    const prevProfile = rawProfile ? JSON.parse(rawProfile) : {};
-    localStorage.setItem('ab_user_profile', JSON.stringify({
-      ...prevProfile,
-      phone: cleanPhone,
-      ...(name ? { name } : {}),
-    }));
-    const rawUser = localStorage.getItem('user');
-    if (rawUser) {
-      const prevUser = JSON.parse(rawUser);
-      localStorage.setItem('user', JSON.stringify({
-        ...prevUser,
-        phone: cleanPhone,
-        ...(name ? { name } : {}),
-      }));
-    }
-  } catch {}
+  syncAccountFieldsLocally({ phone: cleanPhone, ...(name ? { name } : {}) });
   const token = localStorage.getItem('token');
   if (token) {
     await axios.put(
       `${API_URL}/auth/me`,
       { ...(name ? { name } : {}), phone: cleanPhone },
+      { headers: getAuthHeaders(), timeout: 8000 }
+    ).catch(() => {});
+  }
+}
+
+export async function syncSavedUniversityEmail(universityEmail: string, name?: string): Promise<void> {
+  const cleanUni = String(universityEmail || '').trim().toLowerCase();
+  if (!isValidUniversityEmail(cleanUni)) return;
+  syncAccountFieldsLocally({ universityEmail: cleanUni, ...(name ? { name } : {}) });
+  const token = localStorage.getItem('token');
+  if (token) {
+    await axios.put(
+      `${API_URL}/auth/me`,
+      { ...(name ? { name } : {}), universityEmail: cleanUni },
       { headers: getAuthHeaders(), timeout: 8000 }
     ).catch(() => {});
   }
@@ -478,10 +538,12 @@ export const bookPoolingRide = async (
     dropLat?: number;
     dropLng?: number;
     passengerPhone?: string;
+    passengerUniversityEmail?: string;
   }
 ): Promise<{ booking: PoolingBooking; ride: PoolingRide }> => {
   let passengerName = 'Student';
   let passengerPhone = String(points?.passengerPhone || '').trim();
+  let passengerUniversityEmail = String(points?.passengerUniversityEmail || '').trim().toLowerCase();
   try {
     const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
     const poolingProf = JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}');
@@ -489,6 +551,9 @@ export const bookPoolingRide = async (
     passengerName = profile.name || poolingProf.name || user.name || user.email?.split('@')[0] || 'Student';
     if (!passengerPhone) {
       passengerPhone = getSavedAccountPhone();
+    }
+    if (!isValidUniversityEmail(passengerUniversityEmail)) {
+      passengerUniversityEmail = getSavedUniversityEmail();
     }
   } catch {}
 
@@ -498,6 +563,7 @@ export const bookPoolingRide = async (
       seats,
       passengerName,
       passengerPhone,
+      ...(isValidUniversityEmail(passengerUniversityEmail) ? { passengerUniversityEmail } : {}),
       ...(points?.pickupLocation ? { pickupLocation: points.pickupLocation } : {}),
       ...(points?.pickupLat !== undefined ? { pickupLat: points.pickupLat } : {}),
       ...(points?.pickupLng !== undefined ? { pickupLng: points.pickupLng } : {}),
@@ -513,6 +579,9 @@ export const bookPoolingRide = async (
   const booking = data.booking as PoolingBooking;
   if (passengerPhone) {
     void syncSavedAccountPhone(passengerPhone);
+  }
+  if (isValidUniversityEmail(passengerUniversityEmail)) {
+    void syncSavedUniversityEmail(passengerUniversityEmail);
   }
   try {
     const existing = readCachedCustomerPoolingBookings().filter(b => b.id !== booking.id);

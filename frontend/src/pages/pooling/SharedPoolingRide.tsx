@@ -10,9 +10,12 @@ import {
   bookPoolingRide,
   getPoolingRideById,
   getSavedAccountPhone,
+  getSavedUniversityEmail,
+  isValidUniversityEmail,
   readCachedCustomerPoolingBookings,
   setExploreMode,
   syncSavedAccountPhone,
+  syncSavedUniversityEmail,
   type PoolingRide,
 } from '../../services/poolingService';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
@@ -42,7 +45,43 @@ export default function SharedPoolingRide() {
   const [showBookModal, setShowBookModal] = useState(false);
   const [bookingSeatPhone, setBookingSeatPhone] = useState(() => getSavedAccountPhone());
   const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
+  const [bookingSeatUniversityEmail, setBookingSeatUniversityEmail] = useState(() => getSavedUniversityEmail());
+  const [needsBookingUniversityEmail, setNeedsBookingUniversityEmail] = useState(() => !getSavedUniversityEmail());
   const [bookingLoading, setBookingLoading] = useState(false);
+
+  const openBookModal = () => {
+    const savedPhone = getSavedAccountPhone();
+    const savedUniEmail = getSavedUniversityEmail();
+    setBookingSeatPhone(savedPhone);
+    setNeedsBookingPhone(!savedPhone);
+    setBookingSeatUniversityEmail(savedUniEmail);
+    setNeedsBookingUniversityEmail(!savedUniEmail);
+    if ((!savedPhone || !savedUniEmail) && localStorage.getItem('token')) {
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      fetch(`${apiBase}/auth/me`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+      })
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => {
+          const remotePhone = normalizeIndianPhoneNumber(d?.phone || '');
+          if (remotePhone) {
+            setBookingSeatPhone(remotePhone);
+            setNeedsBookingPhone(false);
+            void syncSavedAccountPhone(remotePhone, d?.name);
+          }
+          const remoteUniEmail = String(d?.universityEmail || '').trim().toLowerCase();
+          if (isValidUniversityEmail(remoteUniEmail)) {
+            setBookingSeatUniversityEmail(remoteUniEmail);
+            setNeedsBookingUniversityEmail(false);
+            void syncSavedUniversityEmail(remoteUniEmail, d?.name);
+          }
+        })
+        .catch(() => {});
+    }
+    setSeatCount(1);
+    setBookingError('');
+    setShowBookModal(true);
+  };
   const [bookingError, setBookingError] = useState('');
   const [routeFromPin, setRouteFromPin] = useState<MapPinPoint | null>(null);
   const [routeToPin, setRouteToPin] = useState<MapPinPoint | null>(null);
@@ -147,6 +186,15 @@ export default function SharedPoolingRide() {
       }
       resolvedPhone = normalized;
     }
+    let resolvedUniEmail = getSavedUniversityEmail();
+    if (!resolvedUniEmail) {
+      const candidateUniEmail = bookingSeatUniversityEmail.trim().toLowerCase();
+      if (!isValidUniversityEmail(candidateUniEmail)) {
+        setBookingError('Enter a valid university email address.');
+        return;
+      }
+      resolvedUniEmail = candidateUniEmail;
+    }
     setBookingLoading(true);
     setBookingError('');
     try {
@@ -154,6 +202,7 @@ export default function SharedPoolingRide() {
       const resolvedDrop = passengerDrop || routeToPin;
       const { ride: updated } = await bookPoolingRide(ride.id, seatCount, {
         passengerPhone: resolvedPhone,
+        passengerUniversityEmail: resolvedUniEmail,
         ...(resolvedPickup
           ? {
               pickupLocation: resolvedPickup.address || ride.from,
@@ -170,6 +219,7 @@ export default function SharedPoolingRide() {
           : { dropLocation: ride.to }),
       });
       setNeedsBookingPhone(false);
+      setNeedsBookingUniversityEmail(false);
       setRide(updated);
       setShowBookModal(false);
       navigate('/bookings');
@@ -309,30 +359,7 @@ export default function SharedPoolingRide() {
                   <button
                     type="button"
                     disabled={ride.availableSeats <= 0}
-                    onClick={() => requireAuthOrRun(() => {
-                      const saved = getSavedAccountPhone();
-                      setBookingSeatPhone(saved);
-                      setNeedsBookingPhone(!saved);
-                      if (!saved && localStorage.getItem('token')) {
-                        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-                        fetch(`${apiBase}/auth/me`, {
-                          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-                        })
-                          .then(r => (r.ok ? r.json() : null))
-                          .then(d => {
-                            const remotePhone = normalizeIndianPhoneNumber(d?.phone || '');
-                            if (remotePhone) {
-                              setBookingSeatPhone(remotePhone);
-                              setNeedsBookingPhone(false);
-                              void syncSavedAccountPhone(remotePhone, d?.name);
-                            }
-                          })
-                          .catch(() => {});
-                      }
-                      setSeatCount(1);
-                      setBookingError('');
-                      setShowBookModal(true);
-                    })}
+                    onClick={() => requireAuthOrRun(openBookModal)}
                     className="w-full py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
                   >
                     {ride.availableSeats > 0 ? 'Book Seat' : 'Full'}
@@ -343,30 +370,7 @@ export default function SharedPoolingRide() {
                   <button
                     type="button"
                     disabled={ride.availableSeats <= 0}
-                    onClick={() => requireAuthOrRun(() => {
-                      const saved = getSavedAccountPhone();
-                      setBookingSeatPhone(saved);
-                      setNeedsBookingPhone(!saved);
-                      if (!saved && localStorage.getItem('token')) {
-                        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-                        fetch(`${apiBase}/auth/me`, {
-                          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-                        })
-                          .then(r => (r.ok ? r.json() : null))
-                          .then(d => {
-                            const remotePhone = normalizeIndianPhoneNumber(d?.phone || '');
-                            if (remotePhone) {
-                              setBookingSeatPhone(remotePhone);
-                              setNeedsBookingPhone(false);
-                              void syncSavedAccountPhone(remotePhone, d?.name);
-                            }
-                          })
-                          .catch(() => {});
-                      }
-                      setSeatCount(1);
-                      setBookingError('');
-                      setShowBookModal(true);
-                    })}
+                    onClick={() => requireAuthOrRun(openBookModal)}
                     className="w-full py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
                   >
                     {ride.availableSeats > 0 ? 'Book Seat' : 'Full'}
@@ -491,18 +495,42 @@ export default function SharedPoolingRide() {
               </div>
             </div>
 
-            {needsBookingPhone && (
-              <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-white block">
-                    Phone Number <span className="text-red-400">*</span>
-                  </label>
-                  <span className="text-[10px] text-gray-400">One-time setup for rider calls</span>
-                </div>
-                <PhoneInput
-                  value={bookingSeatPhone}
-                  onChange={setBookingSeatPhone}
-                />
+            {(needsBookingPhone || needsBookingUniversityEmail) && (
+              <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                {needsBookingPhone && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-white block">
+                        Phone Number <span className="text-red-400">*</span>
+                      </label>
+                      <span className="text-[10px] text-gray-400">One-time setup for rider calls</span>
+                    </div>
+                    <PhoneInput
+                      value={bookingSeatPhone}
+                      onChange={setBookingSeatPhone}
+                    />
+                  </div>
+                )}
+                {needsBookingUniversityEmail && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="shared-booking-uni-email" className="text-xs font-bold text-white block">
+                        University Email <span className="text-red-400">*</span>
+                      </label>
+                      <span className="text-[10px] text-gray-400">One-time student verification</span>
+                    </div>
+                    <input
+                      id="shared-booking-uni-email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={bookingSeatUniversityEmail}
+                      onChange={(e) => setBookingSeatUniversityEmail(e.target.value)}
+                      placeholder="e.g. name@srmist.edu.in"
+                      className="w-full bg-[#1A1A1A] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                    />
+                  </div>
+                )}
               </div>
             )}
 

@@ -16,10 +16,13 @@ import {
   bookPoolingRide,
   getExploreMode,
   getSavedAccountPhone,
+  getSavedUniversityEmail,
   isPoolingRideExpired,
+  isValidUniversityEmail,
   searchPoolingRides,
   setExploreMode,
   syncSavedAccountPhone,
+  syncSavedUniversityEmail,
   type PoolingRide,
 } from '../../services/poolingService';
 import PhoneInput from '../../components/common/PhoneInput';
@@ -346,6 +349,8 @@ export default function Explore() {
   const [seatCount, setSeatCount] = useState(1);
   const [bookingSeatPhone, setBookingSeatPhone] = useState(() => getSavedAccountPhone());
   const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
+  const [bookingSeatUniversityEmail, setBookingSeatUniversityEmail] = useState(() => getSavedUniversityEmail());
+  const [needsBookingUniversityEmail, setNeedsBookingUniversityEmail] = useState(() => !getSavedUniversityEmail());
   const [bookingSeatLoading, setBookingSeatLoading] = useState(false);
   const [bookingSeatError, setBookingSeatError] = useState('');
 
@@ -355,9 +360,12 @@ export default function Explore() {
     setSeatCount(1);
     setBookingSeatError('');
     const cachedPhone = getSavedAccountPhone();
+    const cachedUniEmail = getSavedUniversityEmail();
     setBookingSeatPhone(cachedPhone);
     setNeedsBookingPhone(!cachedPhone);
-    if (!cachedPhone && localStorage.getItem('token')) {
+    setBookingSeatUniversityEmail(cachedUniEmail);
+    setNeedsBookingUniversityEmail(!cachedUniEmail);
+    if ((!cachedPhone || !cachedUniEmail) && localStorage.getItem('token')) {
       const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
       fetch(`${apiBase}/auth/me`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
@@ -369,6 +377,12 @@ export default function Explore() {
             setBookingSeatPhone(remotePhone);
             setNeedsBookingPhone(false);
             void syncSavedAccountPhone(remotePhone, data?.name);
+          }
+          const remoteUniEmail = String(data?.universityEmail || '').trim().toLowerCase();
+          if (isValidUniversityEmail(remoteUniEmail)) {
+            setBookingSeatUniversityEmail(remoteUniEmail);
+            setNeedsBookingUniversityEmail(false);
+            void syncSavedUniversityEmail(remoteUniEmail, data?.name);
           }
         })
         .catch(() => {});
@@ -649,6 +663,15 @@ export default function Explore() {
       }
       resolvedPhone = normalized;
     }
+    let resolvedUniEmail = getSavedUniversityEmail();
+    if (!resolvedUniEmail) {
+      const candidateUniEmail = bookingSeatUniversityEmail.trim().toLowerCase();
+      if (!isValidUniversityEmail(candidateUniEmail)) {
+        setBookingSeatError('Enter a valid university email address.');
+        return;
+      }
+      resolvedUniEmail = candidateUniEmail;
+    }
     setBookingSeatLoading(true);
     setBookingSeatError('');
     try {
@@ -659,6 +682,7 @@ export default function Explore() {
         seatCount,
         {
           passengerPhone: resolvedPhone,
+          passengerUniversityEmail: resolvedUniEmail,
           ...(resolvedPickup
             ? {
                 pickupLocation: resolvedPickup.address || compactPlaceLabel(bookingRide.from),
@@ -676,6 +700,7 @@ export default function Explore() {
         }
       );
       setNeedsBookingPhone(false);
+      setNeedsBookingUniversityEmail(false);
       setPoolRides(prev => {
         const next = prev.map(r => (r.id === updatedRide.id ? updatedRide : r)).filter(r => r.availableSeats > 0);
         recentPoolRides = next;
@@ -1323,18 +1348,42 @@ export default function Explore() {
               </div>
             </div>
 
-            {needsBookingPhone && (
-              <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-white block">
-                    Phone Number <span className="text-red-400">*</span>
-                  </label>
-                  <span className="text-[10px] text-gray-400">One-time setup for rider calls</span>
-                </div>
-                <PhoneInput
-                  value={bookingSeatPhone}
-                  onChange={setBookingSeatPhone}
-                />
+            {(needsBookingPhone || needsBookingUniversityEmail) && (
+              <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
+                {needsBookingPhone && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-white block">
+                        Phone Number <span className="text-red-400">*</span>
+                      </label>
+                      <span className="text-[10px] text-gray-400">One-time setup for rider calls</span>
+                    </div>
+                    <PhoneInput
+                      value={bookingSeatPhone}
+                      onChange={setBookingSeatPhone}
+                    />
+                  </div>
+                )}
+                {needsBookingUniversityEmail && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="explore-booking-uni-email" className="text-xs font-bold text-white block">
+                        University Email <span className="text-red-400">*</span>
+                      </label>
+                      <span className="text-[10px] text-gray-400">One-time student verification</span>
+                    </div>
+                    <input
+                      id="explore-booking-uni-email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={bookingSeatUniversityEmail}
+                      onChange={(e) => setBookingSeatUniversityEmail(e.target.value)}
+                      placeholder="e.g. name@srmist.edu.in"
+                      className="w-full bg-[#1A1A1A] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                    />
+                  </div>
+                )}
               </div>
             )}
 

@@ -14,7 +14,7 @@ const DATA_DIR = path.resolve(__dirname, '../../data');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
 
 // IN-MEMORY & FILE-BACKED USER STORE for testing/fallback
-export const memoryUsers = new Map<string, { id: string; email: string; name?: string; phone?: string }>();
+export const memoryUsers = new Map<string, { id: string; email: string; name?: string; phone?: string; universityEmail?: string }>();
 
 export const loadUsersFromStore = () => {
   try {
@@ -35,16 +35,18 @@ export const loadUsersFromStore = () => {
   }
 };
 
-export const saveUserToStore = (id: string, email: string, name?: string, phone?: string) => {
+export const saveUserToStore = (id: string, email: string, name?: string, phone?: string, universityEmail?: string) => {
   try {
     const existing = memoryUsers.get(id) || memoryUsers.get(email);
     const resolvedName = (name && name.trim()) || existing?.name || 'User';
     const resolvedPhone = phone !== undefined ? phone.trim() : (existing?.phone || '');
+    const resolvedUniEmail = universityEmail !== undefined ? universityEmail.trim().toLowerCase() : (existing?.universityEmail || '');
     const userObj = {
       id,
       email,
       name: resolvedName,
       ...(resolvedPhone ? { phone: resolvedPhone } : {}),
+      ...(resolvedUniEmail ? { universityEmail: resolvedUniEmail } : {}),
     };
     memoryUsers.set(id, userObj);
     memoryUsers.set(email, userObj);
@@ -64,6 +66,7 @@ export const saveUserToStore = (id: string, email: string, name?: string, phone?
         email,
         name: (name && name.trim()) || data.users[idx].name || 'User',
         ...(resolvedPhone ? { phone: resolvedPhone } : {}),
+        ...(resolvedUniEmail ? { universityEmail: resolvedUniEmail } : {}),
       };
     } else {
       data.users.push(userObj);
@@ -102,7 +105,7 @@ export const getVerifiedEmailForUser = (userId?: string): string | null => {
   return null;
 };
 
-export const getUserProfileForUser = (userId?: string, email?: string): { id: string; email: string; name?: string; phone?: string } | null => {
+export const getUserProfileForUser = (userId?: string, email?: string): { id: string; email: string; name?: string; phone?: string; universityEmail?: string } | null => {
   const cleanEmail = (email || '').trim().toLowerCase();
   const cleanId = (userId || '').trim();
   if (cleanEmail) {

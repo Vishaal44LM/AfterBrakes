@@ -46,13 +46,14 @@ const loadUsersFromStore = () => {
     }
 };
 exports.loadUsersFromStore = loadUsersFromStore;
-const saveUserToStore = (id, email, name, phone) => {
+const saveUserToStore = (id, email, name, phone, universityEmail) => {
     try {
         const existing = exports.memoryUsers.get(id) || exports.memoryUsers.get(email);
         const resolvedName = (name && name.trim()) || (existing === null || existing === void 0 ? void 0 : existing.name) || 'User';
         const resolvedPhone = phone !== undefined ? phone.trim() : ((existing === null || existing === void 0 ? void 0 : existing.phone) || '');
-        const userObj = Object.assign({ id,
-            email, name: resolvedName }, (resolvedPhone ? { phone: resolvedPhone } : {}));
+        const resolvedUniEmail = universityEmail !== undefined ? universityEmail.trim().toLowerCase() : ((existing === null || existing === void 0 ? void 0 : existing.universityEmail) || '');
+        const userObj = Object.assign(Object.assign({ id,
+            email, name: resolvedName }, (resolvedPhone ? { phone: resolvedPhone } : {})), (resolvedUniEmail ? { universityEmail: resolvedUniEmail } : {}));
         exports.memoryUsers.set(id, userObj);
         exports.memoryUsers.set(email, userObj);
         let data = {};
@@ -64,8 +65,8 @@ const saveUserToStore = (id, email, name, phone) => {
         }
         const idx = data.users.findIndex((u) => u.id === id || u.email === email);
         if (idx >= 0) {
-            data.users[idx] = Object.assign(Object.assign(Object.assign({}, data.users[idx]), { id,
-                email, name: (name && name.trim()) || data.users[idx].name || 'User' }), (resolvedPhone ? { phone: resolvedPhone } : {}));
+            data.users[idx] = Object.assign(Object.assign(Object.assign(Object.assign({}, data.users[idx]), { id,
+                email, name: (name && name.trim()) || data.users[idx].name || 'User' }), (resolvedPhone ? { phone: resolvedPhone } : {})), (resolvedUniEmail ? { universityEmail: resolvedUniEmail } : {}));
         }
         else {
             data.users.push(userObj);

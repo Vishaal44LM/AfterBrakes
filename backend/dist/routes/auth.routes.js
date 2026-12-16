@@ -216,11 +216,13 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         if (!phone && ((_a = dealerCheck.dealer) === null || _a === void 0 ? void 0 : _a.phone)) {
             phone = dealerCheck.dealer.phone;
         }
+        const resolvedUniversityEmail = (memUser === null || memUser === void 0 ? void 0 : memUser.universityEmail) || (0, pooling_routes_1.resolveUserUniversityEmail)(decoded.id, cleanEmail) || '';
         return res.json({
             id: decoded.id,
             email,
             name,
             phone: phone || '',
+            universityEmail: resolvedUniversityEmail,
             role,
             isDealer,
             isPendingReview,
@@ -242,15 +244,18 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const token = authHeader.split(' ')[1];
     try {
         const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
-        const { name, phone } = req.body || {};
+        const { name, phone, universityEmail } = req.body || {};
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
         const cleanName = typeof name === 'string' && name.trim() ? name.trim() : undefined;
         const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
-        if (!cleanName && !cleanPhone) {
-            return res.status(400).json({ message: 'Name or phone is required' });
+        const cleanUniversityEmail = typeof universityEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(universityEmail.trim())
+            ? universityEmail.trim().toLowerCase()
+            : undefined;
+        if (!cleanName && !cleanPhone && !cleanUniversityEmail) {
+            return res.status(400).json({ message: 'Name, phone, or university email is required' });
         }
         const existingMem = (0, auth_controller_1.getUserProfileForUser)(decoded.id, email);
-        (0, auth_controller_1.saveUserToStore)(decoded.id, email, cleanName || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.name), cleanPhone);
+        (0, auth_controller_1.saveUserToStore)(decoded.id, email, cleanName || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.name), cleanPhone, cleanUniversityEmail);
         try {
             if (cleanName) {
                 yield prisma_1.prisma.user.update({
@@ -263,10 +268,14 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         if (cleanPhone) {
             (0, pooling_routes_1.syncUserPhoneAcrossPooling)(decoded.id, email, cleanPhone);
         }
+        if (cleanUniversityEmail) {
+            (0, pooling_routes_1.syncUserUniversityEmail)(decoded.id, email, cleanUniversityEmail);
+        }
         return res.json({
             success: true,
             name: cleanName || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.name),
             phone: cleanPhone || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.phone) || '',
+            universityEmail: cleanUniversityEmail || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.universityEmail) || (0, pooling_routes_1.resolveUserUniversityEmail)(decoded.id, email) || '',
             email,
         });
     }
