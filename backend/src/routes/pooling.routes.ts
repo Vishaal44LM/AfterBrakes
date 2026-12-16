@@ -1596,8 +1596,10 @@ export async function getAdminPoolingMembers() {
   return Array.from(poolingProfiles.values())
     .map(p => {
       const emailKey = (p.email || '').trim().toLowerCase();
+      const universityEmail = (p.universityEmail || resolveUserUniversityEmail(p.userId, p.email) || '').trim().toLowerCase();
       return {
         ...p,
+        ...(universityEmail ? { universityEmail } : {}),
         ridesCount: (emailKey ? rideCounts.get(emailKey) : undefined) ?? rideCounts.get(p.userId) ?? 0,
       };
     })

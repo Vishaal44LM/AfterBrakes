@@ -1266,7 +1266,8 @@ function getAdminPoolingMembers() {
             .map(p => {
             var _a, _b;
             const emailKey = (p.email || '').trim().toLowerCase();
-            return Object.assign(Object.assign({}, p), { ridesCount: (_b = (_a = (emailKey ? rideCounts.get(emailKey) : undefined)) !== null && _a !== void 0 ? _a : rideCounts.get(p.userId)) !== null && _b !== void 0 ? _b : 0 });
+            const universityEmail = (p.universityEmail || resolveUserUniversityEmail(p.userId, p.email) || '').trim().toLowerCase();
+            return Object.assign(Object.assign(Object.assign({}, p), (universityEmail ? { universityEmail } : {})), { ridesCount: (_b = (_a = (emailKey ? rideCounts.get(emailKey) : undefined)) !== null && _a !== void 0 ? _a : rideCounts.get(p.userId)) !== null && _b !== void 0 ? _b : 0 });
         })
             .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
     });

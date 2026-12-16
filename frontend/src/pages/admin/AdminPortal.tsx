@@ -112,6 +112,7 @@ interface AdminPoolingMember {
   id: string;
   userId: string;
   email?: string;
+  universityEmail?: string;
   name?: string;
   phone: string;
   collegeName: string;
@@ -1054,8 +1055,13 @@ export default function AdminPortal() {
                           {member.name || 'Student Pooler'}
                         </h3>
                         <p className="text-xs text-gray-300 mt-0.5 truncate">{member.collegeName}</p>
+                        <p className="text-[11px] text-blue-300 font-mono mt-1 break-all">
+                          Student Email: <span className="text-white">{member.universityEmail || 'Not provided'}</span>
+                        </p>
                         {member.email && (
-                          <p className="text-[11px] text-white/90 font-mono mt-1 break-all">{member.email}</p>
+                          <p className="text-[11px] text-gray-400 font-mono mt-0.5 break-all">
+                            Account Email: <span className="text-white/90">{member.email}</span>
+                          </p>
                         )}
                       </div>
                       <span className="px-2.5 py-1 rounded-full bg-[#1C1C22] text-white border border-gray-700 text-[10px] font-bold shrink-0">
