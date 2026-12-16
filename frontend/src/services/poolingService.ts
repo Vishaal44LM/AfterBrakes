@@ -603,9 +603,9 @@ export const EXPLORE_MODE_KEY = 'ab_explore_mode';
 export function getExploreMode(): 'rentals' | 'pooling' {
   try {
     const val = sessionStorage.getItem(EXPLORE_MODE_KEY) || localStorage.getItem(EXPLORE_MODE_KEY);
-    return val === 'pooling' ? 'pooling' : 'rentals';
+    return val === 'rentals' ? 'rentals' : 'pooling';
   } catch {
-    return 'rentals';
+    return 'pooling';
   }
 }
 

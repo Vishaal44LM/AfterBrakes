@@ -44,9 +44,9 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
 
   if (cleanPath === '/' || cleanPath === '/home') {
     return {
-      title: 'After Brakes | Car & Bike Rentals & Student Pool',
+      title: 'After Brakes | Student Pool and Car & Bike Rentals',
       description:
-        'Rent verified self-drive cars and bikes with doorstep delivery or split commute fuel costs with verified student pooling on After Brakes.',
+        'Split commute fuel costs with verified student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
       canonicalPath: '/',
       ogType: 'website',
       robots: 'index, follow',
@@ -56,9 +56,9 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
 
   if (cleanPath === '/explore') {
     return {
-      title: 'Explore Rentals & Student Pool | After Brakes',
+      title: 'Explore Student Pool & Rentals | After Brakes',
       description:
-        'Search available rental cars, bikes, and campus student pool rides near your pickup location on After Brakes.',
+        'Search verified campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
       canonicalPath: '/explore',
       ogType: 'website',
       robots: 'index, follow',

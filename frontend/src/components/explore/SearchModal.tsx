@@ -310,21 +310,21 @@ export default function SearchModal({
         </div>
 
         <div className="p-3.5 sm:p-4 overflow-y-auto flex-1 space-y-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-          {/* What? — Left-top label + Squared 3-position Sliding Switch (Middle by default; Left = Rentals, Right = Pooling) */}
+          {/* What? — Left-top label + Squared 3-position Sliding Switch (Middle by default; Left = Pooling, Right = Rentals) */}
           <div className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]">
             <h2 className="text-lg font-bold text-white mb-2.5">What?</h2>
             <SquaredSlideSwitch
-              leftLabel="Rentals"
-              rightLabel="Pooling"
-              value={searchMode === 'rentals' ? 'left' : searchMode === 'pooling' ? 'right' : null}
+              leftLabel="Pooling"
+              rightLabel="Rentals"
+              value={searchMode === 'pooling' ? 'left' : searchMode === 'rentals' ? 'right' : null}
               onChange={(side) =>
-                handleModeChange(side === 'left' ? 'rentals' : side === 'right' ? 'pooling' : null)
+                handleModeChange(side === 'left' ? 'pooling' : side === 'right' ? 'rentals' : null)
               }
-              ariaLabel="Slide left for Rentals or right for Pooling"
+              ariaLabel="Slide left for Pooling or right for Rentals"
             />
           </div>
 
-          {/* Which? — Hidden in Pooling, dimmed in neutral middle, enabled when Rentals (left) is slid */}
+          {/* Which? — Hidden in Pooling, dimmed in neutral middle, enabled when Rentals (right) is slid */}
           {searchMode !== 'pooling' && (
           <div
             aria-disabled={!isRentalsSelected}

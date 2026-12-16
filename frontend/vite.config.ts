@@ -22,15 +22,15 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
   {
     outFile: 'index.html',
     canonicalPath: '/',
-    title: 'After Brakes | Car & Bike Rentals & Student Pool',
+    title: 'After Brakes | Student Pool and Car & Bike Rentals',
     description:
-      'Rent verified self-drive cars and bikes with doorstep delivery or split commute fuel costs with verified student pooling on After Brakes.',
+      'Split commute fuel costs with verified student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
     ogType: 'website',
     robots: 'index, follow',
-    h1: 'After Brakes — Self-Drive Car & Bike Rentals and Student Pooling',
-    h2: 'Doorstep rentals and campus fuel-split commuting across India',
+    h1: 'After Brakes — Student Pooling and Self-Drive Car & Bike Rentals',
+    h2: 'Campus fuel-split commuting and doorstep rentals across India',
     summary:
-      'Discover KYC-verified partner dealerships offering doorstep self-drive car and two-wheeler rentals alongside verified student pooling rides.',
+      'Match with verified student pooling commutes or discover KYC-verified partner dealerships offering doorstep self-drive car and two-wheeler rentals.',
     jsonLd: {
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
@@ -39,21 +39,21 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
       applicationCategory: 'TravelApplication',
       operatingSystem: 'Web, iOS, Android',
       description:
-        'Self-drive car and bike rental marketplace with doorstep delivery and campus student fuel-split pooling across India.',
+        'Campus student fuel-split pooling and self-drive car and bike rental marketplace with doorstep delivery across India.',
     },
   },
   {
     outFile: 'explore/index.html',
     canonicalPath: '/explore',
-    title: 'Explore Rentals & Student Pool | After Brakes',
+    title: 'Explore Student Pool & Rentals | After Brakes',
     description:
-      'Search available rental cars, bikes, and campus student pool rides near your pickup location on After Brakes.',
+      'Search verified campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
     ogType: 'website',
     robots: 'index, follow',
-    h1: 'Explore Verified Car & Bike Rentals and Student Pool Rides',
-    h2: 'Compare vehicles by city, dates, and delivery availability',
+    h1: 'Explore Verified Student Pool Rides and Car & Bike Rentals',
+    h2: 'Match with student pool commutes or compare vehicles by city and dates',
     summary:
-      'Browse local car and bike rental dealerships with transparent daily and hourly rates, or match with verified student pool commutes.',
+      'Match with verified student pool commutes or browse local car and bike rental dealerships with transparent daily and hourly rates.',
   },
   {
     outFile: 'car-bike-rentals/index.html',
@@ -173,7 +173,7 @@ function renderRouteHtml(template: string, route: StaticSeoRoute): string {
     `<h1>${escapeHtml(route.h1)}</h1>` +
     `<h2>${escapeHtml(route.h2)}</h2>` +
     `<p>${escapeHtml(route.summary)}</p>` +
-    `<nav aria-label="Primary links"><a href="/explore">Explore Rentals &amp; Pools</a> | <a href="/car-bike-rentals">Car &amp; Bike Rentals</a> | <a href="/student-pooling">Student Pooling</a> | <a href="/legal">Privacy &amp; Terms</a></nav>` +
+    `<nav aria-label="Primary links"><a href="/explore">Explore Pools &amp; Rentals</a> | <a href="/student-pooling">Student Pooling</a> | <a href="/car-bike-rentals">Car &amp; Bike Rentals</a> | <a href="/legal">Privacy &amp; Terms</a></nav>` +
     `</main>`;
 
   return template

@@ -700,6 +700,32 @@ export default function Profile() {
             </div>
 
             <div className="space-y-3">
+              {!hasPoolingProfile && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('/pooling/onboard');
+                  }}
+                  className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-transform active:scale-[0.985] flex items-center justify-between text-left touch-manipulation cursor-pointer"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-bold text-white">Pooling</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
+                        Students Only
+                      </span>
+                    </div>
+                    <span className="text-xs text-gray-400 mt-0.5 block">
+                      Share cars, bikes &amp; scooties with fellow university/college students
+                    </span>
+                  </div>
+                  <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                    →
+                  </span>
+                </button>
+              )}
+
               {!isDealer && !isPendingReview && (
                 <button
                   type="button"
@@ -718,32 +744,6 @@ export default function Profile() {
                     </div>
                     <span className="text-xs text-gray-400 mt-0.5 block">
                       Only commercial vehicle rental operators can list their vehicles
-                    </span>
-                  </div>
-                  <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
-                    →
-                  </span>
-                </button>
-              )}
-
-              {!hasPoolingProfile && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigate('/pooling/onboard');
-                  }}
-                  className="w-full p-4 rounded-2xl bg-[#111111] hover:bg-[#17171B] border border-gray-800 hover:border-[#2B5CE0] transition-transform active:scale-[0.985] flex items-center justify-between text-left touch-manipulation cursor-pointer"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-base font-bold text-white">Pooling</span>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#2B5CE0] text-white shadow-sm">
-                        Students Only
-                      </span>
-                    </div>
-                    <span className="text-xs text-gray-400 mt-0.5 block">
-                      Share cars &amp; bikes with fellow university/college students
                     </span>
                   </div>
                   <span className="w-9 h-9 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center text-sm font-bold shrink-0">
