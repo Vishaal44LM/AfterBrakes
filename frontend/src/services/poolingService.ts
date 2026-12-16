@@ -209,6 +209,19 @@ export const savePoolingProfile = async (payload: {
     throw new Error(data?.message || 'Failed to save student verification');
   }
   localStorage.setItem('ab_pooling_profile', JSON.stringify(data.profile));
+  try {
+    const savedPhone = (data.profile as PoolingProfile).phone;
+    if (savedPhone) {
+      const userProfRaw = localStorage.getItem('ab_user_profile');
+      const userProf = userProfRaw ? JSON.parse(userProfRaw) : {};
+      localStorage.setItem('ab_user_profile', JSON.stringify({ ...userProf, phone: savedPhone }));
+      const userRaw = localStorage.getItem('user');
+      if (userRaw) {
+        const u = JSON.parse(userRaw);
+        localStorage.setItem('user', JSON.stringify({ ...u, phone: savedPhone }));
+      }
+    }
+  } catch {}
   return data.profile as PoolingProfile;
 };
 
@@ -404,9 +417,11 @@ export const bookPoolingRide = async (
   let passengerPhone = '';
   try {
     const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+    const poolingProf = JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}');
     const user = JSON.parse(localStorage.getItem('user') || '{}');
-    passengerName = profile.name || user.name || user.email?.split('@')[0] || 'Student';
-    passengerPhone = profile.phone || '';
+    const dealerProf = JSON.parse(localStorage.getItem('ab_dealer_profile') || '{}');
+    passengerName = profile.name || poolingProf.name || user.name || user.email?.split('@')[0] || 'Student';
+    passengerPhone = profile.phone || poolingProf.phone || user.phone || dealerProf.phone || '';
   } catch {}
 
   const { data } = await axios.post(

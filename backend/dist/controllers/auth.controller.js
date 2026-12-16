@@ -46,9 +46,13 @@ const loadUsersFromStore = () => {
     }
 };
 exports.loadUsersFromStore = loadUsersFromStore;
-const saveUserToStore = (id, email, name) => {
+const saveUserToStore = (id, email, name, phone) => {
     try {
-        const userObj = { id, email, name: name || 'User' };
+        const existing = exports.memoryUsers.get(id) || exports.memoryUsers.get(email);
+        const resolvedName = (name && name.trim()) || (existing === null || existing === void 0 ? void 0 : existing.name) || 'User';
+        const resolvedPhone = phone !== undefined ? phone.trim() : ((existing === null || existing === void 0 ? void 0 : existing.phone) || '');
+        const userObj = Object.assign({ id,
+            email, name: resolvedName }, (resolvedPhone ? { phone: resolvedPhone } : {}));
         exports.memoryUsers.set(id, userObj);
         exports.memoryUsers.set(email, userObj);
         let data = {};
@@ -60,10 +64,11 @@ const saveUserToStore = (id, email, name) => {
         }
         const idx = data.users.findIndex((u) => u.id === id || u.email === email);
         if (idx >= 0) {
-            data.users[idx] = Object.assign(Object.assign({}, data.users[idx]), { id, email, name: name || data.users[idx].name });
+            data.users[idx] = Object.assign(Object.assign(Object.assign({}, data.users[idx]), { id,
+                email, name: (name && name.trim()) || data.users[idx].name || 'User' }), (resolvedPhone ? { phone: resolvedPhone } : {}));
         }
         else {
-            data.users.push({ id, email, name: name || 'User' });
+            data.users.push(userObj);
         }
         fs_1.default.writeFileSync(STORE_FILE, JSON.stringify(data, null, 2), 'utf-8');
     }

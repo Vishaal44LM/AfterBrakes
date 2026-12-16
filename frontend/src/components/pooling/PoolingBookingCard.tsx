@@ -1,3 +1,4 @@
+import { Phone } from 'lucide-react';
 import { isPoolingRideExpired, type PoolingBooking } from '../../services/poolingService';
 import { formatCompactPlace, getGmapsLocationUrl } from '../../utils/maps';
 
@@ -73,6 +74,12 @@ export default function PoolingBookingCard({
     booking.status === 'CONFIRMED' &&
     Boolean(onPay);
 
+  const cleanPhone = (phone || '').trim();
+  const secondaryProjectedBtn =
+    'flex-1 h-9 rounded-[8px] bg-[#1C1C22] hover:bg-[#24242B] border border-white/10 border-b-[3px] border-b-[#0A0A0D] shadow-[0_3px_7px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-all';
+  const primaryProjectedBtn =
+    'flex-1 h-9 rounded-[8px] bg-[#2B5CE0] hover:bg-[#2550C0] border border-[#4C78EA]/35 border-b-[3px] border-b-[#17399A] shadow-[0_3px_7px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-xs font-bold text-white flex items-center justify-center gap-1.5 transition-all';
+
   return (
     <div className="bg-[#121212] border border-gray-800/90 rounded-2xl p-4 space-y-3.5 shadow-sm">
       {/* Header: Name + Date/Time/Seats on left, Price + Status on right */}
@@ -144,27 +151,35 @@ export default function PoolingBookingCard({
           <button
             type="button"
             onClick={onPay}
-            className="flex-1 h-9 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold flex items-center justify-center transition-colors"
+            className={primaryProjectedBtn}
           >
             Pay ₹{booking.totalAmount}
           </button>
         )}
-        {phone && (
+        {cleanPhone ? (
           <a
-            href={`tel:${phone.replace(/\s+/g, '')}`}
-            className="flex-1 h-9 rounded-xl bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-800 text-xs font-semibold text-gray-200 hover:text-white flex items-center justify-center transition-colors"
+            href={`tel:${cleanPhone.replace(/\s+/g, '')}`}
+            className={secondaryProjectedBtn}
+            aria-label={`Call ${personName}`}
           >
-            Call
+            <Phone size={13} className="shrink-0 text-white" />
+            <span>Call</span>
           </a>
+        ) : (
+          <button
+            type="button"
+            disabled
+            title="Phone number not added in Account Details yet"
+            className="flex-1 h-9 rounded-[8px] bg-[#1A1A1E] border border-white/5 border-b-[3px] border-b-[#0A0A0D] shadow-[0_2px_5px_rgba(0,0,0,0.35)] text-xs font-semibold text-gray-500 opacity-60 cursor-not-allowed flex items-center justify-center gap-1.5"
+          >
+            <Phone size={13} className="shrink-0" />
+            <span>Call</span>
+          </button>
         )}
         <button
           type="button"
           onClick={onChat}
-          className={`flex-1 h-9 rounded-xl text-xs font-bold flex items-center justify-center transition-colors ${
-            showPayButton
-              ? 'bg-[#1A1A1E] hover:bg-[#24242A] border border-gray-800 text-white'
-              : 'bg-[#2B5CE0] hover:bg-[#2550C0] text-white'
-          }`}
+          className={showPayButton ? secondaryProjectedBtn : primaryProjectedBtn}
         >
           Chat
         </button>

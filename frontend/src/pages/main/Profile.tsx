@@ -5,6 +5,8 @@ import { getDealerProfile } from '../../services/dealerService';
 import { getExploreMode, getPoolingProfile } from '../../services/poolingService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
+import PhoneInput from '../../components/common/PhoneInput';
+import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
 import PullToRefresh from '../../components/common/PullToRefresh';
 import logoCroppedInline from '../../../public/logo-cropped.webp?inline';
@@ -19,6 +21,22 @@ export default function Profile() {
   const partnerDragRef = useRef<{ pointerId: number; startX: number; progress: number } | null>(null);
   const partnerModalOpenedAtRef = useRef<number>(0);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [userPhone, setUserPhone] = useState<string>(() => {
+    try {
+      const savedProfile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+      if (savedProfile.phone) return String(savedProfile.phone);
+      const poolingProf = JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}');
+      if (poolingProf.phone) return String(poolingProf.phone);
+      const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
+      if (savedUser.phone) return String(savedUser.phone);
+    } catch {}
+    return '';
+  });
+  const [draftName, setDraftName] = useState('');
+  const [draftPhone, setDraftPhone] = useState('');
+  const [accountError, setAccountError] = useState('');
+  const [savingAccount, setSavingAccount] = useState(false);
 
   const openPartnerModal = () => {
     partnerModalOpenedAtRef.current = Date.now();
@@ -161,15 +179,26 @@ export default function Profile() {
           timeout: 4000
         }).then((res) => {
           try { sessionStorage.setItem('ab_auth_me_at', String(Date.now())); } catch {}
-          if (res.data?.name) {
-            setUserName(res.data.name);
+          if (res.data?.name || res.data?.phone) {
+            if (res.data?.name) setUserName(res.data.name);
+            if (res.data?.phone) setUserPhone(res.data.phone);
             try {
               const raw = localStorage.getItem('ab_user_profile');
               const prev = raw ? JSON.parse(raw) : {};
-              localStorage.setItem('ab_user_profile', JSON.stringify({ ...prev, name: res.data.name, email: res.data.email || prev.email }));
+              localStorage.setItem('ab_user_profile', JSON.stringify({
+                ...prev,
+                ...(res.data.name ? { name: res.data.name } : {}),
+                ...(res.data.phone ? { phone: res.data.phone } : {}),
+                email: res.data.email || prev.email,
+              }));
               const userRaw = localStorage.getItem('user');
               const prevUser = userRaw ? JSON.parse(userRaw) : {};
-              localStorage.setItem('user', JSON.stringify({ ...prevUser, name: res.data.name, email: res.data.email || prevUser.email }));
+              localStorage.setItem('user', JSON.stringify({
+                ...prevUser,
+                ...(res.data.name ? { name: res.data.name } : {}),
+                ...(res.data.phone ? { phone: res.data.phone } : {}),
+                email: res.data.email || prevUser.email,
+              }));
             } catch {}
           }
           if (res.data?.email?.trim().toLowerCase() === 'afterbrakes@gmail.com') {
@@ -325,8 +354,50 @@ export default function Profile() {
     window.location.href = '/auth';
   };
 
+  const handleSaveAccountDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = draftName.trim();
+    const normalizedPhone = normalizeIndianPhoneNumber(draftPhone);
+    if (!cleanName) {
+      setAccountError('Enter your name.');
+      return;
+    }
+    if (!normalizedPhone) {
+      setAccountError('Enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    setAccountError('');
+    setSavingAccount(true);
+    try {
+      const token = localStorage.getItem('token');
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      if (token) {
+        await axios.put(
+          `${apiBase}/auth/me`,
+          { name: cleanName, phone: normalizedPhone },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      }
+      setUserName(cleanName);
+      setUserPhone(normalizedPhone);
+      try {
+        const raw = localStorage.getItem('ab_user_profile');
+        const prev = raw ? JSON.parse(raw) : {};
+        localStorage.setItem('ab_user_profile', JSON.stringify({ ...prev, name: cleanName, phone: normalizedPhone }));
+        const userRaw = localStorage.getItem('user');
+        const prevUser = userRaw ? JSON.parse(userRaw) : {};
+        localStorage.setItem('user', JSON.stringify({ ...prevUser, name: cleanName, phone: normalizedPhone }));
+      } catch {}
+      setShowAccountModal(false);
+    } catch {
+      setAccountError('Could not save account details. Please try again.');
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
   return (
-    <PullToRefresh onRefresh={() => syncProfile(true)} disabled={showDeleteModal || showPartnerOptions}>
+    <PullToRefresh onRefresh={() => syncProfile(true)} disabled={showDeleteModal || showPartnerOptions || showAccountModal}>
     <div 
       className="px-5 pt-6 min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative animate-in fade-in duration-150 font-sans"
       style={{ 
@@ -511,6 +582,28 @@ export default function Profile() {
           </>
         )}
 
+        {/* Account Details */}
+        <button
+          type="button"
+          onClick={() => {
+            setDraftName(userName === 'Your Profile' ? '' : userName);
+            setDraftPhone(userPhone);
+            setAccountError('');
+            setShowAccountModal(true);
+          }}
+          className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors duration-75 text-left touch-manipulation cursor-pointer"
+        >
+          <div>
+            <span className="text-sm font-semibold text-white block">Account Details</span>
+            <span className="text-[11px] text-gray-500">
+              {userPhone ? `Mobile: ${userPhone}` : 'Add phone number for calls'}
+            </span>
+          </div>
+          <span className="text-xs text-gray-500">→</span>
+        </button>
+
+        <div className="h-px bg-gray-800 mx-5" />
+
         {/* Legal */}
         <button
           type="button"
@@ -660,6 +753,62 @@ export default function Profile() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Account Details Modal (Name & Phone) */}
+      {showAccountModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="customer-account-details-title"
+          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80"
+          onClick={() => setShowAccountModal(false)}
+        >
+          <form
+            onSubmit={handleSaveAccountDetails}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#18181C] border border-gray-800 rounded-t-3xl sm:rounded-2xl p-5 max-w-md w-full space-y-4 shadow-2xl"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 id="customer-account-details-title" className="text-base font-bold text-white">Account Details</h3>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-gray-400 block mb-1">Full Name</label>
+                <input
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  placeholder="Your full name"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111] border border-gray-800 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-gray-400 block mb-1">Phone Number</label>
+                <PhoneInput
+                  value={draftPhone}
+                  onChange={setDraftPhone}
+                />
+              </div>
+            </div>
+            {accountError && <p className="text-xs text-red-400">{accountError}</p>}
+            <button
+              type="submit"
+              disabled={savingAccount}
+              className="w-full py-2.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-sm font-bold text-white transition-colors disabled:opacity-50"
+            >
+              {savingAccount ? 'Saving...' : 'Save Details'}
+            </button>
+          </form>
         </div>
       )}
 

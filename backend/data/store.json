@@ -8,6 +8,18 @@
       "email": "veeeeshaaaal@gmail.com",
       "name": "Vishaal Thennarasu",
       "phone": "+91 7305260551"
+    },
+    {
+      "id": "host-test-1",
+      "email": "host1@college.edu",
+      "name": "Vishaal Host",
+      "phone": "9876543210"
+    },
+    {
+      "id": "pass-test-1",
+      "email": "pass1@college.edu",
+      "name": "Kishan Hailer",
+      "phone": "+919876501111"
     }
   ]
 }

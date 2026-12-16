@@ -174,7 +174,7 @@ router.get('/google/callback', (req, res, next) => {
 }));
 // Authenticated user profile endpoint
 router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a;
+    var _a, _b;
     const authHeader = req.headers.authorization;
     if (!authHeader) {
         return res.status(401).json({ message: 'Unauthorized' });
@@ -189,35 +189,47 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             return res.status(403).json({ message: 'This account has been terminated.' });
         }
         let name;
+        let phone;
         try {
             const dbUser = yield prisma_1.prisma.user.findUnique({ where: { email } }).catch(() => null);
             if (dbUser === null || dbUser === void 0 ? void 0 : dbUser.name)
                 name = dbUser.name;
         }
-        catch (_b) { }
-        if (!name) {
-            const memUser = (0, auth_controller_1.getUserProfileForUser)(decoded.id, email);
-            if ((memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User')
-                name = memUser.name;
+        catch (_c) { }
+        const memUser = (0, auth_controller_1.getUserProfileForUser)(decoded.id, email);
+        if (!name && (memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User') {
+            name = memUser.name;
+        }
+        if (memUser === null || memUser === void 0 ? void 0 : memUser.phone) {
+            phone = memUser.phone;
+        }
+        if (!phone) {
+            const resolvedPhone = yield (0, pooling_routes_1.resolveUserPhone)(decoded.id, cleanEmail);
+            if (resolvedPhone)
+                phone = resolvedPhone;
         }
         const dealerCheck = yield (0, dealer_routes_1.findDealerForUser)(decoded.id, cleanEmail);
         const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
         const isPendingReview = Boolean(dealerCheck.isPendingReview);
         const role = isDealer ? 'DEALER' : 'CUSTOMER';
         const isAdmin = cleanEmail === 'afterbrakes@gmail.com';
+        if (!phone && ((_a = dealerCheck.dealer) === null || _a === void 0 ? void 0 : _a.phone)) {
+            phone = dealerCheck.dealer.phone;
+        }
         return res.json({
             id: decoded.id,
             email,
             name,
+            phone: phone || '',
             role,
             isDealer,
             isPendingReview,
             isAdmin,
-            applicationStatus: ((_a = dealerCheck.dealer) === null || _a === void 0 ? void 0 : _a.applicationStatus) || (isDealer ? 'APPROVED' : null),
+            applicationStatus: ((_b = dealerCheck.dealer) === null || _b === void 0 ? void 0 : _b.applicationStatus) || (isDealer ? 'APPROVED' : null),
             dealer: dealerCheck.dealer || null
         });
     }
-    catch (_c) {
+    catch (_d) {
         return res.status(401).json({ message: 'Invalid token' });
     }
 }));
@@ -230,21 +242,33 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const token = authHeader.split(' ')[1];
     try {
         const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
-        const { name } = req.body;
+        const { name, phone } = req.body || {};
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
-        if (name && name.trim()) {
-            const cleanName = name.trim();
-            (0, auth_controller_1.saveUserToStore)(decoded.id, email, cleanName);
-            try {
+        const cleanName = typeof name === 'string' && name.trim() ? name.trim() : undefined;
+        const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
+        if (!cleanName && !cleanPhone) {
+            return res.status(400).json({ message: 'Name or phone is required' });
+        }
+        const existingMem = (0, auth_controller_1.getUserProfileForUser)(decoded.id, email);
+        (0, auth_controller_1.saveUserToStore)(decoded.id, email, cleanName || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.name), cleanPhone);
+        try {
+            if (cleanName) {
                 yield prisma_1.prisma.user.update({
                     where: { email },
-                    data: { name: cleanName }
+                    data: { name: cleanName },
                 }).catch(() => null);
             }
-            catch (_a) { }
-            return res.json({ success: true, name: cleanName, email });
         }
-        return res.status(400).json({ message: 'Name is required' });
+        catch (_a) { }
+        if (cleanPhone) {
+            (0, pooling_routes_1.syncUserPhoneAcrossPooling)(decoded.id, email, cleanPhone);
+        }
+        return res.json({
+            success: true,
+            name: cleanName || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.name),
+            phone: cleanPhone || (existingMem === null || existingMem === void 0 ? void 0 : existingMem.phone) || '',
+            email,
+        });
     }
     catch (_b) {
         return res.status(401).json({ message: 'Invalid token' });

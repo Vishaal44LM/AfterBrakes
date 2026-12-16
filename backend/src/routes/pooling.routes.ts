@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { authenticateDealerUser, calculateHaversineKm } from './dealer.routes';
+import { prisma } from '../utils/prisma';
+import { getUserProfileForUser, saveUserToStore } from '../controllers/auth.controller';
 import {
   readPoolingRecords,
   reservePoolingRideSeats,
@@ -126,6 +128,7 @@ export const poolingRides = new Map<string, PoolingRide>();
 const poolingBookings = new Map<string, PoolingBooking>();
 const poolingChats = new Map<string, PoolingChatThread>();
 const terminatedEmails = new Set<string>();
+const accountPhones = new Map<string, string>();
 
 const DATA_FILE = path.join(__dirname, '../../pooling_store.json');
 
@@ -139,6 +142,9 @@ function loadLocalStore() {
       if (Array.isArray(raw.chats)) raw.chats.forEach(([k, v]: [string, PoolingChatThread]) => poolingChats.set(k, v));
       if (Array.isArray(raw.terminatedEmails)) raw.terminatedEmails.forEach((em: string) => {
         if (typeof em === 'string' && em.trim()) terminatedEmails.add(em.trim().toLowerCase());
+      });
+      if (Array.isArray(raw.accountPhones)) raw.accountPhones.forEach(([k, v]: [string, string]) => {
+        if (typeof k === 'string' && typeof v === 'string' && v.trim()) accountPhones.set(k, v.trim());
       });
     }
   } catch (err) {
@@ -158,6 +164,7 @@ function writeLocalStore() {
           bookings: Array.from(poolingBookings.entries()),
           chats: Array.from(poolingChats.entries()),
           terminatedEmails: Array.from(terminatedEmails.values()),
+          accountPhones: Array.from(accountPhones.entries()),
         },
         null,
         2
@@ -175,6 +182,7 @@ function currentPoolingRecords(): MarketplaceRecord[] {
     ...Array.from(poolingBookings, ([id, data]) => ({ scope: 'pooling_booking' as const, id, data })),
     ...Array.from(poolingChats, ([id, data]) => ({ scope: 'pooling_chat' as const, id, data })),
     ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked' as const, id: email, data: { email } })),
+    ...Array.from(accountPhones, ([id, phone]) => ({ scope: 'account_phone' as const, id, data: { phone } })),
   ];
 }
 
@@ -200,12 +208,17 @@ export async function refreshPoolingStore() {
     poolingBookings.clear();
     poolingChats.clear();
     terminatedEmails.clear();
+    accountPhones.clear();
     for (const { scope, id, data } of records) {
       if (scope === 'pooling_profile') poolingProfiles.set(id, data as PoolingProfile);
       if (scope === 'pooling_ride') poolingRides.set(id, data as PoolingRide);
       if (scope === 'pooling_booking') poolingBookings.set(id, data as PoolingBooking);
       if (scope === 'pooling_chat') poolingChats.set(id, data as PoolingChatThread);
       if (scope === 'pooling_blocked') terminatedEmails.add(String((data as any)?.email || id).trim().toLowerCase());
+      if (scope === 'account_phone') {
+        const ph = String((data as any)?.phone || '').trim();
+        if (ph) accountPhones.set(id, ph);
+      }
     }
     persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
     lastRefresh = Date.now();
@@ -586,6 +599,18 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
   };
 
   poolingProfiles.set(id, record);
+  syncUserPhoneAcrossPooling(record.userId, record.email, record.phone);
+  if (record.email) {
+    saveUserToStore(record.userId, record.email, record.name, record.phone);
+    if (record.name) {
+      void prisma.user
+        .updateMany({
+          where: { email: { equals: record.email, mode: 'insensitive' } },
+          data: { name: record.name },
+        })
+        .catch(() => {});
+    }
+  }
   lastRefresh = Date.now();
   void savePoolingStore();
 
@@ -595,6 +620,98 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
     profile: record,
   });
 });
+
+export async function resolveUserPhone(
+  userId?: string,
+  email?: string,
+  fallback?: string
+): Promise<string> {
+  const cleanUserId = (userId || '').trim();
+  const cleanEmail = (email || '').trim().toLowerCase();
+
+  const poolingProf = findPoolingProfile(cleanUserId, cleanEmail);
+  if (poolingProf?.phone && poolingProf.phone.trim()) {
+    return poolingProf.phone.trim();
+  }
+  if (cleanEmail && accountPhones.has(`email:${cleanEmail}`)) {
+    return accountPhones.get(`email:${cleanEmail}`)!;
+  }
+  if (cleanUserId && accountPhones.has(`id:${cleanUserId}`)) {
+    return accountPhones.get(`id:${cleanUserId}`)!;
+  }
+  const memUser = getUserProfileForUser(cleanUserId, cleanEmail);
+  if (memUser?.phone && memUser.phone.trim()) {
+    return memUser.phone.trim();
+  }
+  if (cleanUserId || cleanEmail) {
+    try {
+      const recentRental = await prisma.booking.findFirst({
+        where: {
+          OR: [
+            ...(cleanUserId ? [{ userId: cleanUserId }] : []),
+            ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' as const } }] : []),
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { customerPhone: true },
+      });
+      if (recentRental?.customerPhone && recentRental.customerPhone.trim()) {
+        return recentRental.customerPhone.trim();
+      }
+    } catch {}
+  }
+  return (fallback || '').trim();
+}
+
+export function syncUserPhoneAcrossPooling(
+  userId?: string,
+  email?: string,
+  phone?: string
+): void {
+  const cleanPhone = String(phone || '').trim();
+  if (!cleanPhone) return;
+  let changed = false;
+
+  const cleanUserId = (userId || '').trim();
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (cleanEmail && accountPhones.get(`email:${cleanEmail}`) !== cleanPhone) {
+    accountPhones.set(`email:${cleanEmail}`, cleanPhone);
+    changed = true;
+  }
+  if (cleanUserId && accountPhones.get(`id:${cleanUserId}`) !== cleanPhone) {
+    accountPhones.set(`id:${cleanUserId}`, cleanPhone);
+    changed = true;
+  }
+
+  for (const ride of poolingRides.values()) {
+    if (ownsUser(ride.hostUserId, ride.hostEmail, cleanUserId, cleanEmail)) {
+      if (ride.hostPhone !== cleanPhone) {
+        ride.hostPhone = cleanPhone;
+        changed = true;
+      }
+    }
+  }
+
+  for (const booking of poolingBookings.values()) {
+    if (ownsUser(booking.hostUserId, '', cleanUserId, cleanEmail)) {
+      if (booking.hostPhone !== cleanPhone) {
+        booking.hostPhone = cleanPhone;
+        changed = true;
+      }
+    }
+    if (ownsUser(booking.passengerUserId, booking.passengerEmail, cleanUserId, cleanEmail)) {
+      if (booking.passengerPhone !== cleanPhone) {
+        booking.passengerPhone = cleanPhone;
+        changed = true;
+      }
+    }
+  }
+
+  if (changed) {
+    lastRefresh = Date.now();
+    void savePoolingStore();
+  }
+}
 
 // GET /api/pooling/my-rides
 router.get('/my-rides', authenticateDealerUser, (req: Request, res: Response) => {
@@ -870,7 +987,11 @@ router.get('/rides/:id', async (req: Request, res: Response) => {
   if (!ride || ride.status !== 'ACTIVE' || isPoolingRideExpired(ride)) {
     return res.status(404).json({ success: false, message: 'Pooling ride not found or has departed.' });
   }
-  return res.json({ success: true, ride });
+  const latestHostPhone = await resolveUserPhone(ride.hostUserId, ride.hostEmail, ride.hostPhone);
+  return res.json({
+    success: true,
+    ride: latestHostPhone ? { ...ride, hostPhone: latestHostPhone } : ride,
+  });
 });
 
 // POST /api/pooling/rides/:id/book
@@ -882,7 +1003,8 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
   const rideId = String(req.params.id);
   const seatsRequested = Math.max(1, Math.min(6, Number(req.body?.seats || 1)));
   const passengerName = String(req.body?.passengerName || userEmail?.split('@')[0] || 'Student').trim();
-  const passengerPhone = String(req.body?.passengerPhone || '').trim();
+  const bodyPassengerPhone = String(req.body?.passengerPhone || '').trim();
+  const passengerPhone = bodyPassengerPhone || (await resolveUserPhone(userId, userEmail, ''));
   const pickupLocation = String(req.body?.pickupLocation || '').trim();
   const pickupLat = Number.isFinite(Number(req.body?.pickupLat)) ? Number(req.body?.pickupLat) : undefined;
   const pickupLng = Number.isFinite(Number(req.body?.pickupLng)) ? Number(req.body?.pickupLng) : undefined;
@@ -917,7 +1039,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       rideId: currentRide.id,
       hostUserId: currentRide.hostUserId,
       hostName: currentRide.hostName,
-      hostPhone: currentRide.hostPhone,
+      hostPhone: hostProfile?.phone || currentRide.hostPhone,
       ...(hostProfile?.upiId ? { hostUpiId: hostProfile.upiId } : {}),
       passengerUserId: userId || userEmail,
       passengerName,
@@ -1019,14 +1141,21 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
       .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail))
       .map(r => r.id)
   );
-  const bookings = Array.from(poolingBookings.values())
+  const filtered = Array.from(poolingBookings.values())
     .filter(b => myRideIds.has(b.rideId) || b.hostUserId === userId)
-    .map(b => {
-      if (b.rcNumber) return b;
-      const ride = poolingRides.get(b.rideId);
-      return ride?.rcNumber ? { ...b, rcNumber: ride.rcNumber } : b;
-    })
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const bookings = await Promise.all(
+    filtered.map(async (b) => {
+      const ride = poolingRides.get(b.rideId);
+      const passengerPhone = await resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone);
+      return {
+        ...b,
+        ...(passengerPhone ? { passengerPhone } : {}),
+        ...(!b.rcNumber && ride?.rcNumber ? { rcNumber: ride.rcNumber } : {}),
+      };
+    })
+  );
 
   return res.json({ success: true, bookings });
 });
@@ -1037,18 +1166,23 @@ router.get('/customer-bookings', authenticateDealerUser, async (req: Request, re
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
-  const bookings = Array.from(poolingBookings.values())
+  const filtered = Array.from(poolingBookings.values())
     .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
-    .map(b => {
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const bookings = await Promise.all(
+    filtered.map(async (b) => {
       const ride = poolingRides.get(b.rideId);
-      const hp = !b.hostUpiId ? findPoolingProfile(b.hostUserId, ride?.hostEmail || '') : undefined;
+      const hp = findPoolingProfile(b.hostUserId, ride?.hostEmail || '');
+      const hostPhone = await resolveUserPhone(b.hostUserId, ride?.hostEmail || '', b.hostPhone || ride?.hostPhone);
       return {
         ...b,
+        ...(hostPhone ? { hostPhone } : {}),
         ...(!b.hostUpiId && hp?.upiId ? { hostUpiId: hp.upiId } : {}),
         ...(!b.rcNumber && ride?.rcNumber ? { rcNumber: ride.rcNumber } : {}),
       };
     })
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  );
 
   return res.json({ success: true, bookings });
 });

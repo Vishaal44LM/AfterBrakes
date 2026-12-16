@@ -403,10 +403,10 @@ export default function BookingModal({
       // Persist to backend so it's tied to this customer account across logins
       const authToken = localStorage.getItem('token');
       const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
-      if (authToken && trimmedName) {
-        axios.put(`${apiBase}/auth/me`, { name: trimmedName }, {
+      if (authToken && (trimmedName || bookingPhone)) {
+        axios.put(`${apiBase}/auth/me`, { name: trimmedName, phone: bookingPhone }, {
           headers: { Authorization: `Bearer ${authToken}` }
-        }).catch((e: any) => console.warn('Sync name to backend notice:', e?.message || e));
+        }).catch((e: any) => console.warn('Sync profile to backend notice:', e?.message || e));
       }
 
       // Move to payment placeholder with full transparent breakdown

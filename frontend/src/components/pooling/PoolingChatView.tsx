@@ -34,6 +34,13 @@ export function refreshPoolingChat(): Promise<void> {
   });
 }
 
+const PRESET_CHAT_MESSAGES = [
+  "I'm at the location.",
+  'On my way.',
+  'Running about 5 minutes late.',
+  'Okay.',
+] as const;
+
 function mergeBookedThreads(
   bookings: PoolingBooking[],
   threads: PoolingChatThread[],
@@ -195,10 +202,9 @@ export default function PoolingChatView({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeThread?.id, activeThread?.messages.length]);
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeThread || !messageText.trim() || sending) return;
-    const text = messageText.trim();
+  const sendDirectMessage = async (rawText: string) => {
+    const text = rawText.trim();
+    if (!activeThread || !text || sending) return;
     const optimisticMsg = {
       id: `temp-${Date.now()}`,
       senderUserId: currentUser?.id || currentUser?.email || 'me',
@@ -209,7 +215,6 @@ export default function PoolingChatView({
       createdAt: new Date().toISOString(),
     };
 
-    setMessageText('');
     setError('');
     setThreads(prev => {
       const exists = prev.some(t => t.id === activeThread.id);
@@ -235,6 +240,14 @@ export default function PoolingChatView({
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeThread || !messageText.trim() || sending) return;
+    const text = messageText.trim();
+    setMessageText('');
+    await sendDirectMessage(text);
   };
 
   if (bookedThreads.length === 0) {
@@ -367,6 +380,21 @@ export default function PoolingChatView({
             </div>
 
             {error && <p className="text-xs text-red-400 mt-2 text-center shrink-0">{error}</p>}
+
+            {/* Compact 1-tap Preset Messages */}
+            <div className="mt-2 flex flex-wrap gap-1.5 shrink-0">
+              {PRESET_CHAT_MESSAGES.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void sendDirectMessage(preset)}
+                  className="px-2.5 py-1 rounded-lg bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-medium text-gray-200 hover:text-white active:scale-[0.98] transition-all disabled:opacity-50"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
 
             {/* Message Input */}
             <form onSubmit={handleSend} className="mt-2.5 flex gap-2 shrink-0">

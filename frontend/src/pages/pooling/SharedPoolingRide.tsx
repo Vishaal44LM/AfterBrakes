@@ -268,14 +268,24 @@ export default function SharedPoolingRide() {
                 b => b.rideId === ride.id && b.status === 'CONFIRMED'
               );
               return hasBookedRide ? (
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleChat}
-                    className="py-3.5 rounded-2xl bg-[#111111] hover:bg-[#19191E] border border-gray-700 text-white text-sm font-bold transition-colors"
-                  >
-                    Chat Host
-                  </button>
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex gap-2.5">
+                    {ride.hostPhone && (
+                      <a
+                        href={`tel:${ride.hostPhone.replace(/\s+/g, '')}`}
+                        className="flex-1 py-3 rounded-[8px] bg-[#1C1C22] hover:bg-[#24242B] border border-white/10 border-b-[3px] border-b-[#0A0A0D] shadow-[0_3px_7px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-white text-sm font-bold text-center transition-all"
+                      >
+                        Call Host
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleChat}
+                      className="flex-1 py-3 rounded-[8px] bg-[#1C1C22] hover:bg-[#24242B] border border-white/10 border-b-[3px] border-b-[#0A0A0D] shadow-[0_3px_7px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-white text-sm font-bold transition-all"
+                    >
+                      Chat Host
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={ride.availableSeats <= 0}
@@ -284,7 +294,7 @@ export default function SharedPoolingRide() {
                       setBookingError('');
                       setShowBookModal(true);
                     })}
-                    className="py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
+                    className="w-full py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
                   >
                     {ride.availableSeats > 0 ? 'Book Seat' : 'Full'}
                   </button>

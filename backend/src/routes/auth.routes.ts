@@ -5,7 +5,7 @@ import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
-import { ensureTerminatedEmailsLoaded, isAccountTerminated } from './pooling.routes';
+import { ensureTerminatedEmailsLoaded, isAccountTerminated, resolveUserPhone, syncUserPhoneAcrossPooling } from './pooling.routes';
 
 const router = Router();
 
@@ -160,14 +160,22 @@ router.get('/me', async (req, res) => {
     }
 
     let name: string | undefined;
+    let phone: string | undefined;
     try {
       const dbUser = await prisma.user.findUnique({ where: { email } }).catch(() => null);
       if (dbUser?.name) name = dbUser.name;
     } catch {}
 
-    if (!name) {
-      const memUser = getUserProfileForUser(decoded.id, email);
-      if (memUser?.name && memUser.name !== 'User') name = memUser.name;
+    const memUser = getUserProfileForUser(decoded.id, email);
+    if (!name && memUser?.name && memUser.name !== 'User') {
+      name = memUser.name;
+    }
+    if (memUser?.phone) {
+      phone = memUser.phone;
+    }
+    if (!phone) {
+      const resolvedPhone = await resolveUserPhone(decoded.id, cleanEmail);
+      if (resolvedPhone) phone = resolvedPhone;
     }
 
     const dealerCheck = await findDealerForUser(decoded.id, cleanEmail);
@@ -175,11 +183,15 @@ router.get('/me', async (req, res) => {
     const isPendingReview = Boolean(dealerCheck.isPendingReview);
     const role = isDealer ? 'DEALER' : 'CUSTOMER';
     const isAdmin = cleanEmail === 'afterbrakes@gmail.com';
+    if (!phone && dealerCheck.dealer?.phone) {
+      phone = dealerCheck.dealer.phone;
+    }
 
     return res.json({
       id: decoded.id,
       email,
       name,
+      phone: phone || '',
       role,
       isDealer,
       isPendingReview,
@@ -201,21 +213,37 @@ router.put('/me', async (req, res) => {
   const token = authHeader.split(' ')[1];
   try {
     const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
-    const { name } = req.body;
+    const { name, phone } = req.body || {};
     const email = decoded.email || getVerifiedEmailForUser(decoded.id);
+    const cleanName = typeof name === 'string' && name.trim() ? name.trim() : undefined;
+    const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
 
-    if (name && name.trim()) {
-      const cleanName = name.trim();
-      saveUserToStore(decoded.id, email, cleanName);
-      try {
+    if (!cleanName && !cleanPhone) {
+      return res.status(400).json({ message: 'Name or phone is required' });
+    }
+
+    const existingMem = getUserProfileForUser(decoded.id, email);
+    saveUserToStore(decoded.id, email, cleanName || existingMem?.name, cleanPhone);
+
+    try {
+      if (cleanName) {
         await prisma.user.update({
           where: { email },
-          data: { name: cleanName }
+          data: { name: cleanName },
         }).catch(() => null);
-      } catch {}
-      return res.json({ success: true, name: cleanName, email });
+      }
+    } catch {}
+
+    if (cleanPhone) {
+      syncUserPhoneAcrossPooling(decoded.id, email, cleanPhone);
     }
-    return res.status(400).json({ message: 'Name is required' });
+
+    return res.json({
+      success: true,
+      name: cleanName || existingMem?.name,
+      phone: cleanPhone || existingMem?.phone || '',
+      email,
+    });
   } catch {
     return res.status(401).json({ message: 'Invalid token' });
   }

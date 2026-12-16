@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import axios from 'axios';
 import { Navigation } from 'lucide-react';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import PhoneInput from '../../components/common/PhoneInput';
@@ -507,6 +508,15 @@ export default function PoolingOnboarding() {
         upiId: upiId.trim(),
         name: userName,
       });
+      const token = localStorage.getItem('token');
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      if (token && normalizedPhone) {
+        void axios.put(
+          `${apiBase}/auth/me`,
+          { ...(userName ? { name: userName } : {}), phone: normalizedPhone },
+          { headers: { Authorization: `Bearer ${token}` } }
+        ).catch(() => {});
+      }
       if (isAccountDetailsMode) {
         navigate('/pooling/dashboard?tab=profile', { replace: true });
       } else {

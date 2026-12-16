@@ -14,6 +14,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.poolingRides = void 0;
 exports.refreshPoolingStore = refreshPoolingStore;
+exports.resolveUserPhone = resolveUserPhone;
+exports.syncUserPhoneAcrossPooling = syncUserPhoneAcrossPooling;
 exports.isAccountTerminated = isAccountTerminated;
 exports.ensureTerminatedEmailsLoaded = ensureTerminatedEmailsLoaded;
 exports.getAdminPoolingMembers = getAdminPoolingMembers;
@@ -22,6 +24,8 @@ const express_1 = require("express");
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
 const dealer_routes_1 = require("./dealer.routes");
+const prisma_1 = require("../utils/prisma");
+const auth_controller_1 = require("../controllers/auth.controller");
 const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const router = (0, express_1.Router)();
 const poolingProfiles = new Map();
@@ -29,6 +33,7 @@ exports.poolingRides = new Map();
 const poolingBookings = new Map();
 const poolingChats = new Map();
 const terminatedEmails = new Set();
+const accountPhones = new Map();
 const DATA_FILE = path_1.default.join(__dirname, '../../pooling_store.json');
 function loadLocalStore() {
     try {
@@ -47,6 +52,11 @@ function loadLocalStore() {
                     if (typeof em === 'string' && em.trim())
                         terminatedEmails.add(em.trim().toLowerCase());
                 });
+            if (Array.isArray(raw.accountPhones))
+                raw.accountPhones.forEach(([k, v]) => {
+                    if (typeof k === 'string' && typeof v === 'string' && v.trim())
+                        accountPhones.set(k, v.trim());
+                });
         }
     }
     catch (err) {
@@ -62,6 +72,7 @@ function writeLocalStore() {
             bookings: Array.from(poolingBookings.entries()),
             chats: Array.from(poolingChats.entries()),
             terminatedEmails: Array.from(terminatedEmails.values()),
+            accountPhones: Array.from(accountPhones.entries()),
         }, null, 2));
     }
     catch (err) {
@@ -75,6 +86,7 @@ function currentPoolingRecords() {
         ...Array.from(poolingBookings, ([id, data]) => ({ scope: 'pooling_booking', id, data })),
         ...Array.from(poolingChats, ([id, data]) => ({ scope: 'pooling_chat', id, data })),
         ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked', id: email, data: { email } })),
+        ...Array.from(accountPhones, ([id, phone]) => ({ scope: 'account_phone', id, data: { phone } })),
     ];
 }
 const recordKey = ({ scope, id }) => `${scope}:${id}`;
@@ -101,6 +113,7 @@ function refreshPoolingStore() {
             poolingBookings.clear();
             poolingChats.clear();
             terminatedEmails.clear();
+            accountPhones.clear();
             for (const { scope, id, data } of records) {
                 if (scope === 'pooling_profile')
                     poolingProfiles.set(id, data);
@@ -112,6 +125,11 @@ function refreshPoolingStore() {
                     poolingChats.set(id, data);
                 if (scope === 'pooling_blocked')
                     terminatedEmails.add(String((data === null || data === void 0 ? void 0 : data.email) || id).trim().toLowerCase());
+                if (scope === 'account_phone') {
+                    const ph = String((data === null || data === void 0 ? void 0 : data.phone) || '').trim();
+                    if (ph)
+                        accountPhones.set(id, ph);
+                }
             }
             persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
             lastRefresh = Date.now();
@@ -471,6 +489,18 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
         updatedAt: now,
     };
     poolingProfiles.set(id, record);
+    syncUserPhoneAcrossPooling(record.userId, record.email, record.phone);
+    if (record.email) {
+        (0, auth_controller_1.saveUserToStore)(record.userId, record.email, record.name, record.phone);
+        if (record.name) {
+            void prisma_1.prisma.user
+                .updateMany({
+                where: { email: { equals: record.email, mode: 'insensitive' } },
+                data: { name: record.name },
+            })
+                .catch(() => { });
+        }
+    }
     lastRefresh = Date.now();
     void savePoolingStore();
     return res.json({
@@ -479,6 +509,87 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
         profile: record,
     });
 }));
+function resolveUserPhone(userId, email, fallback) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const cleanUserId = (userId || '').trim();
+        const cleanEmail = (email || '').trim().toLowerCase();
+        const poolingProf = findPoolingProfile(cleanUserId, cleanEmail);
+        if ((poolingProf === null || poolingProf === void 0 ? void 0 : poolingProf.phone) && poolingProf.phone.trim()) {
+            return poolingProf.phone.trim();
+        }
+        if (cleanEmail && accountPhones.has(`email:${cleanEmail}`)) {
+            return accountPhones.get(`email:${cleanEmail}`);
+        }
+        if (cleanUserId && accountPhones.has(`id:${cleanUserId}`)) {
+            return accountPhones.get(`id:${cleanUserId}`);
+        }
+        const memUser = (0, auth_controller_1.getUserProfileForUser)(cleanUserId, cleanEmail);
+        if ((memUser === null || memUser === void 0 ? void 0 : memUser.phone) && memUser.phone.trim()) {
+            return memUser.phone.trim();
+        }
+        if (cleanUserId || cleanEmail) {
+            try {
+                const recentRental = yield prisma_1.prisma.booking.findFirst({
+                    where: {
+                        OR: [
+                            ...(cleanUserId ? [{ userId: cleanUserId }] : []),
+                            ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' } }] : []),
+                        ],
+                    },
+                    orderBy: { createdAt: 'desc' },
+                    select: { customerPhone: true },
+                });
+                if ((recentRental === null || recentRental === void 0 ? void 0 : recentRental.customerPhone) && recentRental.customerPhone.trim()) {
+                    return recentRental.customerPhone.trim();
+                }
+            }
+            catch (_a) { }
+        }
+        return (fallback || '').trim();
+    });
+}
+function syncUserPhoneAcrossPooling(userId, email, phone) {
+    const cleanPhone = String(phone || '').trim();
+    if (!cleanPhone)
+        return;
+    let changed = false;
+    const cleanUserId = (userId || '').trim();
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (cleanEmail && accountPhones.get(`email:${cleanEmail}`) !== cleanPhone) {
+        accountPhones.set(`email:${cleanEmail}`, cleanPhone);
+        changed = true;
+    }
+    if (cleanUserId && accountPhones.get(`id:${cleanUserId}`) !== cleanPhone) {
+        accountPhones.set(`id:${cleanUserId}`, cleanPhone);
+        changed = true;
+    }
+    for (const ride of exports.poolingRides.values()) {
+        if (ownsUser(ride.hostUserId, ride.hostEmail, cleanUserId, cleanEmail)) {
+            if (ride.hostPhone !== cleanPhone) {
+                ride.hostPhone = cleanPhone;
+                changed = true;
+            }
+        }
+    }
+    for (const booking of poolingBookings.values()) {
+        if (ownsUser(booking.hostUserId, '', cleanUserId, cleanEmail)) {
+            if (booking.hostPhone !== cleanPhone) {
+                booking.hostPhone = cleanPhone;
+                changed = true;
+            }
+        }
+        if (ownsUser(booking.passengerUserId, booking.passengerEmail, cleanUserId, cleanEmail)) {
+            if (booking.passengerPhone !== cleanPhone) {
+                booking.passengerPhone = cleanPhone;
+                changed = true;
+            }
+        }
+    }
+    if (changed) {
+        lastRefresh = Date.now();
+        void savePoolingStore();
+    }
+}
 // GET /api/pooling/my-rides
 router.get('/my-rides', dealer_routes_1.authenticateDealerUser, (req, res) => {
     const { userId, userEmail } = getUserContext(req);
@@ -702,7 +813,11 @@ router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, functio
     if (!ride || ride.status !== 'ACTIVE' || isPoolingRideExpired(ride)) {
         return res.status(404).json({ success: false, message: 'Pooling ride not found or has departed.' });
     }
-    return res.json({ success: true, ride });
+    const latestHostPhone = yield resolveUserPhone(ride.hostUserId, ride.hostEmail, ride.hostPhone);
+    return res.json({
+        success: true,
+        ride: latestHostPhone ? Object.assign(Object.assign({}, ride), { hostPhone: latestHostPhone }) : ride,
+    });
 }));
 // POST /api/pooling/rides/:id/book
 router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -714,7 +829,8 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
     const rideId = String(req.params.id);
     const seatsRequested = Math.max(1, Math.min(6, Number(((_a = req.body) === null || _a === void 0 ? void 0 : _a.seats) || 1)));
     const passengerName = String(((_b = req.body) === null || _b === void 0 ? void 0 : _b.passengerName) || (userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student').trim();
-    const passengerPhone = String(((_c = req.body) === null || _c === void 0 ? void 0 : _c.passengerPhone) || '').trim();
+    const bodyPassengerPhone = String(((_c = req.body) === null || _c === void 0 ? void 0 : _c.passengerPhone) || '').trim();
+    const passengerPhone = bodyPassengerPhone || (yield resolveUserPhone(userId, userEmail, ''));
     const pickupLocation = String(((_d = req.body) === null || _d === void 0 ? void 0 : _d.pickupLocation) || '').trim();
     const pickupLat = Number.isFinite(Number((_e = req.body) === null || _e === void 0 ? void 0 : _e.pickupLat)) ? Number((_f = req.body) === null || _f === void 0 ? void 0 : _f.pickupLat) : undefined;
     const pickupLng = Number.isFinite(Number((_g = req.body) === null || _g === void 0 ? void 0 : _g.pickupLng)) ? Number((_h = req.body) === null || _h === void 0 ? void 0 : _h.pickupLng) : undefined;
@@ -738,7 +854,7 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
         }
         const updatedRide = Object.assign(Object.assign({}, currentRide), { availableSeats: currentRide.availableSeats - seatsRequested, updatedAt: new Date().toISOString() });
         const hostProfile = findPoolingProfile(currentRide.hostUserId, currentRide.hostEmail || '');
-        const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: currentRide.hostPhone }, ((hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.upiId) ? { hostUpiId: hostProfile.upiId } : {})), { passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail, passengerPhone, seatsBooked: seatsRequested, pricePerSeat: currentRide.pricePerSeat, totalAmount: seatsRequested * currentRide.pricePerSeat, from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }), (currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {})), (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
+        const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: (hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.phone) || currentRide.hostPhone }, ((hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.upiId) ? { hostUpiId: hostProfile.upiId } : {})), { passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail, passengerPhone, seatsBooked: seatsRequested, pricePerSeat: currentRide.pricePerSeat, totalAmount: seatsRequested * currentRide.pricePerSeat, from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }), (currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {})), (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
         return { ride: updatedRide, booking };
     };
     try {
@@ -780,15 +896,14 @@ router.get('/bookings', dealer_routes_1.authenticateDealerUser, (req, res) => __
     const myRideIds = new Set(Array.from(exports.poolingRides.values())
         .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail))
         .map(r => r.id));
-    const bookings = Array.from(poolingBookings.values())
+    const filtered = Array.from(poolingBookings.values())
         .filter(b => myRideIds.has(b.rideId) || b.hostUserId === userId)
-        .map(b => {
-        if (b.rcNumber)
-            return b;
-        const ride = exports.poolingRides.get(b.rideId);
-        return (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? Object.assign(Object.assign({}, b), { rcNumber: ride.rcNumber }) : b;
-    })
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const bookings = yield Promise.all(filtered.map((b) => __awaiter(void 0, void 0, void 0, function* () {
+        const ride = exports.poolingRides.get(b.rideId);
+        const passengerPhone = yield resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone);
+        return Object.assign(Object.assign(Object.assign({}, b), (passengerPhone ? { passengerPhone } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
+    })));
     return res.json({ success: true, bookings });
 }));
 // GET /api/pooling/customer-bookings (Passenger view)
@@ -797,14 +912,15 @@ router.get('/customer-bookings', dealer_routes_1.authenticateDealerUser, (req, r
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
-    const bookings = Array.from(poolingBookings.values())
+    const filtered = Array.from(poolingBookings.values())
         .filter(b => ownsUser(b.passengerUserId, b.passengerEmail, userId, userEmail))
-        .map(b => {
-        const ride = exports.poolingRides.get(b.rideId);
-        const hp = !b.hostUpiId ? findPoolingProfile(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || '') : undefined;
-        return Object.assign(Object.assign(Object.assign({}, b), (!b.hostUpiId && (hp === null || hp === void 0 ? void 0 : hp.upiId) ? { hostUpiId: hp.upiId } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
-    })
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const bookings = yield Promise.all(filtered.map((b) => __awaiter(void 0, void 0, void 0, function* () {
+        const ride = exports.poolingRides.get(b.rideId);
+        const hp = findPoolingProfile(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || '');
+        const hostPhone = yield resolveUserPhone(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || '', b.hostPhone || (ride === null || ride === void 0 ? void 0 : ride.hostPhone));
+        return Object.assign(Object.assign(Object.assign(Object.assign({}, b), (hostPhone ? { hostPhone } : {})), (!b.hostUpiId && (hp === null || hp === void 0 ? void 0 : hp.upiId) ? { hostUpiId: hp.upiId } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
+    })));
     return res.json({ success: true, bookings });
 }));
 // GET /api/pooling/chats (Only booked rides for current user — host or passenger)
