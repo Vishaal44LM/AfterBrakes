@@ -171,14 +171,16 @@ function validRange(range: UnavailableDates) {
 }
 
 function AvailabilityDateFields({ range, onChange }: { range: UnavailableDates; onChange: (range: UnavailableDates) => void }) {
-  const inputClass = "mt-1 w-full min-w-0 rounded-lg border border-gray-700 bg-[#111111] p-2 text-white [color-scheme:dark]";
+  const inputClass = "mt-1 block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-gray-700 bg-[#111111] px-2.5 py-2 text-xs leading-tight text-white [color-scheme:dark]";
   return (
-    <div className="grid grid-cols-2 gap-2 text-xs text-gray-300">
-      <label className="min-w-0">From
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full min-w-0 text-xs text-gray-300">
+      <label className="flex flex-col min-w-0 w-full">
+        <span className="text-[11px] font-medium text-gray-300 whitespace-nowrap">From</span>
         <input className={inputClass} type="date" required value={range.startDate}
           onChange={event => onChange({ ...range, startDate: event.target.value })} />
       </label>
-      <label className="min-w-0">To (inclusive)
+      <label className="flex flex-col min-w-0 w-full">
+        <span className="text-[11px] font-medium text-gray-300 whitespace-nowrap">To (inclusive)</span>
         <input className={inputClass} type="date" required min={range.startDate} value={range.endDate}
           onChange={event => onChange({ ...range, endDate: event.target.value })} />
       </label>
@@ -419,15 +421,19 @@ function DealerVehicleCard({
       </div>
       {schedule && <p className="text-xs text-amber-300">{schedule}</p>}
       {rangeStatus && (
-        <fieldset className="space-y-2 rounded-xl border border-gray-700 p-3">
-          <legend className="px-1 text-xs font-semibold text-white">{rangeStatus === 'MAINTENANCE' ? 'Under maintenance' : 'Not available'}</legend>
+        <div
+          role="group"
+          aria-label={rangeStatus === 'MAINTENANCE' ? 'Under maintenance dates' : 'Not available dates'}
+          className="w-full min-w-0 max-w-full overflow-hidden space-y-2.5 rounded-xl border border-gray-700 bg-[#18181B] p-3 box-border"
+        >
+          <p className="text-xs font-semibold text-white">{rangeStatus === 'MAINTENANCE' ? 'Under maintenance' : 'Not available'}</p>
           <AvailabilityDateFields range={range} onChange={setRange} />
-          <div className="flex justify-end gap-3 text-xs">
-            <button type="button" onClick={() => setRangeStatus(null)}>Cancel</button>
-            <button type="button" disabled={!validRange(range)} className="rounded-lg bg-[#2B5CE0] px-3 py-2 text-white disabled:opacity-50"
+          <div className="flex justify-end gap-2 pt-0.5 text-xs">
+            <button type="button" onClick={() => setRangeStatus(null)} className="px-2.5 py-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-white/5">Cancel</button>
+            <button type="button" disabled={!validRange(range)} className="rounded-lg bg-[#2B5CE0] px-3 py-1.5 font-semibold text-white disabled:opacity-50"
               onClick={() => { onUpdateAvailability(vehicle, rangeStatus, range); setRangeStatus(null); }}>Save dates</button>
           </div>
-        </fieldset>
+        </div>
       )}
       {availabilityError && <p role="alert" className="text-xs text-red-300">{availabilityError}</p>}
 
