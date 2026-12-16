@@ -13,6 +13,21 @@ export interface RouteSeoMeta {
 }
 
 const DEFAULT_OG_IMAGE = `${DEFAULT_SITE_ORIGIN}/android-chrome-512x512.png`;
+const SOCIAL_SAME_AS = [
+  'https://www.linkedin.com/company/after-brakes/',
+  'https://www.instagram.com/afterbrakes/',
+];
+
+function organizationSchema(origin: string): Record<string, unknown> {
+  return {
+    '@type': 'Organization',
+    name: 'After Brakes',
+    url: `${origin}/`,
+    logo: `${origin}/android-chrome-512x512.png`,
+    email: 'afterbrakes@gmail.com',
+    sameAs: SOCIAL_SAME_AS,
+  };
+}
 
 function baseWebAppSchema(origin: string): Record<string, unknown> {
   return {
@@ -24,6 +39,7 @@ function baseWebAppSchema(origin: string): Record<string, unknown> {
         alternateName: ['AfterBrakes', 'afterbrakes.in'],
         url: `${origin}/`,
       },
+      organizationSchema(origin),
       {
         '@type': 'WebApplication',
         name: 'After Brakes',
@@ -37,13 +53,7 @@ function baseWebAppSchema(origin: string): Record<string, unknown> {
           priceCurrency: 'INR',
           availability: 'https://schema.org/InStock',
         },
-        publisher: {
-          '@type': 'Organization',
-          name: 'After Brakes',
-          url: `${origin}/`,
-          logo: `${origin}/android-chrome-512x512.png`,
-          email: 'afterbrakes@gmail.com',
-        },
+        publisher: organizationSchema(origin),
       },
     ],
   };
@@ -93,6 +103,7 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
             alternateName: ['AfterBrakes', 'afterbrakes.in'],
             url: `${DEFAULT_SITE_ORIGIN}/`,
           },
+          organizationSchema(DEFAULT_SITE_ORIGIN),
           {
             '@type': 'AutoRental',
             name: 'After Brakes Rentals',

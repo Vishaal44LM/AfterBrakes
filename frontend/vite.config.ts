@@ -17,6 +17,18 @@ interface StaticSeoRoute {
 }
 
 const ORIGIN = 'https://afterbrakes.in';
+const SOCIAL_SAME_AS = [
+  'https://www.linkedin.com/company/after-brakes/',
+  'https://www.instagram.com/afterbrakes/',
+];
+const ORG_NODE = {
+  '@type': 'Organization',
+  name: 'After Brakes',
+  url: `${ORIGIN}/`,
+  logo: `${ORIGIN}/android-chrome-512x512.png`,
+  email: 'afterbrakes@gmail.com',
+  sameAs: SOCIAL_SAME_AS,
+};
 
 const STATIC_ROUTES: StaticSeoRoute[] = [
   {
@@ -40,6 +52,7 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
           alternateName: ['AfterBrakes', 'afterbrakes.in'],
           url: `${ORIGIN}/`,
         },
+        ORG_NODE,
         {
           '@type': 'WebApplication',
           name: 'After Brakes',
@@ -48,12 +61,7 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
           operatingSystem: 'Web, iOS, Android',
           description:
             'Student commute fuel-split pooling and self-drive car & bike rentals with zero platform fee across India.',
-          publisher: {
-            '@type': 'Organization',
-            name: 'After Brakes',
-            url: `${ORIGIN}/`,
-            logo: `${ORIGIN}/android-chrome-512x512.png`,
-          },
+          publisher: ORG_NODE,
         },
       ],
     },
@@ -92,6 +100,7 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
           alternateName: ['AfterBrakes', 'afterbrakes.in'],
           url: `${ORIGIN}/`,
         },
+        ORG_NODE,
         {
           '@type': 'AutoRental',
           name: 'After Brakes Rentals',
@@ -122,6 +131,7 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
           alternateName: ['AfterBrakes', 'afterbrakes.in'],
           url: `${ORIGIN}/`,
         },
+        ORG_NODE,
         {
           '@type': 'WebApplication',
           name: 'After Brakes',

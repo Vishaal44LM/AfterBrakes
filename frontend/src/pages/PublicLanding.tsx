@@ -246,6 +246,22 @@ export default function PublicLanding({ mode }: PublicLandingProps) {
             <Link to="/dealer/legal" className="hover:text-white">
               Dealer Terms
             </Link>
+            <a
+              href="https://www.linkedin.com/company/after-brakes/"
+              target="_blank"
+              rel="me noopener noreferrer"
+              className="hover:text-white"
+            >
+              LinkedIn
+            </a>
+            <a
+              href="https://www.instagram.com/afterbrakes/"
+              target="_blank"
+              rel="me noopener noreferrer"
+              className="hover:text-white"
+            >
+              Instagram
+            </a>
           </nav>
         </div>
       </footer>
