@@ -856,7 +856,10 @@ router.delete('/rides/:id', authenticateDealerUser, async (req: Request, res: Re
 
 // GET /api/pooling/rides/search
 router.get('/rides/search', async (req: Request, res: Response) => {
-  await refreshPoolingStore();
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  await refreshPoolingStore(req.query.refresh === '1');
   pruneExpiredUnbookedRides();
   const {
     from = '',
@@ -887,7 +890,7 @@ router.get('/rides/search', async (req: Request, res: Response) => {
     const geoRace = (place: string) =>
       Promise.race([
         resolvePlaceCoords(place),
-        new Promise<null>(resolve => setTimeout(() => resolve(null), 650)),
+        new Promise<null>(resolve => setTimeout(() => resolve(null), 250)),
       ]);
     const [geoFrom, geoTo] = await Promise.all([
       qFrom && (!Number.isFinite(parsedFromLat) || !Number.isFinite(parsedFromLng))

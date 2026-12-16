@@ -239,12 +239,17 @@ let version = 0;
 let refresh: Promise<void> | undefined;
 let writeQueue = Promise.resolve();
 
-export async function refreshMarketplace() {
-  if (!usesMarketplaceDatabase || Date.now() - lastRefresh < 2000) return;
+export async function refreshMarketplace(force = false) {
+  if (!usesMarketplaceDatabase || (!force && Date.now() - lastRefresh < 400)) return;
   refresh ??= (async () => {
     await writeQueue;
     const revision = version;
-    let records = await readMarketplaceRecords();
+    let records = await Promise.race([
+      readMarketplaceRecords(),
+      new Promise<MarketplaceRecord[]>((_, reject) =>
+        setTimeout(() => reject(new Error('Marketplace DB refresh timeout')), 2500)
+      ),
+    ]);
     if (lastRefresh === 0 && records.length === 0) {
       const legacy = await readLegacyMarketplaceRecords();
       const initial = new Map([...legacy, ...currentMarketplaceRecords()].map(record => [recordKey(record), record]));
@@ -267,8 +272,7 @@ export async function refreshMarketplace() {
   }).finally(() => {
     refresh = undefined;
   });
-  // Warm requests use the current state while the snapshot refreshes.
-  if (!lastRefresh) await refresh;
+  await refresh;
 }
 
 export function saveStoreToDisk() {
@@ -2537,6 +2541,12 @@ function toCustomerDealership(
  * Dynamic customer exploration endpoint querying all real registered dealers and approved cars
  */
 router.get('/search', async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  if (req.query.refresh === '1') {
+    await refreshMarketplace(true);
+  }
   if (!marketplaceAvailable()) return res.status(503).json({ message: 'The catalog is temporarily unavailable.' });
   const {
     location = '',

@@ -427,20 +427,27 @@ export function readCachedAvailableRides(): PoolingRide[] {
   }
 }
 
-export const searchPoolingRides = async (params: {
-  from?: string;
-  to?: string;
-  date?: string;
-  fromLat?: number;
-  fromLng?: number;
-  toLat?: number;
-  toLng?: number;
-  radiusKm?: number;
-}, signal?: AbortSignal): Promise<PoolingRide[]> => {
+export const searchPoolingRides = async (
+  params: {
+    from?: string;
+    to?: string;
+    date?: string;
+    fromLat?: number;
+    fromLng?: number;
+    toLat?: number;
+    toLng?: number;
+    radiusKm?: number;
+  },
+  signal?: AbortSignal,
+  forceRefresh = false,
+): Promise<PoolingRide[]> => {
+  const queryParams = forceRefresh
+    ? { ...params, refresh: '1', _t: Date.now() }
+    : params;
   const { data } = await axios.get(`${API_URL}/pooling/rides/search`, {
-    params,
+    params: queryParams,
     signal,
-    timeout: 7500,
+    timeout: 5500,
   });
   const rides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
     r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)

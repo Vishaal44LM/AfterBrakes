@@ -719,7 +719,10 @@ router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) =
 }));
 // GET /api/pooling/rides/search
 router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    yield refreshPoolingStore();
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+    yield refreshPoolingStore(req.query.refresh === '1');
     pruneExpiredUnbookedRides();
     const { from = '', to = '', date = '', fromLat, fromLng, toLat, toLng, radiusKm: radiusKmRaw, } = req.query;
     const qFrom = String(from).trim();
@@ -735,7 +738,7 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
         (qTo && (!Number.isFinite(parsedToLat) || !Number.isFinite(parsedToLng)))) {
         const geoRace = (place) => Promise.race([
             resolvePlaceCoords(place),
-            new Promise(resolve => setTimeout(() => resolve(null), 650)),
+            new Promise(resolve => setTimeout(() => resolve(null), 250)),
         ]);
         const [geoFrom, geoTo] = yield Promise.all([
             qFrom && (!Number.isFinite(parsedFromLat) || !Number.isFinite(parsedFromLng))

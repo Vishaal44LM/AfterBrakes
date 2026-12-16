@@ -287,6 +287,7 @@ router.get('/dealers', async (req: Request, res: Response) => {
 router.post('/dealers/:dealerId/approve', async (req: Request, res: Response) => {
   const dealerId = String(req.params.dealerId);
   try {
+    await refreshMarketplace(true);
     let updated = false;
     let resolvedEmail = '';
     let resolvedName = '';
@@ -382,6 +383,7 @@ router.post('/dealers/:dealerId/reject', async (req: Request, res: Response) => 
   const { reason = 'Information or documents did not meet verification standards.' } = req.body || {};
 
   try {
+    await refreshMarketplace(true);
     let updated = false;
 
     // 1. Update In-Memory
@@ -592,6 +594,7 @@ router.get('/invoices', async (req: Request, res: Response) => {
 router.post('/vehicles/:vehicleId/approve', async (req: Request, res: Response) => {
   const vehicleId = String(req.params.vehicleId);
   try {
+    await refreshMarketplace(true);
     const vehicle = memoryVehicles.get(vehicleId);
     if (!vehicle) {
       return res.status(404).json({ success: false, message: 'Vehicle not found.' });
@@ -652,6 +655,7 @@ router.post('/vehicles/:vehicleId/reject', async (req: Request, res: Response) =
   const vehicleId = String(req.params.vehicleId);
   const { reason = 'Vehicle did not meet listing requirements.' } = req.body || {};
   try {
+    await refreshMarketplace(true);
     const vehicle = memoryVehicles.get(vehicleId);
     if (!vehicle) {
       return res.status(404).json({ success: false, message: 'Vehicle not found.' });

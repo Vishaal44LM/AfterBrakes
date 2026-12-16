@@ -34,13 +34,74 @@ export interface Dealer {
   closedDates?: string[];
 }
 
+const AREA_COORDS_CACHE_KEY = 'ab_area_coords_cache';
+
+function readCachedAreaCoords(place: string): { lat: number; lng: number } | undefined {
+  const clean = String(place || '').trim().toLowerCase();
+  if (!clean) return undefined;
+  try {
+    const raw = localStorage.getItem(AREA_COORDS_CACHE_KEY);
+    if (!raw) return undefined;
+    const map = JSON.parse(raw) as Record<string, { lat: number; lng: number }>;
+    const hit = map?.[clean];
+    if (hit && Number.isFinite(hit.lat) && Number.isFinite(hit.lng)) {
+      return { lat: hit.lat, lng: hit.lng };
+    }
+  } catch {}
+  return undefined;
+}
+
+function writeCachedAreaCoords(place: string, coords: { lat: number; lng: number }) {
+  const clean = String(place || '').trim().toLowerCase();
+  if (!clean || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return;
+  try {
+    const raw = localStorage.getItem(AREA_COORDS_CACHE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, { lat: number; lng: number }>) : {};
+    const keys = Object.keys(map);
+    if (keys.length >= 40) {
+      delete map[keys[0]];
+    }
+    map[clean] = { lat: coords.lat, lng: coords.lng };
+    localStorage.setItem(AREA_COORDS_CACHE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export async function resolveFastAreaCoords(
+  place: string,
+  explicit?: { lat: number; lng: number },
+  signal?: AbortSignal,
+): Promise<{ lat: number; lng: number } | undefined> {
+  if (explicit && Number.isFinite(explicit.lat) && Number.isFinite(explicit.lng)) {
+    return { lat: explicit.lat, lng: explicit.lng };
+  }
+  const clean = String(place || '').trim();
+  if (clean.length < 2) return undefined;
+  const instant = findInstantCuratedArea(clean);
+  if (instant) {
+    return { lat: instant.lat, lng: instant.lng };
+  }
+  const cached = readCachedAreaCoords(clean);
+  if (cached) return cached;
+
+  const areaTimeout = new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 220));
+  const nearby = await Promise.race([findAreas(clean, signal).catch(() => []), areaTimeout]);
+  if (signal?.aborted) return undefined;
+  if (nearby[0] && Number.isFinite(nearby[0].lat) && Number.isFinite(nearby[0].lng)) {
+    const resolved = { lat: nearby[0].lat, lng: nearby[0].lng };
+    writeCachedAreaCoords(clean, resolved);
+    return resolved;
+  }
+  return undefined;
+}
+
 export const searchDealers = async (
-  location: string, 
-  startDate: string, 
+  location: string,
+  startDate: string,
   endDate: string,
   filters: any = {},
   userCoords?: { lat: number; lng: number },
   signal?: AbortSignal,
+  forceRefresh = false,
 ): Promise<Dealer[]> => {
   let coords = userCoords;
   const savedLocation = localStorage.getItem('ab_search_location');
@@ -50,18 +111,9 @@ export const searchDealers = async (
     if (Number.isFinite(lat) && Number.isFinite(lng)) coords = { lat, lng };
   }
   if (!coords && location.trim().length >= 2) {
-    const instant = findInstantCuratedArea(location);
-    if (instant) {
-      coords = { lat: instant.lat, lng: instant.lng };
-    } else {
-      const areaTimeout = new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 1000));
-      const nearby = await Promise.race([findAreas(location, signal).catch(() => []), areaTimeout]);
-      if (signal?.aborted) return [];
-      if (nearby[0]) {
-        coords = { lat: nearby[0].lat, lng: nearby[0].lng };
-      }
-    }
-    if (coords && localStorage.getItem('ab_search_location') === location) {
+    coords = await resolveFastAreaCoords(location, undefined, signal);
+    if (signal?.aborted) return [];
+    if (coords && localStorage.getItem('ab_search_location')?.trim().toLowerCase() === location.trim().toLowerCase()) {
       localStorage.setItem('ab_search_lat', String(coords.lat));
       localStorage.setItem('ab_search_lng', String(coords.lng));
     }
@@ -115,17 +167,18 @@ export const searchDealers = async (
   try {
     const vType = filters?.vehicleType || sessionStorage.getItem('explore_vehicle_type') || localStorage.getItem('ab_search_vehicle_type') || 'cars';
     const response = await axios.get(`${API_URL}/dealers/search`, {
-      params: { 
-        location, 
-        startDate, 
-        endDate, 
+      params: {
+        location,
+        startDate,
+        endDate,
         userLat: coords?.lat,
         userLng: coords?.lng,
         vehicleType: vType,
-        ...filters
+        ...filters,
+        ...(forceRefresh ? { refresh: '1', _t: Date.now() } : {}),
       },
       signal,
-      timeout: 7_500,
+      timeout: 5_500,
     });
 
     if (!Array.isArray(response.data)) throw new Error('Invalid dealer list');
