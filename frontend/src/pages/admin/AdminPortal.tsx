@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { MapPin, FileText, Image as ImageIcon, Phone } from 'lucide-react';
+import { Building2, Car, Users, MapPin, FileText, Image as ImageIcon, Phone } from 'lucide-react';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { downloadInvoicePdf } from '../../utils/invoicePdf';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
@@ -167,6 +167,26 @@ export default function AdminPortal() {
   const [selectedInvoice, setSelectedInvoice] = useState<AdminInvoice | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
   const printableInvoiceRef = useRef<HTMLDivElement>(null);
+  const invoiceContainerRef = useRef<HTMLDivElement>(null);
+  const [invoiceScale, setInvoiceScale] = useState<number>(1);
+
+  useEffect(() => {
+    if (!selectedInvoice) return;
+    const updateScale = () => {
+      const el = invoiceContainerRef.current;
+      if (!el) return;
+      const avail = Math.max(240, el.clientWidth - 24);
+      setInvoiceScale(Math.min(1, avail / 794));
+    };
+    updateScale();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScale) : null;
+    if (ro && invoiceContainerRef.current) ro.observe(invoiceContainerRef.current);
+    window.addEventListener('resize', updateScale);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateScale);
+    };
+  }, [selectedInvoice]);
 
   const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -536,48 +556,61 @@ export default function AdminPortal() {
         </div>
       </div>
 
-      {/* Main Tabs Navigation */}
-      <div className="w-full flex overflow-x-auto scrollbar-none bg-[#111111] border border-gray-800 rounded-2xl p-1 mb-5 shadow-sm gap-1">
-        <button
-          onClick={() => setActiveTab('dealers')}
-          className={`flex-1 min-w-[78px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
-            activeTab === 'dealers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
-          }`}
-        >
-          Dealers ({dealers.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('vehicles')}
-          className={`flex-1 min-w-[78px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
-            activeTab === 'vehicles' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
-          }`}
-        >
-          Vehicles ({vehicles.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('pooling')}
-          className={`flex-1 min-w-[78px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
-            activeTab === 'pooling' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
-          }`}
-        >
-          Pooling ({poolingMembers.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('invoices')}
-          className={`flex-1 min-w-[78px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
-            activeTab === 'invoices' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
-          }`}
-        >
-          Invoices ({invoices.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('customers')}
-          className={`flex-1 min-w-[84px] py-2 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
-            activeTab === 'customers' ? 'bg-[#2B5CE0] text-white shadow-sm' : 'text-white/70 hover:text-white'
-          }`}
-        >
-          Customers ({customers.length})
-        </button>
+      {/* Main Tabs Navigation — spacious 2-row grid without horizontal crowding */}
+      <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-2 mb-5 shadow-sm space-y-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { id: 'dealers' as const, label: 'Dealers', count: dealers.length, icon: Building2 },
+            { id: 'vehicles' as const, label: 'Vehicles', count: vehicles.length, icon: Car },
+            { id: 'pooling' as const, label: 'Pooling', count: poolingMembers.length, icon: Users },
+          ].map(({ id, label, count, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`py-2.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                  active
+                    ? 'bg-[#2B5CE0] text-white shadow-sm'
+                    : 'bg-[#18181D] text-gray-300 hover:text-white border border-gray-800/70'
+                }`}
+              >
+                <Icon size={13} className="shrink-0" />
+                <span>{label}</span>
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${active ? 'bg-white/20 text-white' : 'bg-[#25252B] text-gray-300'}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            { id: 'invoices' as const, label: 'Invoices', count: invoices.length, icon: FileText },
+            { id: 'customers' as const, label: 'Customers', count: customers.length, icon: Users },
+          ].map(({ id, label, count, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`py-2.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                  active
+                    ? 'bg-[#2B5CE0] text-white shadow-sm'
+                    : 'bg-[#18181D] text-gray-300 hover:text-white border border-gray-800/70'
+                }`}
+              >
+                <Icon size={13} className="shrink-0" />
+                <span>{label}</span>
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${active ? 'bg-white/20 text-white' : 'bg-[#25252B] text-gray-300'}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Main Content Area */}
@@ -1237,9 +1270,33 @@ export default function AdminPortal() {
               </div>
             </div>
 
-            {/* Scrollable Printable Invoice Content */}
-            <div className="p-4 overflow-y-auto flex-1 bg-[#1E1E1E]">
-              <div className="bg-white rounded-xl shadow-lg overflow-hidden max-w-xl mx-auto">
+            {/* Scrollable Full-Width Scaled Printable Invoice Content */}
+            <div ref={invoiceContainerRef} className="p-3 overflow-y-auto flex-1 bg-[#1E1E1E]">
+              <div
+                className="mx-auto bg-white rounded-xl shadow-lg overflow-hidden"
+                style={{
+                  width: `${Math.round(794 * invoiceScale)}px`,
+                  height: `${Math.round(1123 * invoiceScale)}px`,
+                }}
+              >
+                <div
+                  style={{
+                    width: '794px',
+                    transform: `scale(${invoiceScale})`,
+                    transformOrigin: 'top left',
+                  }}
+                >
+                  <PrintableInvoiceCard
+                    booking={buildInvoiceBookingProp(selectedInvoice)}
+                    userType="customer"
+                  />
+                </div>
+              </div>
+              {/* Offscreen unscaled card for crisp full-resolution PDF export */}
+              <div
+                aria-hidden="true"
+                className="fixed -left-[9999px] -top-[9999px] pointer-events-none opacity-0"
+              >
                 <PrintableInvoiceCard
                   ref={printableInvoiceRef}
                   booking={buildInvoiceBookingProp(selectedInvoice)}

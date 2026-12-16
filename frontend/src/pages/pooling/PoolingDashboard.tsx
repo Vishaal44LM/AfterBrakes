@@ -82,6 +82,22 @@ export default function PoolingDashboard() {
 
   useEffect(() => {
     void loadData();
+    const handleLiveSync = () => {
+      if (document.visibilityState === 'visible') {
+        void loadData();
+      }
+    };
+    const handlePoolingEvent = () => {
+      void loadData();
+    };
+    window.addEventListener('focus', handlePoolingEvent);
+    window.addEventListener('ab_pooling_updated', handlePoolingEvent);
+    document.addEventListener('visibilitychange', handleLiveSync);
+    return () => {
+      window.removeEventListener('focus', handlePoolingEvent);
+      window.removeEventListener('ab_pooling_updated', handlePoolingEvent);
+      document.removeEventListener('visibilitychange', handleLiveSync);
+    };
   }, []);
 
   const handleTabChange = (tab: PoolingTab, preserveChatTarget = false) => {

@@ -96,15 +96,17 @@ let version = 0;
 let refreshPromise;
 let writeQueue = Promise.resolve();
 function refreshPoolingStore() {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (!marketplaceRecords_1.usesMarketplaceDatabase || Date.now() - lastRefresh < 1500)
+    return __awaiter(this, arguments, void 0, function* (force = false) {
+        if (!marketplaceRecords_1.usesMarketplaceDatabase)
+            return;
+        if (!force && Date.now() - lastRefresh < 400)
             return;
         refreshPromise !== null && refreshPromise !== void 0 ? refreshPromise : (refreshPromise = (() => __awaiter(this, void 0, void 0, function* () {
             yield writeQueue;
             const rev = version;
             const records = yield Promise.race([
                 (0, marketplaceRecords_1.readPoolingRecords)(),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 2500)),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 1800)),
             ]);
             if (rev !== version)
                 return;
@@ -140,8 +142,7 @@ function refreshPoolingStore() {
             .finally(() => {
             refreshPromise = undefined;
         }));
-        if (!lastRefresh)
-            yield refreshPromise;
+        yield refreshPromise;
     });
 }
 function savePoolingStore() {
@@ -502,7 +503,7 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
         }
     }
     lastRefresh = Date.now();
-    void savePoolingStore();
+    yield savePoolingStore();
     return res.json({
         success: true,
         message: 'Student pooling verification saved.',
@@ -511,6 +512,7 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
 }));
 function resolveUserPhone(userId, email, fallback) {
     return __awaiter(this, void 0, void 0, function* () {
+        var _a;
         const cleanUserId = (userId || '').trim();
         const cleanEmail = (email || '').trim().toLowerCase();
         const poolingProf = findPoolingProfile(cleanUserId, cleanEmail);
@@ -524,7 +526,10 @@ function resolveUserPhone(userId, email, fallback) {
             return accountPhones.get(`id:${cleanUserId}`);
         }
         const memUser = (0, auth_controller_1.getUserProfileForUser)(cleanUserId, cleanEmail);
-        if ((memUser === null || memUser === void 0 ? void 0 : memUser.phone) && memUser.phone.trim()) {
+        if ((memUser === null || memUser === void 0 ? void 0 : memUser.phone) &&
+            memUser.phone.trim() &&
+            ((cleanEmail && ((_a = memUser.email) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase()) === cleanEmail) ||
+                (cleanUserId && memUser.id === cleanUserId))) {
             return memUser.phone.trim();
         }
         if (cleanUserId || cleanEmail) {
@@ -543,7 +548,7 @@ function resolveUserPhone(userId, email, fallback) {
                     return recentRental.customerPhone.trim();
                 }
             }
-            catch (_a) { }
+            catch (_b) { }
         }
         return (fallback || '').trim();
     });
@@ -648,9 +653,13 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     let resolvedToLat = Number.isFinite(Number(toLat)) ? Number(toLat) : undefined;
     let resolvedToLng = Number.isFinite(Number(toLng)) ? Number(toLng) : undefined;
     if (resolvedFromLat === undefined || resolvedFromLng === undefined || resolvedToLat === undefined || resolvedToLng === undefined) {
+        const geocodeRace = (place) => Promise.race([
+            resolvePlaceCoords(place),
+            new Promise(resolve => setTimeout(() => resolve(null), 1000)),
+        ]);
         const [geoFrom, geoTo] = yield Promise.all([
-            resolvedFromLat === undefined || resolvedFromLng === undefined ? resolvePlaceCoords(String(from)) : Promise.resolve(null),
-            resolvedToLat === undefined || resolvedToLng === undefined ? resolvePlaceCoords(String(to)) : Promise.resolve(null),
+            resolvedFromLat === undefined || resolvedFromLng === undefined ? geocodeRace(String(from)) : Promise.resolve(null),
+            resolvedToLat === undefined || resolvedToLng === undefined ? geocodeRace(String(to)) : Promise.resolve(null),
         ]);
         if (geoFrom) {
             resolvedFromLat = geoFrom.lat;
@@ -689,7 +698,7 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     };
     exports.poolingRides.set(id, ride);
     lastRefresh = Date.now();
-    void savePoolingStore();
+    yield savePoolingStore();
     return res.json({ success: true, ride });
 }));
 // DELETE /api/pooling/rides/:id
@@ -705,14 +714,12 @@ router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) =
     }
     exports.poolingRides.delete(rideId);
     lastRefresh = Date.now();
-    void savePoolingStore();
+    yield savePoolingStore();
     return res.json({ success: true, message: 'Ride deleted successfully.' });
 }));
 // GET /api/pooling/rides/search
 router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    if (exports.poolingRides.size === 0) {
-        yield refreshPoolingStore();
-    }
+    yield refreshPoolingStore();
     pruneExpiredUnbookedRides();
     const { from = '', to = '', date = '', fromLat, fromLng, toLat, toLng, radiusKm: radiusKmRaw, } = req.query;
     const qFrom = String(from).trim();
@@ -979,7 +986,7 @@ router.get('/chats/:rideId', dealer_routes_1.authenticateDealerUser, (req, res) 
             thread = buildPoolingChatThread(`chat:${rideId}:${targetPassengerId}`, ride, targetPassengerId, bookingMatch.passengerEmail || '', bookingMatch.passengerName || 'Student');
             poolingChats.set(thread.id, thread);
             lastRefresh = Date.now();
-            void savePoolingStore();
+            yield savePoolingStore();
         }
     }
     else {
@@ -996,7 +1003,7 @@ router.get('/chats/:rideId', dealer_routes_1.authenticateDealerUser, (req, res) 
             thread = buildPoolingChatThread(threadId, ride, passengerKey, bookingMatch.passengerEmail || userEmail, String(req.query.name || bookingMatch.passengerName || (userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student').trim());
             poolingChats.set(thread.id, thread);
             lastRefresh = Date.now();
-            void savePoolingStore();
+            yield savePoolingStore();
         }
     }
     return res.json({ success: true, thread: thread || null });
@@ -1081,7 +1088,7 @@ router.post('/chats/:rideId/messages', dealer_routes_1.authenticateDealerUser, (
     thread.updatedAt = msg.createdAt;
     poolingChats.set(thread.id, thread);
     lastRefresh = Date.now();
-    void savePoolingStore();
+    yield savePoolingStore();
     return res.json({ success: true, message: msg, thread });
 }));
 function isAccountTerminated(email) {

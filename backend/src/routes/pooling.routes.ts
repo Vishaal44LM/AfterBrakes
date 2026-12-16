@@ -193,14 +193,15 @@ let version = 0;
 let refreshPromise: Promise<void> | undefined;
 let writeQueue = Promise.resolve();
 
-export async function refreshPoolingStore() {
-  if (!usesMarketplaceDatabase || Date.now() - lastRefresh < 1500) return;
+export async function refreshPoolingStore(force = false) {
+  if (!usesMarketplaceDatabase) return;
+  if (!force && Date.now() - lastRefresh < 400) return;
   refreshPromise ??= (async () => {
     await writeQueue;
     const rev = version;
     const records = await Promise.race([
       readPoolingRecords(),
-      new Promise<MarketplaceRecord[]>((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 2500)),
+      new Promise<MarketplaceRecord[]>((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 1800)),
     ]);
     if (rev !== version) return;
     poolingProfiles.clear();
@@ -229,7 +230,7 @@ export async function refreshPoolingStore() {
     .finally(() => {
       refreshPromise = undefined;
     });
-  if (!lastRefresh) await refreshPromise;
+  await refreshPromise;
 }
 
 function savePoolingStore() {
@@ -612,7 +613,7 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
     }
   }
   lastRefresh = Date.now();
-  void savePoolingStore();
+  await savePoolingStore();
 
   return res.json({
     success: true,
@@ -640,7 +641,12 @@ export async function resolveUserPhone(
     return accountPhones.get(`id:${cleanUserId}`)!;
   }
   const memUser = getUserProfileForUser(cleanUserId, cleanEmail);
-  if (memUser?.phone && memUser.phone.trim()) {
+  if (
+    memUser?.phone &&
+    memUser.phone.trim() &&
+    ((cleanEmail && memUser.email?.trim().toLowerCase() === cleanEmail) ||
+      (cleanUserId && memUser.id === cleanUserId))
+  ) {
     return memUser.phone.trim();
   }
   if (cleanUserId || cleanEmail) {
@@ -777,9 +783,14 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
   let resolvedToLng = Number.isFinite(Number(toLng)) ? Number(toLng) : undefined;
 
   if (resolvedFromLat === undefined || resolvedFromLng === undefined || resolvedToLat === undefined || resolvedToLng === undefined) {
+    const geocodeRace = (place: string) =>
+      Promise.race([
+        resolvePlaceCoords(place),
+        new Promise<null>(resolve => setTimeout(() => resolve(null), 1000)),
+      ]);
     const [geoFrom, geoTo] = await Promise.all([
-      resolvedFromLat === undefined || resolvedFromLng === undefined ? resolvePlaceCoords(String(from)) : Promise.resolve(null),
-      resolvedToLat === undefined || resolvedToLng === undefined ? resolvePlaceCoords(String(to)) : Promise.resolve(null),
+      resolvedFromLat === undefined || resolvedFromLng === undefined ? geocodeRace(String(from)) : Promise.resolve(null),
+      resolvedToLat === undefined || resolvedToLng === undefined ? geocodeRace(String(to)) : Promise.resolve(null),
     ]);
     if (geoFrom) {
       resolvedFromLat = geoFrom.lat;
@@ -820,7 +831,7 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
 
   poolingRides.set(id, ride);
   lastRefresh = Date.now();
-  void savePoolingStore();
+  await savePoolingStore();
 
   return res.json({ success: true, ride });
 });
@@ -839,15 +850,13 @@ router.delete('/rides/:id', authenticateDealerUser, async (req: Request, res: Re
 
   poolingRides.delete(rideId);
   lastRefresh = Date.now();
-  void savePoolingStore();
+  await savePoolingStore();
   return res.json({ success: true, message: 'Ride deleted successfully.' });
 });
 
 // GET /api/pooling/rides/search
 router.get('/rides/search', async (req: Request, res: Response) => {
-  if (poolingRides.size === 0) {
-    await refreshPoolingStore();
-  }
+  await refreshPoolingStore();
   pruneExpiredUnbookedRides();
   const {
     from = '',
@@ -1255,7 +1264,7 @@ router.get('/chats/:rideId', authenticateDealerUser, async (req: Request, res: R
       );
       poolingChats.set(thread.id, thread);
       lastRefresh = Date.now();
-      void savePoolingStore();
+      await savePoolingStore();
     }
   } else {
     const bookingMatch = findConfirmedBookingForChat(rideId, userId, userEmail);
@@ -1279,7 +1288,7 @@ router.get('/chats/:rideId', authenticateDealerUser, async (req: Request, res: R
       );
       poolingChats.set(thread.id, thread);
       lastRefresh = Date.now();
-      void savePoolingStore();
+      await savePoolingStore();
     }
   }
 
@@ -1389,7 +1398,7 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
   thread.updatedAt = msg.createdAt;
   poolingChats.set(thread.id, thread);
   lastRefresh = Date.now();
-  void savePoolingStore();
+  await savePoolingStore();
 
   return res.json({ success: true, message: msg, thread });
 });

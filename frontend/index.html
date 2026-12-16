@@ -23,7 +23,7 @@
     <!-- Browser & PWA Theme Colors -->
     <meta name="msapplication-TileColor" content="#1E1E1E" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="After Brakes" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -202,9 +202,10 @@
             document.documentElement.style.backgroundColor = '#1E1E1E';
           }
 
-          // Switch status/theme color right as splash begins fading so top edge is dark cleanly
+            // Switch status/theme color right as splash begins fading so top edge is dark cleanly
           const themeTimer = setTimeout(() => {
-            theme.content = '#1E1E1E';
+            if (theme) theme.content = '#1E1E1E';
+            document.documentElement.style.backgroundColor = '#1E1E1E';
           }, 1620);
 
           // Release the page even if an animation is disabled by the browser.

@@ -129,6 +129,12 @@ function SessionSync() {
   const token = localStorage.getItem('token');
 
   useEffect(() => {
+    if (!document.documentElement.classList.contains('startup-active')) {
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) themeMeta.setAttribute('content', '#1E1E1E');
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+      document.body.style.backgroundColor = '#1E1E1E';
+    }
     const request = new AbortController();
     if (!token) {
       fetch(`${API_URL}/health`, { signal: request.signal }).catch(() => {});

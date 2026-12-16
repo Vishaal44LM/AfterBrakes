@@ -1,4 +1,4 @@
-import { Phone } from 'lucide-react';
+import { MessageSquare, Phone } from 'lucide-react';
 import { isPoolingRideExpired, type PoolingBooking } from '../../services/poolingService';
 import { formatCompactPlace, getGmapsLocationUrl } from '../../utils/maps';
 
@@ -76,9 +76,9 @@ export default function PoolingBookingCard({
 
   const cleanPhone = (phone || '').trim();
   const secondaryProjectedBtn =
-    'flex-1 h-9 rounded-[8px] bg-[#1C1C22] hover:bg-[#24242B] border border-white/10 border-b-[3px] border-b-[#0A0A0D] shadow-[0_3px_7px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-all';
+    'flex-1 h-10 rounded-[8px] bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 border-b-[3px] border-b-[#08080B] shadow-[0_4px_8px_rgba(0,0,0,0.55)] active:border-b active:translate-y-[1px] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-all';
   const primaryProjectedBtn =
-    'flex-1 h-9 rounded-[8px] bg-[#2B5CE0] hover:bg-[#2550C0] border border-[#4C78EA]/35 border-b-[3px] border-b-[#17399A] shadow-[0_3px_7px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-xs font-bold text-white flex items-center justify-center gap-1.5 transition-all';
+    'flex-1 h-10 rounded-[8px] bg-[#2B5CE0] hover:bg-[#2550C0] border border-[#4C78EA]/40 border-b-[3px] border-b-[#17399A] shadow-[0_4px_8px_rgba(0,0,0,0.55)] active:border-b active:translate-y-[1px] text-xs font-bold text-white flex items-center justify-center gap-1.5 transition-all';
 
   return (
     <div className="bg-[#121212] border border-gray-800/90 rounded-2xl p-4 space-y-3.5 shadow-sm">
@@ -146,7 +146,7 @@ export default function PoolingBookingCard({
       </div>
 
       {/* Footer Actions */}
-      <div className="flex items-center gap-2 pt-0.5">
+      <div className="flex items-center gap-2 pt-0.5 pb-1">
         {showPayButton && (
           <button
             type="button"
@@ -162,7 +162,7 @@ export default function PoolingBookingCard({
             className={secondaryProjectedBtn}
             aria-label={`Call ${personName}`}
           >
-            <Phone size={13} className="shrink-0 text-white" />
+            <Phone size={14} className="shrink-0 text-white" />
             <span>Call</span>
           </a>
         ) : (
@@ -170,9 +170,9 @@ export default function PoolingBookingCard({
             type="button"
             disabled
             title="Phone number not added in Account Details yet"
-            className="flex-1 h-9 rounded-[8px] bg-[#1A1A1E] border border-white/5 border-b-[3px] border-b-[#0A0A0D] shadow-[0_2px_5px_rgba(0,0,0,0.35)] text-xs font-semibold text-gray-500 opacity-60 cursor-not-allowed flex items-center justify-center gap-1.5"
+            className="flex-1 h-10 rounded-[8px] bg-[#1E1E24] border border-white/10 border-b-[3px] border-b-[#08080B] shadow-[0_3px_6px_rgba(0,0,0,0.45)] text-xs font-semibold text-gray-500 opacity-60 cursor-not-allowed flex items-center justify-center gap-1.5"
           >
-            <Phone size={13} className="shrink-0" />
+            <Phone size={14} className="shrink-0" />
             <span>Call</span>
           </button>
         )}
@@ -181,7 +181,8 @@ export default function PoolingBookingCard({
           onClick={onChat}
           className={showPayButton ? secondaryProjectedBtn : primaryProjectedBtn}
         >
-          Chat
+          <MessageSquare size={14} className="shrink-0 text-white" />
+          <span>Chat</span>
         </button>
       </div>
     </div>

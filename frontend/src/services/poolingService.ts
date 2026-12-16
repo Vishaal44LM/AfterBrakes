@@ -335,6 +335,7 @@ export const createPoolingRide = async (payload: {
     myRidesLoaded = true;
     localStorage.setItem('ab_my_pooling_rides', JSON.stringify(next));
   } catch {}
+  notifyPoolingUpdated('ride_created', ride);
   return ride;
 };
 
@@ -350,9 +351,67 @@ export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
       myRidesLoaded = true;
       localStorage.setItem('ab_my_pooling_rides', JSON.stringify(updated));
     } catch {}
+    notifyPoolingUpdated('ride_deleted', { id: rideId });
   }
   return data?.success === true;
 };
+
+function notifyPoolingUpdated(type: string, payload?: unknown) {
+  try {
+    sessionStorage.removeItem('explore_cached_pool_rides:key');
+    sessionStorage.removeItem('explore_cached_pool_rides:data');
+    sessionStorage.removeItem('explore_cached_pool_rides:ts');
+  } catch {}
+  window.dispatchEvent(new CustomEvent('ab_pooling_updated', { detail: { type, payload } }));
+}
+
+export function getSavedAccountPhone(): string {
+  try {
+    const sources = [
+      JSON.parse(localStorage.getItem('ab_user_profile') || '{}')?.phone,
+      JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}')?.phone,
+      JSON.parse(localStorage.getItem('user') || '{}')?.phone,
+      JSON.parse(localStorage.getItem('ab_dealer_profile') || '{}')?.phone,
+    ];
+    for (const raw of sources) {
+      const s = String(raw || '').trim();
+      const digits = s.replace(/\D/g, '');
+      if (digits.length >= 10) return s;
+    }
+  } catch {}
+  return '';
+}
+
+export async function syncSavedAccountPhone(phone: string, name?: string): Promise<void> {
+  const cleanPhone = String(phone || '').trim();
+  if (!cleanPhone) return;
+  try {
+    const rawProfile = localStorage.getItem('ab_user_profile');
+    const prevProfile = rawProfile ? JSON.parse(rawProfile) : {};
+    localStorage.setItem('ab_user_profile', JSON.stringify({
+      ...prevProfile,
+      phone: cleanPhone,
+      ...(name ? { name } : {}),
+    }));
+    const rawUser = localStorage.getItem('user');
+    if (rawUser) {
+      const prevUser = JSON.parse(rawUser);
+      localStorage.setItem('user', JSON.stringify({
+        ...prevUser,
+        phone: cleanPhone,
+        ...(name ? { name } : {}),
+      }));
+    }
+  } catch {}
+  const token = localStorage.getItem('token');
+  if (token) {
+    await axios.put(
+      `${API_URL}/auth/me`,
+      { ...(name ? { name } : {}), phone: cleanPhone },
+      { headers: getAuthHeaders(), timeout: 8000 }
+    ).catch(() => {});
+  }
+}
 
 export function readCachedAvailableRides(): PoolingRide[] {
   try {
@@ -411,17 +470,19 @@ export const bookPoolingRide = async (
     dropLocation?: string;
     dropLat?: number;
     dropLng?: number;
+    passengerPhone?: string;
   }
 ): Promise<{ booking: PoolingBooking; ride: PoolingRide }> => {
   let passengerName = 'Student';
-  let passengerPhone = '';
+  let passengerPhone = String(points?.passengerPhone || '').trim();
   try {
     const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
     const poolingProf = JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}');
     const user = JSON.parse(localStorage.getItem('user') || '{}');
-    const dealerProf = JSON.parse(localStorage.getItem('ab_dealer_profile') || '{}');
     passengerName = profile.name || poolingProf.name || user.name || user.email?.split('@')[0] || 'Student';
-    passengerPhone = profile.phone || poolingProf.phone || user.phone || dealerProf.phone || '';
+    if (!passengerPhone) {
+      passengerPhone = getSavedAccountPhone();
+    }
   } catch {}
 
   const { data } = await axios.post(
@@ -443,10 +504,14 @@ export const bookPoolingRide = async (
     throw new Error(data?.message || 'Could not book seat');
   }
   const booking = data.booking as PoolingBooking;
+  if (passengerPhone) {
+    void syncSavedAccountPhone(passengerPhone);
+  }
   try {
     const existing = readCachedCustomerPoolingBookings().filter(b => b.id !== booking.id);
     localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify([booking, ...existing]));
   } catch {}
+  notifyPoolingUpdated('booking_created', booking);
   return { booking, ride: data.ride };
 };
 

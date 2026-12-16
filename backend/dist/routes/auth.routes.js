@@ -196,7 +196,7 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
                 name = dbUser.name;
         }
         catch (_c) { }
-        const memUser = (0, auth_controller_1.getUserProfileForUser)(decoded.id, email);
+        const memUser = (0, auth_controller_1.getUserProfileForUser)(decoded.id, cleanEmail);
         if (!name && (memUser === null || memUser === void 0 ? void 0 : memUser.name) && memUser.name !== 'User') {
             name = memUser.name;
         }

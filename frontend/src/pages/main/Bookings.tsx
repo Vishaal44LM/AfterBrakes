@@ -113,19 +113,28 @@ export default function Bookings() {
 
   useEffect(() => {
     active.current = true;
-    void refreshBookings();
-    const refreshOnFocus = () => { if (document.visibilityState === 'visible') void refreshBookings(); };
+    void refreshBookings(true);
+    const refreshOnFocus = () => {
+      if (document.visibilityState === 'visible') void refreshBookings(true);
+    };
+    const refreshNow = () => {
+      void refreshBookings(true);
+    };
     const update = () => {
       setBookings(readCachedBookings());
       setLoadingBookings(!knownCustomerBookings());
     };
     const unsubscribe = subscribeToBookings(update);
     document.addEventListener('visibilitychange', refreshOnFocus);
+    window.addEventListener('focus', refreshNow);
+    window.addEventListener('ab_pooling_updated', refreshNow);
     window.addEventListener('ab_dealer_rated', update);
     return () => {
       active.current = false;
       unsubscribe();
       document.removeEventListener('visibilitychange', refreshOnFocus);
+      window.removeEventListener('focus', refreshNow);
+      window.removeEventListener('ab_pooling_updated', refreshNow);
       window.removeEventListener('ab_dealer_rated', update);
     };
   }, []);

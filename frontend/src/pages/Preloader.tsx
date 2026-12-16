@@ -31,6 +31,11 @@ export default function Preloader({ isExiting = false }: PreloaderProps) {
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (metaThemeColor) {
+        metaThemeColor.setAttribute('content', '#1E1E1E');
+      }
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+      document.body.style.backgroundColor = '#1E1E1E';
       document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
     };

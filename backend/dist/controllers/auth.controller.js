@@ -108,14 +108,20 @@ const getVerifiedEmailForUser = (userId) => {
 };
 exports.getVerifiedEmailForUser = getVerifiedEmailForUser;
 const getUserProfileForUser = (userId, email) => {
-    if (email && exports.memoryUsers.has(email)) {
-        return exports.memoryUsers.get(email);
+    var _a, _b;
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanId = (userId || '').trim();
+    if (cleanEmail) {
+        for (const u of exports.memoryUsers.values()) {
+            if (((_a = u.email) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase()) === cleanEmail)
+                return u;
+        }
     }
-    if (userId && exports.memoryUsers.has(userId)) {
-        return exports.memoryUsers.get(userId);
-    }
-    if (exports.memoryUsers.has('fallback_user_id')) {
-        return exports.memoryUsers.get('fallback_user_id');
+    if (cleanId && exports.memoryUsers.has(cleanId)) {
+        const matched = exports.memoryUsers.get(cleanId);
+        if (!cleanEmail || ((_b = matched.email) === null || _b === void 0 ? void 0 : _b.trim().toLowerCase()) === cleanEmail) {
+            return matched;
+        }
     }
     return null;
 };

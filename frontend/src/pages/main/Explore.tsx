@@ -15,11 +15,15 @@ import { searchDealers } from '../../services/exploreService';
 import {
   bookPoolingRide,
   getExploreMode,
+  getSavedAccountPhone,
   isPoolingRideExpired,
   searchPoolingRides,
   setExploreMode,
+  syncSavedAccountPhone,
   type PoolingRide,
 } from '../../services/poolingService';
+import PhoneInput from '../../components/common/PhoneInput';
+import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 import PullToRefresh from '../../components/common/PullToRefresh';
@@ -337,6 +341,8 @@ export default function Explore() {
   const [passengerDrop, setPassengerDrop] = useState<MapPinPoint | null>(null);
   const [passengerPinTarget, setPassengerPinTarget] = useState<'pickup' | 'drop'>('pickup');
   const [seatCount, setSeatCount] = useState(1);
+  const [bookingSeatPhone, setBookingSeatPhone] = useState(() => getSavedAccountPhone());
+  const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
   const [bookingSeatLoading, setBookingSeatLoading] = useState(false);
   const [bookingSeatError, setBookingSeatError] = useState('');
 
@@ -345,6 +351,25 @@ export default function Explore() {
     setBookingRide(ride);
     setSeatCount(1);
     setBookingSeatError('');
+    const cachedPhone = getSavedAccountPhone();
+    setBookingSeatPhone(cachedPhone);
+    setNeedsBookingPhone(!cachedPhone);
+    if (!cachedPhone && localStorage.getItem('token')) {
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      fetch(`${apiBase}/auth/me`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+      })
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          const remotePhone = normalizeIndianPhoneNumber(data?.phone || '');
+          if (remotePhone) {
+            setBookingSeatPhone(remotePhone);
+            setNeedsBookingPhone(false);
+            void syncSavedAccountPhone(remotePhone, data?.name);
+          }
+        })
+        .catch(() => {});
+    }
     setPassengerPickup(null);
     setPassengerDrop(null);
     setPassengerPinTarget('pickup');
@@ -465,7 +490,28 @@ export default function Explore() {
         void loadResults(location, startDate, endDate, { ...filters, vehicleType, startTime, endTime }, undefined, hasCached);
       }
     }
+
+    const triggerPoolingRefresh = () => {
+      recentPoolFetchedAt = 0;
+      if (getExploreMode() === 'pooling' && poolFrom && poolTo && poolDate && hasSearchedPooling) {
+        void loadPoolingResults(poolFrom, poolTo, poolDate, poolFromCoords, poolToCoords, recentPoolRides !== undefined);
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') triggerPoolingRefresh();
+    };
+    const handlePoolingUpdated = () => {
+      recentPoolRides = undefined;
+      triggerPoolingRefresh();
+    };
+    window.addEventListener('focus', triggerPoolingRefresh);
+    window.addEventListener('ab_pooling_updated', handlePoolingUpdated);
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
+      window.removeEventListener('focus', triggerPoolingRefresh);
+      window.removeEventListener('ab_pooling_updated', handlePoolingUpdated);
+      document.removeEventListener('visibilitychange', handleVisibility);
       requestSeqRef.current++;
       const pending = searchRequest.current;
       searchRequest.current = null;
@@ -568,6 +614,15 @@ export default function Explore() {
 
   const handleConfirmPoolingSeatBook = async () => {
     if (!bookingRide || bookingSeatLoading) return;
+    let resolvedPhone = getSavedAccountPhone();
+    if (!resolvedPhone) {
+      const normalized = normalizeIndianPhoneNumber(bookingSeatPhone);
+      if (!normalized) {
+        setBookingSeatError('Enter a valid 10-digit Indian mobile number.');
+        return;
+      }
+      resolvedPhone = normalized;
+    }
     setBookingSeatLoading(true);
     setBookingSeatError('');
     try {
@@ -577,6 +632,7 @@ export default function Explore() {
         bookingRide.id,
         seatCount,
         {
+          passengerPhone: resolvedPhone,
           ...(resolvedPickup
             ? {
                 pickupLocation: resolvedPickup.address || compactPlaceLabel(bookingRide.from),
@@ -593,6 +649,7 @@ export default function Explore() {
             : { dropLocation: compactPlaceLabel(bookingRide.to) }),
         }
       );
+      setNeedsBookingPhone(false);
       setPoolRides(prev => {
         const next = prev.map(r => (r.id === updatedRide.id ? updatedRide : r)).filter(r => r.availableSeats > 0);
         recentPoolRides = next;
@@ -1218,6 +1275,21 @@ export default function Explore() {
                 </button>
               </div>
             </div>
+
+            {needsBookingPhone && (
+              <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-white block">
+                    Phone Number <span className="text-red-400">*</span>
+                  </label>
+                  <span className="text-[10px] text-gray-400">One-time setup for rider calls</span>
+                </div>
+                <PhoneInput
+                  value={bookingSeatPhone}
+                  onChange={setBookingSeatPhone}
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between px-1 text-sm">
               <span className="text-gray-400 font-medium">Total Fare</span>

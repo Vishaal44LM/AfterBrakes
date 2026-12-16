@@ -103,14 +103,18 @@ export const getVerifiedEmailForUser = (userId?: string): string | null => {
 };
 
 export const getUserProfileForUser = (userId?: string, email?: string): { id: string; email: string; name?: string; phone?: string } | null => {
-  if (email && memoryUsers.has(email)) {
-    return memoryUsers.get(email)!;
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanId = (userId || '').trim();
+  if (cleanEmail) {
+    for (const u of memoryUsers.values()) {
+      if (u.email?.trim().toLowerCase() === cleanEmail) return u;
+    }
   }
-  if (userId && memoryUsers.has(userId)) {
-    return memoryUsers.get(userId)!;
-  }
-  if (memoryUsers.has('fallback_user_id')) {
-    return memoryUsers.get('fallback_user_id')!;
+  if (cleanId && memoryUsers.has(cleanId)) {
+    const matched = memoryUsers.get(cleanId)!;
+    if (!cleanEmail || matched.email?.trim().toLowerCase() === cleanEmail) {
+      return matched;
+    }
   }
   return null;
 };

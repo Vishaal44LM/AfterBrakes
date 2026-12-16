@@ -166,7 +166,7 @@ router.get('/me', async (req, res) => {
       if (dbUser?.name) name = dbUser.name;
     } catch {}
 
-    const memUser = getUserProfileForUser(decoded.id, email);
+    const memUser = getUserProfileForUser(decoded.id, cleanEmail);
     if (!name && memUser?.name && memUser.name !== 'User') {
       name = memUser.name;
     }

@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { MessageSquare, Phone } from 'lucide-react';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
+import PhoneInput from '../../components/common/PhoneInput';
 import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import { findAreas } from '../../services/areaSearch';
 import {
   bookPoolingRide,
   getPoolingRideById,
+  getSavedAccountPhone,
   readCachedCustomerPoolingBookings,
   setExploreMode,
+  syncSavedAccountPhone,
   type PoolingRide,
 } from '../../services/poolingService';
+import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { SeoHead } from '../../utils/seo';
 
@@ -35,6 +40,8 @@ export default function SharedPoolingRide() {
 
   const [seatCount, setSeatCount] = useState(1);
   const [showBookModal, setShowBookModal] = useState(false);
+  const [bookingSeatPhone, setBookingSeatPhone] = useState(() => getSavedAccountPhone());
+  const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
   const [bookingLoading, setBookingLoading] = useState(false);
   const [bookingError, setBookingError] = useState('');
   const [routeFromPin, setRouteFromPin] = useState<MapPinPoint | null>(null);
@@ -131,12 +138,22 @@ export default function SharedPoolingRide() {
 
   const handleConfirmBook = async () => {
     if (!ride || bookingLoading) return;
+    let resolvedPhone = getSavedAccountPhone();
+    if (!resolvedPhone) {
+      const normalized = normalizeIndianPhoneNumber(bookingSeatPhone);
+      if (!normalized) {
+        setBookingError('Enter a valid 10-digit Indian mobile number.');
+        return;
+      }
+      resolvedPhone = normalized;
+    }
     setBookingLoading(true);
     setBookingError('');
     try {
       const resolvedPickup = passengerPickup || routeFromPin;
       const resolvedDrop = passengerDrop || routeToPin;
       const { ride: updated } = await bookPoolingRide(ride.id, seatCount, {
+        passengerPhone: resolvedPhone,
         ...(resolvedPickup
           ? {
               pickupLocation: resolvedPickup.address || ride.from,
@@ -152,6 +169,7 @@ export default function SharedPoolingRide() {
             }
           : { dropLocation: ride.to }),
       });
+      setNeedsBookingPhone(false);
       setRide(updated);
       setShowBookModal(false);
       navigate('/bookings');
@@ -269,27 +287,48 @@ export default function SharedPoolingRide() {
               );
               return hasBookedRide ? (
                 <div className="space-y-2.5 pt-1">
-                  <div className="flex gap-2.5">
+                  <div className="flex gap-2.5 pb-0.5">
                     {ride.hostPhone && (
                       <a
                         href={`tel:${ride.hostPhone.replace(/\s+/g, '')}`}
-                        className="flex-1 py-3 rounded-[8px] bg-[#1C1C22] hover:bg-[#24242B] border border-white/10 border-b-[3px] border-b-[#0A0A0D] shadow-[0_3px_7px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-white text-sm font-bold text-center transition-all"
+                        className="flex-1 py-3 rounded-[8px] bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 border-b-[3px] border-b-[#08080B] shadow-[0_4px_8px_rgba(0,0,0,0.55)] active:border-b active:translate-y-[1px] text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-all"
                       >
-                        Call Host
+                        <Phone size={14} className="shrink-0 text-white" />
+                        <span>Call Host</span>
                       </a>
                     )}
                     <button
                       type="button"
                       onClick={handleChat}
-                      className="flex-1 py-3 rounded-[8px] bg-[#1C1C22] hover:bg-[#24242B] border border-white/10 border-b-[3px] border-b-[#0A0A0D] shadow-[0_3px_7px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-white text-sm font-bold transition-all"
+                      className="flex-1 py-3 rounded-[8px] bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 border-b-[3px] border-b-[#08080B] shadow-[0_4px_8px_rgba(0,0,0,0.55)] active:border-b active:translate-y-[1px] text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-all"
                     >
-                      Chat Host
+                      <MessageSquare size={14} className="shrink-0 text-white" />
+                      <span>Chat Host</span>
                     </button>
                   </div>
                   <button
                     type="button"
                     disabled={ride.availableSeats <= 0}
                     onClick={() => requireAuthOrRun(() => {
+                      const saved = getSavedAccountPhone();
+                      setBookingSeatPhone(saved);
+                      setNeedsBookingPhone(!saved);
+                      if (!saved && localStorage.getItem('token')) {
+                        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+                        fetch(`${apiBase}/auth/me`, {
+                          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+                        })
+                          .then(r => (r.ok ? r.json() : null))
+                          .then(d => {
+                            const remotePhone = normalizeIndianPhoneNumber(d?.phone || '');
+                            if (remotePhone) {
+                              setBookingSeatPhone(remotePhone);
+                              setNeedsBookingPhone(false);
+                              void syncSavedAccountPhone(remotePhone, d?.name);
+                            }
+                          })
+                          .catch(() => {});
+                      }
                       setSeatCount(1);
                       setBookingError('');
                       setShowBookModal(true);
@@ -305,6 +344,25 @@ export default function SharedPoolingRide() {
                     type="button"
                     disabled={ride.availableSeats <= 0}
                     onClick={() => requireAuthOrRun(() => {
+                      const saved = getSavedAccountPhone();
+                      setBookingSeatPhone(saved);
+                      setNeedsBookingPhone(!saved);
+                      if (!saved && localStorage.getItem('token')) {
+                        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+                        fetch(`${apiBase}/auth/me`, {
+                          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+                        })
+                          .then(r => (r.ok ? r.json() : null))
+                          .then(d => {
+                            const remotePhone = normalizeIndianPhoneNumber(d?.phone || '');
+                            if (remotePhone) {
+                              setBookingSeatPhone(remotePhone);
+                              setNeedsBookingPhone(false);
+                              void syncSavedAccountPhone(remotePhone, d?.name);
+                            }
+                          })
+                          .catch(() => {});
+                      }
                       setSeatCount(1);
                       setBookingError('');
                       setShowBookModal(true);
@@ -432,6 +490,21 @@ export default function SharedPoolingRide() {
                 </button>
               </div>
             </div>
+
+            {needsBookingPhone && (
+              <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-white block">
+                    Phone Number <span className="text-red-400">*</span>
+                  </label>
+                  <span className="text-[10px] text-gray-400">One-time setup for rider calls</span>
+                </div>
+                <PhoneInput
+                  value={bookingSeatPhone}
+                  onChange={setBookingSeatPhone}
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between px-1 text-sm">
               <span className="text-gray-400 font-medium">Total Fare</span>

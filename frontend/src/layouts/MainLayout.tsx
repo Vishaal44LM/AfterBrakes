@@ -98,8 +98,19 @@ export default function MainLayout() {
         void getPoolingProfile().catch(() => {});
       }
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') warmTabs();
+    };
     const warmup = setTimeout(warmTabs, 40);
-    return () => clearTimeout(warmup);
+    window.addEventListener('focus', warmTabs);
+    window.addEventListener('ab_pooling_updated', warmTabs);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearTimeout(warmup);
+      window.removeEventListener('focus', warmTabs);
+      window.removeEventListener('ab_pooling_updated', warmTabs);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   const isPoolingNav = exploreMode === 'pooling' || location.pathname === '/chat';
