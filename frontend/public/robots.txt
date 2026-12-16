@@ -1,7 +1,6 @@
 User-agent: *
 Allow: /
 Allow: /auth
-Allow: /explore
 Allow: /car-bike-rentals
 Allow: /student-pooling
 Allow: /legal
@@ -12,6 +11,7 @@ Allow: /pooling/ride/
 
 Disallow: /admin
 Disallow: /api/
+Disallow: /explore
 Disallow: /payment
 Disallow: /bookings
 Disallow: /wishlists

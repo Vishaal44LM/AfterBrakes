@@ -16,6 +16,7 @@
     </script>
     <!-- Favicons & Mobile Icons -->
     <link rel="icon" type="image/x-icon" href="/after-brakes-tab.ico" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/android-chrome-192x192.png?v=9" />
     <link rel="icon" type="image/svg+xml" sizes="any" href="/after-brakes-tab.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=9" />
     <link rel="manifest" href="/site.webmanifest?v=8" />
@@ -43,18 +44,28 @@
     <script id="ab-jsonld" type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "After Brakes",
-        "url": "https://afterbrakes.in/",
-        "applicationCategory": "TravelApplication",
-        "operatingSystem": "Web, iOS, Android",
-        "description": "Self-drive car and bike rental marketplace with doorstep delivery and campus student fuel-split pooling across India.",
-        "publisher": {
-          "@type": "Organization",
-          "name": "After Brakes",
-          "url": "https://afterbrakes.in/",
-          "logo": "https://afterbrakes.in/android-chrome-512x512.png"
-        }
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "After Brakes",
+            "alternateName": ["AfterBrakes", "afterbrakes.in"],
+            "url": "https://afterbrakes.in/"
+          },
+          {
+            "@type": "WebApplication",
+            "name": "After Brakes",
+            "url": "https://afterbrakes.in/",
+            "applicationCategory": "TravelApplication",
+            "operatingSystem": "Web, iOS, Android",
+            "description": "Student commute fuel-split pooling and self-drive car & bike rentals with zero platform fee across India.",
+            "publisher": {
+              "@type": "Organization",
+              "name": "After Brakes",
+              "url": "https://afterbrakes.in/",
+              "logo": "https://afterbrakes.in/android-chrome-512x512.png"
+            }
+          }
+        ]
       }
     </script>
     <link rel="preload" href="/Tillana-Regular.woff2" as="font" type="font/woff2" crossorigin />
@@ -159,6 +170,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:720px;margin:40px auto;padding:0 20px;color:#fff;font-family:sans-serif">
+        <h1>After Brakes — Student Pool and Car &amp; Bike Rentals</h1>
+        <p>Split campus commute fuel costs with verified student pooling or rent verified self-drive cars and bikes with 0% platform fee across India.</p>
+        <p><a href="/student-pooling" style="color:#60a5fa">Student Pooling</a> | <a href="/car-bike-rentals" style="color:#60a5fa">Self-Drive Rentals</a> | <a href="/auth" style="color:#60a5fa">Sign In</a></p>
+      </main>
+    </noscript>
     <template id="initial-splash-template">
       <div id="initial-splash" role="status" aria-label="Loading After Brakes">
         <div id="startup-logo">

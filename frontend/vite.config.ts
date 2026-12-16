@@ -33,13 +33,29 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
       'Match with verified student pooling commutes or discover KYC-verified partner dealerships offering doorstep self-drive car and two-wheeler rentals.',
     jsonLd: {
       '@context': 'https://schema.org',
-      '@type': 'WebApplication',
-      name: 'After Brakes',
-      url: `${ORIGIN}/`,
-      applicationCategory: 'TravelApplication',
-      operatingSystem: 'Web, iOS, Android',
-      description:
-        'Campus student fuel-split pooling and self-drive car and bike rental marketplace with doorstep delivery across India.',
+      '@graph': [
+        {
+          '@type': 'WebSite',
+          name: 'After Brakes',
+          alternateName: ['AfterBrakes', 'afterbrakes.in'],
+          url: `${ORIGIN}/`,
+        },
+        {
+          '@type': 'WebApplication',
+          name: 'After Brakes',
+          url: `${ORIGIN}/`,
+          applicationCategory: 'TravelApplication',
+          operatingSystem: 'Web, iOS, Android',
+          description:
+            'Student commute fuel-split pooling and self-drive car & bike rentals with zero platform fee across India.',
+          publisher: {
+            '@type': 'Organization',
+            name: 'After Brakes',
+            url: `${ORIGIN}/`,
+            logo: `${ORIGIN}/android-chrome-512x512.png`,
+          },
+        },
+      ],
     },
   },
   {
@@ -49,7 +65,7 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
     description:
       'Search verified campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
     ogType: 'website',
-    robots: 'index, follow',
+    robots: 'noindex, nofollow',
     h1: 'Explore Verified Student Pool Rides and Car & Bike Rentals',
     h2: 'Match with student pool commutes or compare vehicles by city and dates',
     summary:
@@ -69,10 +85,20 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
       'Book inspected sedans, hatchbacks, SUVs, motorcycles, and scooters directly from verified neighbourhood rental hubs.',
     jsonLd: {
       '@context': 'https://schema.org',
-      '@type': 'AutoRental',
-      name: 'After Brakes Rentals',
-      url: `${ORIGIN}/car-bike-rentals`,
-      areaServed: 'India',
+      '@graph': [
+        {
+          '@type': 'WebSite',
+          name: 'After Brakes',
+          alternateName: ['AfterBrakes', 'afterbrakes.in'],
+          url: `${ORIGIN}/`,
+        },
+        {
+          '@type': 'AutoRental',
+          name: 'After Brakes Rentals',
+          url: `${ORIGIN}/car-bike-rentals`,
+          areaServed: 'India',
+        },
+      ],
     },
   },
   {
@@ -83,10 +109,30 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
       'Share campus commute fuel costs transparently using verified student car, bike, and scooty pooling on After Brakes.',
     ogType: 'website',
     robots: 'index, follow',
-    h1: 'Verified College Student Pooling',
+    h1: 'Student Commute Pooling on After Brakes',
     h2: 'Non-profit fuel-cost splitting based on route distance and mileage',
     summary:
       'Verified college commuters share empty seats on daily university routes with transparent fuel-cost sharing and direct UPI settlement.',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'WebSite',
+          name: 'After Brakes',
+          alternateName: ['AfterBrakes', 'afterbrakes.in'],
+          url: `${ORIGIN}/`,
+        },
+        {
+          '@type': 'WebApplication',
+          name: 'After Brakes',
+          url: `${ORIGIN}/student-pooling`,
+          applicationCategory: 'TravelApplication',
+          operatingSystem: 'Web, iOS, Android',
+          description:
+            'Verified campus student commute pooling across cars, bikes, and scooties with distance and mileage fuel splitting.',
+        },
+      ],
+    },
   },
   {
     outFile: 'auth/index.html',
@@ -173,7 +219,7 @@ function renderRouteHtml(template: string, route: StaticSeoRoute): string {
     `<h1>${escapeHtml(route.h1)}</h1>` +
     `<h2>${escapeHtml(route.h2)}</h2>` +
     `<p>${escapeHtml(route.summary)}</p>` +
-    `<nav aria-label="Primary links"><a href="/explore">Explore Pools &amp; Rentals</a> | <a href="/student-pooling">Student Pooling</a> | <a href="/car-bike-rentals">Car &amp; Bike Rentals</a> | <a href="/legal">Privacy &amp; Terms</a></nav>` +
+    `<nav aria-label="Primary links"><a href="/student-pooling">Student Pooling</a> | <a href="/car-bike-rentals">Car &amp; Bike Rentals</a> | <a href="/auth">Sign In</a> | <a href="/legal">Privacy &amp; Terms</a></nav>` +
     `</main>`;
 
   return template
@@ -241,8 +287,8 @@ function seoPrerenderPlugin(): Plugin {
               `  <url>\n` +
               `    <loc>${ORIGIN}${r.canonicalPath}</loc>\n` +
               `    <lastmod>${today}</lastmod>\n` +
-              `    <changefreq>${r.canonicalPath === '/' || r.canonicalPath === '/explore' ? 'daily' : 'weekly'}</changefreq>\n` +
-              `    <priority>${r.canonicalPath === '/' ? '1.0' : r.canonicalPath.includes('legal') ? '0.5' : '0.8'}</priority>\n` +
+              `    <changefreq>${r.canonicalPath === '/' || r.canonicalPath === '/student-pooling' || r.canonicalPath === '/car-bike-rentals' ? 'daily' : 'weekly'}</changefreq>\n` +
+              `    <priority>${r.canonicalPath === '/' ? '1.0' : r.canonicalPath.includes('legal') ? '0.5' : '0.9'}</priority>\n` +
               `  </url>`
           )
           .join('\n') +

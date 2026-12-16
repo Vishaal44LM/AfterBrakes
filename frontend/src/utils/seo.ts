@@ -17,25 +17,35 @@ const DEFAULT_OG_IMAGE = `${DEFAULT_SITE_ORIGIN}/android-chrome-512x512.png`;
 function baseWebAppSchema(origin: string): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
-    '@type': 'WebApplication',
-    name: 'After Brakes',
-    url: origin,
-    applicationCategory: 'TravelApplication',
-    operatingSystem: 'Web, iOS, Android',
-    description:
-      'Self-drive car and bike rental marketplace with doorstep delivery and campus student fuel-split pooling across India.',
-    offers: {
-      '@type': 'AggregateOffer',
-      priceCurrency: 'INR',
-      availability: 'https://schema.org/InStock',
-    },
-    publisher: {
-      '@type': 'Organization',
-      name: 'After Brakes',
-      url: origin,
-      logo: `${origin}/android-chrome-512x512.png`,
-      email: 'afterbrakes@gmail.com',
-    },
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        name: 'After Brakes',
+        alternateName: ['AfterBrakes', 'afterbrakes.in'],
+        url: `${origin}/`,
+      },
+      {
+        '@type': 'WebApplication',
+        name: 'After Brakes',
+        url: `${origin}/`,
+        applicationCategory: 'TravelApplication',
+        operatingSystem: 'Web, iOS, Android',
+        description:
+          'Student commute fuel-split pooling and self-drive car & bike rentals with zero platform fee across India.',
+        offers: {
+          '@type': 'AggregateOffer',
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+        },
+        publisher: {
+          '@type': 'Organization',
+          name: 'After Brakes',
+          url: `${origin}/`,
+          logo: `${origin}/android-chrome-512x512.png`,
+          email: 'afterbrakes@gmail.com',
+        },
+      },
+    ],
   };
 }
 
@@ -61,7 +71,7 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
         'Search verified campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
       canonicalPath: '/explore',
       ogType: 'website',
-      robots: 'index, follow',
+      robots: 'noindex, nofollow',
       jsonLd: baseWebAppSchema(DEFAULT_SITE_ORIGIN),
     };
   }
@@ -76,10 +86,20 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
       robots: 'index, follow',
       jsonLd: {
         '@context': 'https://schema.org',
-        '@type': 'AutoRental',
-        name: 'After Brakes Rentals',
-        url: `${DEFAULT_SITE_ORIGIN}/car-bike-rentals`,
-        areaServed: 'India',
+        '@graph': [
+          {
+            '@type': 'WebSite',
+            name: 'After Brakes',
+            alternateName: ['AfterBrakes', 'afterbrakes.in'],
+            url: `${DEFAULT_SITE_ORIGIN}/`,
+          },
+          {
+            '@type': 'AutoRental',
+            name: 'After Brakes Rentals',
+            url: `${DEFAULT_SITE_ORIGIN}/car-bike-rentals`,
+            areaServed: 'India',
+          },
+        ],
       },
     };
   }

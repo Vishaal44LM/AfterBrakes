@@ -119,7 +119,6 @@ app.get('/robots.txt', (req, res) => {
         'User-agent: *',
         'Allow: /',
         'Allow: /auth',
-        'Allow: /explore',
         'Allow: /car-bike-rentals',
         'Allow: /student-pooling',
         'Allow: /legal',
@@ -129,6 +128,7 @@ app.get('/robots.txt', (req, res) => {
         'Allow: /pooling/ride/',
         'Disallow: /admin',
         'Disallow: /api/',
+        'Disallow: /explore',
         'Disallow: /payment',
         'Disallow: /bookings',
         'Disallow: /wishlists',
@@ -149,9 +149,8 @@ app.get('/sitemap.xml', (req, res) => {
     const escapeXml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const entries = [
         { loc: `${siteOrigin}/`, lastmod: today, changefreq: 'daily', priority: '1.0' },
-        { loc: `${siteOrigin}/explore`, lastmod: today, changefreq: 'daily', priority: '0.9' },
-        { loc: `${siteOrigin}/car-bike-rentals`, lastmod: today, changefreq: 'daily', priority: '0.9' },
         { loc: `${siteOrigin}/student-pooling`, lastmod: today, changefreq: 'daily', priority: '0.9' },
+        { loc: `${siteOrigin}/car-bike-rentals`, lastmod: today, changefreq: 'daily', priority: '0.9' },
         { loc: `${siteOrigin}/auth`, lastmod: today, changefreq: 'weekly', priority: '0.7' },
         { loc: `${siteOrigin}/legal`, lastmod: today, changefreq: 'monthly', priority: '0.5' },
         { loc: `${siteOrigin}/dealer/legal`, lastmod: today, changefreq: 'monthly', priority: '0.5' },
