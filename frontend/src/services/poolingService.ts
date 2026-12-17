@@ -386,8 +386,47 @@ export function notifyPoolingUpdated(type: string, payload?: unknown) {
   window.dispatchEvent(new CustomEvent('ab_pooling_updated', { detail: { type, payload } }));
 }
 
+const BLOCKED_PERSONAL_EMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'yahoo.co.in',
+  'yahoo.in',
+  'yahoo.co.uk',
+  'ymail.com',
+  'rocketmail.com',
+  'outlook.com',
+  'outlook.in',
+  'hotmail.com',
+  'hotmail.in',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'aol.com',
+  'protonmail.com',
+  'proton.me',
+  'pm.me',
+  'rediffmail.com',
+  'zoho.com',
+  'zohomail.com',
+  'zohomail.in',
+  'gmx.com',
+  'yandex.com',
+  'mail.com',
+  'inbox.com',
+  'tutanota.com',
+  'tuta.com',
+  'fastmail.com',
+]);
+
 export function isValidUniversityEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+  const email = String(value || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
+  const domain = email.split('@')[1] || '';
+  if (!domain || BLOCKED_PERSONAL_EMAIL_DOMAINS.has(domain)) return false;
+  return true;
 }
 
 function syncAccountFieldsLocally(fields: { phone?: string; universityEmail?: string; name?: string }) {

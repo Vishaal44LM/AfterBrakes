@@ -136,8 +136,47 @@ const accountUniversityEmails = new Map<string, string>();
 
 const DATA_FILE = path.join(__dirname, '../../pooling_store.json');
 
+const BLOCKED_PERSONAL_EMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'yahoo.co.in',
+  'yahoo.in',
+  'yahoo.co.uk',
+  'ymail.com',
+  'rocketmail.com',
+  'outlook.com',
+  'outlook.in',
+  'hotmail.com',
+  'hotmail.in',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'aol.com',
+  'protonmail.com',
+  'proton.me',
+  'pm.me',
+  'rediffmail.com',
+  'zoho.com',
+  'zohomail.com',
+  'zohomail.in',
+  'gmx.com',
+  'yandex.com',
+  'mail.com',
+  'inbox.com',
+  'tutanota.com',
+  'tuta.com',
+  'fastmail.com',
+]);
+
 function isValidEmailFormat(val: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(val || '').trim());
+  const email = String(val || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
+  const domain = email.split('@')[1] || '';
+  if (!domain || BLOCKED_PERSONAL_EMAIL_DOMAINS.has(domain)) return false;
+  return true;
 }
 
 function loadLocalStore() {
@@ -627,7 +666,13 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
   const resolvedUniEmail = String(universityEmail || existing?.universityEmail || resolveUserUniversityEmail(userId, userEmail) || '')
     .trim()
     .toLowerCase();
-  if (!phone || !isValidEmailFormat(resolvedUniEmail) || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !dlBackUrl || !String(upiId || '').trim()) {
+  if (!isValidEmailFormat(resolvedUniEmail)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Enter university mail id.',
+    });
+  }
+  if (!phone || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !dlBackUrl || !String(upiId || '').trim()) {
     return res.status(400).json({
       success: false,
       message: 'Phone number, valid University Email, College Name, College ID (front & back), Driving Licence (front & back), and UPI ID are required.',
@@ -1266,6 +1311,9 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
   const bodyPassengerPhone = String(req.body?.passengerPhone || '').trim();
   const passengerPhone = bodyPassengerPhone || (await resolveUserPhone(userId, userEmail, ''));
   const bodyUniEmail = String(req.body?.passengerUniversityEmail || '').trim().toLowerCase();
+  if (bodyUniEmail && !isValidEmailFormat(bodyUniEmail)) {
+    return res.status(400).json({ success: false, message: 'Enter university mail id.' });
+  }
   const passengerUniversityEmail =
     (isValidEmailFormat(bodyUniEmail) ? bodyUniEmail : '') ||
     resolveUserUniversityEmail(userId, userEmail, '');

@@ -494,8 +494,8 @@ export default function PoolingOnboarding() {
       setInvalidFields(missing);
       if (missing.has('phone') && phone.trim()) {
         setErrorMessage('Enter a valid 10-digit Indian mobile number.');
-      } else if (missing.has('universityEmail') && universityEmail.trim()) {
-        setErrorMessage('Enter a valid university email address.');
+      } else if (missing.has('universityEmail')) {
+        setErrorMessage('Enter university mail id.');
       } else if (missing.has('upiId') && upiId.trim()) {
         setErrorMessage('Enter a valid UPI ID (e.g. name@okaxis).');
       } else {
@@ -805,11 +805,14 @@ export default function PoolingOnboarding() {
                   }}
                   placeholder="e.g. name@srmist.edu.in"
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
-                    invalidFields.has('universityEmail')
+                    invalidFields.has('universityEmail') || (universityEmail.includes('@') && /\.[a-z]{2,}$/i.test(universityEmail.trim()) && !isValidUniversityEmail(universityEmail))
                       ? 'border border-red-500/80 ring-1 ring-red-500/30'
                       : 'border border-gray-700/80 focus:border-[#2B5CE0]'
                   }`}
                 />
+                {universityEmail.includes('@') && /\.[a-z]{2,}$/i.test(universityEmail.trim()) && !isValidUniversityEmail(universityEmail) && (
+                  <p className="text-[11px] text-red-400 mt-1">Enter university mail id.</p>
+                )}
               </div>
 
               <div className="relative">

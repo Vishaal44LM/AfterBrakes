@@ -459,7 +459,7 @@ export default function AdminPortal() {
       disabled={Boolean(previewDoc || selectedInvoice || terminateTarget)}
     >
     <div
-      className="min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md mx-auto w-full relative animate-in fade-in duration-150 font-sans px-5 pt-6 pb-24"
+      className="min-h-screen bg-[#1E1E1E] text-white flex flex-col items-center max-w-md md:max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto w-full relative animate-in fade-in duration-150 font-sans px-5 md:px-8 pt-6 pb-24"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 6rem)'
@@ -504,7 +504,7 @@ export default function AdminPortal() {
       )}
 
       {/* Summary KPI Strip */}
-      <div className="w-full grid grid-cols-2 gap-2.5 mb-5">
+      <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-4 mb-5">
         <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
           <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Pending Reviews</span>
           <span className="text-2xl font-bold mt-1 block text-white">
@@ -531,61 +531,35 @@ export default function AdminPortal() {
         </div>
       </div>
 
-      {/* Main Tabs Navigation — spacious 2-row grid without horizontal crowding */}
-      <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-2 mb-5 shadow-sm space-y-1.5">
-        <div className="grid grid-cols-3 gap-1.5">
-          {[
-            { id: 'dealers' as const, label: 'Dealers', count: dealers.length, icon: Building2 },
-            { id: 'vehicles' as const, label: 'Vehicles', count: vehicles.length, icon: Car },
-            { id: 'pooling' as const, label: 'Pooling', count: poolingMembers.length, icon: Users },
-          ].map(({ id, label, count, icon: Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`py-2.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                  active
-                    ? 'bg-[#2B5CE0] text-white shadow-sm'
-                    : 'bg-[#18181D] text-gray-300 hover:text-white border border-gray-800/70'
-                }`}
-              >
-                <Icon size={13} className="shrink-0" />
-                <span>{label}</span>
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${active ? 'bg-white/20 text-white' : 'bg-[#25252B] text-gray-300'}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {[
-            { id: 'invoices' as const, label: 'Invoices', count: invoices.length, icon: FileText },
-            { id: 'customers' as const, label: 'Customers', count: customers.length, icon: Users },
-          ].map(({ id, label, count, icon: Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`py-2.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                  active
-                    ? 'bg-[#2B5CE0] text-white shadow-sm'
-                    : 'bg-[#18181D] text-gray-300 hover:text-white border border-gray-800/70'
-                }`}
-              >
-                <Icon size={13} className="shrink-0" />
-                <span>{label}</span>
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${active ? 'bg-white/20 text-white' : 'bg-[#25252B] text-gray-300'}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Main Tabs Navigation — 2-row grid on mobile, single horizontal bar on desktop */}
+      <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-2 mb-5 shadow-sm grid grid-cols-6 md:grid-cols-5 gap-1.5 md:gap-2">
+        {[
+          { id: 'dealers' as const, label: 'Dealers', count: dealers.length, icon: Building2, mobileSpan: 'col-span-2' },
+          { id: 'vehicles' as const, label: 'Vehicles', count: vehicles.length, icon: Car, mobileSpan: 'col-span-2' },
+          { id: 'pooling' as const, label: 'Pooling', count: poolingMembers.length, icon: Users, mobileSpan: 'col-span-2' },
+          { id: 'invoices' as const, label: 'Invoices', count: invoices.length, icon: FileText, mobileSpan: 'col-span-3' },
+          { id: 'customers' as const, label: 'Customers', count: customers.length, icon: Users, mobileSpan: 'col-span-3' },
+        ].map(({ id, label, count, icon: Icon, mobileSpan }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`${mobileSpan} md:col-span-1 py-2.5 px-2 md:px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#2B5CE0] text-white shadow-sm'
+                  : 'bg-[#18181D] text-gray-300 hover:text-white border border-gray-800/70'
+              }`}
+            >
+              <Icon size={13} className="shrink-0" />
+              <span>{label}</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${active ? 'bg-white/20 text-white' : 'bg-[#25252B] text-gray-300'}`}>
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Content Area */}
@@ -621,7 +595,8 @@ export default function AdminPortal() {
                   No dealers found matching this status filter.
                 </div>
               ) : (
-                filteredDealers.map(dealer => {
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
+                {filteredDealers.map(dealer => {
                   const isPending = dealer.applicationStatus === 'PENDING_REVIEW';
                   const isApproved = dealer.applicationStatus === 'APPROVED';
                   const isRejected = dealer.applicationStatus === 'REJECTED';
@@ -833,7 +808,8 @@ export default function AdminPortal() {
                       </div>
                     </div>
                   );
-                })
+                })}
+                </div>
               )}
             </div>
           )}
@@ -863,7 +839,8 @@ export default function AdminPortal() {
                   No vehicles found matching this status filter.
                 </div>
               ) : (
-                filteredVehicles.map(veh => {
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
+                {filteredVehicles.map(veh => {
                   const isPending = veh.listingStatus === 'PENDING_REVIEW';
                   const isApproved = veh.listingStatus === 'APPROVED';
                   const isRejected = veh.listingStatus === 'REJECTED';
@@ -945,7 +922,8 @@ export default function AdminPortal() {
                       )}
                     </div>
                   );
-                })
+                })}
+                </div>
               )}
             </div>
           )}
@@ -958,7 +936,8 @@ export default function AdminPortal() {
                   No platform invoices recorded yet.
                 </div>
               ) : (
-                invoices.map(inv => (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
+                {invoices.map(inv => (
                   <div
                     key={inv.id}
                     className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-2 text-xs"
@@ -1031,7 +1010,8 @@ export default function AdminPortal() {
                       View Invoice
                     </button>
                   </div>
-                ))
+                ))}
+                </div>
               )}
             </div>
           )}
@@ -1044,7 +1024,8 @@ export default function AdminPortal() {
                   No student pooling accounts found.
                 </div>
               ) : (
-                poolingMembers.map((member) => (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
+                {poolingMembers.map((member) => (
                   <div
                     key={member.id}
                     className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3.5"
@@ -1132,7 +1113,8 @@ export default function AdminPortal() {
                       </button>
                     )}
                   </div>
-                ))
+                ))}
+                </div>
               )}
             </div>
           )}
@@ -1145,7 +1127,8 @@ export default function AdminPortal() {
                   No registered customers found.
                 </div>
               ) : (
-                customers.map(cust => (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
+                {customers.map(cust => (
                   <div
                     key={cust.id}
                     className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm flex items-center justify-between text-xs"
@@ -1163,7 +1146,8 @@ export default function AdminPortal() {
                       </span>
                     </div>
                   </div>
-                ))
+                ))}
+                </div>
               )}
             </div>
           )}

@@ -1,10 +1,182 @@
+import crypto from 'crypto';
 import nodemailer, { Transporter } from 'nodemailer';
+import { AFTERBRAKES_EMAIL_COVER_BASE64 } from '../assets/emailCoverBase64';
 
-export const EMAIL_COVER_URL = 'https://iili.io/ntPXrpp.jpg';
+const DEFAULT_COVER_URL = 'https://afterbrakes.in/email-cover.jpg';
+export const EMAIL_COVER_URL = (process.env.EMAIL_COVER_URL || DEFAULT_COVER_URL).trim();
 export const EMAIL_LOGO_URL = EMAIL_COVER_URL;
 export const EMAIL_BACKEND_COVER_URL = 'https://api.afterbrakes.in/email-cover.jpg';
+const EMAIL_CID = 'afterbrakes-cover@afterbrakes.in';
 
 let sharedTransporter: Transporter | null = null;
+
+function renderEmailHeaderLogo(src: string): string {
+  return `
+    <div style="text-align: left; margin: 0 0 24px 0;">
+      <img
+        src="${src}"
+        alt="After Brakes"
+        width="200"
+        height="95"
+        style="display: block; width: 200px; max-width: 65%; height: auto; margin: 0; border: 0; outline: none; border-radius: 12px; vertical-align: top; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 18px; font-weight: 800; color: #ffffff;"
+      />
+    </div>
+  `;
+}
+
+function renderEmailDocument(innerHtml: string, maxWidth = 480): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+</head>
+<body style="margin: 0; padding: 16px; background-color: #0b0b0d;">
+  <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: ${maxWidth}px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 28px; border-radius: 20px; border: 1px solid #282828;">
+    ${renderEmailHeaderLogo(EMAIL_COVER_URL)}
+    ${innerHtml}
+    <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #888888; text-align: left;">
+      After Brakes - Self Drive Rentals and Student Pooling
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+interface EmailAttachmentPayload {
+  filename: string;
+  content: string; // base64
+}
+
+async function dispatchEmail(params: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  attachments?: EmailAttachmentPayload[];
+  timeoutMs?: number;
+  label: string;
+}): Promise<{ provider: 'resend' | 'brevo' | 'smtp'; id: string } | null> {
+  const timeoutMs = params.timeoutMs ?? 5000;
+  const replyToEmail = (process.env.EMAIL_REPLY_TO || 'auth@afterbrakes.in').trim();
+  const entityRefId = crypto.randomUUID();
+
+  // 1. Primary: Resend HTTP API over Port 443 (verified afterbrakes.in SPF/DKIM/DMARC)
+  if (process.env.RESEND_API_KEY) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: (process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>').trim(),
+          reply_to: replyToEmail,
+          to: params.to,
+          subject: params.subject,
+          text: params.text,
+          html: params.html,
+          headers: {
+            'X-Entity-Ref-ID': entityRefId,
+          },
+          ...(params.attachments?.length ? { attachments: params.attachments } : {}),
+        }),
+      });
+      const data: any = await res.json();
+      if (res.ok) {
+        console.log(`[Email Service - Resend] ${params.label} sent to ${params.to}. ID: ${data?.id}`);
+        return { provider: 'resend', id: data?.id || 'resend_success' };
+      }
+      console.warn(`[Email Service - Resend] ${params.label} error:`, data);
+    } catch (httpErr: any) {
+      console.warn(`[Email Service - Resend] ${params.label} HTTP failed:`, httpErr?.message || httpErr);
+    }
+  }
+
+  // 2. Secondary Fallback: Brevo HTTP API using verified domain sender (avoid @gmail.com DMARC failure)
+  if (process.env.BREVO_API_KEY) {
+    try {
+      const brevoFrom = (process.env.BREVO_FROM_EMAIL || 'auth@afterbrakes.in').trim();
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          'api-key': process.env.BREVO_API_KEY.trim(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: 'After Brakes', email: brevoFrom },
+          replyTo: { name: 'After Brakes', email: replyToEmail },
+          to: [{ email: params.to }],
+          subject: params.subject,
+          textContent: params.text,
+          htmlContent: params.html,
+          ...(params.attachments?.length
+            ? {
+                attachment: params.attachments.map((att) => ({
+                  name: att.filename,
+                  content: att.content,
+                })),
+              }
+            : {}),
+        }),
+      });
+      const data: any = await res.json();
+      if (res.ok) {
+        console.log(`[Email Service - Brevo] ${params.label} sent to ${params.to}. ID: ${data?.messageId}`);
+        return { provider: 'brevo', id: data?.messageId || 'brevo_success' };
+      }
+      console.warn(`[Email Service - Brevo] ${params.label} error:`, data);
+    } catch (httpErr: any) {
+      console.warn(`[Email Service - Brevo] ${params.label} HTTP failed:`, httpErr?.message || httpErr);
+    }
+  }
+
+  // 3. Tertiary Fallback: Gmail SMTP with inline CID logo & standard transactional headers
+  const transporter = getMailTransporter();
+  if (transporter) {
+    const fromEmail = (process.env.SMTP_USER || 'afterbrakes@gmail.com').trim();
+    const smtpHtml = params.html.split(EMAIL_COVER_URL).join(`cid:${EMAIL_CID}`);
+    const smtpAttachments: any[] = [
+      {
+        filename: 'email-cover.jpg',
+        content: AFTERBRAKES_EMAIL_COVER_BASE64,
+        encoding: 'base64',
+        cid: EMAIL_CID,
+        contentDisposition: 'inline',
+      },
+      ...(params.attachments || []).map((att) => ({
+        filename: att.filename,
+        content: att.content,
+        encoding: 'base64',
+      })),
+    ];
+
+    try {
+      const info = await transporter.sendMail({
+        from: `"After Brakes" <${fromEmail}>`,
+        replyTo: replyToEmail,
+        to: params.to,
+        subject: params.subject,
+        text: params.text,
+        html: smtpHtml,
+        headers: {
+          'X-Entity-Ref-ID': entityRefId,
+        },
+        attachments: smtpAttachments,
+      });
+      console.log(`[Email Service - SMTP] ${params.label} sent to ${params.to} via ${fromEmail}. MessageId: ${info.messageId}`);
+      return { provider: 'smtp', id: info.messageId };
+    } catch (smtpErr: any) {
+      console.warn(`[Email Service - SMTP] ${params.label} SMTP failed for ${params.to}:`, smtpErr?.message || smtpErr);
+    }
+  }
+
+  return null;
+}
 
 export function getMailTransporter(): Transporter | null {
   if (sharedTransporter) {
@@ -47,110 +219,40 @@ getMailTransporter();
 export const sendOTP = async (email: string, otp: string) => {
   console.log(`[Email Service] Attempting to deliver OTP ${otp} to ${email}`);
 
-  const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 28px; border-radius: 20px; border: 1px solid #282828;">
-      <div style="text-align: left; margin: 0 0 24px 0;">
-        <img 
-          src="${EMAIL_COVER_URL}" 
-          alt="After Brakes" 
-          width="200" 
-          style="display: block; width: 200px; max-width: 65%; height: auto; margin: 0; border: 0; outline: none; border-radius: 12px; vertical-align: top;" 
-        />
-      </div>
-      <h2 style="font-size: 20px; font-weight: 700; color: #ffffff; margin: 0 0 8px 0; letter-spacing: -0.3px;">Verification Code</h2>
-      <p style="font-size: 14px; color: #a1a1aa; margin: 0 0 24px 0; line-height: 1.5;">
-        Use the 6-digit code below to confirm your account and sign in to After Brakes.
-      </p>
-      <div style="background-color: #1c1c1e; border: 1px solid #333338; border-radius: 14px; padding: 20px 24px; text-align: center; margin: 0 0 24px 0;">
-        <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 34px; font-weight: 700; letter-spacing: 8px; color: #ffffff;">${otp}</span>
-      </div>
-      <p style="font-size: 13px; color: #888888; margin: 0 0 24px 0; line-height: 1.5;">
-        This code will expire in <strong style="color: #ffffff;">10 minutes</strong>. For your security, never share this code with anyone.
-      </p>
-      <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes - Self Drive Rentals and Student Pooling
-      </div>
+  const htmlContent = renderEmailDocument(`
+    <h2 style="font-size: 20px; font-weight: 700; color: #ffffff; margin: 0 0 8px 0; letter-spacing: -0.3px;">Verification Code</h2>
+    <p style="font-size: 14px; color: #a1a1aa; margin: 0 0 24px 0; line-height: 1.5;">
+      Use the 6-digit code below to confirm your account and sign in to After Brakes.
+    </p>
+    <div style="background-color: #1c1c1e; border: 1px solid #333338; border-radius: 14px; padding: 20px 24px; text-align: center; margin: 0 0 24px 0;">
+      <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 34px; font-weight: 700; letter-spacing: 8px; color: #ffffff;">${otp}</span>
     </div>
-  `;
+    <p style="font-size: 13px; color: #888888; margin: 0 0 24px 0; line-height: 1.5;">
+      This code will expire in <strong style="color: #ffffff;">10 minutes</strong>. For your security, never share this code with anyone.
+    </p>
+  `);
 
-  // 1. Primary: Resend HTTP API over Port 443 with auth@afterbrakes.in
-  if (process.env.RESEND_API_KEY) {
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        signal: AbortSignal.timeout(4500),
-        headers: {
-          'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
-          to: email,
-          subject: `${otp} is your After Brakes verification code`,
-          html: htmlContent
-        })
-      });
-      const data: any = await res.json();
-      if (res.ok) {
-        console.log(`[Email Service - Resend] OTP delivered successfully to ${email}. ID: ${data?.id}`);
-        return data?.id || 'resend_success';
-      } else {
-        console.warn(`[Email Service - Resend] Resend API responded with error:`, data);
-      }
-    } catch (httpErr: any) {
-      console.warn(`[Email Service - Resend] HTTP request failed:`, httpErr?.message || httpErr);
-    }
-  }
+  const textContent = [
+    'After Brakes - Verification Code',
+    '',
+    `Your verification code is: ${otp}`,
+    '',
+    'This code will expire in 10 minutes. For your security, never share this code with anyone.',
+    '',
+    'After Brakes - Self Drive Rentals and Student Pooling',
+  ].join('\n');
 
-  // 2. Secondary Fallback: Brevo HTTP API over Port 443
-  if (process.env.BREVO_API_KEY) {
-    try {
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        signal: AbortSignal.timeout(4500),
-        headers: {
-          'api-key': process.env.BREVO_API_KEY.trim(),
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          sender: { name: 'After Brakes', email: process.env.SMTP_USER || 'afterbrakes@gmail.com' },
-          to: [{ email }],
-          subject: `${otp} is your After Brakes verification code`,
-          htmlContent
-        })
-      });
-      const data: any = await res.json();
-      if (res.ok) {
-        console.log(`[Email Service - Brevo] OTP delivered successfully to ${email}. ID: ${data?.messageId}`);
-        return data?.messageId || 'brevo_success';
-      } else {
-        console.warn(`[Email Service - Brevo] Brevo API responded with error:`, data);
-      }
-    } catch (httpErr: any) {
-      console.warn(`[Email Service - Brevo] HTTP request failed:`, httpErr?.message || httpErr);
-    }
-  }
+  const delivered = await dispatchEmail({
+    to: email,
+    subject: `${otp} is your After Brakes verification code`,
+    text: textContent,
+    html: htmlContent,
+    timeoutMs: 4500,
+    label: 'OTP',
+  });
 
-  // 3. Tertiary Fallback: Gmail SMTP
-  const transporter = getMailTransporter();
-  if (transporter) {
-    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
-    const mailOptions = {
-      from: `"After Brakes" <${fromEmail}>`,
-      to: email,
-      subject: `${otp} is your After Brakes verification code`,
-      priority: 'high' as const,
-      text: `Your After Brakes verification code is: ${otp}\n\nThis code is valid for 10 minutes.`,
-      html: htmlContent
-    };
-
-    try {
-      const info = await transporter.sendMail(mailOptions);
-      console.log(`[Email Service - SMTP] OTP delivered to ${email} via ${fromEmail}. MessageId: ${info.messageId}`);
-      return info.messageId;
-    } catch (smtpErr: any) {
-      console.warn(`[Email Service - SMTP] SMTP send failed for ${email}:`, smtpErr?.message || smtpErr);
-    }
+  if (delivered) {
+    return delivered.id;
   }
 
   const allowDevOtp =
@@ -180,115 +282,48 @@ export const sendVehicleLiveEmail = async (params: {
     : 'your rental fleet';
   const shopSuffix = params.shopName ? ` at <strong style="color:#fff;">${params.shopName}</strong>` : '';
 
-  const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 28px; border-radius: 20px; border: 1px solid #282828;">
-      <div style="text-align: left; margin: 0 0 24px 0;">
-        <img
-          src="${EMAIL_COVER_URL}"
-          alt="After Brakes"
-          width="200"
-          style="display: block; width: 200px; max-width: 65%; height: auto; margin: 0; border: 0; outline: none; border-radius: 12px; vertical-align: top;"
-        />
-      </div>
-      <div style="display: inline-block; padding: 4px 14px; border-radius: 999px; background: #2B5CE0; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 16px;">
-        Approved &amp; Live
-      </div>
-      <h2 style="font-size: 22px; font-weight: 800; color: #ffffff; margin: 0 0 10px 0; letter-spacing: -0.5px;">
-        Approved! Your Vehicles Are Ready to Book on After Brakes.
-      </h2>
-      <p style="font-size: 14px; color: #a1a1aa; margin: 0 0 20px 0; line-height: 1.6;">
-        Hello <strong style="color:#fff;">${params.dealerName}</strong>,<br/><br/>
-        Great news! Your listing for ${targetLabel}${shopSuffix} has been reviewed and approved by the After Brakes team.<br/><br/>
-        Your dealership is now <strong style="color:#2B5CE0;">live on After Brakes</strong> and visible to customers ready to book.
-      </p>
-      <div style="background-color: #1c1c1e; border: 1px solid #2B5CE0; border-radius: 14px; padding: 16px 20px; margin-bottom: 24px;">
-        <p style="margin: 0; font-size: 13px; color: #e4e4e7; font-weight: 600;">
-          Your vehicles are now live and ready for bookings
-        </p>
-        <p style="margin: 6px 0 0 0; font-size: 12px; color: #888888;">
-          Customers can now discover and book your vehicle${params.vehicleName ? ` (${params.vehicleName})` : 's'} on afterbrakes.in
-        </p>
-      </div>
-      <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes - Self Drive Rentals and Student Pooling
-      </div>
+  const htmlContent = renderEmailDocument(`
+    <div style="display: inline-block; padding: 4px 14px; border-radius: 999px; background: #2B5CE0; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 16px;">
+      Approved &amp; Live
     </div>
-  `;
+    <h2 style="font-size: 22px; font-weight: 800; color: #ffffff; margin: 0 0 10px 0; letter-spacing: -0.5px;">
+      Approved! Your Vehicles Are Ready to Book on After Brakes.
+    </h2>
+    <p style="font-size: 14px; color: #a1a1aa; margin: 0 0 20px 0; line-height: 1.6;">
+      Hello <strong style="color:#fff;">${params.dealerName}</strong>,<br/><br/>
+      Great news! Your listing for ${targetLabel}${shopSuffix} has been reviewed and approved by the After Brakes team.<br/><br/>
+      Your dealership is now <strong style="color:#2B5CE0;">live on After Brakes</strong> and visible to customers ready to book.
+    </p>
+    <div style="background-color: #1c1c1e; border: 1px solid #2B5CE0; border-radius: 14px; padding: 16px 20px; margin-bottom: 24px;">
+      <p style="margin: 0; font-size: 13px; color: #e4e4e7; font-weight: 600;">
+        Your vehicles are now live and ready for bookings
+      </p>
+      <p style="margin: 6px 0 0 0; font-size: 12px; color: #888888;">
+        Customers can now discover and book your vehicle${params.vehicleName ? ` (${params.vehicleName})` : 's'} on afterbrakes.in
+      </p>
+    </div>
+  `);
 
-  // 1. Primary: Resend HTTP API
-  if (process.env.RESEND_API_KEY) {
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        signal: AbortSignal.timeout(5000),
-        headers: {
-          'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
-          to: params.toEmail,
-          subject,
-          html: htmlContent
-        })
-      });
-      const data: any = await res.json();
-      if (res.ok) {
-        console.log(`[Email Service - Resend] "${subject}" email sent to ${params.toEmail}`, data?.id);
-        return { success: true, messageId: data?.id };
-      } else {
-        console.warn(`[Email Service - Resend] "${subject}" email error:`, data);
-      }
-    } catch (httpErr: any) {
-      console.warn(`[Email Service - Resend] "${subject}" HTTP failed:`, httpErr?.message || httpErr);
-    }
-  }
+  const textContent = [
+    `Hello ${params.dealerName},`,
+    '',
+    `Your listing for ${params.vehicleName?.trim() || 'your rental fleet'}${params.shopName ? ` at ${params.shopName}` : ''} is now approved and live on After Brakes.`,
+    'Customers can discover and book your vehicles on https://afterbrakes.in',
+    '',
+    'After Brakes - Self Drive Rentals and Student Pooling',
+  ].join('\n');
 
-  // 2. Secondary Fallback: Brevo HTTP API
-  if (process.env.BREVO_API_KEY) {
-    try {
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        signal: AbortSignal.timeout(5000),
-        headers: {
-          'api-key': process.env.BREVO_API_KEY.trim(),
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          sender: { name: 'After Brakes', email: process.env.SMTP_USER || 'afterbrakes@gmail.com' },
-          to: [{ email: params.toEmail }],
-          subject,
-          htmlContent
-        })
-      });
-      const data: any = await res.json();
-      if (res.ok) {
-        console.log(`[Email Service - Brevo] "${subject}" email sent to ${params.toEmail}`, data?.messageId);
-        return { success: true, messageId: data?.messageId };
-      } else {
-        console.warn(`[Email Service - Brevo] "${subject}" email error:`, data);
-      }
-    } catch (httpErr: any) {
-      console.warn(`[Email Service - Brevo] "${subject}" HTTP failed:`, httpErr?.message || httpErr);
-    }
-  }
+  const delivered = await dispatchEmail({
+    to: params.toEmail,
+    subject,
+    text: textContent,
+    html: htmlContent,
+    timeoutMs: 5000,
+    label: `"${subject}"`,
+  });
 
-  // 3. Tertiary Fallback: Gmail SMTP
-  const transporter = getMailTransporter();
-  if (transporter) {
-    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
-    try {
-      const info = await transporter.sendMail({
-        from: `"After Brakes" <${fromEmail}>`,
-        to: params.toEmail,
-        subject,
-        html: htmlContent,
-      });
-      console.log(`[Email Service - SMTP] "${subject}" email sent to ${params.toEmail}`, info.messageId);
-      return { success: true, messageId: info.messageId };
-    } catch (smtpErr: any) {
-      console.warn(`[Email Service - SMTP] "${subject}" SMTP failed:`, smtpErr?.message || smtpErr);
-    }
+  if (delivered) {
+    return { success: true, messageId: delivered.id };
   }
 
   console.log(`[Email Service] "${subject}" email (DEV): ${params.vehicleName || params.shopName || 'Dealer'} → ${params.toEmail}`);
@@ -309,7 +344,7 @@ export const sendInvoiceEmail = async (params: {
   pdfBase64?: string;
 }) => {
   console.log(`[Email Service] Sending Invoice ${params.invoiceNum} to ${params.toEmail}`);
-  
+
   const formatDateDDMMYYYY = (dateVal?: string): string => {
     if (!dateVal) return '';
     const ymdMatch = String(dateVal).trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -317,134 +352,80 @@ export const sendInvoiceEmail = async (params: {
     return dateVal;
   };
 
-  const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; background-color: #121212; color: #ffffff; padding: 32px 28px; border-radius: 20px; border: 1px solid #282828;">
-      <div style="text-align: left; margin: 0 0 24px 0;">
-        <img 
-          src="${EMAIL_COVER_URL}" 
-          alt="After Brakes" 
-          width="200" 
-          style="display: block; width: 200px; max-width: 65%; height: auto; margin: 0; border: 0; outline: none; border-radius: 12px; vertical-align: top;" 
-        />
-      </div>
+  const htmlContent = renderEmailDocument(`
+    <p style="font-size: 15px; line-height: 1.6; color: #e4e4e7; margin: 0 0 20px 0;">
+      Hello <strong>${params.customerName}</strong>,<br/>
+      Here is your official vehicle booking invoice for <strong>${params.vehicleName}</strong>.
+    </p>
 
-      <p style="font-size: 15px; line-height: 1.6; color: #e4e4e7; margin: 0 0 20px 0;">
-        Hello <strong>${params.customerName}</strong>,<br/>
-        Here is your official vehicle booking invoice for <strong>${params.vehicleName}</strong>.
-      </p>
-
-      <div style="background-color: #1c1c1e; border: 1px solid #2e2e32; border-radius: 14px; padding: 20px; margin-bottom: 24px;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #cccccc;">
-          <tr>
-            <td style="padding: 6px 0; color: #888888;">Booking ID</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-family: ui-monospace, monospace; font-weight: bold;">${params.invoiceNum}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; color: #888888;">Vehicle</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.vehicleName}</td>
-          </tr>
-          ${params.startDate || params.startTime ? `
-          <tr>
-            <td style="padding: 6px 0; color: #888888;">From (Pickup)</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${formatDateDDMMYYYY(params.startDate)}${params.startTime ? ` • ${params.startTime}` : ''}</td>
-          </tr>
-          ` : ''}
-          ${params.endDate || params.endTime ? `
-          <tr>
-            <td style="padding: 6px 0; color: #888888;">To (Return)</td>
-            <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${formatDateDDMMYYYY(params.endDate)}${params.endTime ? ` • ${params.endTime}` : ''}</td>
-          </tr>
-          ` : ''}
-          <tr style="border-top: 1px solid #2e2e32;">
-            <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #ffffff;">Total Amount Paid Online</td>
-            <td style="padding: 12px 0 6px 0; text-align: right; font-size: 18px; font-weight: 800; color: #ffffff; font-family: ui-monospace, monospace;">₹${params.totalAmount.toLocaleString('en-IN')}</td>
-          </tr>
-          ${params.depositAmount && params.depositAmount > 0 ? `
-          <tr style="border-top: 1px dashed #38383c;">
-            <td style="padding: 10px 0 4px 0; font-size: 13px; font-weight: 600; color: #e4e4e7;">
-              Security Deposit
-              <div style="font-size: 11px; color: #888888; font-weight: normal;">To be paid directly to host at delivery • Refundable</div>
-            </td>
-            <td style="padding: 10px 0 4px 0; text-align: right; font-size: 15px; font-weight: 700; color: #ffffff; font-family: ui-monospace, monospace;">₹${params.depositAmount.toLocaleString('en-IN')}</td>
-          </tr>
-          ` : ''}
-        </table>
-      </div>
-
-      <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #666666; text-align: left;">
-        After Brakes - Self Drive Rentals and Student Pooling
-      </div>
+    <div style="background-color: #1c1c1e; border: 1px solid #2e2e32; border-radius: 14px; padding: 20px; margin-bottom: 24px;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #cccccc;">
+        <tr>
+          <td style="padding: 6px 0; color: #888888;">Booking ID</td>
+          <td style="padding: 6px 0; text-align: right; color: #ffffff; font-family: ui-monospace, monospace; font-weight: bold;">${params.invoiceNum}</td>
+        </tr>
+        <tr>
+          <td style="padding: 6px 0; color: #888888;">Vehicle</td>
+          <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.vehicleName}</td>
+        </tr>
+        ${params.startDate || params.startTime ? `
+        <tr>
+          <td style="padding: 6px 0; color: #888888;">From (Pickup)</td>
+          <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${formatDateDDMMYYYY(params.startDate)}${params.startTime ? ` • ${params.startTime}` : ''}</td>
+        </tr>
+        ` : ''}
+        ${params.endDate || params.endTime ? `
+        <tr>
+          <td style="padding: 6px 0; color: #888888;">To (Return)</td>
+          <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${formatDateDDMMYYYY(params.endDate)}${params.endTime ? ` • ${params.endTime}` : ''}</td>
+        </tr>
+        ` : ''}
+        <tr style="border-top: 1px solid #2e2e32;">
+          <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #ffffff;">Total Amount Paid Online</td>
+          <td style="padding: 12px 0 6px 0; text-align: right; font-size: 18px; font-weight: 800; color: #ffffff; font-family: ui-monospace, monospace;">₹${params.totalAmount.toLocaleString('en-IN')}</td>
+        </tr>
+        ${params.depositAmount && params.depositAmount > 0 ? `
+        <tr style="border-top: 1px dashed #38383c;">
+          <td style="padding: 10px 0 4px 0; font-size: 13px; font-weight: 600; color: #e4e4e7;">
+            Security Deposit
+            <div style="font-size: 11px; color: #888888; font-weight: normal;">To be paid directly to host at delivery • Refundable</div>
+          </td>
+          <td style="padding: 10px 0 4px 0; text-align: right; font-size: 15px; font-weight: 700; color: #ffffff; font-family: ui-monospace, monospace;">₹${params.depositAmount.toLocaleString('en-IN')}</td>
+        </tr>
+        ` : ''}
+      </table>
     </div>
-  `;
+  `, 560);
 
-  // 1. Primary: Resend HTTP API over Port 443 with auth@afterbrakes.in
-  if (process.env.RESEND_API_KEY) {
-    try {
-      const attachments: any[] = [];
-      if (params.pdfBase64) {
-        attachments.push({
-          filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
-          content: params.pdfBase64
-        });
-      }
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        signal: AbortSignal.timeout(5500),
-        headers: {
-          'Authorization': `Bearer ${process.env.RESEND_API_KEY.trim()}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM || 'After Brakes <auth@afterbrakes.in>',
-          to: params.toEmail,
-          subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
-          html: htmlContent,
-          attachments: attachments.length > 0 ? attachments : undefined
-        })
-      });
-      const data: any = await res.json();
-      if (res.ok) {
-        console.log(`[Email Service - Resend] Invoice email sent to ${params.toEmail}`, data?.id);
-        return { success: true, messageId: data?.id };
-      } else {
-        console.warn(`[Email Service - Resend] Invoice email error:`, data);
-      }
-    } catch (httpErr: any) {
-      console.warn(`[Email Service - Resend] Invoice HTTP failed:`, httpErr?.message || httpErr);
-    }
-  }
+  const textContent = [
+    `Hello ${params.customerName},`,
+    '',
+    `Booking ID: ${params.invoiceNum}`,
+    `Vehicle: ${params.vehicleName}`,
+    ...(params.startDate ? [`Pickup: ${formatDateDDMMYYYY(params.startDate)}${params.startTime ? ` ${params.startTime}` : ''}`] : []),
+    ...(params.endDate ? [`Return: ${formatDateDDMMYYYY(params.endDate)}${params.endTime ? ` ${params.endTime}` : ''}`] : []),
+    `Total Amount Paid Online: INR ${params.totalAmount.toLocaleString('en-IN')}`,
+    ...(params.depositAmount && params.depositAmount > 0 ? [`Refundable Security Deposit (to host at delivery): INR ${params.depositAmount.toLocaleString('en-IN')}`] : []),
+    '',
+    'After Brakes - Self Drive Rentals and Student Pooling',
+  ].join('\n');
 
-  // 2. Secondary Fallback: Gmail SMTP
-  const transporter = getMailTransporter();
-  if (transporter) {
-    const fromEmail = process.env.SMTP_USER || 'afterbrakes@gmail.com';
-    const mailOptions: any = {
-      from: `"After Brakes" <${fromEmail}>`,
-      to: params.toEmail,
-      subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
-      html: htmlContent,
-    };
+  const attachments: EmailAttachmentPayload[] = params.pdfBase64
+    ? [{ filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`, content: params.pdfBase64 }]
+    : [];
 
-    const attachments: any[] = [];
-    if (params.pdfBase64) {
-      attachments.push({
-        filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`,
-        content: params.pdfBase64,
-        encoding: 'base64'
-      });
-    }
+  const delivered = await dispatchEmail({
+    to: params.toEmail,
+    subject: `Invoice ${params.invoiceNum} - ${params.vehicleName} Booking`,
+    text: textContent,
+    html: htmlContent,
+    attachments,
+    timeoutMs: 5500,
+    label: `Invoice ${params.invoiceNum}`,
+  });
 
-    if (attachments.length > 0) {
-      mailOptions.attachments = attachments;
-    }
-
-    try {
-      const info = await transporter.sendMail(mailOptions);
-      console.log(`[Email Service - SMTP] Invoice email sent to ${params.toEmail}`, info.messageId);
-      return { success: true, messageId: info.messageId };
-    } catch (smtpErr: any) {
-      console.warn(`[Email Service - SMTP] Invoice SMTP failed for ${params.toEmail}:`, smtpErr?.message || smtpErr);
-    }
+  if (delivered) {
+    return { success: true, messageId: delivered.id };
   }
 
   console.log(`=========================================`);

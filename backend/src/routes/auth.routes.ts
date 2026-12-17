@@ -235,12 +235,24 @@ router.put('/me', async (req, res) => {
     if (cleanEmail && isAccountTerminated(cleanEmail)) {
       return res.status(403).json({ message: 'This account has been terminated by After Brakes Admin.' });
     }
+    const BLOCKED_PERSONAL_EMAIL_DOMAINS = new Set([
+      'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'yahoo.in', 'yahoo.co.uk',
+      'ymail.com', 'rocketmail.com', 'outlook.com', 'outlook.in', 'hotmail.com', 'hotmail.in',
+      'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com',
+      'protonmail.com', 'proton.me', 'pm.me', 'rediffmail.com', 'zoho.com', 'zohomail.com', 'zohomail.in',
+      'gmx.com', 'yandex.com', 'mail.com', 'inbox.com', 'tutanota.com', 'tuta.com', 'fastmail.com',
+    ]);
     const cleanName = typeof name === 'string' && name.trim() ? name.trim() : undefined;
     const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
-    const cleanUniversityEmail =
-      typeof universityEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(universityEmail.trim())
-        ? universityEmail.trim().toLowerCase()
-        : undefined;
+    let cleanUniversityEmail: string | undefined;
+    if (typeof universityEmail === 'string' && universityEmail.trim()) {
+      const normalizedUni = universityEmail.trim().toLowerCase();
+      const domain = normalizedUni.split('@')[1] || '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedUni) || !domain || BLOCKED_PERSONAL_EMAIL_DOMAINS.has(domain)) {
+        return res.status(400).json({ message: 'Enter university mail id.' });
+      }
+      cleanUniversityEmail = normalizedUni;
+    }
 
     if (!cleanName && !cleanPhone && !cleanUniversityEmail) {
       return res.status(400).json({ message: 'Name, phone, or university email is required' });

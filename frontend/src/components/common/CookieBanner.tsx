@@ -43,7 +43,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
   );
   const bottomPosition = isMainTab
     ? 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)'
-    : 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)';
+    : 'calc(env(safe-area-inset-bottom, 0px) + 0.5rem)';
 
   return (
     <div
@@ -63,22 +63,22 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
       `}</style>
 
       <div
-        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-lg p-4 flex flex-col gap-3`}
+        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-lg px-3.5 py-2.5 sm:p-3.5 flex flex-col gap-2`}
       >
         {/* Message */}
-        <p className="text-xs sm:text-[13px] text-gray-300 leading-relaxed">
+        <p className="text-[11px] sm:text-xs text-gray-300 leading-snug">
           We use cookies to enhance your experience, remember your preferences, and keep your sessions secure.
         </p>
 
         {/* Action row — Privacy Policy link + Accept button */}
-        <div className="flex items-center justify-between gap-3 pt-0.5">
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => {
               handleAccept();
               navigate('/legal');
             }}
-            className="text-xs text-gray-400 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap cursor-pointer"
+            className="text-[11px] sm:text-xs text-gray-400 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             Privacy Policy
           </button>
@@ -86,7 +86,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
           <button
             type="button"
             onClick={handleAccept}
-            className="py-2 px-4 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.98] text-white text-xs font-bold rounded-xl transition-all cursor-pointer shadow-md shadow-black/40 ml-auto"
+            className="py-1.5 px-3.5 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.98] text-white text-[11px] sm:text-xs font-bold rounded-xl transition-all cursor-pointer shadow-md shadow-black/40 ml-auto"
           >
             Accept &amp; Continue
           </button>

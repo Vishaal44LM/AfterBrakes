@@ -190,7 +190,7 @@ export default function SharedPoolingRide() {
     if (!resolvedUniEmail) {
       const candidateUniEmail = bookingSeatUniversityEmail.trim().toLowerCase();
       if (!isValidUniversityEmail(candidateUniEmail)) {
-        setBookingError('Enter a valid university email address.');
+        setBookingError('Enter university mail id.');
         return;
       }
       resolvedUniEmail = candidateUniEmail;
@@ -528,10 +528,20 @@ export default function SharedPoolingRide() {
                       inputMode="email"
                       autoComplete="email"
                       value={bookingSeatUniversityEmail}
-                      onChange={(e) => setBookingSeatUniversityEmail(e.target.value)}
+                      onChange={(e) => {
+                        setBookingSeatUniversityEmail(e.target.value);
+                        if (bookingError) setBookingError('');
+                      }}
                       placeholder="e.g. name@srmist.edu.in"
-                      className="w-full bg-[#1A1A1A] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                      className={`w-full bg-[#1A1A1A] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none ${
+                        bookingSeatUniversityEmail.includes('@') && /\.[a-z]{2,}$/i.test(bookingSeatUniversityEmail.trim()) && !isValidUniversityEmail(bookingSeatUniversityEmail)
+                          ? 'border border-red-500/80'
+                          : 'border border-gray-700/80 focus:border-[#2B5CE0]'
+                      }`}
                     />
+                    {bookingSeatUniversityEmail.includes('@') && /\.[a-z]{2,}$/i.test(bookingSeatUniversityEmail.trim()) && !isValidUniversityEmail(bookingSeatUniversityEmail) && (
+                      <p className="text-[11px] text-red-400">Enter university mail id.</p>
+                    )}
                   </div>
                 )}
               </div>
