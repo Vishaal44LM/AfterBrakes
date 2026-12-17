@@ -113,6 +113,7 @@ export interface DealerBooking {
   vehicle?: Partial<VehicleListing>;
   createdAt?: string;
   dlDocUrl?: string;
+  dlBackDocUrl?: string;
   aadhaarDocUrl?: string;
   dlNumber?: string;
   aadhaarNumber?: string;

@@ -1718,7 +1718,7 @@ router.get('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter(
         const targetDealerId = (b.dealerId || (vehicle === null || vehicle === void 0 ? void 0 : vehicle.dealerId) || '');
         const dealer = targetDealerId ? exports.memoryDealers.get(targetDealerId) : undefined;
         const compactVehicle = vehicle ? Object.assign(Object.assign({}, vehicle), { photos: Array.isArray(vehicle.photos) ? vehicle.photos.slice(0, 1) : [] }) : undefined;
-        const _b = b, { dlDocUrl: _dlDoc, aadhaarDocUrl: _aadhaarDoc } = _b, safeBooking = __rest(_b, ["dlDocUrl", "aadhaarDocUrl"]);
+        const _b = b, { dlDocUrl: _dlDoc, dlBackDocUrl: _dlBackDoc, aadhaarDocUrl: _aadhaarDoc } = _b, safeBooking = __rest(_b, ["dlDocUrl", "dlBackDocUrl", "aadhaarDocUrl"]);
         return Object.assign(Object.assign({}, safeBooking), { status: resolvedStatus, vehicle: compactVehicle, dealerPhone: b.dealerPhone || (dealer === null || dealer === void 0 ? void 0 : dealer.phone) || '', dealerEmail: b.dealerEmail || (dealer === null || dealer === void 0 ? void 0 : dealer.email) || '', dealerName: b.dealerName || (dealer === null || dealer === void 0 ? void 0 : dealer.businessName) || (vehicle === null || vehicle === void 0 ? void 0 : vehicle.dealerName) || 'After Brakes', dealerAddress: b.dealerAddress || (dealer === null || dealer === void 0 ? void 0 : dealer.fullAddress) || (vehicle === null || vehicle === void 0 ? void 0 : vehicle.dealerAddress) || '' });
     });
     let filtered = enriched;
@@ -1812,7 +1812,7 @@ router.get('/customer/bookings', exports.authenticateDealerUser, (req, res) => {
         .filter(booking => isCustomerBooking(booking, userId, userEmail))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((_a) => {
-        var { dlDocUrl, aadhaarDocUrl, dlNumber, aadhaarNumber, vehicleSnapshot } = _a, booking = __rest(_a, ["dlDocUrl", "aadhaarDocUrl", "dlNumber", "aadhaarNumber", "vehicleSnapshot"]);
+        var { dlDocUrl, dlBackDocUrl, aadhaarDocUrl, dlNumber, aadhaarNumber, vehicleSnapshot } = _a, booking = __rest(_a, ["dlDocUrl", "dlBackDocUrl", "aadhaarDocUrl", "dlNumber", "aadhaarNumber", "vehicleSnapshot"]);
         const vehicle = exports.memoryVehicles.get(booking.vehicleId);
         const dealer = exports.memoryDealers.get(booking.dealerId);
         const car = vehicle ? {
@@ -1893,6 +1893,7 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
         status: 'UPCOMING',
         createdAt: new Date().toISOString(),
         dlDocUrl: req.body.dlDocUrl || undefined,
+        dlBackDocUrl: req.body.dlBackDocUrl || undefined,
         aadhaarDocUrl: req.body.aadhaarDocUrl || undefined,
         dlNumber: req.body.dlNumber || undefined,
         aadhaarNumber: req.body.aadhaarNumber || undefined,

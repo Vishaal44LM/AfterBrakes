@@ -13,7 +13,7 @@ import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { uploadMediaToSupabase } from '../../utils/storageService';
-import { recognizeDocumentText } from '../../utils/documentOcr';
+import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 
 function parseTimeToMinutes(t?: string): number {
   if (!t) return 0;
@@ -72,11 +72,15 @@ export default function BookingModal({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [dlFile, setDlFile] = useState<File | null>(null);
+  const [dlBackFile, setDlBackFile] = useState<File | null>(null);
   const [aadhaarFile, setAadhaarFile] = useState<File | null>(null);
   const [dlError, setDlError] = useState('');
+  const [dlBackError, setDlBackError] = useState('');
   const [aadhaarError, setAadhaarError] = useState('');
   const [isDlVerifying, setIsDlVerifying] = useState(false);
+  const [isDlBackVerifying, setIsDlBackVerifying] = useState(false);
   const [isAadhaarVerifying, setIsAadhaarVerifying] = useState(false);
+  const docUploadSeqRef = useRef<Record<string, number>>({});
   const [isContinuing, setIsContinuing] = useState(false);
   const continuing = useRef(false);
 
@@ -105,6 +109,18 @@ export default function BookingModal({
       if (idRaw) {
         const idData = JSON.parse(idRaw);
         return idData.dlFrontUrl || '';
+      }
+      return '';
+    } catch { return ''; }
+  });
+  const [dlBackUrl, setDlBackUrl] = useState<string>(() => {
+    try {
+      const fromDoc = localStorage.getItem('ab_user_dl_back_doc');
+      if (fromDoc) return fromDoc;
+      const idRaw = localStorage.getItem('ab_dealer_identity');
+      if (idRaw) {
+        const idData = JSON.parse(idRaw);
+        return idData.dlBackUrl || '';
       }
       return '';
     } catch { return ''; }
@@ -148,12 +164,22 @@ export default function BookingModal({
         if (profile.name) setName(profile.name);
         if (profile.phone) setPhone(profile.phone);
         if (profile.docsUploaded) {
-          const storedDl = localStorage.getItem('ab_user_dl_doc') || JSON.parse(localStorage.getItem('ab_dealer_identity') || '{}').dlFrontUrl;
-          const storedAadhaar = localStorage.getItem('ab_user_aadhaar_doc') || JSON.parse(localStorage.getItem('ab_dealer_identity') || '{}').aadhaarFrontUrl;
+          const identityObj = JSON.parse(localStorage.getItem('ab_dealer_identity') || '{}');
+          const storedDl = localStorage.getItem('ab_user_dl_doc') || identityObj.dlFrontUrl;
+          const storedDlBack = localStorage.getItem('ab_user_dl_back_doc') || identityObj.dlBackUrl;
+          const storedAadhaar = localStorage.getItem('ab_user_aadhaar_doc') || identityObj.aadhaarFrontUrl;
           if (storedDl && !dlUrl) setDlUrl(storedDl);
+          if (storedDlBack && !dlBackUrl) setDlBackUrl(storedDlBack);
           if (storedAadhaar && !aadhaarUrl) setAadhaarUrl(storedAadhaar);
-          setDlFile(new File([''], storedDl?.includes('pdf') ? 'Saved_Driving_Licence.pdf' : 'Saved_Driving_Licence.jpg', { type: storedDl?.includes('pdf') ? 'application/pdf' : 'image/jpeg' }));
-          setAadhaarFile(new File([''], storedAadhaar?.includes('pdf') ? 'Saved_Aadhaar_Card.pdf' : 'Saved_Aadhaar_Card.jpg', { type: storedAadhaar?.includes('pdf') ? 'application/pdf' : 'image/jpeg' }));
+          if (storedDl) {
+            setDlFile(new File([''], storedDl.includes('pdf') ? 'Saved_Driving_Licence_Front.pdf' : 'Saved_Driving_Licence_Front.jpg', { type: storedDl.includes('pdf') ? 'application/pdf' : 'image/jpeg' }));
+          }
+          if (storedDlBack) {
+            setDlBackFile(new File([''], storedDlBack.includes('pdf') ? 'Saved_Driving_Licence_Back.pdf' : 'Saved_Driving_Licence_Back.jpg', { type: storedDlBack.includes('pdf') ? 'application/pdf' : 'image/jpeg' }));
+          }
+          if (storedAadhaar) {
+            setAadhaarFile(new File([''], storedAadhaar.includes('pdf') ? 'Saved_Aadhaar_Card.pdf' : 'Saved_Aadhaar_Card.jpg', { type: storedAadhaar.includes('pdf') ? 'application/pdf' : 'image/jpeg' }));
+          }
         }
       } catch (e) {
         console.error(e);
@@ -161,114 +187,105 @@ export default function BookingModal({
     }
   }, []);
 
-  // Document upload handlers with Tesseract OCR verification & native PDF support
-  const handleDlChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Shared document verification & upload handler (Driving Licence front/back & Aadhaar)
+  const runDocumentUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    config: {
+      seqKey: string;
+      docType: 'DRIVING_LICENCE' | 'DRIVING_LICENCE_BACK' | 'AADHAAR';
+      storageKey: string;
+      invalidField: string;
+      invalidMsg: string;
+      setVerifying: (v: boolean) => void;
+      setErr: (v: string) => void;
+      setUrl: (v: string) => void;
+      setFile: (f: File | null) => void;
+    }
+  ) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    setDlError('');
-    setIsDlVerifying(true);
-
-    const previewUrl = URL.createObjectURL(file);
-    setDlUrl(previewUrl);
-
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    if (isPdf) {
-      setDlFile(file);
-      try {
-        const publicUrl = await uploadMediaToSupabase(file, 'documents');
-        setDlUrl(publicUrl);
-        localStorage.setItem('ab_user_dl_doc', publicUrl);
-      } catch {
-        setDlError('Could not upload Driving Licence PDF. Please try again.');
-        setDlUrl('');
-        setDlFile(null);
-      }
-      setIsDlVerifying(false);
+    if (file.size > 25 * 1024 * 1024) {
+      config.setErr('File size exceeds 25MB limit.');
       return;
     }
 
+    const seq = (docUploadSeqRef.current[config.seqKey] || 0) + 1;
+    docUploadSeqRef.current[config.seqKey] = seq;
+    config.setErr('');
+    config.setVerifying(true);
+    clearInvalidField(config.invalidField);
+
+    const safetyTimer = setTimeout(() => {
+      if (docUploadSeqRef.current[config.seqKey] === seq) {
+        config.setVerifying(false);
+      }
+    }, 25000);
+
     try {
-      const result = await recognizeDocumentText(file, 12000);
-      const text = result.text.toUpperCase();
-      const isDL = result.engineFailed || text.includes('DRIVING') || text.includes('LICENCE') || text.includes('LICENSE') || text.includes('DL-') || text.includes('D.L');
-      if (!isDL) {
-        setDlError('This does not appear to be a Driving Licence. Please upload the correct document.');
-        setDlUrl('');
+      const isValid = await verifyDocumentWithOCR(file, config.docType);
+      if (docUploadSeqRef.current[config.seqKey] !== seq) return;
+      if (!isValid) {
+        config.setErr(config.invalidMsg);
+        config.setUrl('');
+        config.setFile(null);
         return;
       }
-      setDlFile(file);
       const publicUrl = await uploadMediaToSupabase(file, 'documents');
-      setDlUrl(publicUrl);
-      try { localStorage.setItem('ab_user_dl_doc', publicUrl); } catch {}
+      if (docUploadSeqRef.current[config.seqKey] !== seq) return;
+      config.setUrl(publicUrl);
+      config.setFile(file);
+      try { localStorage.setItem(config.storageKey, publicUrl); } catch {}
     } catch {
-      setDlFile(file); // Accept on OCR failure
-      try {
-        const publicUrl = await uploadMediaToSupabase(file, 'documents');
-        setDlUrl(publicUrl);
-        localStorage.setItem('ab_user_dl_doc', publicUrl);
-      } catch {
-        setDlError('Could not upload Driving Licence. Please try again.');
-        setDlUrl('');
-        setDlFile(null);
-      }
+      if (docUploadSeqRef.current[config.seqKey] !== seq) return;
+      config.setErr('Could not upload document. Please upload original photo again.');
+      config.setUrl('');
+      config.setFile(null);
     } finally {
-      setIsDlVerifying(false);
+      clearTimeout(safetyTimer);
+      if (docUploadSeqRef.current[config.seqKey] === seq) {
+        config.setVerifying(false);
+      }
     }
   };
 
-  const handleAadhaarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setAadhaarError('');
-    setIsAadhaarVerifying(true);
+  const handleDlSideChange = (side: 'front' | 'back', e: React.ChangeEvent<HTMLInputElement>) =>
+    runDocumentUpload(e, side === 'front'
+      ? {
+          seqKey: 'dl_front',
+          docType: 'DRIVING_LICENCE',
+          storageKey: 'ab_user_dl_doc',
+          invalidField: 'dlFile',
+          invalidMsg: 'Invalid Driving Licence Front — upload original photo.',
+          setVerifying: setIsDlVerifying,
+          setErr: setDlError,
+          setUrl: setDlUrl,
+          setFile: setDlFile,
+        }
+      : {
+          seqKey: 'dl_back',
+          docType: 'DRIVING_LICENCE_BACK',
+          storageKey: 'ab_user_dl_back_doc',
+          invalidField: 'dlBackFile',
+          invalidMsg: 'Invalid Driving Licence Back — upload original photo.',
+          setVerifying: setIsDlBackVerifying,
+          setErr: setDlBackError,
+          setUrl: setDlBackUrl,
+          setFile: setDlBackFile,
+        });
 
-    const previewUrl = URL.createObjectURL(file);
-    setAadhaarUrl(previewUrl);
-
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    if (isPdf) {
-      setAadhaarFile(file);
-      try {
-        const publicUrl = await uploadMediaToSupabase(file, 'documents');
-        setAadhaarUrl(publicUrl);
-        localStorage.setItem('ab_user_aadhaar_doc', publicUrl);
-      } catch {
-        setAadhaarError('Could not upload Aadhaar PDF. Please try again.');
-        setAadhaarUrl('');
-        setAadhaarFile(null);
-      }
-      setIsAadhaarVerifying(false);
-      return;
-    }
-
-    try {
-      const result = await recognizeDocumentText(file, 12000);
-      const text = result.text.toUpperCase();
-      const isAadhaar = result.engineFailed || text.includes('AADHAAR') || text.includes('AADHAR') || text.includes('UNIQUE IDENTIFICATION') || text.includes('UIDAI') || /\d{4}\s\d{4}\s\d{4}/.test(text);
-      if (!isAadhaar) {
-        setAadhaarError('This does not appear to be an Aadhaar Card. Please upload the correct document.');
-        setAadhaarUrl('');
-        return;
-      }
-      setAadhaarFile(file);
-      const publicUrl = await uploadMediaToSupabase(file, 'documents');
-      setAadhaarUrl(publicUrl);
-      try { localStorage.setItem('ab_user_aadhaar_doc', publicUrl); } catch {}
-    } catch {
-      setAadhaarFile(file); // Accept on OCR failure
-      try {
-        const publicUrl = await uploadMediaToSupabase(file, 'documents');
-        setAadhaarUrl(publicUrl);
-        localStorage.setItem('ab_user_aadhaar_doc', publicUrl);
-      } catch {
-        setAadhaarError('Could not upload Aadhaar Card. Please try again.');
-        setAadhaarUrl('');
-        setAadhaarFile(null);
-      }
-    } finally {
-      setIsAadhaarVerifying(false);
-    }
-  };
+  const handleAadhaarChange = (e: React.ChangeEvent<HTMLInputElement>) =>
+    runDocumentUpload(e, {
+      seqKey: 'aadhaar_front',
+      docType: 'AADHAAR',
+      storageKey: 'ab_user_aadhaar_doc',
+      invalidField: 'aadhaarFile',
+      invalidMsg: 'This does not appear to be an Aadhaar Card. Please upload the correct document.',
+      setVerifying: setIsAadhaarVerifying,
+      setErr: setAadhaarError,
+      setUrl: setAadhaarUrl,
+      setFile: setAadhaarFile,
+    });
 
   // Dealer shop timings resolution
   const dealerTimingFrom = car.dealerTimingFrom || (() => {
@@ -346,6 +363,7 @@ export default function BookingModal({
     const bookingPhone = normalizeIndianPhoneNumber(phone);
     if (!bookingPhone) missing.add('phone');
     if (!dlFile) missing.add('dlFile');
+    if (!dlBackFile) missing.add('dlBackFile');
     if (!aadhaarFile) missing.add('aadhaarFile');
     if (!depositConsent) missing.add('depositConsent');
 
@@ -451,6 +469,7 @@ export default function BookingModal({
           renterName: name,
           renterPhone: bookingPhone,
           dlDocUrl: dlUrl || localStorage.getItem('ab_user_dl_doc') || '',
+          dlBackDocUrl: dlBackUrl || localStorage.getItem('ab_user_dl_back_doc') || '',
           aadhaarDocUrl: aadhaarUrl || localStorage.getItem('ab_user_aadhaar_doc') || ''
         }
       });
@@ -755,59 +774,99 @@ export default function BookingModal({
               Original physical document required for identity verification. Do not upload screenshots or soft copies.
             </div>
 
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
-                  Driving Licence (Original)
-                  {dlFile && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
+                  Driving Licence (Original) — Front &amp; Back
+                  {dlFile && dlBackFile && (
                     <span className="w-4 h-4 rounded bg-white flex items-center justify-center shrink-0">
                       <svg className="w-2.5 h-2.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
                     </span>
                   )}
-                </label>
-                {dlFile && (
-                  <button type="button" onClick={() => setDlFile(null)} className="text-xs font-semibold text-[#2B5CE0] hover:text-blue-400 underline">
-                    Change
-                  </button>
-                )}
+                </span>
               </div>
-              
-              {!dlFile && (
-                <div className={`border border-dashed ${
-                  invalidFields.has('dlFile')
-                    ? 'border-red-500/80 ring-1 ring-red-500/30 bg-[#252525]'
-                    : dlError ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'
-                } rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
-                  <input 
-                    type="file" 
-                    accept="image/png, image/jpeg, image/webp, application/pdf"
-                    onChange={(e) => {
-                      handleDlChange(e);
-                      clearInvalidField('dlFile');
-                    }}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                  {isDlVerifying ? (
-                    <>
-                      <Loader2 size={24} className="text-[#2B5CE0] animate-spin mb-1.5" />
-                      <span className="text-xs sm:text-sm font-semibold text-white">Verifying Document...</span>
-                      <span className="text-[11px] text-gray-400">Extracting text via AI</span>
-                    </>
-                  ) : dlError ? (
-                    <div className="py-1 text-center">
-                      <p className="text-xs sm:text-sm font-medium text-white mb-0.5">{dlError}</p>
-                      <span className="text-[11px] text-gray-400">Tap to upload again</span>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {(['front', 'back'] as const).map((side) => {
+                  const isFront = side === 'front';
+                  const file = isFront ? dlFile : dlBackFile;
+                  const verifying = isFront ? isDlVerifying : isDlBackVerifying;
+                  const err = isFront ? dlError : dlBackError;
+                  const fieldKey = isFront ? 'dlFile' : 'dlBackFile';
+                  const resetSide = () => {
+                    if (isFront) {
+                      setDlFile(null);
+                      setDlUrl('');
+                    } else {
+                      setDlBackFile(null);
+                      setDlBackUrl('');
+                    }
+                  };
+
+                  return (
+                    <div key={side} className="space-y-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-medium text-gray-300">
+                          {isFront ? 'Front Side *' : 'Back Side *'}
+                        </span>
+                        {file && (
+                          <button type="button" onClick={resetSide} className="text-[11px] font-semibold text-[#2B5CE0] hover:text-blue-400 underline">
+                            Change
+                          </button>
+                        )}
+                      </div>
+                      {file ? (
+                        <div className="border border-gray-700 bg-[#2A2A2A] rounded-xl p-3 flex flex-col items-center justify-center text-center min-h-[78px]">
+                          <span className="w-5 h-5 rounded bg-white flex items-center justify-center mb-1">
+                            <svg className="w-3 h-3 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          </span>
+                          <span className="text-[11px] font-semibold text-white truncate max-w-full">
+                            {isFront ? 'DL Front Verified' : 'DL Back Verified'}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className={`border border-dashed ${
+                          invalidFields.has(fieldKey)
+                            ? 'border-red-500/80 ring-1 ring-red-500/30 bg-[#252525]'
+                            : err ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'
+                        } rounded-xl p-3 flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[78px] transition-colors`}>
+                          <input
+                            type="file"
+                            aria-label={isFront ? 'Upload Driving Licence Front Side' : 'Upload Driving Licence Back Side'}
+                            accept="image/png, image/jpeg, image/webp, application/pdf"
+                            onChange={(e) => handleDlSideChange(side, e)}
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          />
+                          {verifying ? (
+                            <>
+                              <Loader2 size={20} className="text-[#2B5CE0] animate-spin mb-1" />
+                              <span className="text-[11px] font-semibold text-white">Verifying...</span>
+                            </>
+                          ) : err ? (
+                            <div className="text-center">
+                              <p className="text-[11px] font-medium text-white leading-tight">{err}</p>
+                              <span className="text-[10px] text-gray-400">Tap to retry</span>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="text-[11px] font-semibold text-white bg-gray-800 border border-gray-700 px-2.5 py-1 rounded-lg mb-1 shadow-sm">
+                                Browse
+                              </span>
+                              <span className="text-[10px] text-gray-400">
+                                {isFront ? 'DL Front' : 'DL Back'}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ) : (
-                    <>
-                      <span className="text-xs font-semibold text-white bg-gray-800 border border-gray-700 px-3 py-1.5 rounded-lg mb-1 shadow-sm">Browse Files</span>
-                      <span className="text-xs text-gray-400">Tap to upload your Driving Licence</span>
-                    </>
-                  )}
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
 
             <div>
@@ -914,7 +973,7 @@ export default function BookingModal({
           <button 
             type="submit"
             form="booking-form"
-            disabled={unavailable || bookingConflict || isContinuing || isDlVerifying || isAadhaarVerifying || !depositConsent}
+            disabled={unavailable || bookingConflict || isContinuing || isDlVerifying || isDlBackVerifying || isAadhaarVerifying || !depositConsent}
             className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed font-sans"
           >
             {unavailable ? 'Selected dates are unavailable' : bookingConflict ? 'Selected time is booked' : isContinuing ? 'Opening booking review…' : 'Continue to Payment'}

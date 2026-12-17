@@ -126,6 +126,7 @@ export interface InMemoryBooking {
   status: 'ACTIVE' | 'IN PROGRESS' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED';
   createdAt: string;
   dlDocUrl?: string;
+  dlBackDocUrl?: string;
   aadhaarDocUrl?: string;
   dlNumber?: string;
   aadhaarNumber?: string;
@@ -2050,7 +2051,7 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
       ...vehicle,
       photos: Array.isArray(vehicle.photos) ? vehicle.photos.slice(0, 1) : [],
     } : undefined;
-    const { dlDocUrl: _dlDoc, aadhaarDocUrl: _aadhaarDoc, ...safeBooking } = b as any;
+    const { dlDocUrl: _dlDoc, dlBackDocUrl: _dlBackDoc, aadhaarDocUrl: _aadhaarDoc, ...safeBooking } = b as any;
     return {
       ...safeBooking,
       status: resolvedStatus,
@@ -2145,7 +2146,7 @@ router.get('/customer/bookings', authenticateDealerUser, (req, res) => {
   const bookings = Array.from(memoryBookings.values())
     .filter(booking => isCustomerBooking(booking, userId, userEmail))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(({ dlDocUrl, aadhaarDocUrl, dlNumber, aadhaarNumber, vehicleSnapshot, ...booking }) => {
+    .map(({ dlDocUrl, dlBackDocUrl, aadhaarDocUrl, dlNumber, aadhaarNumber, vehicleSnapshot, ...booking }) => {
       const vehicle = memoryVehicles.get(booking.vehicleId);
       const dealer = memoryDealers.get(booking.dealerId);
       const car = vehicle ? {
@@ -2254,6 +2255,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     status: 'UPCOMING',
     createdAt: new Date().toISOString(),
     dlDocUrl: req.body.dlDocUrl || undefined,
+    dlBackDocUrl: req.body.dlBackDocUrl || undefined,
     aadhaarDocUrl: req.body.aadhaarDocUrl || undefined,
     dlNumber: req.body.dlNumber || undefined,
     aadhaarNumber: req.body.aadhaarNumber || undefined,

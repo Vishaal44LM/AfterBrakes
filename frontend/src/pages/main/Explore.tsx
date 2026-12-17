@@ -1241,20 +1241,23 @@ export default function Explore() {
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 space-y-1">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-lg font-bold text-white">Route &amp; Seat Booking</h3>
-                <p className="text-xs text-gray-400 truncate">
-                  {compactPlaceLabel(bookingRide.from)} → {compactPlaceLabel(bookingRide.to)} &bull; {formatShortPoolDate(bookingRide.date)} &bull; {bookingRide.time}
-                </p>
+                <button
+                  type="button"
+                  onClick={() => setBookingRide(null)}
+                  className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 shrink-0"
+                >
+                  Close
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setBookingRide(null)}
-                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 shrink-0"
-              >
-                Close
-              </button>
+              <p className="text-xs text-white/95 font-medium leading-snug break-words">
+                {compactPlaceLabel(bookingRide.from)} <span className="text-[#60A5FA] mx-0.5">→</span> {compactPlaceLabel(bookingRide.to)}
+              </p>
+              <p className="text-[11px] text-gray-400">
+                {formatShortPoolDate(bookingRide.date)} &bull; {bookingRide.time}
+              </p>
             </div>
 
             {routePinLoading && (!routeFromPin || !routeToPin) ? (

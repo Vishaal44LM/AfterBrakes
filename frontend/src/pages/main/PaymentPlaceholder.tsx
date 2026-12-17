@@ -244,6 +244,7 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
           sameAsDelivery,
           estimatedTotal,
           dlDocUrl: state.dlDocUrl,
+          dlBackDocUrl: state.dlBackDocUrl,
           aadhaarDocUrl: state.aadhaarDocUrl,
           dlNumber: state.dlNumber,
           aadhaarNumber: state.aadhaarNumber,
