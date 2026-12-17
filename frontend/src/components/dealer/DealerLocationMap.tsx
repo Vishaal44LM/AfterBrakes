@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { reverseGeocodeDetails, type GeocodeAddressDetails } from '../../services/deliveryService';
 import { HIGH_ACCURACY_GEO_OPTIONS } from '../../utils/maps';
 import { useLeaflet } from '../../utils/leaflet';
+import { addDetailedMapTileLayer } from '../../utils/leafletMapConfig';
 
 interface DealerLocationMapProps {
   onResolving: (resolving: boolean) => void;
@@ -75,15 +76,12 @@ export default function DealerLocationMap({
       const map = L.map(mapContainerRef.current, {
         center: [safeLat, safeLng],
         zoom: 16,
+        maxZoom: 21,
         zoomControl: false,
         attributionControl: false
       });
 
-      // 100% Free OpenStreetMap Tiles - No API key needed!
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(map);
+      addDetailedMapTileLayer(map, L);
 
       // Ground target circle at exact coordinates
       const groundCircle = L.circleMarker([safeLat, safeLng], {

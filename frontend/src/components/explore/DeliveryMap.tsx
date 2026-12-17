@@ -8,6 +8,7 @@ import {
 } from '../../services/deliveryService';
 import { DEFAULT_DEALER_COORDS, HIGH_ACCURACY_GEO_OPTIONS } from '../../utils/maps';
 import { useLeaflet } from '../../utils/leaflet';
+import { addDetailedMapTileLayer } from '../../utils/leafletMapConfig';
 
 interface DeliveryMapProps {
   dealerCoords?: { lat: number; lng: number };
@@ -227,15 +228,13 @@ export default function DeliveryMap({
     if (!mapInstanceRef.current) {
       const map = L.map(mapContainerRef.current, {
         center: [defaultLat, defaultLng],
-        zoom: 14,
+        zoom: 15,
+        maxZoom: 21,
         zoomControl: false,
         attributionControl: false
       });
 
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap contributors'
-      }).addTo(map);
+      addDetailedMapTileLayer(map, L);
 
       // 1. Dealer Shop Location Marker (always shown clearly to customer)
       const shopIcon = createDealerShopIcon(effectiveDealerName);

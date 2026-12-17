@@ -213,6 +213,7 @@ async function fetchNominatimAreas(query: string, signal?: AbortSignal): Promise
         q: query,
         countrycodes: 'in',
         addressdetails: 1,
+        namedetails: 1,
         dedupe: 1,
         limit: 10,
       },
@@ -230,10 +231,16 @@ async function fetchNominatimAreas(query: string, signal?: AbortSignal): Promise
       const lng = parseFloat(item.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
 
-      const a = item.address;
+      const a = item.address as Record<string, string | undefined> | undefined;
       const primary =
         item.name ||
         a?.amenity ||
+        a?.shop ||
+        a?.restaurant ||
+        a?.supermarket ||
+        a?.tourism ||
+        a?.leisure ||
+        a?.office ||
         a?.building ||
         a?.road ||
         a?.neighbourhood ||

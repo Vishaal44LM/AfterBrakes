@@ -157,9 +157,10 @@ export async function searchDeliveryLocations(query: string): Promise<Array<{ di
     }
   };
 
-  // 1. Photon geocoder (handles fuzzy matching for India streets, apartments, landmarks)
+  // 1. Photon geocoder (handles fuzzy matching for India streets, POIs, restaurants, supermarkets, apartments)
   try {
-    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleanQuery)}&limit=10`;
+    const liveCoords = getUserLiveCoordinates();
+    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleanQuery)}&limit=12&lang=en&lat=${liveCoords.lat}&lon=${liveCoords.lng}`;
     const res = await axios.get(photonUrl, { timeout: 3500 });
     if (res.data?.features?.length > 0) {
       for (const f of res.data.features) {
@@ -168,12 +169,10 @@ export async function searchDeliveryLocations(query: string): Promise<Array<{ di
         if (isIndia && f.geometry?.coordinates?.length >= 2) {
           const lon = f.geometry.coordinates[0];
           const lat = f.geometry.coordinates[1];
-          const labelParts = [
-            p.name,
-            p.street,
-            p.city || p.district || p.suburb,
-            p.state || p.county
-          ].filter(Boolean);
+          const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+          const labelParts = Array.from(
+            new Set([p.name, street, p.locality || p.suburb, p.city || p.district, p.state || p.county].filter(Boolean))
+          );
           const displayName = labelParts.length > 0 ? labelParts.join(', ') : p.name || cleanQuery;
           addResult(displayName, lat, lon);
         }
@@ -183,15 +182,18 @@ export async function searchDeliveryLocations(query: string): Promise<Array<{ di
     console.error('Photon search error:', e);
   }
 
-  // 2. Nominatim fallback if fewer than 4 results
+  // 2. Nominatim fallback if fewer than 4 results (with full address & POI details)
   if (results.length < 4) {
     try {
       const nomRes = await axios.get(`https://nominatim.openstreetmap.org/search`, {
         params: {
-          format: 'json',
+          format: 'jsonv2',
           q: cleanQuery,
           countrycodes: 'in',
-          limit: 6
+          addressdetails: 1,
+          namedetails: 1,
+          dedupe: 1,
+          limit: 8
         },
         headers: {
           'Accept-Language': 'en'
@@ -203,7 +205,14 @@ export async function searchDeliveryLocations(query: string): Promise<Array<{ di
         for (const item of nomRes.data) {
           const lat = parseFloat(item.lat);
           const lon = parseFloat(item.lon);
-          const parts = item.display_name.split(',').slice(0, 3).map((s: string) => s.trim());
+          const a = item.address || {};
+          const poi = item.name || a.amenity || a.shop || a.restaurant || a.supermarket || a.building || a.road;
+          const locality = a.neighbourhood || a.suburb || a.locality || a.village || a.town;
+          const city = a.city || a.state_district || a.county;
+          const compactParts = Array.from(new Set([poi, locality, city].filter(Boolean) as string[]));
+          const parts = compactParts.length >= 2
+            ? compactParts
+            : item.display_name.split(',').slice(0, 3).map((s: string) => s.trim());
           addResult(parts.join(', '), lat, lon);
         }
       }
@@ -291,15 +300,18 @@ export function getClosestLocalityName(lat: number, lon: number): string {
   return 'Current Location';
 }
 
-// Reverse geocoding when pinning or dragging on map - guarantees an exact place name
+// Reverse geocoding when pinning or dragging on map - captures POI (restaurants, supermarkets, shops), street & area names
 export async function reverseGeocodeLocation(lat: number, lon: number): Promise<string> {
-  // 1. Try Nominatim reverse geocode
+  // 1. High-zoom Nominatim reverse geocode (zoom=18 includes building/POI/restaurant/supermarket & road)
   try {
     const res = await axios.get(`https://nominatim.openstreetmap.org/reverse`, {
       params: {
-        format: 'json',
+        format: 'jsonv2',
         lat,
-        lon
+        lon,
+        zoom: 18,
+        addressdetails: 1,
+        namedetails: 1
       },
       headers: {
         'Accept-Language': 'en'
@@ -310,19 +322,32 @@ export async function reverseGeocodeLocation(lat: number, lon: number): Promise<
     if (res.data) {
       if (res.data.address) {
         const addr = res.data.address;
-        const place = addr.suburb || addr.neighbourhood || addr.residential || addr.locality || addr.village || addr.town || addr.city_district;
-        const city = addr.city || addr.town || addr.county || addr.state_district;
-        const state = addr.state;
+        const poi =
+          res.data.name ||
+          addr.amenity ||
+          addr.shop ||
+          addr.restaurant ||
+          addr.supermarket ||
+          addr.cafe ||
+          addr.mall ||
+          addr.building ||
+          addr.tourism ||
+          addr.office ||
+          '';
+        const road = [addr.house_number, addr.road].filter(Boolean).join(' ').trim();
+        const place = addr.neighbourhood || addr.suburb || addr.residential || addr.locality || addr.village || addr.town || addr.city_district || '';
+        const city = (addr.city || addr.town || addr.county || addr.state_district || '').replace(/\s*Metropolitan Area$/i, '').trim();
         const uniqueParts: string[] = [];
         const seen = new Set<string>();
-        for (const p of [place, city, state].filter(Boolean)) {
-          if (!seen.has(p.toLowerCase())) {
-            seen.add(p.toLowerCase());
-            uniqueParts.push(p);
+        for (const p of [poi, road, place, city].filter(Boolean)) {
+          const cleanPart = String(p).trim();
+          if (cleanPart && !seen.has(cleanPart.toLowerCase())) {
+            seen.add(cleanPart.toLowerCase());
+            uniqueParts.push(cleanPart);
           }
         }
         if (uniqueParts.length >= 2) {
-          return uniqueParts.join(', ');
+          return uniqueParts.slice(0, 3).join(', ');
         }
       }
       if (res.data.display_name) {
@@ -332,6 +357,22 @@ export async function reverseGeocodeLocation(lat: number, lon: number): Promise<
           return clean;
         }
       }
+    }
+  } catch {}
+
+  // 2. Photon reverse geocode fallback for restaurants/shops/streets
+  try {
+    const pRes = await axios.get(`https://photon.komoot.io/reverse`, {
+      params: { lat, lon, lang: 'en' },
+      timeout: 3000
+    });
+    const feat = pRes.data?.features?.[0]?.properties;
+    if (feat) {
+      const road = [feat.housenumber, feat.street].filter(Boolean).join(' ').trim();
+      const parts = Array.from(
+        new Set([feat.name, road, feat.locality || feat.suburb, feat.city || feat.district].filter(Boolean))
+      ).slice(0, 3);
+      if (parts.length > 0) return parts.join(', ');
     }
   } catch {}
 
@@ -530,10 +571,12 @@ export async function reverseGeocodeDetails(lat: number, lon: number): Promise<G
   try {
     const res = await axios.get(`https://nominatim.openstreetmap.org/reverse`, {
       params: {
-        format: 'json',
+        format: 'jsonv2',
         lat,
         lon,
-        addressdetails: 1
+        zoom: 18,
+        addressdetails: 1,
+        namedetails: 1
       },
       headers: {
         'Accept-Language': 'en'

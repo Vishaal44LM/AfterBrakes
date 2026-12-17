@@ -36,21 +36,23 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
     setTimeout(() => setVisible(false), 320);
   };
 
-  if (!visible || (!inline && ['/', '/auth'].includes(location.pathname))) return null;
+  if (!visible || inline) return null;
 
-  const isMainTab = ['/explore', '/bookings', '/wishlists', '/profile'].includes(location.pathname);
+  const isMainTab = ['/explore', '/bookings', '/chat', '/wishlists', '/profile', '/pooling/dashboard', '/dealer/dashboard'].some(
+    (p) => location.pathname === p || location.pathname.startsWith(`${p}/`)
+  );
   const bottomPosition = isMainTab
     ? 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)'
-    : 'calc(env(safe-area-inset-bottom, 0px) + 3.25rem)';
+    : 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)';
 
   return (
     <div
-      className={`${inline ? 'mt-5 w-full' : 'fixed left-0 right-0 z-40 px-4'} flex justify-center pointer-events-none transition-all duration-300 ${
-        hiding ? 'opacity-0 translate-y-4' : 'opacity-100 translate-y-0'
-      }`}
+      className="fixed left-0 right-0 z-40 px-4 flex justify-center pointer-events-none transition-all duration-300"
       style={{
-        bottom: inline ? undefined : bottomPosition,
-        animation: hiding ? undefined : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both'
+        bottom: bottomPosition,
+        animation: hiding ? undefined : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both',
+        opacity: hiding ? 0 : 1,
+        transform: hiding ? 'translateY(16px)' : 'translateY(0)',
       }}
     >
       <style>{`

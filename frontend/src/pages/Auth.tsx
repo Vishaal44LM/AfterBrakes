@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import CookieBanner from '../components/common/CookieBanner';
 import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
 import type { GoogleOAuthClient } from '../utils/googleSignIn';
 
@@ -685,7 +684,6 @@ export default function Auth() {
           )}
 
         </div>
-        {step === 'EMAIL' && <CookieBanner inline />}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchLiveUserLocation, reverseGeocodeLocation, getUserLiveCoordinates } from '../../services/deliveryService';
 import { useLeaflet } from '../../utils/leaflet';
+import { addDetailedMapTileLayer } from '../../utils/leafletMapConfig';
 
 export interface MapPinPoint {
   lat: number;
@@ -304,14 +305,13 @@ export default function PoolingRouteMap({
     const center = fromPoint || toPoint || live;
     const map = L.map(containerRef.current, {
       center: [center.lat, center.lng],
-      zoom: 13,
+      zoom: 14,
+      maxZoom: 21,
       zoomControl: false,
       attributionControl: false,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-    }).addTo(map);
+    addDetailedMapTileLayer(map, L);
 
     map.on('click', (e: any) => {
       void applyTapCoordinate(e.latlng.lat, e.latlng.lng);
