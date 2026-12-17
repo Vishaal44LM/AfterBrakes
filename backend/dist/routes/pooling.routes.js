@@ -560,55 +560,102 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
 }));
 function resolveUserPhone(userId, email, fallback) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
         const cleanUserId = (userId || '').trim();
         const cleanEmail = (email || '').trim().toLowerCase();
+        const cachePhone = (found) => {
+            const clean = found.trim();
+            if (!clean)
+                return '';
+            if (cleanEmail)
+                accountPhones.set(`email:${cleanEmail}`, clean);
+            if (cleanUserId)
+                accountPhones.set(`id:${cleanUserId}`, clean);
+            return clean;
+        };
         const poolingProf = findPoolingProfile(cleanUserId, cleanEmail);
         if ((poolingProf === null || poolingProf === void 0 ? void 0 : poolingProf.phone) && poolingProf.phone.trim()) {
-            return poolingProf.phone.trim();
-        }
-        if (cleanEmail && accountPhones.has(`email:${cleanEmail}`)) {
-            return accountPhones.get(`email:${cleanEmail}`);
-        }
-        if (cleanUserId && accountPhones.has(`id:${cleanUserId}`)) {
-            return accountPhones.get(`id:${cleanUserId}`);
+            return cachePhone(poolingProf.phone);
         }
         const memUser = (0, auth_controller_1.getUserProfileForUser)(cleanUserId, cleanEmail);
         if ((memUser === null || memUser === void 0 ? void 0 : memUser.phone) &&
             memUser.phone.trim() &&
             ((cleanEmail && ((_a = memUser.email) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase()) === cleanEmail) ||
                 (cleanUserId && memUser.id === cleanUserId))) {
-            return memUser.phone.trim();
+            return cachePhone(memUser.phone);
+        }
+        if (cleanEmail) {
+            const cached = (_b = accountPhones.get(`email:${cleanEmail}`)) === null || _b === void 0 ? void 0 : _b.trim();
+            if (cached)
+                return cached;
+        }
+        if (cleanUserId) {
+            const cached = (_c = accountPhones.get(`id:${cleanUserId}`)) === null || _c === void 0 ? void 0 : _c.trim();
+            if (cached)
+                return cached;
+        }
+        for (const ride of exports.poolingRides.values()) {
+            if (ownsUser(ride.hostUserId, ride.hostEmail, cleanUserId, cleanEmail) && ((_d = ride.hostPhone) === null || _d === void 0 ? void 0 : _d.trim())) {
+                return cachePhone(ride.hostPhone);
+            }
+        }
+        for (const booking of poolingBookings.values()) {
+            if (ownsUser(booking.passengerUserId, booking.passengerEmail, cleanUserId, cleanEmail) &&
+                ((_e = booking.passengerPhone) === null || _e === void 0 ? void 0 : _e.trim())) {
+                return cachePhone(booking.passengerPhone);
+            }
+            const ride = exports.poolingRides.get(booking.rideId);
+            if (ownsUser(booking.hostUserId, ride === null || ride === void 0 ? void 0 : ride.hostEmail, cleanUserId, cleanEmail) &&
+                ((_f = booking.hostPhone) === null || _f === void 0 ? void 0 : _f.trim())) {
+                return cachePhone(booking.hostPhone);
+            }
+        }
+        for (const dealer of dealer_routes_1.memoryDealers.values()) {
+            if (ownsUser(dealer.userId, dealer.email, cleanUserId, cleanEmail) && ((_g = dealer.phone) === null || _g === void 0 ? void 0 : _g.trim())) {
+                return cachePhone(dealer.phone);
+            }
+        }
+        const cleanFallback = (fallback || '').trim();
+        if (cleanFallback) {
+            return cachePhone(cleanFallback);
         }
         if (cleanUserId || cleanEmail) {
             try {
-                const recentRental = yield Promise.race([
-                    prisma_1.prisma.booking.findFirst({
-                        where: {
-                            OR: [
-                                ...(cleanUserId ? [{ userId: cleanUserId }] : []),
-                                ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' } }] : []),
-                            ],
-                        },
-                        orderBy: { createdAt: 'desc' },
-                        select: { customerPhone: true },
-                    }),
-                    new Promise((resolve) => setTimeout(() => resolve(null), 900)),
+                const [recentRental, dealerMatch] = yield Promise.all([
+                    Promise.race([
+                        prisma_1.prisma.booking.findFirst({
+                            where: {
+                                OR: [
+                                    ...(cleanUserId ? [{ userId: cleanUserId }] : []),
+                                    ...(cleanEmail ? [{ customerEmail: { equals: cleanEmail, mode: 'insensitive' } }] : []),
+                                ],
+                            },
+                            orderBy: { createdAt: 'desc' },
+                            select: { customerPhone: true },
+                        }),
+                        new Promise((resolve) => setTimeout(() => resolve(null), 900)),
+                    ]),
+                    Promise.race([
+                        prisma_1.prisma.dealer.findFirst({
+                            where: {
+                                OR: [
+                                    ...(cleanUserId ? [{ userId: cleanUserId }] : []),
+                                    ...(cleanEmail ? [{ email: { equals: cleanEmail, mode: 'insensitive' } }] : []),
+                                ],
+                            },
+                            select: { phone: true },
+                        }),
+                        new Promise((resolve) => setTimeout(() => resolve(null), 900)),
+                    ]),
                 ]);
-                if ((recentRental === null || recentRental === void 0 ? void 0 : recentRental.customerPhone) && recentRental.customerPhone.trim()) {
-                    const found = recentRental.customerPhone.trim();
-                    if (cleanEmail)
-                        accountPhones.set(`email:${cleanEmail}`, found);
-                    if (cleanUserId)
-                        accountPhones.set(`id:${cleanUserId}`, found);
-                    return found;
+                const dbFound = ((_h = recentRental === null || recentRental === void 0 ? void 0 : recentRental.customerPhone) === null || _h === void 0 ? void 0 : _h.trim()) || ((_j = dealerMatch === null || dealerMatch === void 0 ? void 0 : dealerMatch.phone) === null || _j === void 0 ? void 0 : _j.trim()) || '';
+                if (dbFound) {
+                    return cachePhone(dbFound);
                 }
             }
-            catch (_b) { }
+            catch (_k) { }
         }
-        if (cleanEmail && !fallback)
-            accountPhones.set(`email:${cleanEmail}`, '');
-        return (fallback || '').trim();
+        return '';
     });
 }
 function resolveUserUniversityEmail(userId, email, fallback) {
@@ -664,6 +711,7 @@ function syncUserUniversityEmail(userId, email, universityEmail) {
     }
 }
 function syncUserPhoneAcrossPooling(userId, email, phone) {
+    var _a;
     const cleanPhone = String(phone || '').trim();
     if (!cleanPhone)
         return;
@@ -687,7 +735,8 @@ function syncUserPhoneAcrossPooling(userId, email, phone) {
         }
     }
     for (const booking of poolingBookings.values()) {
-        if (ownsUser(booking.hostUserId, '', cleanUserId, cleanEmail)) {
+        const rideHostEmail = ((_a = exports.poolingRides.get(booking.rideId)) === null || _a === void 0 ? void 0 : _a.hostEmail) || '';
+        if (ownsUser(booking.hostUserId, rideHostEmail, cleanUserId, cleanEmail)) {
             if (booking.hostPhone !== cleanPhone) {
                 booking.hostPhone = cleanPhone;
                 changed = true;
@@ -925,7 +974,18 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
         .sort((a, b) => a.totalDistanceKm - b.totalDistanceKm ||
         a.ride.date.localeCompare(b.ride.date) ||
         new Date(b.ride.createdAt).getTime() - new Date(a.ride.createdAt).getTime())
-        .map(entry => entry.ride);
+        .map(entry => {
+        var _a, _b, _c, _d, _e, _f, _g;
+        const r = entry.ride;
+        if ((_a = r.hostPhone) === null || _a === void 0 ? void 0 : _a.trim())
+            return r;
+        const resolved = ((_c = (_b = findPoolingProfile(r.hostUserId, r.hostEmail || '')) === null || _b === void 0 ? void 0 : _b.phone) === null || _c === void 0 ? void 0 : _c.trim()) ||
+            ((_e = (_d = (0, auth_controller_1.getUserProfileForUser)(r.hostUserId, r.hostEmail || '')) === null || _d === void 0 ? void 0 : _d.phone) === null || _e === void 0 ? void 0 : _e.trim()) ||
+            (r.hostEmail ? (_f = accountPhones.get(`email:${r.hostEmail.trim().toLowerCase()}`)) === null || _f === void 0 ? void 0 : _f.trim() : '') ||
+            ((_g = accountPhones.get(`id:${r.hostUserId}`)) === null || _g === void 0 ? void 0 : _g.trim()) ||
+            '';
+        return resolved ? Object.assign(Object.assign({}, r), { hostPhone: resolved }) : r;
+    });
     return res.json({ success: true, rides });
 }));
 // GET /api/pooling/rides/:id (Public share lookup by QR / link)
@@ -1071,7 +1131,7 @@ router.get('/customer-bookings', dealer_routes_1.authenticateDealerUser, (req, r
     const bookings = yield Promise.all(filtered.map((b) => __awaiter(void 0, void 0, void 0, function* () {
         const ride = exports.poolingRides.get(b.rideId);
         const hp = findPoolingProfile(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || '');
-        const hostPhone = yield resolveUserPhone(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || '', b.hostPhone || (ride === null || ride === void 0 ? void 0 : ride.hostPhone));
+        const hostPhone = yield resolveUserPhone(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || (hp === null || hp === void 0 ? void 0 : hp.email) || '', b.hostPhone || (ride === null || ride === void 0 ? void 0 : ride.hostPhone) || (hp === null || hp === void 0 ? void 0 : hp.phone));
         return Object.assign(Object.assign(Object.assign(Object.assign({}, b), (hostPhone ? { hostPhone } : {})), (!b.hostUpiId && (hp === null || hp === void 0 ? void 0 : hp.upiId) ? { hostUpiId: hp.upiId } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
     })));
     return res.json({ success: true, bookings });

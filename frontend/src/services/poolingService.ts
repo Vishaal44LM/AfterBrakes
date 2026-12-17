@@ -378,7 +378,7 @@ export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
   return data?.success === true;
 };
 
-function notifyPoolingUpdated(type: string, payload?: unknown) {
+export function notifyPoolingUpdated(type: string, payload?: unknown) {
   try {
     sessionStorage.removeItem('explore_cached_pool_rides');
     localStorage.removeItem('explore_cached_pool_rides');
@@ -452,6 +452,7 @@ export async function syncSavedAccountPhone(phone: string, name?: string): Promi
   const cleanPhone = String(phone || '').trim();
   if (!cleanPhone) return;
   syncAccountFieldsLocally({ phone: cleanPhone, ...(name ? { name } : {}) });
+  notifyPoolingUpdated('phone_updated', { phone: cleanPhone });
   const token = localStorage.getItem('token');
   if (token) {
     await axios.put(

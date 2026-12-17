@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import axios from 'axios';
 import { getDealerProfile } from '../../services/dealerService';
-import { getExploreMode, getPoolingProfile } from '../../services/poolingService';
+import { getExploreMode, getPoolingProfile, notifyPoolingUpdated } from '../../services/poolingService';
 import SwitchPillButton from '../../components/common/SwitchPillButton';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import PhoneInput from '../../components/common/PhoneInput';
@@ -389,7 +389,13 @@ export default function Profile() {
         const userRaw = localStorage.getItem('user');
         const prevUser = userRaw ? JSON.parse(userRaw) : {};
         localStorage.setItem('user', JSON.stringify({ ...prevUser, name: cleanName, phone: normalizedPhone }));
+        const poolRaw = localStorage.getItem('ab_pooling_profile');
+        if (poolRaw) {
+          const prevPool = JSON.parse(poolRaw);
+          localStorage.setItem('ab_pooling_profile', JSON.stringify({ ...prevPool, name: cleanName, phone: normalizedPhone }));
+        }
       } catch {}
+      notifyPoolingUpdated('account_phone_updated', { phone: normalizedPhone });
       setShowAccountModal(false);
     } catch {
       setAccountError('Could not save account details. Please try again.');

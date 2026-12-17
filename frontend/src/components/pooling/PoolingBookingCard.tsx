@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { MessageSquare, Phone } from 'lucide-react';
 import { isPoolingRideExpired, type PoolingBooking } from '../../services/poolingService';
 import { formatCompactPlace, getGmapsLocationUrl } from '../../utils/maps';
@@ -19,12 +20,20 @@ function formatShortDate(isoDate?: string): string {
   });
 }
 
+function sanitizeTelPhone(raw?: string): string {
+  const clean = String(raw || '').trim();
+  if (!clean) return '';
+  const normalized = clean.replace(/[^\d+]/g, '');
+  return normalized.replace(/\D/g, '').length >= 7 ? normalized : '';
+}
+
 export default function PoolingBookingCard({
   variant,
   booking,
   onChat,
   onPay,
 }: PoolingBookingCardProps) {
+  const [phoneHint, setPhoneHint] = useState(false);
   const isCancelled = booking.status === 'CANCELLED';
   const isExpired = isPoolingRideExpired(booking.date, booking.time);
   const isPast = isCancelled || isExpired;
@@ -74,14 +83,12 @@ export default function PoolingBookingCard({
     booking.status === 'CONFIRMED' &&
     Boolean(onPay);
 
-  const cleanPhone = (phone || '').trim();
-  const secondaryProjectedBtn =
-    'flex-1 h-10 rounded-[8px] bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 border-b-[3px] border-b-[#08080B] shadow-[0_4px_8px_rgba(0,0,0,0.55)] active:border-b active:translate-y-[1px] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-all';
-  const primaryProjectedBtn =
-    'flex-1 h-10 rounded-[8px] bg-[#2B5CE0] hover:bg-[#2550C0] border border-[#4C78EA]/40 border-b-[3px] border-b-[#17399A] shadow-[0_4px_8px_rgba(0,0,0,0.55)] active:border-b active:translate-y-[1px] text-xs font-bold text-white flex items-center justify-center gap-1.5 transition-all';
+  const telNumber = sanitizeTelPhone(phone);
+  const blueIconBtnClass =
+    'w-11 h-10 rounded-[10px] bg-[#2B5CE0] hover:bg-[#2550C0] border border-[#4C78EA]/45 border-b-[3px] border-b-[#17399A] shadow-[0_3px_8px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-white flex items-center justify-center shrink-0 transition-all cursor-pointer';
 
   return (
-    <div className="bg-[#121212] border border-gray-800/90 rounded-2xl p-4 space-y-3.5 shadow-sm">
+    <div className="bg-[#121212] border border-gray-800/90 rounded-2xl p-4 space-y-3 shadow-sm">
       {/* Header: Name + Date/Time/Seats on left, Price + Status on right */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -145,45 +152,65 @@ export default function PoolingBookingCard({
         </div>
       </div>
 
-      {/* Footer Actions */}
-      <div className="flex items-center gap-2 pt-0.5 pb-1">
-        {showPayButton && (
-          <button
-            type="button"
-            onClick={onPay}
-            className={primaryProjectedBtn}
-          >
-            Pay ₹{booking.totalAmount}
-          </button>
+      {/* Compact Footer Actions */}
+      <div className="pt-2 border-t border-gray-800/70 space-y-1.5">
+        <div className="flex items-center justify-between gap-2.5">
+          {showPayButton ? (
+            <button
+              type="button"
+              onClick={onPay}
+              className="flex-1 h-10 rounded-[10px] bg-[#2B5CE0] hover:bg-[#2550C0] border border-[#4C78EA]/45 border-b-[3px] border-b-[#17399A] shadow-[0_3px_8px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-xs font-bold text-white flex items-center justify-center transition-all cursor-pointer"
+            >
+              Pay ₹{booking.totalAmount}
+            </button>
+          ) : (
+            <span className="text-[11px] font-medium text-gray-400 truncate">
+              {telNumber
+                ? telNumber
+                : variant === 'host'
+                  ? 'Contact passenger'
+                  : 'Contact driver'}
+            </span>
+          )}
+
+          <div className="flex items-center gap-2 shrink-0">
+            {telNumber ? (
+              <a
+                href={`tel:${telNumber}`}
+                className={blueIconBtnClass}
+                aria-label={`Call ${personName}`}
+                title={`Call ${personName}`}
+              >
+                <Phone size={17} className="text-white" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPhoneHint((prev) => !prev)}
+                className={`${blueIconBtnClass} opacity-65`}
+                aria-label={`Phone unavailable for ${personName}`}
+                title="Phone number not added yet"
+              >
+                <Phone size={17} className="text-white" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onChat}
+              className={blueIconBtnClass}
+              aria-label={`Chat with ${personName}`}
+              title={`Chat with ${personName}`}
+            >
+              <MessageSquare size={17} className="text-white" />
+            </button>
+          </div>
+        </div>
+
+        {phoneHint && !telNumber && (
+          <p className="text-[11px] text-gray-400">
+            Phone number not added yet — message directly using Chat.
+          </p>
         )}
-        {cleanPhone ? (
-          <a
-            href={`tel:${cleanPhone.replace(/\s+/g, '')}`}
-            className={secondaryProjectedBtn}
-            aria-label={`Call ${personName}`}
-          >
-            <Phone size={14} className="shrink-0 text-white" />
-            <span>Call</span>
-          </a>
-        ) : (
-          <button
-            type="button"
-            disabled
-            title="Phone number not added in Account Details yet"
-            className="flex-1 h-10 rounded-[8px] bg-[#1E1E24] border border-white/10 border-b-[3px] border-b-[#08080B] shadow-[0_3px_6px_rgba(0,0,0,0.45)] text-xs font-semibold text-gray-500 opacity-60 cursor-not-allowed flex items-center justify-center gap-1.5"
-          >
-            <Phone size={14} className="shrink-0" />
-            <span>Call</span>
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onChat}
-          className={showPayButton ? secondaryProjectedBtn : primaryProjectedBtn}
-        >
-          <MessageSquare size={14} className="shrink-0 text-white" />
-          <span>Chat</span>
-        </button>
       </div>
     </div>
   );
