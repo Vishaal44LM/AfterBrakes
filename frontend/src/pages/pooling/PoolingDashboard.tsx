@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarCheck, FileText, Plus, Trash2, User } from 'lucide-react';
+import { CalendarCheck, Clock, FileText, Navigation, Plus, Share2, Trash2, User, Wallet } from 'lucide-react';
 import {
   deletePoolingRide,
   getHostPoolingBookings,
@@ -191,107 +191,77 @@ export default function PoolingDashboard() {
                   <div
                     key={ride.id}
                     onClick={() => setShareRide(ride)}
-                    className="bg-[#111111] border border-gray-800 hover:border-gray-700 rounded-2xl p-4 shadow-sm flex items-stretch justify-between gap-4 cursor-pointer transition-colors"
+                    className="bg-[#111111] border border-gray-800 hover:border-gray-700 rounded-2xl p-4 shadow-sm space-y-3 cursor-pointer transition-colors"
                   >
-                    {/* Left: Route timeline + short date */}
-                    <div className="min-w-0 flex-1 flex flex-col justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-2.5 h-2.5 rounded-full bg-white shrink-0" />
-                          <span className="text-[15px] font-bold text-white truncate">
-                            {ride.from}
-                          </span>
-                        </div>
-
-                        <div className="ml-[4px] my-1 h-4 border-l-2 border-dashed border-gray-600" />
-
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <svg
-                            className="w-3.5 h-3.5 text-gray-200 shrink-0 -ml-0.5"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={2.2}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <polygon points="3 11 22 2 13 21 11 13 3 11" />
-                          </svg>
-                          <span className="text-[15px] font-bold text-white truncate">
-                            {ride.to}
-                          </span>
-                        </div>
+                    {/* Top strip: Date + vehicle on left, time + fare on right */}
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 text-gray-300 font-medium min-w-0">
+                        <span className="text-white font-semibold">{formatShortRideDate(ride.date)}</span>
+                        <span className="text-gray-600">&bull;</span>
+                        <span className="text-gray-400 capitalize truncate">{ride.vehicleType}</span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-gray-300 font-medium pt-0.5">
-                        <span>{formatShortRideDate(ride.date)}</span>
-                        <span className="text-gray-600">&bull;</span>
-                        <span className="text-gray-400 capitalize">{ride.vehicleType}</span>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="flex items-center gap-1 text-gray-200 font-medium whitespace-nowrap">
+                          <Clock size={13} className="text-gray-400 shrink-0" />
+                          <span>{ride.time}</span>
+                        </span>
+                        <span className="flex items-center gap-1 text-white font-bold whitespace-nowrap">
+                          <Wallet size={13} className="text-gray-400 shrink-0" />
+                          <span>₹{ride.pricePerSeat} pp</span>
+                        </span>
                       </div>
                     </div>
 
-                    {/* Right: Time, fare pp, seats + delete */}
-                    <div className="flex flex-col items-end justify-between shrink-0 text-right">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-end gap-1.5 text-xs text-gray-200 font-medium whitespace-nowrap">
-                          <svg
-                            className="w-3.5 h-3.5 text-gray-400 shrink-0"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={2}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <circle cx="12" cy="12" r="10" />
-                            <polyline points="12 6 12 12 16 14" />
-                          </svg>
-                          <span>{ride.time}</span>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-1.5 text-xs text-white font-bold whitespace-nowrap">
-                          <svg
-                            className="w-3.5 h-3.5 text-gray-400 shrink-0"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={2}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
-                            <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
-                            <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
-                          </svg>
-                          <span>₹{ride.pricePerSeat} pp</span>
-                        </div>
+                    {/* Full-width Route Timeline so From & To locations are clearly visible */}
+                    <div>
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="w-2.5 h-2.5 rounded-full bg-white shrink-0 mt-1.5" />
+                        <span className="text-[15px] font-bold text-white leading-snug break-words">
+                          {ride.from}
+                        </span>
                       </div>
 
-                      <div className="flex items-center gap-2 pt-2">
-                        {(() => {
-                          const bookedSeats = Math.max(0, ride.totalSeats - ride.availableSeats);
-                          if (bookedSeats > 0) {
-                            return (
-                              <span className="px-2.5 py-1 rounded-lg bg-[#1C1C22] border border-gray-800 text-white text-[10px] font-bold whitespace-nowrap">
-                                {bookedSeats}/{ride.totalSeats} booked
-                              </span>
-                            );
-                          }
+                      <div className="ml-[4px] my-1 h-3.5 border-l-2 border-dashed border-gray-600" />
+
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <Navigation size={14} className="text-white shrink-0 -ml-0.5 mt-1" strokeWidth={2.2} />
+                        <span className="text-[15px] font-bold text-white leading-snug break-words">
+                          {ride.to}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Bottom bar: seats status + Share icon + Delete icon */}
+                    <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-gray-800/70">
+                      {(() => {
+                        const bookedSeats = Math.max(0, ride.totalSeats - ride.availableSeats);
+                        if (bookedSeats > 0) {
                           return (
-                            <span className="px-2.5 py-1 rounded-lg bg-[#1C1C22] border border-gray-800 text-white text-[10px] font-semibold whitespace-nowrap">
-                              {ride.totalSeats} {ride.totalSeats === 1 ? 'seat' : 'seats'} open
+                            <span className="px-2.5 py-1 rounded-lg bg-[#1C1C22] border border-gray-800 text-white text-[10px] font-bold whitespace-nowrap">
+                              {bookedSeats}/{ride.totalSeats} booked
                             </span>
                           );
-                        })()}
+                        }
+                        return (
+                          <span className="px-2.5 py-1 rounded-lg bg-[#1C1C22] border border-gray-800 text-white text-[10px] font-semibold whitespace-nowrap">
+                            {ride.totalSeats} {ride.totalSeats === 1 ? 'seat' : 'seats'} open
+                          </span>
+                        );
+                      })()}
+
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setShareRide(ride);
                           }}
-                          className="px-2.5 py-1.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-[11px] font-bold transition-colors shrink-0"
+                          className="p-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white transition-colors shrink-0"
+                          title="Share ride"
+                          aria-label="Share ride"
                         >
-                          Share
+                          <Share2 size={14} className="text-white" />
                         </button>
                         <button
                           type="button"

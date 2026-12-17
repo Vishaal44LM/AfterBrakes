@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MessageSquare, Phone } from 'lucide-react';
+import { MessageSquare, Navigation, Phone } from 'lucide-react';
 import { isPoolingRideExpired, type PoolingBooking } from '../../services/poolingService';
 import { formatCompactPlace, getGmapsLocationUrl } from '../../utils/maps';
 
@@ -136,7 +136,7 @@ export default function PoolingBookingCard({
 
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <span className="w-2 h-2 rounded-[2px] bg-[#2B5CE0] shrink-0" />
+            <Navigation size={13} className="text-white shrink-0 -ml-[2.5px]" strokeWidth={2.2} />
             <span className="text-[13px] font-medium text-gray-100 truncate">
               {dropLabel}
             </span>
