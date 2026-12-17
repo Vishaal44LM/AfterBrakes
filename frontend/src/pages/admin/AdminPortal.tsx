@@ -466,15 +466,15 @@ export default function AdminPortal() {
       }}
     >
       {/* Top Header */}
-      <div className="w-full flex items-center justify-between mb-5">
-        <div className="flex items-center gap-2.5">
+      <div className="w-full flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3 md:gap-3.5">
           <img
             src={logoCroppedInline}
             decoding="sync"
             alt="After Brakes"
-            className="h-7 w-auto object-contain shrink-0"
+            className="h-9 md:h-11 w-auto object-contain shrink-0"
           />
-          <h1 className="text-xl font-bold text-white tracking-tight">
+          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
             Admin Portal
           </h1>
         </div>
