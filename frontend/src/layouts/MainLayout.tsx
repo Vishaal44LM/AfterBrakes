@@ -1,6 +1,7 @@
 import { Suspense, useRef, useEffect, useState } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Search, CalendarCheck, Heart, User } from 'lucide-react';
+import FloatingBottomNav from '../components/common/FloatingBottomNav';
 import { loadCustomerBookings } from '../services/customerBookings';
 import { getCustomerPoolingBookings, getExploreMode, getPoolingChats, getPoolingProfile } from '../services/poolingService';
 import TripRatingModal, { isBookingTripEnded, deduplicateBookings, type RatingBooking } from '../components/customer/TripRatingModal';
@@ -25,6 +26,7 @@ function ChatNavIcon({ size = 20, className = '' }: { size?: number; className?:
 
 export default function MainLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
   const [accountDeleteOpen, setAccountDeleteOpen] = useState(false);
   const [ratingBooking, setRatingBooking] = useState<RatingBooking | null>(null);
@@ -141,44 +143,28 @@ export default function MainLayout() {
       </main>
 
       {/* Floating Bottom Navigation */}
-      <nav
+      <FloatingBottomNav
         hidden={accountDeleteOpen}
-        className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
-        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
-      >
-        <div className="max-w-[340px] mx-auto bg-[#1C1C1C] rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
-          <ul className="flex justify-between items-center">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <li key={item.to} className="flex-1">
-                  <NavLink to={item.to} className="w-full block touch-manipulation">
-                    {({ isActive }) => (
-                      <div
-                        className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 ${
-                          isActive ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
-                        }`}
-                      >
-                        <Icon 
-                          size={20} 
-                          className={`mb-1 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} 
-                        />
-                        <span 
-                          className={`text-[10px] font-medium ${
-                            isActive ? 'text-white' : 'text-gray-400'
-                          }`}
-                        >
-                          {item.label}
-                        </span>
-                      </div>
-                    )}
-                  </NavLink>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </nav>
+        activeKey={
+          navItems.find((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`))?.to ||
+          '/explore'
+        }
+        onSelect={(to) => {
+          if (location.pathname !== to) {
+            navigate(to);
+          }
+        }}
+        items={navItems.map((item) => {
+          const Icon = item.icon;
+          return {
+            key: item.to,
+            label: item.label,
+            renderIcon: (isActive) => (
+              <Icon size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+            ),
+          };
+        })}
+      />
 
       {/* Minimalist Compact Rating Popup after Drive Ends */}
       {location.pathname !== '/bookings' && ratingBooking && (

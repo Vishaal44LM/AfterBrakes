@@ -135,15 +135,15 @@ export function readSavedPoolingRcNumber(): string {
       localStorage.getItem('ab_pooling_last_rc') ||
       ''
     )
-      .trim()
-      .toUpperCase();
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
   } catch {
     return '';
   }
 }
 
 export function savePoolingRcNumber(rcNumber: string) {
-  const clean = String(rcNumber || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  const clean = String(rcNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!clean) return;
   try {
     localStorage.setItem(getSavedRcKey(), clean);

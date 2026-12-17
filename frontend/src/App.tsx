@@ -9,6 +9,12 @@ import MainLayout from './layouts/MainLayout';
 import Explore from './pages/main/Explore';
 
 import { RouteSeo } from './utils/seo';
+import {
+  getSavedAccountPhone,
+  getSavedUniversityEmail,
+  syncSavedAccountPhone,
+  syncSavedUniversityEmail,
+} from './services/poolingService';
 
 const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
 const DealerOnboarding = lazy(() => import('./pages/dealer/DealerOnboarding'));
@@ -169,12 +175,16 @@ function SessionSync() {
       if (!authData || request.signal.aborted || localStorage.getItem('token') !== token) return;
       const isApproved = Boolean(authData.isDealer && authData.applicationStatus === 'APPROVED');
       const isPending = Boolean(authData.isPendingReview || authData.applicationStatus === 'PENDING_REVIEW');
+      const serverPhone = typeof authData.phone === 'string' ? authData.phone.trim() : '';
+      const serverUniEmail = typeof authData.universityEmail === 'string' ? authData.universityEmail.trim().toLowerCase() : '';
       const prevUser = JSON.parse(localStorage.getItem('user') || '{}');
       const updatedUser = {
         ...prevUser,
         id: authData.id || prevUser.id,
         email: authData.email || prevUser.email,
         name: authData.name || prevUser.name,
+        ...(serverPhone ? { phone: serverPhone } : {}),
+        ...(serverUniEmail ? { universityEmail: serverUniEmail } : {}),
         role: isApproved ? 'DEALER' : 'CUSTOMER',
         isDealer: isApproved,
         isPendingReview: isPending,
@@ -182,11 +192,33 @@ function SessionSync() {
       };
       localStorage.setItem('user', JSON.stringify(updatedUser));
 
-      if (authData.name) {
+      if (authData.name || serverPhone || serverUniEmail) {
         try {
           const previous = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
-          localStorage.setItem('ab_user_profile', JSON.stringify({ ...previous, name: authData.name, email: authData.email }));
+          localStorage.setItem(
+            'ab_user_profile',
+            JSON.stringify({
+              ...previous,
+              ...(authData.name ? { name: authData.name } : {}),
+              ...(authData.email ? { email: authData.email } : {}),
+              ...(serverPhone ? { phone: serverPhone } : {}),
+              ...(serverUniEmail ? { universityEmail: serverUniEmail } : {}),
+            })
+          );
         } catch {}
+      }
+
+      if (!serverPhone) {
+        const localPhone = getSavedAccountPhone();
+        if (localPhone) {
+          void syncSavedAccountPhone(localPhone, authData.name || prevUser.name);
+        }
+      }
+      if (!serverUniEmail) {
+        const localUni = getSavedUniversityEmail();
+        if (localUni) {
+          void syncSavedUniversityEmail(localUni, authData.name || prevUser.name);
+        }
       }
 
       const dealer = authData.dealer;

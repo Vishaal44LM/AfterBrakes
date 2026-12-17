@@ -262,7 +262,7 @@ router.put('/me', async (req, res) => {
       await refreshPoolingStore();
     }
     if (cleanPhone) {
-      syncUserPhoneAcrossPooling(decoded.id, cleanEmail, cleanPhone);
+      await syncUserPhoneAcrossPooling(decoded.id, cleanEmail, cleanPhone);
     }
     if (cleanUniversityEmail) {
       syncUserUniversityEmail(decoded.id, cleanEmail, cleanUniversityEmail);

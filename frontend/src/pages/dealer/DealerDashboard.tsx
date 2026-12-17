@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
 import PullToRefresh from '../../components/common/PullToRefresh';
+import FloatingBottomNav from '../../components/common/FloatingBottomNav';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -1931,95 +1932,41 @@ export default function DealerDashboard() {
 
 
       {/* Floating Bottom Navigation Bar with EXACTLY 4 TABS matching specifications */}
-      <nav
+      <FloatingBottomNav<'listings' | 'bookings' | 'calendar' | 'profile'>
         hidden={showDeleteAccountModal}
-        className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
-        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
-      >
-        <div className="max-w-[340px] mx-auto bg-[#1C1C1C] rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto">
-          <ul className="flex justify-between items-center">
-            {/* 1. Listings with FileText Icon */}
-            <li className="flex-1">
-              <button
-                onClick={() => handleTabChange('listings')}
-                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 touch-manipulation ${
-                  activeTab === 'listings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
-                }`}
-              >
-                <FileText
-                  size={20}
-                  className={`mb-1 ${activeTab === 'listings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
-                />
-                <span className={`text-[10px] font-medium ${
-                  activeTab === 'listings' ? 'text-white' : 'text-gray-400'
-                }`}>
-                  Listings
-                </span>
-              </button>
-            </li>
-
-            {/* 2. Bookings */}
-            <li className="flex-1">
-              <button
-                onClick={() => handleTabChange('bookings')}
-                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 touch-manipulation ${
-                  activeTab === 'bookings' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
-                }`}
-              >
-                <CalendarCheck
-                  size={20}
-                  className={`mb-1 ${activeTab === 'bookings' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
-                />
-                <span className={`text-[10px] font-medium ${
-                  activeTab === 'bookings' ? 'text-white' : 'text-gray-400'
-                }`}>
-                  Bookings
-                </span>
-              </button>
-            </li>
-
-            {/* 3. Calendar */}
-            <li className="flex-1">
-              <button
-                onClick={() => handleTabChange('calendar')}
-                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 touch-manipulation ${
-                  activeTab === 'calendar' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
-                }`}
-              >
-                <CalendarIcon
-                  size={20}
-                  className={`mb-1 ${activeTab === 'calendar' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
-                />
-                <span className={`text-[10px] font-medium ${
-                  activeTab === 'calendar' ? 'text-white' : 'text-gray-400'
-                }`}>
-                  Calendar
-                </span>
-              </button>
-            </li>
-
-            {/* 4. Profile */}
-            <li className="flex-1">
-              <button
-                onClick={() => handleTabChange('profile')}
-                className={`w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-colors duration-75 active:scale-95 touch-manipulation ${
-                  activeTab === 'profile' ? 'bg-[#2A2A2A]' : 'hover:bg-[#252525]'
-                }`}
-              >
-                <User
-                  size={20}
-                  className={`mb-1 ${activeTab === 'profile' ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
-                />
-                <span className={`text-[10px] font-medium ${
-                  activeTab === 'profile' ? 'text-white' : 'text-gray-400'
-                }`}>
-                  Profile
-                </span>
-              </button>
-            </li>
-          </ul>
-        </div>
-      </nav>
+        activeKey={activeTab}
+        onSelect={(tab) => handleTabChange(tab)}
+        items={[
+          {
+            key: 'listings',
+            label: 'Listings',
+            renderIcon: (isActive) => (
+              <FileText size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+            ),
+          },
+          {
+            key: 'bookings',
+            label: 'Bookings',
+            renderIcon: (isActive) => (
+              <CalendarCheck size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+            ),
+          },
+          {
+            key: 'calendar',
+            label: 'Calendar',
+            renderIcon: (isActive) => (
+              <CalendarIcon size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+            ),
+          },
+          {
+            key: 'profile',
+            label: 'Profile',
+            renderIcon: (isActive) => (
+              <User size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+            ),
+          },
+        ]}
+      />
 
       {/* MODAL: VIEW VEHICLE DETAILS */}
       {selectedVehicleDetails && (

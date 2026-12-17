@@ -225,20 +225,25 @@ function getUserContext(req) {
     const userEmail = String(req.userEmail || '').trim().toLowerCase();
     return { userId, userEmail };
 }
+function isConcreteUserId(userId) {
+    const clean = (userId || '').trim();
+    return Boolean(clean && clean !== 'fallback_user_id');
+}
 function findPoolingProfile(userId, userEmail) {
     var _a;
-    if (userId && poolingProfiles.has(`pool-${userId}`)) {
+    if (isConcreteUserId(userId) && poolingProfiles.has(`pool-${userId}`)) {
         return poolingProfiles.get(`pool-${userId}`);
     }
     for (const profile of poolingProfiles.values()) {
-        if ((userId && profile.userId === userId) || (userEmail && ((_a = profile.email) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase()) === userEmail)) {
+        if ((isConcreteUserId(userId) && profile.userId === userId) || (userEmail && ((_a = profile.email) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase()) === userEmail)) {
             return profile;
         }
     }
     return undefined;
 }
 function ownsUser(targetUserId, targetEmail, userId, userEmail) {
-    return Boolean((userId && targetUserId === userId) || (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail));
+    return Boolean((isConcreteUserId(userId) && isConcreteUserId(targetUserId) && targetUserId === userId) ||
+        (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail));
 }
 function getPoolingRideDepartureMs(date, time) {
     var _a;
@@ -558,10 +563,16 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
         profile: record,
     });
 }));
-function resolveUserPhone(userId, email, fallback) {
+function normalizePhoneDigits(phone) {
+    const digits = String(phone || '').replace(/\D/g, '');
+    if (digits.length >= 10)
+        return digits.slice(-10);
+    return digits.length >= 7 ? digits : '';
+}
+function resolveUserPhone(userId, email, fallback, userNameHint) {
     return __awaiter(this, void 0, void 0, function* () {
         var _a, _b, _c, _d, _e, _f, _g, _h, _j;
-        const cleanUserId = (userId || '').trim();
+        const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
         const cleanEmail = (email || '').trim().toLowerCase();
         const cachePhone = (found) => {
             const clean = found.trim();
@@ -655,11 +666,40 @@ function resolveUserPhone(userId, email, fallback) {
             }
             catch (_k) { }
         }
+        // Legacy booking fallback: if an older record lacked email or unified userId,
+        // resolve by exact full name ONLY when all matching user/profile records share one unambiguous phone.
+        const cleanName = String(userNameHint || '').trim().toLowerCase();
+        if (cleanName.length >= 2) {
+            const candidatePhones = new Map();
+            const recordCandidate = (rawName, rawPhone) => {
+                if (!rawName || !rawPhone)
+                    return;
+                if (rawName.trim().toLowerCase() !== cleanName)
+                    return;
+                const digits = normalizePhoneDigits(rawPhone);
+                if (digits)
+                    candidatePhones.set(digits, rawPhone.trim());
+            };
+            for (const p of poolingProfiles.values())
+                recordCandidate(p.name, p.phone);
+            for (const u of auth_controller_1.memoryUsers.values())
+                recordCandidate(u.name, u.phone);
+            for (const d of dealer_routes_1.memoryDealers.values())
+                recordCandidate(d.ownerName || d.businessName, d.phone);
+            for (const b of poolingBookings.values()) {
+                recordCandidate(b.passengerName, b.passengerPhone);
+                recordCandidate(b.hostName, b.hostPhone);
+            }
+            if (candidatePhones.size === 1) {
+                const unambiguousPhone = Array.from(candidatePhones.values())[0];
+                return cachePhone(unambiguousPhone);
+            }
+        }
         return '';
     });
 }
 function resolveUserUniversityEmail(userId, email, fallback) {
-    const cleanUserId = (userId || '').trim();
+    const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
     const cleanEmail = (email || '').trim().toLowerCase();
     const poolingProf = findPoolingProfile(cleanUserId, cleanEmail);
     if ((poolingProf === null || poolingProf === void 0 ? void 0 : poolingProf.universityEmail) && isValidEmailFormat(poolingProf.universityEmail)) {
@@ -682,7 +722,7 @@ function syncUserUniversityEmail(userId, email, universityEmail) {
     if (!isValidEmailFormat(cleanUni))
         return;
     let changed = false;
-    const cleanUserId = (userId || '').trim();
+    const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
     const cleanEmail = (email || '').trim().toLowerCase();
     if (cleanEmail && accountUniversityEmails.get(`email:${cleanEmail}`) !== cleanUni) {
         accountUniversityEmails.set(`email:${cleanEmail}`, cleanUni);
@@ -711,48 +751,56 @@ function syncUserUniversityEmail(userId, email, universityEmail) {
     }
 }
 function syncUserPhoneAcrossPooling(userId, email, phone) {
-    var _a;
-    const cleanPhone = String(phone || '').trim();
-    if (!cleanPhone)
-        return;
-    let changed = false;
-    const cleanUserId = (userId || '').trim();
-    const cleanEmail = (email || '').trim().toLowerCase();
-    if (cleanEmail && accountPhones.get(`email:${cleanEmail}`) !== cleanPhone) {
-        accountPhones.set(`email:${cleanEmail}`, cleanPhone);
-        changed = true;
-    }
-    if (cleanUserId && accountPhones.get(`id:${cleanUserId}`) !== cleanPhone) {
-        accountPhones.set(`id:${cleanUserId}`, cleanPhone);
-        changed = true;
-    }
-    for (const ride of exports.poolingRides.values()) {
-        if (ownsUser(ride.hostUserId, ride.hostEmail, cleanUserId, cleanEmail)) {
-            if (ride.hostPhone !== cleanPhone) {
-                ride.hostPhone = cleanPhone;
-                changed = true;
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a;
+        const cleanPhone = String(phone || '').trim();
+        if (!cleanPhone)
+            return;
+        let changed = false;
+        const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
+        const cleanEmail = (email || '').trim().toLowerCase();
+        if (cleanEmail && accountPhones.get(`email:${cleanEmail}`) !== cleanPhone) {
+            accountPhones.set(`email:${cleanEmail}`, cleanPhone);
+            changed = true;
+        }
+        if (cleanUserId && accountPhones.get(`id:${cleanUserId}`) !== cleanPhone) {
+            accountPhones.set(`id:${cleanUserId}`, cleanPhone);
+            changed = true;
+        }
+        const prof = findPoolingProfile(cleanUserId, cleanEmail);
+        if (prof && prof.phone !== cleanPhone) {
+            prof.phone = cleanPhone;
+            prof.updatedAt = new Date().toISOString();
+            changed = true;
+        }
+        for (const ride of exports.poolingRides.values()) {
+            if (ownsUser(ride.hostUserId, ride.hostEmail, cleanUserId, cleanEmail)) {
+                if (ride.hostPhone !== cleanPhone) {
+                    ride.hostPhone = cleanPhone;
+                    changed = true;
+                }
             }
         }
-    }
-    for (const booking of poolingBookings.values()) {
-        const rideHostEmail = ((_a = exports.poolingRides.get(booking.rideId)) === null || _a === void 0 ? void 0 : _a.hostEmail) || '';
-        if (ownsUser(booking.hostUserId, rideHostEmail, cleanUserId, cleanEmail)) {
-            if (booking.hostPhone !== cleanPhone) {
-                booking.hostPhone = cleanPhone;
-                changed = true;
+        for (const booking of poolingBookings.values()) {
+            const rideHostEmail = ((_a = exports.poolingRides.get(booking.rideId)) === null || _a === void 0 ? void 0 : _a.hostEmail) || '';
+            if (ownsUser(booking.hostUserId, rideHostEmail, cleanUserId, cleanEmail)) {
+                if (booking.hostPhone !== cleanPhone) {
+                    booking.hostPhone = cleanPhone;
+                    changed = true;
+                }
+            }
+            if (ownsUser(booking.passengerUserId, booking.passengerEmail, cleanUserId, cleanEmail)) {
+                if (booking.passengerPhone !== cleanPhone) {
+                    booking.passengerPhone = cleanPhone;
+                    changed = true;
+                }
             }
         }
-        if (ownsUser(booking.passengerUserId, booking.passengerEmail, cleanUserId, cleanEmail)) {
-            if (booking.passengerPhone !== cleanPhone) {
-                booking.passengerPhone = cleanPhone;
-                changed = true;
-            }
+        if (changed) {
+            lastRefresh = Date.now();
+            yield savePoolingStore();
         }
-    }
-    if (changed) {
-        lastRefresh = Date.now();
-        void savePoolingStore();
-    }
+    });
 }
 // GET /api/pooling/my-rides
 router.get('/my-rides', dealer_routes_1.authenticateDealerUser, (req, res) => {
@@ -780,8 +828,12 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
         return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
     }
-    const cleanRcNumber = String(rcNumber || '').trim().toUpperCase().replace(/\s+/g, ' ');
-    if (cleanRcNumber.replace(/[^A-Z0-9]/g, '').length < 5) {
+    const rawRcNumber = String(rcNumber || '').trim().toUpperCase();
+    if (/[^A-Z0-9]/.test(rawRcNumber)) {
+        return res.status(400).json({ success: false, message: 'RC plate number cannot contain spaces or special characters.' });
+    }
+    const cleanRcNumber = rawRcNumber.replace(/[^A-Z0-9]/g, '');
+    if (cleanRcNumber.length < 5 || cleanRcNumber.length > 15) {
         return res.status(400).json({ success: false, message: 'Please enter a valid RC plate number.' });
     }
     const cleanDate = String(date).slice(0, 10);
@@ -1071,7 +1123,7 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
             persisted.set(recordKey(bookRec), { record: bookRec, json: JSON.stringify(result.booking) });
         }
         if (bodyPassengerPhone) {
-            syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone);
+            yield syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone);
         }
         if (passengerUniversityEmail) {
             syncUserUniversityEmail(userId, userEmail, passengerUniversityEmail);
@@ -1114,7 +1166,7 @@ router.get('/bookings', dealer_routes_1.authenticateDealerUser, (req, res) => __
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     const bookings = yield Promise.all(filtered.map((b) => __awaiter(void 0, void 0, void 0, function* () {
         const ride = exports.poolingRides.get(b.rideId);
-        const passengerPhone = yield resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone);
+        const passengerPhone = yield resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone, b.passengerName);
         return Object.assign(Object.assign(Object.assign({}, b), (passengerPhone ? { passengerPhone } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
     })));
     return res.json({ success: true, bookings });
@@ -1131,7 +1183,7 @@ router.get('/customer-bookings', dealer_routes_1.authenticateDealerUser, (req, r
     const bookings = yield Promise.all(filtered.map((b) => __awaiter(void 0, void 0, void 0, function* () {
         const ride = exports.poolingRides.get(b.rideId);
         const hp = findPoolingProfile(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || '');
-        const hostPhone = yield resolveUserPhone(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || (hp === null || hp === void 0 ? void 0 : hp.email) || '', b.hostPhone || (ride === null || ride === void 0 ? void 0 : ride.hostPhone) || (hp === null || hp === void 0 ? void 0 : hp.phone));
+        const hostPhone = yield resolveUserPhone(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || (hp === null || hp === void 0 ? void 0 : hp.email) || '', b.hostPhone || (ride === null || ride === void 0 ? void 0 : ride.hostPhone) || (hp === null || hp === void 0 ? void 0 : hp.phone), b.hostName || (ride === null || ride === void 0 ? void 0 : ride.hostName));
         return Object.assign(Object.assign(Object.assign(Object.assign({}, b), (hostPhone ? { hostPhone } : {})), (!b.hostUpiId && (hp === null || hp === void 0 ? void 0 : hp.upiId) ? { hostUpiId: hp.upiId } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
     })));
     return res.json({ success: true, bookings });

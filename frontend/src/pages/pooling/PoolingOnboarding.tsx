@@ -112,7 +112,7 @@ export default function PoolingOnboarding() {
 
   const [vehicleType, setVehicleType] = useState<'car' | 'bike' | 'scooty'>('car');
   const [mileageInput, setMileageInput] = useState<string>(() => String(readSavedMileageKmpl('car')));
-  const [rcNumber, setRcNumber] = useState(() => readSavedPoolingRcNumber() || readCachedMyRides()[0]?.rcNumber || '');
+  const [rcNumber, setRcNumber] = useState(() => (readSavedPoolingRcNumber() || readCachedMyRides()[0]?.rcNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
   const [routeDistanceKm, setRouteDistanceKm] = useState<number | null>(null);
@@ -261,8 +261,11 @@ export default function PoolingOnboarding() {
         .then((list) => {
           const latestRc = list.find(r => r.rcNumber?.trim())?.rcNumber?.trim();
           if (latestRc) {
-            savePoolingRcNumber(latestRc);
-            setRcNumber((prev) => prev.trim() || latestRc.toUpperCase());
+            const cleanLatest = latestRc.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (cleanLatest) {
+              savePoolingRcNumber(cleanLatest);
+              setRcNumber((prev) => prev.trim() || cleanLatest);
+            }
           }
         })
         .catch(() => {});
@@ -616,11 +619,11 @@ export default function PoolingOnboarding() {
       setErrorMessage('Maximum fuel cost allowed is ₹1,000.');
       return;
     }
-    const cleanedRc = rcNumber.trim().toUpperCase().replace(/\s+/g, ' ');
-    if (cleanedRc.replace(/[^A-Z0-9]/g, '').length < 5) {
+    const cleanedRc = rcNumber.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cleanedRc.length < 5 || /[^A-Za-z0-9]/.test(rcNumber)) {
       slideProgressRef.current = 0;
       setSlideProgress(0);
-      setErrorMessage('Please enter a valid vehicle RC plate number.');
+      setErrorMessage('RC plate number must contain only letters and numbers (no spaces or special characters).');
       return;
     }
 
@@ -1203,16 +1206,25 @@ export default function PoolingOnboarding() {
                 <input
                   type="text"
                   value={rcNumber}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  pattern="[A-Za-z0-9]*"
                   onChange={(e) => {
-                    const val = e.target.value.toUpperCase();
+                    const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
                     setRcNumber(val);
-                    if (val.replace(/[^A-Z0-9]/g, '').length >= 5) {
+                    if (val.length >= 5) {
                       savePoolingRcNumber(val);
                     }
                     if (errorMessage) setErrorMessage('');
                   }}
-                  placeholder="TN 01 AW 8472"
-                  maxLength={16}
+                  onKeyDown={(e) => {
+                    if (e.key.length === 1 && /[^a-zA-Z0-9]/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+                      e.preventDefault();
+                    }
+                  }}
+                  placeholder="TN01AW8472"
+                  maxLength={12}
                   className="w-full h-11 bg-[#1A1A1A] border border-gray-700 rounded-xl px-3.5 py-2 leading-normal text-white font-mono uppercase placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
                 />
               </div>

@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { authenticateDealerUser, calculateHaversineKm, memoryDealers } from './dealer.routes';
 import { prisma } from '../utils/prisma';
-import { getUserProfileForUser, saveUserToStore } from '../controllers/auth.controller';
+import { getUserProfileForUser, memoryUsers, saveUserToStore } from '../controllers/auth.controller';
 import {
   readPoolingRecords,
   reservePoolingRideSeats,
@@ -308,12 +308,17 @@ function getUserContext(req: Request) {
   return { userId, userEmail };
 }
 
+function isConcreteUserId(userId?: string): boolean {
+  const clean = (userId || '').trim();
+  return Boolean(clean && clean !== 'fallback_user_id');
+}
+
 function findPoolingProfile(userId: string, userEmail: string): PoolingProfile | undefined {
-  if (userId && poolingProfiles.has(`pool-${userId}`)) {
+  if (isConcreteUserId(userId) && poolingProfiles.has(`pool-${userId}`)) {
     return poolingProfiles.get(`pool-${userId}`);
   }
   for (const profile of poolingProfiles.values()) {
-    if ((userId && profile.userId === userId) || (userEmail && profile.email?.trim().toLowerCase() === userEmail)) {
+    if ((isConcreteUserId(userId) && profile.userId === userId) || (userEmail && profile.email?.trim().toLowerCase() === userEmail)) {
       return profile;
     }
   }
@@ -321,7 +326,10 @@ function findPoolingProfile(userId: string, userEmail: string): PoolingProfile |
 }
 
 function ownsUser(targetUserId: string, targetEmail: string | undefined, userId: string, userEmail: string) {
-  return Boolean((userId && targetUserId === userId) || (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail));
+  return Boolean(
+    (isConcreteUserId(userId) && isConcreteUserId(targetUserId) && targetUserId === userId) ||
+      (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail)
+  );
 }
 
 function getPoolingRideDepartureMs(date: string, time: string): number | null {
@@ -671,12 +679,19 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
   });
 });
 
+function normalizePhoneDigits(phone?: string): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length >= 10) return digits.slice(-10);
+  return digits.length >= 7 ? digits : '';
+}
+
 export async function resolveUserPhone(
   userId?: string,
   email?: string,
-  fallback?: string
+  fallback?: string,
+  userNameHint?: string
 ): Promise<string> {
-  const cleanUserId = (userId || '').trim();
+  const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
   const cleanEmail = (email || '').trim().toLowerCase();
   const cachePhone = (found: string) => {
     const clean = found.trim();
@@ -771,6 +786,30 @@ export async function resolveUserPhone(
       }
     } catch {}
   }
+
+  // Legacy booking fallback: if an older record lacked email or unified userId,
+  // resolve by exact full name ONLY when all matching user/profile records share one unambiguous phone.
+  const cleanName = String(userNameHint || '').trim().toLowerCase();
+  if (cleanName.length >= 2) {
+    const candidatePhones = new Map<string, string>();
+    const recordCandidate = (rawName?: string, rawPhone?: string) => {
+      if (!rawName || !rawPhone) return;
+      if (rawName.trim().toLowerCase() !== cleanName) return;
+      const digits = normalizePhoneDigits(rawPhone);
+      if (digits) candidatePhones.set(digits, rawPhone.trim());
+    };
+    for (const p of poolingProfiles.values()) recordCandidate(p.name, p.phone);
+    for (const u of memoryUsers.values()) recordCandidate(u.name, u.phone);
+    for (const d of memoryDealers.values()) recordCandidate(d.ownerName || d.businessName, d.phone);
+    for (const b of poolingBookings.values()) {
+      recordCandidate(b.passengerName, b.passengerPhone);
+      recordCandidate(b.hostName, b.hostPhone);
+    }
+    if (candidatePhones.size === 1) {
+      const unambiguousPhone = Array.from(candidatePhones.values())[0];
+      return cachePhone(unambiguousPhone);
+    }
+  }
   return '';
 }
 
@@ -779,7 +818,7 @@ export function resolveUserUniversityEmail(
   email?: string,
   fallback?: string
 ): string {
-  const cleanUserId = (userId || '').trim();
+  const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
   const cleanEmail = (email || '').trim().toLowerCase();
 
   const poolingProf = findPoolingProfile(cleanUserId, cleanEmail);
@@ -808,7 +847,7 @@ export function syncUserUniversityEmail(
   if (!isValidEmailFormat(cleanUni)) return;
   let changed = false;
 
-  const cleanUserId = (userId || '').trim();
+  const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
   const cleanEmail = (email || '').trim().toLowerCase();
   if (cleanEmail && accountUniversityEmails.get(`email:${cleanEmail}`) !== cleanUni) {
     accountUniversityEmails.set(`email:${cleanEmail}`, cleanUni);
@@ -840,16 +879,16 @@ export function syncUserUniversityEmail(
   }
 }
 
-export function syncUserPhoneAcrossPooling(
+export async function syncUserPhoneAcrossPooling(
   userId?: string,
   email?: string,
   phone?: string
-): void {
+): Promise<void> {
   const cleanPhone = String(phone || '').trim();
   if (!cleanPhone) return;
   let changed = false;
 
-  const cleanUserId = (userId || '').trim();
+  const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
   const cleanEmail = (email || '').trim().toLowerCase();
   if (cleanEmail && accountPhones.get(`email:${cleanEmail}`) !== cleanPhone) {
     accountPhones.set(`email:${cleanEmail}`, cleanPhone);
@@ -857,6 +896,13 @@ export function syncUserPhoneAcrossPooling(
   }
   if (cleanUserId && accountPhones.get(`id:${cleanUserId}`) !== cleanPhone) {
     accountPhones.set(`id:${cleanUserId}`, cleanPhone);
+    changed = true;
+  }
+
+  const prof = findPoolingProfile(cleanUserId, cleanEmail);
+  if (prof && prof.phone !== cleanPhone) {
+    prof.phone = cleanPhone;
+    prof.updatedAt = new Date().toISOString();
     changed = true;
   }
 
@@ -887,7 +933,7 @@ export function syncUserPhoneAcrossPooling(
 
   if (changed) {
     lastRefresh = Date.now();
-    void savePoolingStore();
+    await savePoolingStore();
   }
 }
 
@@ -920,8 +966,12 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
   if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
     return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
   }
-  const cleanRcNumber = String(rcNumber || '').trim().toUpperCase().replace(/\s+/g, ' ');
-  if (cleanRcNumber.replace(/[^A-Z0-9]/g, '').length < 5) {
+  const rawRcNumber = String(rcNumber || '').trim().toUpperCase();
+  if (/[^A-Z0-9]/.test(rawRcNumber)) {
+    return res.status(400).json({ success: false, message: 'RC plate number cannot contain spaces or special characters.' });
+  }
+  const cleanRcNumber = rawRcNumber.replace(/[^A-Z0-9]/g, '');
+  if (cleanRcNumber.length < 5 || cleanRcNumber.length > 15) {
     return res.status(400).json({ success: false, message: 'Please enter a valid RC plate number.' });
   }
   const cleanDate = String(date).slice(0, 10);
@@ -1305,7 +1355,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       persisted.set(recordKey(bookRec), { record: bookRec, json: JSON.stringify(result.booking) });
     }
     if (bodyPassengerPhone) {
-      syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone);
+      await syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone);
     }
     if (passengerUniversityEmail) {
       syncUserUniversityEmail(userId, userEmail, passengerUniversityEmail);
@@ -1385,7 +1435,7 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
   const bookings = await Promise.all(
     filtered.map(async (b) => {
       const ride = poolingRides.get(b.rideId);
-      const passengerPhone = await resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone);
+      const passengerPhone = await resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone, b.passengerName);
       return {
         ...b,
         ...(passengerPhone ? { passengerPhone } : {}),
@@ -1414,7 +1464,8 @@ router.get('/customer-bookings', authenticateDealerUser, async (req: Request, re
       const hostPhone = await resolveUserPhone(
         b.hostUserId,
         ride?.hostEmail || hp?.email || '',
-        b.hostPhone || ride?.hostPhone || hp?.phone
+        b.hostPhone || ride?.hostPhone || hp?.phone,
+        b.hostName || ride?.hostName
       );
       return {
         ...b,

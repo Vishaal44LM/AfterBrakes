@@ -282,7 +282,7 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             yield (0, pooling_routes_1.refreshPoolingStore)();
         }
         if (cleanPhone) {
-            (0, pooling_routes_1.syncUserPhoneAcrossPooling)(decoded.id, cleanEmail, cleanPhone);
+            yield (0, pooling_routes_1.syncUserPhoneAcrossPooling)(decoded.id, cleanEmail, cleanPhone);
         }
         if (cleanUniversityEmail) {
             (0, pooling_routes_1.syncUserUniversityEmail)(decoded.id, cleanEmail, cleanUniversityEmail);
