@@ -15,6 +15,7 @@ import {
   calculateOneWayFuelCostInr,
   calculateRoadAdjustedHaversineKm,
   DEFAULT_MILEAGE_KMPL,
+  MIN_MILEAGE_KMPL,
   estimateDrivingDistanceKm,
   readSavedMileageKmpl,
   resolveAccurateCityFuelInfo,
@@ -123,8 +124,9 @@ export default function PoolingOnboarding() {
   const [seats, setSeats] = useState<number>(2);
   const [mapPinTarget, setMapPinTarget] = useState<'from' | 'to'>('from');
   const isTwoWheeler = vehicleType === 'bike' || vehicleType === 'scooty';
+  const minMileageKmpl = MIN_MILEAGE_KMPL[vehicleType];
   const parsedMileage = parseFloat(mileageInput);
-  const effectiveMileage = Number.isFinite(parsedMileage) && parsedMileage >= 4 && parsedMileage <= 120
+  const effectiveMileage = Number.isFinite(parsedMileage) && parsedMileage >= minMileageKmpl && parsedMileage <= 120
     ? parsedMileage
     : DEFAULT_MILEAGE_KMPL[vehicleType];
   const resolvedSeats = isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats));
@@ -606,6 +608,16 @@ export default function PoolingOnboarding() {
       setErrorMessage('Past dates cannot be selected.');
       return;
     }
+    if (!Number.isFinite(parsedMileage) || parsedMileage < minMileageKmpl || parsedMileage > 120) {
+      slideProgressRef.current = 0;
+      setSlideProgress(0);
+      setErrorMessage(
+        vehicleType === 'car'
+          ? 'Minimum mileage for cars is 8 km/l.'
+          : 'Minimum mileage for bikes and scooties is 20 km/l.'
+      );
+      return;
+    }
     if (!pricePerSeat || pricePerSeat <= 0) {
       slideProgressRef.current = 0;
       setSlideProgress(0);
@@ -651,6 +663,7 @@ export default function PoolingOnboarding() {
         date: rideDate,
         time: rideTime,
         vehicleType,
+        mileageKmpl: parsedMileage,
         rcNumber: cleanedRc,
         totalSeats: isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats)),
         pricePerSeat,
@@ -1178,7 +1191,7 @@ export default function PoolingOnboarding() {
                   <input
                     id="pool-mileage-kmpl"
                     type="number"
-                    min="4"
+                    min={minMileageKmpl}
                     max="120"
                     step="0.5"
                     inputMode="decimal"
@@ -1187,12 +1200,15 @@ export default function PoolingOnboarding() {
                       const raw = e.target.value;
                       setMileageInput(raw);
                       const val = parseFloat(raw);
-                      if (Number.isFinite(val) && val >= 5 && val <= 120) {
+                      if (Number.isFinite(val) && val >= minMileageKmpl && val <= 120) {
                         saveMileageKmpl(vehicleType, val);
                       }
                     }}
-                    placeholder={String(DEFAULT_MILEAGE_KMPL[vehicleType])}
-                    className="w-full h-11 bg-[#1A1A1A] border border-gray-700 rounded-xl px-3.5 py-2 leading-normal text-white font-semibold placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                    className={`w-full h-11 bg-[#1A1A1A] rounded-xl px-3.5 py-2 leading-normal text-white font-semibold focus:outline-none transition-colors ${
+                      mileageInput.trim() !== '' && (!Number.isFinite(parsedMileage) || parsedMileage < minMileageKmpl)
+                        ? 'border border-red-500/80'
+                        : 'border border-gray-700 focus:border-[#2B5CE0]'
+                    }`}
                   />
                 </div>
               </div>

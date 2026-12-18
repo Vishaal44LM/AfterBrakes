@@ -8,6 +8,17 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -21,6 +32,7 @@ exports.syncUserPhoneAcrossPooling = syncUserPhoneAcrossPooling;
 exports.isAccountTerminated = isAccountTerminated;
 exports.ensureTerminatedEmailsLoaded = ensureTerminatedEmailsLoaded;
 exports.getAdminPoolingMembers = getAdminPoolingMembers;
+exports.getAdminPoolingHailers = getAdminPoolingHailers;
 exports.terminatePoolingAccountByEmail = terminatePoolingAccountByEmail;
 exports.purgePoolingUser = purgePoolingUser;
 const express_1 = require("express");
@@ -870,7 +882,7 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     if (!profile) {
         return res.status(403).json({ success: false, message: 'Complete student pooling verification first.' });
     }
-    const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, rcNumber } = req.body || {};
+    const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, mileageKmpl, rcNumber } = req.body || {};
     if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
         return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
     }
@@ -893,6 +905,18 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     }
     const normalizedVehicleType = vehicleType === 'scooty' ? 'scooty' : vehicleType === 'bike' ? 'bike' : 'car';
     const isTwoWheeler = normalizedVehicleType === 'bike' || normalizedVehicleType === 'scooty';
+    if (mileageKmpl !== undefined) {
+        const mileageNum = Number(mileageKmpl);
+        const minMileage = isTwoWheeler ? 20 : 8;
+        if (!Number.isFinite(mileageNum) || mileageNum < minMileage || mileageNum > 120) {
+            return res.status(400).json({
+                success: false,
+                message: isTwoWheeler
+                    ? 'Minimum mileage for bikes and scooties is 20 km/l.'
+                    : 'Minimum mileage for cars is 8 km/l.',
+            });
+        }
+    }
     const seatsNum = Number(totalSeats);
     if (isTwoWheeler && seatsNum !== 1) {
         return res.status(400).json({ success: false, message: 'Bike and scooty pooling support strictly 1 seat.' });
@@ -1431,6 +1455,61 @@ function getAdminPoolingMembers() {
             return Object.assign(Object.assign(Object.assign({}, p), (universityEmail ? { universityEmail } : {})), { ridesCount: (_b = (_a = (emailKey ? rideCounts.get(emailKey) : undefined)) !== null && _a !== void 0 ? _a : rideCounts.get(p.userId)) !== null && _b !== void 0 ? _b : 0 });
         })
             .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+    });
+}
+function getAdminPoolingHailers() {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a, _b;
+        yield refreshPoolingStore();
+        const byKey = new Map();
+        const bookings = Array.from(poolingBookings.values()).sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+        for (const b of bookings) {
+            const cleanEmail = (b.passengerEmail || '').trim().toLowerCase();
+            const cleanUserId = isConcreteUserId(b.passengerUserId) ? (b.passengerUserId || '').trim() : '';
+            const key = cleanEmail || cleanUserId || b.id;
+            if (!key)
+                continue;
+            const existing = byKey.get(key);
+            const createdTs = new Date(b.createdAt || 0).getTime() || 0;
+            const isCancelled = b.status === 'CANCELLED';
+            const resolvedUni = (b.passengerUniversityEmail && isValidEmailFormat(b.passengerUniversityEmail)
+                ? b.passengerUniversityEmail.trim().toLowerCase()
+                : '') || resolveUserUniversityEmail(cleanUserId, cleanEmail);
+            const resolvedPhone = (b.passengerPhone || '').trim() ||
+                (cleanEmail ? (_a = accountPhones.get(`email:${cleanEmail}`)) === null || _a === void 0 ? void 0 : _a.trim() : '') ||
+                (cleanUserId ? (_b = accountPhones.get(`id:${cleanUserId}`)) === null || _b === void 0 ? void 0 : _b.trim() : '') ||
+                '';
+            if (!existing) {
+                byKey.set(key, Object.assign(Object.assign(Object.assign({ id: `hailer-${key}`, userId: cleanUserId || b.passengerUserId, name: b.passengerName || 'Pool Hailer', email: cleanEmail }, (resolvedUni ? { universityEmail: resolvedUni } : {})), (resolvedPhone ? { phone: resolvedPhone } : {})), { bookingsCount: 1, confirmedCount: isCancelled ? 0 : 1, totalSeatsBooked: isCancelled ? 0 : Number(b.seatsBooked || 0), totalSpent: isCancelled ? 0 : Number(b.totalAmount || 0), lastRideFrom: b.pickupLocation || b.from, lastRideTo: b.dropLocation || b.to, lastBookingDate: b.date, createdAt: b.createdAt, latestTs: createdTs }));
+            }
+            else {
+                existing.bookingsCount += 1;
+                if (!isCancelled) {
+                    existing.confirmedCount += 1;
+                    existing.totalSeatsBooked += Number(b.seatsBooked || 0);
+                    existing.totalSpent += Number(b.totalAmount || 0);
+                }
+                if (!existing.universityEmail && resolvedUni)
+                    existing.universityEmail = resolvedUni;
+                if (!existing.phone && resolvedPhone)
+                    existing.phone = resolvedPhone;
+                if (createdTs > existing.latestTs) {
+                    existing.latestTs = createdTs;
+                    existing.createdAt = b.createdAt;
+                    existing.lastRideFrom = b.pickupLocation || b.from;
+                    existing.lastRideTo = b.dropLocation || b.to;
+                    existing.lastBookingDate = b.date;
+                    if (b.passengerName)
+                        existing.name = b.passengerName;
+                }
+            }
+        }
+        return Array.from(byKey.values())
+            .sort((a, b) => b.latestTs - a.latestTs)
+            .map((_a) => {
+            var { latestTs: _ts } = _a, rest = __rest(_a, ["latestTs"]);
+            return rest;
+        });
     });
 }
 function terminatePoolingAccountByEmail(email, userId, profileId) {

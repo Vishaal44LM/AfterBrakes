@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Building2, Car, Users, MapPin, FileText, Image as ImageIcon, Phone } from 'lucide-react';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { downloadInvoicePdf } from '../../utils/invoicePdf';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
@@ -125,6 +124,30 @@ interface AdminPoolingMember {
   createdAt?: string;
 }
 
+interface AdminPoolingHailer {
+  id: string;
+  userId?: string;
+  name: string;
+  email: string;
+  universityEmail?: string;
+  phone?: string;
+  bookingsCount: number;
+  confirmedCount: number;
+  totalSeatsBooked: number;
+  totalSpent: number;
+  lastRideFrom?: string;
+  lastRideTo?: string;
+  lastBookingDate?: string;
+  createdAt?: string;
+}
+
+interface TerminatePoolingTarget {
+  id: string;
+  userId?: string;
+  email?: string;
+  name?: string;
+}
+
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
 
 export default function AdminPortal() {
@@ -142,7 +165,9 @@ export default function AdminPortal() {
 
   const isAuthorized = userEmail === ADMIN_EMAIL;
 
-  const [activeTab, setActiveTab] = useState<'dealers' | 'invoices' | 'customers' | 'vehicles' | 'pooling'>('dealers');
+  const [activeSection, setActiveSection] = useState<'rentals' | 'pooling'>('rentals');
+  const [rentalsTab, setRentalsTab] = useState<'dealers' | 'customers' | 'vehicles' | 'invoices'>('dealers');
+  const [poolingTab, setPoolingTab] = useState<'poolers' | 'hailers'>('poolers');
   const [dealerFilter, setDealerFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
   const [vehicleFilter, setVehicleFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
   const [rejectModal, setRejectModal] = useState<{ kind: 'dealer' | 'vehicle'; id: string; title: string } | null>(null);
@@ -155,7 +180,8 @@ export default function AdminPortal() {
   const [invoices, setInvoices] = useState<AdminInvoice[]>([]);
   const [vehicles, setVehicles] = useState<AdminVehicle[]>([]);
   const [poolingMembers, setPoolingMembers] = useState<AdminPoolingMember[]>([]);
-  const [terminateTarget, setTerminateTarget] = useState<AdminPoolingMember | null>(null);
+  const [poolingHailers, setPoolingHailers] = useState<AdminPoolingHailer[]>([]);
+  const [terminateTarget, setTerminateTarget] = useState<TerminatePoolingTarget | null>(null);
   const [terminating, setTerminating] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -222,6 +248,7 @@ export default function AdminPortal() {
       if (invoicesRes.data?.invoices) setInvoices(invoicesRes.data.invoices);
       if (vehiclesRes.data?.vehicles) setVehicles(vehiclesRes.data.vehicles);
       if (poolingRes.data?.members) setPoolingMembers(poolingRes.data.members || []);
+      if (Array.isArray(poolingRes.data?.hailers)) setPoolingHailers(poolingRes.data.hailers);
     } catch (err: any) {
       console.warn('Admin portal data load error:', err);
       setActionError(err?.response?.data?.message || 'Could not load the latest admin data. Pull down to retry.');
@@ -348,6 +375,9 @@ export default function AdminPortal() {
       if (res.data?.success) {
         setPoolingMembers(prev =>
           prev.filter(m => m.id !== terminateTarget.id && m.email?.trim().toLowerCase() !== targetEmail)
+        );
+        setPoolingHailers(prev =>
+          prev.filter(h => h.id !== terminateTarget.id && h.email?.trim().toLowerCase() !== targetEmail)
         );
         setCustomers(prev => prev.filter(c => c.email.trim().toLowerCase() !== targetEmail));
         setTerminateTarget(null);
@@ -503,63 +533,171 @@ export default function AdminPortal() {
         </div>
       )}
 
-      {/* Summary KPI Strip */}
-      <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-4 mb-5">
-        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Pending Reviews</span>
-          <span className="text-2xl font-bold mt-1 block text-white">
-            {stats?.pendingDealers ?? 0}
-          </span>
-        </div>
-        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Active Dealers</span>
-          <span className="text-2xl font-bold text-white mt-1 block">
-            {stats?.approvedDealers ?? 0}
-          </span>
-        </div>
-        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Total Invoices</span>
-          <span className="text-2xl font-bold text-white mt-1 block">
-            {stats?.totalInvoices ?? 0}
-          </span>
-        </div>
-        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
-          <span className="text-[11px] text-white uppercase tracking-wider font-semibold block">Customers</span>
-          <span className="text-2xl font-bold text-white mt-1 block">
-            {stats?.totalCustomers ?? 0}
-          </span>
-        </div>
-      </div>
+      <style>{`
+        @keyframes adminPanelReveal {
+          from { opacity: 0; transform: translateY(6px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .admin-panel-reveal {
+          animation: adminPanelReveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+      `}</style>
 
-      {/* Main Tabs Navigation — 2-row grid on mobile, single horizontal bar on desktop */}
-      <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-2 mb-5 shadow-sm grid grid-cols-6 md:grid-cols-5 gap-1.5 md:gap-2">
-        {[
-          { id: 'dealers' as const, label: 'Dealers', count: dealers.length, icon: Building2, mobileSpan: 'col-span-2' },
-          { id: 'vehicles' as const, label: 'Vehicles', count: vehicles.length, icon: Car, mobileSpan: 'col-span-2' },
-          { id: 'pooling' as const, label: 'Pooling', count: poolingMembers.length, icon: Users, mobileSpan: 'col-span-2' },
-          { id: 'invoices' as const, label: 'Invoices', count: invoices.length, icon: FileText, mobileSpan: 'col-span-3' },
-          { id: 'customers' as const, label: 'Customers', count: customers.length, icon: Users, mobileSpan: 'col-span-3' },
-        ].map(({ id, label, count, icon: Icon, mobileSpan }) => {
-          const active = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveTab(id)}
-              className={`${mobileSpan} md:col-span-1 py-2.5 px-2 md:px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#2B5CE0] text-white shadow-sm'
-                  : 'bg-[#18181D] text-gray-300 hover:text-white border border-gray-800/70'
+      {/* Summary KPI Strip scoped to active section */}
+      {activeSection === 'rentals' ? (
+        <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-4 mb-5">
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Pending Reviews</span>
+            <span className="text-2xl font-bold mt-1 block text-white tabular-nums">
+              {stats?.pendingDealers ?? 0}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Active Dealers</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {stats?.approvedDealers ?? 0}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Total Invoices</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {stats?.totalInvoices ?? 0}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Customers</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {stats?.totalCustomers ?? 0}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-4 mb-5">
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Poolers</span>
+            <span className="text-2xl font-bold mt-1 block text-white tabular-nums">
+              {poolingMembers.length}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Pool Hailers</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {poolingHailers.length}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Posted Rides</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {poolingMembers.reduce((sum, m) => sum + Number(m.ridesCount || 0), 0)}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Hail Bookings</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {poolingHailers.reduce((sum, h) => sum + Number(h.bookingsCount || 0), 0)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Minimalistic 2-Tier Navigation: Rentals & Pooling first, then role tabs inside each */}
+      <div className="w-full flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 mb-5">
+        {/* Level 1: Primary Switch (Rentals | Pooling) with seamless sliding pill */}
+        <div className="relative bg-[#111111] border border-gray-800/90 rounded-2xl p-1 grid grid-cols-2 w-full md:w-[290px] shrink-0 shadow-sm">
+          <div
+            aria-hidden="true"
+            className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-[#2B5CE0] shadow-md transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              activeSection === 'pooling' ? 'translate-x-full' : 'translate-x-0'
+            }`}
+          />
+          {[
+            { id: 'rentals' as const, label: 'Rentals' },
+            { id: 'pooling' as const, label: 'Pooling' },
+          ].map(({ id, label }) => {
+            const active = activeSection === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveSection(id)}
+                className={`relative z-10 py-2.5 px-3 rounded-xl text-xs font-bold tracking-wide transition-colors duration-200 active:scale-[0.98] cursor-pointer ${
+                  active ? 'text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Level 2: Role & Sub-section Navigation inside selected domain */}
+        {activeSection === 'rentals' ? (
+          <div className="w-full md:w-auto bg-[#111111] border border-gray-800/90 rounded-2xl p-1 grid grid-cols-2 sm:grid-cols-4 gap-1 shadow-sm">
+            {[
+              { id: 'dealers' as const, label: 'Dealers', count: dealers.length },
+              { id: 'customers' as const, label: 'Customers', count: customers.length },
+              { id: 'vehicles' as const, label: 'Vehicles', count: vehicles.length },
+              { id: 'invoices' as const, label: 'Invoices', count: invoices.length },
+            ].map(({ id, label, count }) => {
+              const active = rentalsTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setRentalsTab(id)}
+                  className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer ${
+                    active
+                      ? 'bg-white text-black shadow-sm'
+                      : 'bg-transparent text-gray-400 hover:text-white hover:bg-[#191920]'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none tabular-nums transition-colors duration-200 ${
+                      active ? 'bg-black/15 text-black font-bold' : 'bg-[#1D1D24] text-gray-300'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="relative bg-[#111111] border border-gray-800/90 rounded-2xl p-1 grid grid-cols-2 w-full md:w-[340px] shadow-sm">
+            <div
+              aria-hidden="true"
+              className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                poolingTab === 'hailers' ? 'translate-x-full' : 'translate-x-0'
               }`}
-            >
-              <Icon size={13} className="shrink-0" />
-              <span>{label}</span>
-              <span className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none ${active ? 'bg-white/20 text-white' : 'bg-[#25252B] text-gray-300'}`}>
-                {count}
-              </span>
-            </button>
-          );
-        })}
+            />
+            {[
+              { id: 'poolers' as const, label: 'Poolers', count: poolingMembers.length },
+              { id: 'hailers' as const, label: 'Pool Hailers', count: poolingHailers.length },
+            ].map(({ id, label, count }) => {
+              const active = poolingTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPoolingTab(id)}
+                  className={`relative z-10 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.98] cursor-pointer ${
+                    active ? 'text-black font-bold' : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none tabular-nums transition-colors duration-200 ${
+                      active ? 'bg-black/15 text-black font-bold' : 'bg-[#1D1D24] text-gray-300'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Main Content Area */}
@@ -569,9 +707,12 @@ export default function AdminPortal() {
           <span className="text-xs text-white">Loading admin records...</span>
         </div>
       ) : (
-        <>
-          {/* TAB 1: DEALERS MANAGEMENT */}
-          {activeTab === 'dealers' && (
+        <div
+          key={`${activeSection}-${activeSection === 'rentals' ? rentalsTab : poolingTab}`}
+          className="w-full admin-panel-reveal"
+        >
+          {/* RENTALS -> DEALERS MANAGEMENT */}
+          {activeSection === 'rentals' && rentalsTab === 'dealers' && (
             <div className="w-full space-y-3.5">
               {/* Sub-filters */}
               <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full">
@@ -664,11 +805,11 @@ export default function AdminPortal() {
                               <a
                                 href={`tel:${dealer.phone.replace(/\s+/g, '')}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="sm:hidden w-6 h-6 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 inline-flex items-center justify-center text-white transition-colors"
+                                className="sm:hidden px-2.5 py-1 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 text-[10px] font-bold text-white transition-colors"
                                 title={`Call Dealer (${dealer.phone})`}
                                 aria-label="Call Dealer"
                               >
-                                <Phone size={11} className="text-white" />
+                                Call
                               </a>
                             )}
                             <span className="font-semibold text-white text-[11px] sm:text-xs">
@@ -718,20 +859,18 @@ export default function AdminPortal() {
                             href={gmapsUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="py-2 px-2.5 bg-[#18181C] hover:bg-[#25252A] text-white text-xs font-semibold rounded-xl border border-gray-800 transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                            className="py-2 px-2.5 bg-[#18181C] hover:bg-[#25252A] text-white text-xs font-semibold rounded-xl border border-gray-800 transition-all duration-150 active:scale-[0.98] flex items-center justify-center shadow-sm"
                           >
-                            <MapPin className="w-3.5 h-3.5 text-white shrink-0" />
-                            <span>Google Maps</span>
+                            Google Maps
                           </a>
 
                           {dealer.shopPhoto && (
                             <button
                               type="button"
                               onClick={() => openDocument(dealer.shopPhoto, `${dealer.businessName} - Shop Photo`)}
-                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98] flex items-center justify-center shadow-sm cursor-pointer"
                             >
-                              <ImageIcon className="w-3.5 h-3.5 text-white shrink-0" />
-                              <span>Shop Photo</span>
+                              Shop Photo
                             </button>
                           )}
 
@@ -739,10 +878,9 @@ export default function AdminPortal() {
                             <button
                               type="button"
                               onClick={() => openDocument(doc.aadhaarFrontUrl, `${dealer.ownerName || dealer.businessName} - Aadhaar Front`)}
-                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98] flex items-center justify-center shadow-sm cursor-pointer"
                             >
-                              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
-                              <span>Aadhaar Front</span>
+                              Aadhaar Front
                             </button>
                           )}
 
@@ -750,10 +888,9 @@ export default function AdminPortal() {
                             <button
                               type="button"
                               onClick={() => openDocument(doc.aadhaarBackUrl, `${dealer.ownerName || dealer.businessName} - Aadhaar Back`)}
-                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98] flex items-center justify-center shadow-sm cursor-pointer"
                             >
-                              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
-                              <span>Aadhaar Back</span>
+                              Aadhaar Back
                             </button>
                           )}
 
@@ -761,10 +898,9 @@ export default function AdminPortal() {
                             <button
                               type="button"
                               onClick={() => openDocument(doc.dlFrontUrl, `${dealer.ownerName || dealer.businessName} - DL Front`)}
-                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98] flex items-center justify-center shadow-sm cursor-pointer"
                             >
-                              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
-                              <span>DL Front</span>
+                              DL Front
                             </button>
                           )}
 
@@ -772,10 +908,9 @@ export default function AdminPortal() {
                             <button
                               type="button"
                               onClick={() => openDocument(doc.dlBackUrl, `${dealer.ownerName || dealer.businessName} - DL Back`)}
-                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                              className="py-2 px-2.5 rounded-xl bg-[#18181C] hover:bg-[#222226] border border-gray-800 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98] flex items-center justify-center shadow-sm cursor-pointer"
                             >
-                              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
-                              <span>DL Back</span>
+                              DL Back
                             </button>
                           )}
                         </div>
@@ -814,8 +949,8 @@ export default function AdminPortal() {
             </div>
           )}
 
-          {/* TAB 4: VEHICLES APPROVAL */}
-          {activeTab === 'vehicles' && (
+          {/* RENTALS -> VEHICLES APPROVAL */}
+          {activeSection === 'rentals' && rentalsTab === 'vehicles' && (
             <div className="w-full space-y-3">
               <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full">
                 {(['ALL', 'PENDING_REVIEW', 'APPROVED', 'REJECTED'] as const).map(f => (
@@ -928,8 +1063,8 @@ export default function AdminPortal() {
             </div>
           )}
 
-          {/* TAB 2: INVOICES & BOOKINGS */}
-          {activeTab === 'invoices' && (
+          {/* RENTALS -> INVOICES & BOOKINGS */}
+          {activeSection === 'rentals' && rentalsTab === 'invoices' && (
             <div className="w-full space-y-3">
               {invoices.length === 0 ? (
                 <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
@@ -962,11 +1097,11 @@ export default function AdminPortal() {
                           <a
                             href={`tel:${inv.customerPhone.replace(/\s+/g, '')}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="sm:hidden w-6 h-6 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 inline-flex items-center justify-center text-white transition-colors"
+                            className="sm:hidden px-2.5 py-1 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 text-[10px] font-bold text-white transition-colors"
                             title={`Call Customer (${inv.customerPhone})`}
                             aria-label="Call Customer"
                           >
-                            <Phone size={11} className="text-white" />
+                            Call
                           </a>
                         )}
                       </div>
@@ -981,11 +1116,11 @@ export default function AdminPortal() {
                           <a
                             href={`tel:${inv.dealerPhone.replace(/\s+/g, '')}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="sm:hidden w-6 h-6 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 inline-flex items-center justify-center text-white transition-colors"
+                            className="sm:hidden px-2.5 py-1 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 text-[10px] font-bold text-white transition-colors"
                             title={`Call Host (${inv.dealerPhone})`}
                             aria-label="Call Host"
                           >
-                            <Phone size={11} className="text-white" />
+                            Call
                           </a>
                         )}
                       </div>
@@ -1016,8 +1151,8 @@ export default function AdminPortal() {
             </div>
           )}
 
-          {/* TAB: POOLING (ID Proofs inspection + email termination only, no approval workflow) */}
-          {activeTab === 'pooling' && (
+          {/* POOLING -> POOLERS */}
+          {activeSection === 'pooling' && poolingTab === 'poolers' && (
             <div className="w-full space-y-3.5">
               {poolingMembers.length === 0 ? (
                 <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
@@ -1064,40 +1199,36 @@ export default function AdminPortal() {
                           <button
                             type="button"
                             onClick={() => openDocument(member.collegeIdFrontUrl, `${member.name || member.email} - College ID Front`)}
-                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-all duration-150 active:scale-[0.98] text-center cursor-pointer"
                           >
-                            <FileText className="w-3 h-3 shrink-0" />
-                            <span>ID Front</span>
+                            ID Front
                           </button>
                         )}
                         {member.collegeIdBackUrl && (
                           <button
                             type="button"
                             onClick={() => openDocument(member.collegeIdBackUrl, `${member.name || member.email} - College ID Back`)}
-                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-all duration-150 active:scale-[0.98] text-center cursor-pointer"
                           >
-                            <FileText className="w-3 h-3 shrink-0" />
-                            <span>ID Back</span>
+                            ID Back
                           </button>
                         )}
                         {member.dlUrl && (
                           <button
                             type="button"
                             onClick={() => openDocument(member.dlUrl, `${member.name || member.email} - Driving Licence Front`)}
-                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-all duration-150 active:scale-[0.98] text-center cursor-pointer"
                           >
-                            <FileText className="w-3 h-3 shrink-0" />
-                            <span>{member.dlBackUrl ? 'DL Front' : 'Licence'}</span>
+                            {member.dlBackUrl ? 'DL Front' : 'Licence'}
                           </button>
                         )}
                         {member.dlBackUrl && (
                           <button
                             type="button"
                             onClick={() => openDocument(member.dlBackUrl!, `${member.name || member.email} - Driving Licence Back`)}
-                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                            className="flex-1 min-w-[92px] py-2 px-2 rounded-xl bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-semibold text-white transition-all duration-150 active:scale-[0.98] text-center cursor-pointer"
                           >
-                            <FileText className="w-3 h-3 shrink-0" />
-                            <span>DL Back</span>
+                            DL Back
                           </button>
                         )}
                       </div>
@@ -1119,8 +1250,75 @@ export default function AdminPortal() {
             </div>
           )}
 
-          {/* TAB 3: CUSTOMERS */}
-          {activeTab === 'customers' && (
+          {/* POOLING -> POOL HAILERS */}
+          {activeSection === 'pooling' && poolingTab === 'hailers' && (
+            <div className="w-full space-y-3.5">
+              {poolingHailers.length === 0 ? (
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
+                  No pool hailer bookings found yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
+                  {poolingHailers.map((hailer) => (
+                    <div
+                      key={hailer.id}
+                      className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm space-y-3.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="text-base font-bold text-white tracking-tight truncate">
+                            {hailer.name || 'Pool Hailer'}
+                          </h3>
+                          <p className="text-[11px] text-blue-300 font-mono mt-1 break-all">
+                            Student Email: <span className="text-white">{hailer.universityEmail || 'Not provided'}</span>
+                          </p>
+                          {hailer.email && (
+                            <p className="text-[11px] text-gray-400 font-mono mt-0.5 break-all">
+                              Account Email: <span className="text-white/90">{hailer.email}</span>
+                            </p>
+                          )}
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-[#1C1C22] text-white border border-gray-700 text-[10px] font-bold shrink-0">
+                          {hailer.bookingsCount} {hailer.bookingsCount === 1 ? 'booking' : 'bookings'}
+                        </span>
+                      </div>
+
+                      <div className="bg-[#16161B] rounded-xl p-3 border border-gray-800/80 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 text-gray-300">
+                          <span>Phone: <span className="text-white font-semibold">{hailer.phone || '—'}</span></span>
+                          <span>Seats: <span className="text-white font-semibold">{hailer.totalSeatsBooked}</span></span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-gray-300">
+                          <span>Paid Total: <span className="text-white font-bold">₹{Number(hailer.totalSpent || 0).toLocaleString('en-IN')}</span></span>
+                          {hailer.lastBookingDate && (
+                            <span className="text-[11px] text-gray-400">{hailer.lastBookingDate}</span>
+                          )}
+                        </div>
+                        {(hailer.lastRideFrom || hailer.lastRideTo) && (
+                          <p className="text-[11px] text-gray-400 pt-1 border-t border-gray-800/70 truncate">
+                            {hailer.lastRideFrom} → {hailer.lastRideTo}
+                          </p>
+                        )}
+                      </div>
+
+                      {hailer.email && (
+                        <button
+                          type="button"
+                          onClick={() => setTerminateTarget({ id: hailer.id, userId: hailer.userId, email: hailer.email, name: hailer.name })}
+                          className="w-full py-2.5 rounded-xl bg-red-600/15 hover:bg-red-600 border border-red-500/40 text-red-200 hover:text-white text-xs font-bold transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                        >
+                          Terminate Account ({hailer.email})
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* RENTALS -> CUSTOMERS */}
+          {activeSection === 'rentals' && rentalsTab === 'customers' && (
             <div className="w-full space-y-3">
               {customers.length === 0 ? (
                 <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
@@ -1151,7 +1349,7 @@ export default function AdminPortal() {
               )}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* High-Resolution Document / Photo Inspection Modal with 0ms Instant Preview */}

@@ -338,6 +338,7 @@ export const createPoolingRide = async (payload: {
   date: string;
   time: string;
   vehicleType: 'car' | 'bike' | 'scooty';
+  mileageKmpl?: number;
   rcNumber: string;
   totalSeats: number;
   pricePerSeat: number;

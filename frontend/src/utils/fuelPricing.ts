@@ -11,15 +11,22 @@ export const DEFAULT_MILEAGE_KMPL: Record<PoolingVehicleKind, number> = {
   scooty: 42,
 };
 
+export const MIN_MILEAGE_KMPL: Record<PoolingVehicleKind, number> = {
+  car: 8,
+  bike: 20,
+  scooty: 20,
+};
+
 const MILEAGE_STORAGE_KEY = 'ab_pooling_mileage_by_type_v1';
 
 export function readSavedMileageKmpl(vehicleType: PoolingVehicleKind): number {
+  const minKmpl = MIN_MILEAGE_KMPL[vehicleType];
   try {
     const raw = localStorage.getItem(MILEAGE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<Record<PoolingVehicleKind, number>>;
       const val = Number(parsed?.[vehicleType]);
-      if (Number.isFinite(val) && val >= 5 && val <= 120) {
+      if (Number.isFinite(val) && val >= minKmpl && val <= 120) {
         return Math.round(val * 10) / 10;
       }
     }
@@ -28,7 +35,8 @@ export function readSavedMileageKmpl(vehicleType: PoolingVehicleKind): number {
 }
 
 export function saveMileageKmpl(vehicleType: PoolingVehicleKind, kmpl: number): void {
-  if (!Number.isFinite(kmpl) || kmpl < 5 || kmpl > 120) return;
+  const minKmpl = MIN_MILEAGE_KMPL[vehicleType];
+  if (!Number.isFinite(kmpl) || kmpl < minKmpl || kmpl > 120) return;
   try {
     const raw = localStorage.getItem(MILEAGE_STORAGE_KEY);
     const prev = raw ? (JSON.parse(raw) as Record<string, number>) : {};

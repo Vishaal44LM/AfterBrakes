@@ -14,7 +14,7 @@ import {
   InMemoryBooking
 } from './dealer.routes';
 import { deleteUserFromStore } from '../controllers/auth.controller';
-import { getAdminPoolingMembers, terminatePoolingAccountByEmail } from './pooling.routes';
+import { getAdminPoolingHailers, getAdminPoolingMembers, terminatePoolingAccountByEmail } from './pooling.routes';
 
 const router = Router();
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
@@ -736,8 +736,11 @@ router.get('/vehicles', async (req: Request, res: Response) => {
  */
 router.get('/pooling', async (_req: Request, res: Response) => {
   try {
-    const members = await getAdminPoolingMembers();
-    return res.json({ success: true, members });
+    const [members, hailers] = await Promise.all([
+      getAdminPoolingMembers(),
+      getAdminPoolingHailers(),
+    ]);
+    return res.json({ success: true, members, hailers });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Error fetching pooling accounts' });
   }

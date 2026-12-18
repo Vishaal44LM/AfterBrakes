@@ -1007,7 +1007,7 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     return res.status(403).json({ success: false, message: 'Complete student pooling verification first.' });
   }
 
-  const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, rcNumber } = req.body || {};
+  const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, mileageKmpl, rcNumber } = req.body || {};
   if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
     return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
   }
@@ -1031,6 +1031,18 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
   const normalizedVehicleType: PoolingRide['vehicleType'] =
     vehicleType === 'scooty' ? 'scooty' : vehicleType === 'bike' ? 'bike' : 'car';
   const isTwoWheeler = normalizedVehicleType === 'bike' || normalizedVehicleType === 'scooty';
+  if (mileageKmpl !== undefined) {
+    const mileageNum = Number(mileageKmpl);
+    const minMileage = isTwoWheeler ? 20 : 8;
+    if (!Number.isFinite(mileageNum) || mileageNum < minMileage || mileageNum > 120) {
+      return res.status(400).json({
+        success: false,
+        message: isTwoWheeler
+          ? 'Minimum mileage for bikes and scooties is 20 km/l.'
+          : 'Minimum mileage for cars is 8 km/l.',
+      });
+    }
+  }
   const seatsNum = Number(totalSeats);
   if (isTwoWheeler && seatsNum !== 1) {
     return res.status(400).json({ success: false, message: 'Bike and scooty pooling support strictly 1 seat.' });
@@ -1767,6 +1779,93 @@ export async function getAdminPoolingMembers() {
       };
     })
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+}
+
+export interface AdminPoolingHailer {
+  id: string;
+  userId?: string;
+  name: string;
+  email: string;
+  universityEmail?: string;
+  phone?: string;
+  bookingsCount: number;
+  confirmedCount: number;
+  totalSeatsBooked: number;
+  totalSpent: number;
+  lastRideFrom?: string;
+  lastRideTo?: string;
+  lastBookingDate?: string;
+  createdAt?: string;
+}
+
+export async function getAdminPoolingHailers(): Promise<AdminPoolingHailer[]> {
+  await refreshPoolingStore();
+  const byKey = new Map<string, AdminPoolingHailer & { latestTs: number }>();
+
+  const bookings = Array.from(poolingBookings.values()).sort(
+    (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+
+  for (const b of bookings) {
+    const cleanEmail = (b.passengerEmail || '').trim().toLowerCase();
+    const cleanUserId = isConcreteUserId(b.passengerUserId) ? (b.passengerUserId || '').trim() : '';
+    const key = cleanEmail || cleanUserId || b.id;
+    if (!key) continue;
+
+    const existing = byKey.get(key);
+    const createdTs = new Date(b.createdAt || 0).getTime() || 0;
+    const isCancelled = b.status === 'CANCELLED';
+    const resolvedUni =
+      (b.passengerUniversityEmail && isValidEmailFormat(b.passengerUniversityEmail)
+        ? b.passengerUniversityEmail.trim().toLowerCase()
+        : '') || resolveUserUniversityEmail(cleanUserId, cleanEmail);
+    const resolvedPhone =
+      (b.passengerPhone || '').trim() ||
+      (cleanEmail ? accountPhones.get(`email:${cleanEmail}`)?.trim() : '') ||
+      (cleanUserId ? accountPhones.get(`id:${cleanUserId}`)?.trim() : '') ||
+      '';
+
+    if (!existing) {
+      byKey.set(key, {
+        id: `hailer-${key}`,
+        userId: cleanUserId || b.passengerUserId,
+        name: b.passengerName || 'Pool Hailer',
+        email: cleanEmail,
+        ...(resolvedUni ? { universityEmail: resolvedUni } : {}),
+        ...(resolvedPhone ? { phone: resolvedPhone } : {}),
+        bookingsCount: 1,
+        confirmedCount: isCancelled ? 0 : 1,
+        totalSeatsBooked: isCancelled ? 0 : Number(b.seatsBooked || 0),
+        totalSpent: isCancelled ? 0 : Number(b.totalAmount || 0),
+        lastRideFrom: b.pickupLocation || b.from,
+        lastRideTo: b.dropLocation || b.to,
+        lastBookingDate: b.date,
+        createdAt: b.createdAt,
+        latestTs: createdTs,
+      });
+    } else {
+      existing.bookingsCount += 1;
+      if (!isCancelled) {
+        existing.confirmedCount += 1;
+        existing.totalSeatsBooked += Number(b.seatsBooked || 0);
+        existing.totalSpent += Number(b.totalAmount || 0);
+      }
+      if (!existing.universityEmail && resolvedUni) existing.universityEmail = resolvedUni;
+      if (!existing.phone && resolvedPhone) existing.phone = resolvedPhone;
+      if (createdTs > existing.latestTs) {
+        existing.latestTs = createdTs;
+        existing.createdAt = b.createdAt;
+        existing.lastRideFrom = b.pickupLocation || b.from;
+        existing.lastRideTo = b.dropLocation || b.to;
+        existing.lastBookingDate = b.date;
+        if (b.passengerName) existing.name = b.passengerName;
+      }
+    }
+  }
+
+  return Array.from(byKey.values())
+    .sort((a, b) => b.latestTs - a.latestTs)
+    .map(({ latestTs: _ts, ...rest }) => rest);
 }
 
 export async function terminatePoolingAccountByEmail(email: string, userId?: string, profileId?: string) {

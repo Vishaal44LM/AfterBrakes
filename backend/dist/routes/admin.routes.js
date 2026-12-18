@@ -706,8 +706,11 @@ router.get('/vehicles', (req, res) => __awaiter(void 0, void 0, void 0, function
  */
 router.get('/pooling', (_req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        const members = yield (0, pooling_routes_1.getAdminPoolingMembers)();
-        return res.json({ success: true, members });
+        const [members, hailers] = yield Promise.all([
+            (0, pooling_routes_1.getAdminPoolingMembers)(),
+            (0, pooling_routes_1.getAdminPoolingHailers)(),
+        ]);
+        return res.json({ success: true, members, hailers });
     }
     catch (err) {
         return res.status(500).json({ success: false, message: err.message || 'Error fetching pooling accounts' });
