@@ -486,10 +486,10 @@ export default function Profile() {
               }}
               className="w-full h-14 px-1.5 bg-[#2b5ce0] hover:bg-[#2550c0] relative flex items-center select-none touch-none overflow-hidden cursor-grab active:cursor-grabbing transition-colors focus:outline-none"
             >
-              {/* Draggable White Thumb */}
+              {/* Draggable Black Thumb with White Arrow */}
               <div
                 aria-hidden="true"
-                className={`w-11 h-11 rounded-xl bg-white text-[#2b5ce0] flex items-center justify-center shadow-md shrink-0 pointer-events-none z-10 ${
+                className={`w-11 h-11 rounded-xl bg-black text-white flex items-center justify-center shadow-md shrink-0 pointer-events-none z-10 ${
                   isDraggingPartner ? 'transition-none' : 'transition-transform duration-200 ease-out'
                 }`}
                 style={{

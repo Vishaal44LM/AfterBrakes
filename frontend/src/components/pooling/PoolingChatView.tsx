@@ -262,11 +262,13 @@ export default function PoolingChatView({
 
   if (bookedThreads.length === 0) {
     return (
-      <div className="space-y-4 max-w-md mx-auto w-full">
-        <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Chat</h1>
+      <div className="max-w-md mx-auto w-full">
+        <div className="w-full mb-5">
+          <h1 className="text-2xl sm:text-[26px] font-bold text-white tracking-tight">Chat</h1>
+        </div>
         <div className="flex flex-col items-center justify-center text-center mt-20">
           <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mb-4">
-            <MessageSquare className="text-gray-400" size={30} />
+            <MessageSquare className="text-gray-400" size={32} />
           </div>
           <h2 className="text-xl font-bold mb-2 text-white">No booked rides yet</h2>
           <p className="text-gray-400 text-sm">
