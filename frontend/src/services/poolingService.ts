@@ -4,6 +4,7 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 const pendingOptimisticRides = new Map<string, PoolingRide>();
 const pendingOptimisticBookings = new Map<string, PoolingBooking>();
+const pendingOptimisticBookingPromises = new Map<string, Promise<PoolingBooking | null>>();
 const pendingOptimisticSeatDeltas = new Map<string, number>();
 
 let poolingChannel: BroadcastChannel | null = null;
@@ -100,6 +101,32 @@ export interface PoolingBooking {
   dropLng?: number;
   status: 'CONFIRMED' | 'CANCELLED';
   createdAt: string;
+  cancelledAt?: string;
+}
+
+export const POOLING_CANCEL_WINDOW_MS = 60 * 60 * 1000;
+
+export function canCancelPoolingBooking(
+  booking: Pick<PoolingBooking, 'status' | 'date' | 'time' | 'createdAt'>,
+  nowMs = Date.now(),
+): boolean {
+  if (booking.status !== 'CONFIRMED') return false;
+  if (isPoolingRideExpired(booking.date, booking.time)) return false;
+  const createdMs = Date.parse(booking.createdAt);
+  if (!Number.isFinite(createdMs)) return false;
+  const elapsedMs = nowMs - createdMs;
+  if (elapsedMs < -5 * 60 * 1000) return false;
+  return elapsedMs <= POOLING_CANCEL_WINDOW_MS;
+}
+
+export function getCancelWindowRemainingMinutes(
+  booking: Pick<PoolingBooking, 'createdAt'>,
+  nowMs = Date.now(),
+): number {
+  const createdMs = Date.parse(booking.createdAt);
+  if (!Number.isFinite(createdMs)) return 0;
+  const remainingMs = POOLING_CANCEL_WINDOW_MS - Math.max(0, nowMs - createdMs);
+  return Math.max(0, Math.ceil(remainingMs / 60_000));
 }
 
 export interface PoolingChatMessage {
@@ -887,6 +914,7 @@ export function bookPoolingRideOptimistic(
   const done = bookPoolingRide(ride.id, seats, points)
     .then(({ booking: realBooking }) => {
       pendingOptimisticBookings.delete(tempId);
+      pendingOptimisticBookingPromises.delete(tempId);
       const remainingDelta = Math.max(0, (pendingOptimisticSeatDeltas.get(ride.id) || 0) - seats);
       if (remainingDelta > 0) pendingOptimisticSeatDeltas.set(ride.id, remainingDelta);
       else pendingOptimisticSeatDeltas.delete(ride.id);
@@ -902,6 +930,7 @@ export function bookPoolingRideOptimistic(
     })
     .catch((err: any) => {
       pendingOptimisticBookings.delete(tempId);
+      pendingOptimisticBookingPromises.delete(tempId);
       const remainingDelta = Math.max(0, (pendingOptimisticSeatDeltas.get(ride.id) || 0) - seats);
       if (remainingDelta > 0) pendingOptimisticSeatDeltas.set(ride.id, remainingDelta);
       else pendingOptimisticSeatDeltas.delete(ride.id);
@@ -915,7 +944,107 @@ export function bookPoolingRideOptimistic(
       return null;
     });
 
+  pendingOptimisticBookingPromises.set(tempId, done);
   return { booking, updatedRide, done };
+}
+
+export const cancelPoolingBooking = async (
+  bookingId: string,
+): Promise<{ booking: PoolingBooking; ride?: PoolingRide }> => {
+  const { data } = await axios.post(
+    `${API_URL}/pooling/bookings/${encodeURIComponent(bookingId)}/cancel`,
+    {},
+    { headers: getAuthHeaders(), timeout: 10000 }
+  );
+  if (!data?.success || !data.booking) {
+    throw new Error(data?.message || 'Could not cancel booking.');
+  }
+  const cancelledBooking = data.booking as PoolingBooking;
+  try {
+    const next = readCachedCustomerPoolingBookings().map(b =>
+      b.id === cancelledBooking.id ? cancelledBooking : b
+    );
+    localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(next));
+    if (data.ride?.id) {
+      const ride = data.ride as PoolingRide;
+      const existingAvail = readCachedAvailableRides();
+      const hasRide = existingAvail.some(r => r.id === ride.id);
+      const nextAvail = hasRide
+        ? existingAvail.map(r => (r.id === ride.id ? ride : r))
+        : [ride, ...existingAvail];
+      localStorage.setItem('ab_pooling_available_rides', JSON.stringify(nextAvail));
+    }
+  } catch { }
+  notifyPoolingUpdated('booking_cancelled', cancelledBooking);
+  return { booking: cancelledBooking, ride: data.ride };
+};
+
+export function cancelPoolingBookingOptimistic(booking: PoolingBooking): {
+  cancelledBooking: PoolingBooking;
+  done: Promise<PoolingBooking | null>;
+} {
+  const cancelledAt = new Date().toISOString();
+  const cancelledBooking: PoolingBooking = {
+    ...booking,
+    status: 'CANCELLED',
+    cancelledAt,
+  };
+  const previousList = readCachedCustomerPoolingBookings();
+  const previousAvailRaw = (() => {
+    try { return localStorage.getItem('ab_pooling_available_rides'); } catch { return null; }
+  })();
+
+  try {
+    sessionStorage.removeItem('ab_pooling_booking_error');
+    const next = previousList.map(b => (b.id === booking.id ? cancelledBooking : b));
+    localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(next));
+    const avail = readCachedAvailableRides().map(r =>
+      r.id === booking.rideId
+        ? { ...r, availableSeats: Math.min(r.totalSeats, r.availableSeats + booking.seatsBooked) }
+        : r
+    );
+    localStorage.setItem('ab_pooling_available_rides', JSON.stringify(avail));
+  } catch { }
+  notifyPoolingUpdated('booking_cancelled', cancelledBooking);
+
+  const runCancel = async (): Promise<PoolingBooking | null> => {
+    let targetId = booking.id;
+    const inFlightCreate = pendingOptimisticBookingPromises.get(booking.id);
+    if (inFlightCreate) {
+      const created = await inFlightCreate;
+      if (!created?.id) return null;
+      targetId = created.id;
+    }
+    const { booking: realCancelled } = await cancelPoolingBooking(targetId);
+    if (targetId !== booking.id) {
+      try {
+        const next = readCachedCustomerPoolingBookings().map(b =>
+          b.id === booking.id || b.id === realCancelled.id ? realCancelled : b
+        );
+        localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(next));
+      } catch { }
+      notifyPoolingUpdated('booking_cancelled', realCancelled);
+    }
+    return realCancelled;
+  };
+
+  const done = runCancel().catch((err: any) => {
+    const errMsg = err?.response?.data?.message || err?.message || 'Could not cancel booking.';
+    try {
+      sessionStorage.setItem('ab_pooling_booking_error', errMsg);
+      const restored = readCachedCustomerPoolingBookings().map(b =>
+        b.id === booking.id ? booking : b
+      );
+      localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(restored));
+      if (previousAvailRaw !== null) {
+        localStorage.setItem('ab_pooling_available_rides', previousAvailRaw);
+      }
+    } catch { }
+    notifyPoolingUpdated('booking_cancel_rollback', { id: booking.id, message: errMsg });
+    return null;
+  });
+
+  return { cancelledBooking, done };
 }
 
 export const getCustomerPoolingBookings = async (): Promise<PoolingBooking[]> => {

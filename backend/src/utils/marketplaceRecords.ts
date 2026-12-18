@@ -180,3 +180,65 @@ export async function reservePoolingRideSeats<R extends { id: string; availableS
     { maxWait: 3000, timeout: 6000 }
   );
 }
+
+export async function cancelPoolingBookingRecord<
+  B extends { id: string; rideId: string; status: string },
+  R extends { id: string; availableSeats: number; totalSeats: number }
+>(
+  bookingId: string,
+  knownRideId: string | undefined,
+  decide: (booking: B | undefined, ride: R | undefined) => {
+    booking?: B;
+    ride?: R;
+    status?: number;
+    error?: string;
+  },
+) {
+  await ensureTable();
+  return prisma.$transaction(
+    async db => {
+      let rideId = knownRideId;
+      if (!rideId) {
+        const lookup = await db.$queryRaw<{ rideId: string | null }[]>`
+          SELECT data->>'rideId' AS "rideId" FROM "MarketplaceRecord"
+          WHERE scope = 'pooling_booking' AND id = ${bookingId}
+        `;
+        rideId = lookup[0]?.rideId || undefined;
+      }
+      if (!rideId) {
+        return { status: 404, error: 'Booking not found.' };
+      }
+
+      const rows = await db.$queryRaw<{ scope: string | null; data: object | null }[]>`
+        WITH _lk AS (SELECT pg_advisory_xact_lock(hashtext(${rideId})) AS l)
+        SELECT m.scope, m.data FROM _lk
+        LEFT JOIN "MarketplaceRecord" m
+          ON (m.scope = 'pooling_booking' AND m.id = ${bookingId})
+          OR (m.scope = 'pooling_ride' AND m.id = ${rideId})
+      `;
+      const booking = rows.find(row => row.scope === 'pooling_booking' && row.data)?.data as B | undefined;
+      const ride = rows.find(row => row.scope === 'pooling_ride' && row.data)?.data as R | undefined;
+      const result = decide(booking, ride);
+
+      if (result.booking) {
+        if (result.ride) {
+          await db.$executeRaw`
+            WITH upd_booking AS (
+              UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.booking)}::jsonb
+              WHERE scope = 'pooling_booking' AND id = ${bookingId}
+            )
+            UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.ride)}::jsonb
+            WHERE scope = 'pooling_ride' AND id = ${rideId}
+          `;
+        } else {
+          await db.$executeRaw`
+            UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.booking)}::jsonb
+            WHERE scope = 'pooling_booking' AND id = ${bookingId}
+          `;
+        }
+      }
+      return result;
+    },
+    { maxWait: 3000, timeout: 6000 }
+  );
+}

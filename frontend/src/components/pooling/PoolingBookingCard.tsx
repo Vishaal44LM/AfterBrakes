@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { MessageSquare, Navigation, Phone } from 'lucide-react';
-import { isPoolingRideExpired, type PoolingBooking } from '../../services/poolingService';
+import { useEffect, useState } from 'react';
+import { MessageSquare, Navigation, Phone, Trash2 } from 'lucide-react';
+import { canCancelPoolingBooking, isPoolingRideExpired, type PoolingBooking } from '../../services/poolingService';
 import { formatCompactPlace, getGmapsLocationUrl } from '../../utils/maps';
 
 interface PoolingBookingCardProps {
@@ -8,6 +8,7 @@ interface PoolingBookingCardProps {
   booking: PoolingBooking;
   onChat: () => void;
   onPay?: () => void;
+  onCancel?: () => void;
 }
 
 function formatShortDate(isoDate?: string): string {
@@ -32,11 +33,23 @@ export default function PoolingBookingCard({
   booking,
   onChat,
   onPay,
+  onCancel,
 }: PoolingBookingCardProps) {
   const [phoneHint, setPhoneHint] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const isCancelled = booking.status === 'CANCELLED';
   const isExpired = isPoolingRideExpired(booking.date, booking.time);
   const isPast = isCancelled || isExpired;
+  const showCancelButton =
+    variant === 'passenger' &&
+    Boolean(onCancel) &&
+    canCancelPoolingBooking(booking, nowMs);
+
+  useEffect(() => {
+    if (variant !== 'passenger' || !onCancel || booking.status !== 'CONFIRMED' || isExpired) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, [variant, onCancel, booking.status, isExpired]);
 
   const personName =
     variant === 'host'
@@ -101,13 +114,26 @@ export default function PoolingBookingCard({
           </p>
         </div>
 
-        <div className="flex flex-col items-end shrink-0 text-right">
-          <span className="text-[15px] font-bold text-white leading-tight tabular-nums">
-            ₹{booking.totalAmount}
-          </span>
-          <span className={`text-[10px] font-semibold uppercase tracking-wider mt-1 ${statusColorClass}`}>
-            {statusText}
-          </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-col items-end text-right">
+            <span className="text-[15px] font-bold text-white leading-tight tabular-nums">
+              ₹{booking.totalAmount}
+            </span>
+            <span className={`text-[10px] font-semibold uppercase tracking-wider mt-1 ${statusColorClass}`}>
+              {statusText}
+            </span>
+          </div>
+          {showCancelButton && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="p-1.5 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white border border-gray-800 active:scale-95 transition-all cursor-pointer"
+              title="Cancel booking"
+              aria-label="Cancel booking"
+            >
+              <Trash2 size={13} className="text-white" />
+            </button>
+          )}
         </div>
       </div>
 

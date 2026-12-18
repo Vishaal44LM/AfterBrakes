@@ -23,6 +23,7 @@ exports.writeMarketplaceChanges = writeMarketplaceChanges;
 exports.updateMarketplaceVehicle = updateMarketplaceVehicle;
 exports.reserveMarketplaceVehicle = reserveMarketplaceVehicle;
 exports.reservePoolingRideSeats = reservePoolingRideSeats;
+exports.cancelPoolingBookingRecord = cancelPoolingBookingRecord;
 const prisma_1 = require("./prisma");
 exports.usesMarketplaceDatabase = Boolean(process.env.DATABASE_URL);
 let ready;
@@ -198,6 +199,54 @@ function reservePoolingRideSeats(rideId, bookingId, decide) {
           VALUES ('pooling_booking', ${bookingId}, ${JSON.stringify(result.booking)}::jsonb)
           ON CONFLICT (scope, id) DO NOTHING
         `;
+            }
+            return result;
+        }), { maxWait: 3000, timeout: 6000 });
+    });
+}
+function cancelPoolingBookingRecord(bookingId, knownRideId, decide) {
+    return __awaiter(this, void 0, void 0, function* () {
+        yield ensureTable();
+        return prisma_1.prisma.$transaction((db) => __awaiter(this, void 0, void 0, function* () {
+            var _a, _b, _c;
+            let rideId = knownRideId;
+            if (!rideId) {
+                const lookup = yield db.$queryRaw `
+          SELECT data->>'rideId' AS "rideId" FROM "MarketplaceRecord"
+          WHERE scope = 'pooling_booking' AND id = ${bookingId}
+        `;
+                rideId = ((_a = lookup[0]) === null || _a === void 0 ? void 0 : _a.rideId) || undefined;
+            }
+            if (!rideId) {
+                return { status: 404, error: 'Booking not found.' };
+            }
+            const rows = yield db.$queryRaw `
+        WITH _lk AS (SELECT pg_advisory_xact_lock(hashtext(${rideId})) AS l)
+        SELECT m.scope, m.data FROM _lk
+        LEFT JOIN "MarketplaceRecord" m
+          ON (m.scope = 'pooling_booking' AND m.id = ${bookingId})
+          OR (m.scope = 'pooling_ride' AND m.id = ${rideId})
+      `;
+            const booking = (_b = rows.find(row => row.scope === 'pooling_booking' && row.data)) === null || _b === void 0 ? void 0 : _b.data;
+            const ride = (_c = rows.find(row => row.scope === 'pooling_ride' && row.data)) === null || _c === void 0 ? void 0 : _c.data;
+            const result = decide(booking, ride);
+            if (result.booking) {
+                if (result.ride) {
+                    yield db.$executeRaw `
+            WITH upd_booking AS (
+              UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.booking)}::jsonb
+              WHERE scope = 'pooling_booking' AND id = ${bookingId}
+            )
+            UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.ride)}::jsonb
+            WHERE scope = 'pooling_ride' AND id = ${rideId}
+          `;
+                }
+                else {
+                    yield db.$executeRaw `
+            UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.booking)}::jsonb
+            WHERE scope = 'pooling_booking' AND id = ${bookingId}
+          `;
+                }
             }
             return result;
         }), { maxWait: 3000, timeout: 6000 });

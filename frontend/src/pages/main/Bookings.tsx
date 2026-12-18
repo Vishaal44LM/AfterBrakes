@@ -1,13 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
 import CatalogPhoto from '../../components/common/CatalogPhoto';
 import { knownCustomerBookings, loadCustomerBookings, notifyBookingChange, readCachedBookings, sameReservation, subscribeToBookings, type Booking } from '../../services/customerBookings';
-import { getCustomerPoolingBookings, isPoolingRideExpired, readCachedCustomerPoolingBookings, type PoolingBooking } from '../../services/poolingService';
+import {
+  canCancelPoolingBooking,
+  cancelPoolingBookingOptimistic,
+  getCancelWindowRemainingMinutes,
+  getCustomerPoolingBookings,
+  isPoolingRideExpired,
+  readCachedCustomerPoolingBookings,
+  type PoolingBooking,
+} from '../../services/poolingService';
 import PoolingBookingCard from '../../components/pooling/PoolingBookingCard';
 import PoolingPayModal from '../../components/pooling/PoolingPayModal';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
 import axios from 'axios';
-import { getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
+import { formatCompactPlace, getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
 import TripRatingModal, { isBookingTripEnded, deduplicateBookings } from '../../components/customer/TripRatingModal';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
@@ -65,6 +73,7 @@ export default function Bookings() {
   const [toastEmail, setToastEmail] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [bookingToDelete, setBookingToDelete] = useState<Booking | null>(null);
+  const [poolingBookingToCancel, setPoolingBookingToCancel] = useState<PoolingBooking | null>(null);
   const [activeOffscreenBooking, setActiveOffscreenBooking] = useState<Booking | null>(null);
   const offscreenInvoiceRef = useRef<HTMLDivElement>(null);
 
@@ -123,6 +132,22 @@ export default function Bookings() {
           if (active.current) setToastMessage(null);
         }, 3000);
       });
+  };
+
+  const handleConfirmCancelPoolingBooking = () => {
+    if (!poolingBookingToCancel) return;
+    const target = poolingBookingToCancel;
+    setPoolingBookingToCancel(null);
+    if (!canCancelPoolingBooking(target)) {
+      setSyncError('Pool bookings can only be cancelled within 1 hour of booking.');
+      return;
+    }
+    const { cancelledBooking } = cancelPoolingBookingOptimistic(target);
+    setPoolingBookings(prev => prev.map(b => (b.id === target.id ? cancelledBooking : b)));
+    setToastMessage('Booking cancelled successfully');
+    setTimeout(() => {
+      if (active.current) setToastMessage(null);
+    }, 3000);
   };
 
   useEffect(() => {
@@ -317,6 +342,7 @@ export default function Bookings() {
               booking={pb}
               onPay={() => setPayBooking(pb)}
               onChat={() => navigate(`/chat?rideId=${encodeURIComponent(pb.rideId)}`)}
+              onCancel={() => setPoolingBookingToCancel(pb)}
             />
           ))}
           {filteredRentals.map(b => {
@@ -699,6 +725,75 @@ export default function Bookings() {
           </div>
         </div>
       )}
+
+      {/* Two-Step Cancel Pooling Booking Confirmation Modal */}
+      {poolingBookingToCancel && (() => {
+        const minsLeft = getCancelWindowRemainingMinutes(poolingBookingToCancel);
+        const fromShort = formatCompactPlace(poolingBookingToCancel.pickupLocation || poolingBookingToCancel.from) || poolingBookingToCancel.from;
+        const toShort = formatCompactPlace(poolingBookingToCancel.dropLocation || poolingBookingToCancel.to) || poolingBookingToCancel.to;
+        const seatText = `${poolingBookingToCancel.seatsBooked} ${poolingBookingToCancel.seatsBooked === 1 ? 'seat' : 'seats'}`;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+            <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[360px] w-full space-y-3.5 shadow-2xl">
+              <div className="text-center">
+                <h3 className="text-base font-bold text-white">Cancel Booking?</h3>
+                <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                  Are you sure you want to cancel your pool ride with{' '}
+                  <span className="text-white font-semibold">{poolingBookingToCancel.hostName || 'the host'}</span>?
+                </p>
+              </div>
+
+              <div className="bg-[#121215] border border-gray-800 rounded-xl p-3 space-y-1.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-gray-400 shrink-0">Route</span>
+                  <span className="text-white font-semibold text-right leading-snug">
+                    {fromShort} &rarr; {toShort}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-gray-400">Schedule</span>
+                  <span className="text-gray-200 font-medium">
+                    {formatDateDDMMYYYY(poolingBookingToCancel.date)} &bull; {poolingBookingToCancel.time}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-gray-400">Seats &amp; Fare</span>
+                  <span className="text-white font-semibold">
+                    {seatText} &bull; ₹{poolingBookingToCancel.totalAmount}
+                  </span>
+                </div>
+                {minsLeft > 0 && (
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-800/80">
+                    <span className="text-gray-400">Cancel window</span>
+                    <span className="text-amber-400 font-semibold">{minsLeft} min left</span>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[11px] text-gray-400 text-center leading-relaxed">
+                Your {seatText} will be released back to the ride. This action cannot be undone.
+              </p>
+
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPoolingBookingToCancel(null)}
+                  className="w-full py-2.5 rounded-xl border border-gray-700 bg-transparent hover:bg-gray-800 text-xs font-semibold text-gray-300 transition-colors cursor-pointer"
+                >
+                  Keep Booking
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmCancelPoolingBooking}
+                  className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-md shadow-red-900/30 cursor-pointer"
+                >
+                  Cancel Booking
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       <PoolingPayModal
         booking={payBooking}

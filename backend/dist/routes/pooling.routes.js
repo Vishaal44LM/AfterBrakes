@@ -43,6 +43,7 @@ const prisma_1 = require("../utils/prisma");
 const auth_controller_1 = require("../controllers/auth.controller");
 const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const router = (0, express_1.Router)();
+const POOLING_CANCEL_WINDOW_MS = 60 * 60 * 1000; // 1 hour from booking creation
 const poolingProfiles = new Map();
 exports.poolingRides = new Map();
 const poolingBookings = new Map();
@@ -1447,6 +1448,84 @@ router.get('/customer-bookings', dealer_routes_1.authenticateDealerUser, (req, r
         return Object.assign(Object.assign(Object.assign(Object.assign({}, b), (hostPhone ? { hostPhone } : {})), (!b.hostUpiId && (hp === null || hp === void 0 ? void 0 : hp.upiId) ? { hostUpiId: hp.upiId } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
     })));
     return res.json({ success: true, bookings });
+}));
+// POST /api/pooling/bookings/:id/cancel (Passenger cancels within 1 hour of booking)
+router.post('/bookings/:id/cancel', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const { userId, userEmail } = getUserContext(req);
+    if (!userId && !userEmail) {
+        return res.status(401).json({ success: false, message: 'Sign in to cancel a booking.' });
+    }
+    const bookingId = String(req.params.id || '').trim();
+    if (!bookingId) {
+        return res.status(400).json({ success: false, message: 'Booking ID is required.' });
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const decide = (booking, ride) => {
+        if (!booking) {
+            return { status: 404, error: 'Booking not found.' };
+        }
+        if (!ownsUser(booking.passengerUserId, booking.passengerEmail, userId, userEmail)) {
+            return { status: 403, error: 'You can only cancel your own booking.' };
+        }
+        if (booking.status === 'CANCELLED') {
+            return { status: 409, error: 'This booking has already been cancelled.' };
+        }
+        if (isPoolingRideExpired({ date: booking.date, time: booking.time }, nowMs)) {
+            return { status: 409, error: 'This ride has already departed and can no longer be cancelled.' };
+        }
+        const createdMs = Date.parse(booking.createdAt);
+        if (!Number.isFinite(createdMs) || nowMs - createdMs > POOLING_CANCEL_WINDOW_MS) {
+            return { status: 403, error: 'Pool bookings can only be cancelled within 1 hour of booking.' };
+        }
+        const updatedBooking = Object.assign(Object.assign({}, booking), { status: 'CANCELLED', cancelledAt: nowIso });
+        const updatedRide = ride
+            ? Object.assign(Object.assign({}, ride), { availableSeats: Math.min(ride.totalSeats, ride.availableSeats + booking.seatsBooked), updatedAt: nowIso }) : undefined;
+        return { booking: updatedBooking, ride: updatedRide };
+    };
+    try {
+        const knownRideId = (_a = poolingBookings.get(bookingId)) === null || _a === void 0 ? void 0 : _a.rideId;
+        const result = marketplaceRecords_1.usesMarketplaceDatabase
+            ? yield (0, marketplaceRecords_1.cancelPoolingBookingRecord)(bookingId, knownRideId, decide)
+            : (() => {
+                const b = poolingBookings.get(bookingId);
+                return decide(b, b ? exports.poolingRides.get(b.rideId) : undefined);
+            })();
+        if (result.error || !result.booking) {
+            return res.status(result.status || 409).json({
+                success: false,
+                message: result.error || 'Could not cancel booking.',
+            });
+        }
+        poolingBookings.set(bookingId, result.booking);
+        if (result.ride) {
+            exports.poolingRides.set(result.ride.id, result.ride);
+        }
+        version++;
+        const ts = Date.now();
+        lastRefresh = ts;
+        lastRidesRefresh = ts;
+        if (marketplaceRecords_1.usesMarketplaceDatabase) {
+            const bookRec = { scope: 'pooling_booking', id: bookingId, data: result.booking };
+            persisted.set(recordKey(bookRec), { record: bookRec, json: JSON.stringify(result.booking) });
+            if (result.ride) {
+                const rideRec = { scope: 'pooling_ride', id: result.ride.id, data: result.ride };
+                persisted.set(recordKey(rideRec), { record: rideRec, json: JSON.stringify(result.ride) });
+            }
+            setImmediate(writeLocalStore);
+        }
+        else {
+            writeLocalStore();
+        }
+        return res.json(Object.assign({ success: true, booking: result.booking }, (result.ride ? { ride: result.ride } : {})));
+    }
+    catch (err) {
+        return res.status(503).json({
+            success: false,
+            message: (err === null || err === void 0 ? void 0 : err.message) || 'Could not cancel booking. Please try again.',
+        });
+    }
 }));
 // GET /api/pooling/chats (Only booked rides for current user — host or passenger)
 router.get('/chats', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
