@@ -16,12 +16,16 @@ import {
   type PoolingRide,
 } from '../../services/poolingService';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { formatCompactPlace } from '../../utils/maps';
 import PoolingBookingCard from '../../components/pooling/PoolingBookingCard';
 import PoolingChatView, { refreshPoolingChat } from '../../components/pooling/PoolingChatView';
 import RideShareModal from '../../components/pooling/RideShareModal';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
 import PullToRefresh from '../../components/common/PullToRefresh';
 import FloatingBottomNav from '../../components/common/FloatingBottomNav';
+import poolCarImg from '../../assets/pool-car.jpg?inline';
+import poolBikeImg from '../../assets/pool-bike.jpg?inline';
+import poolScootyImg from '../../assets/pool-scooty.jpg?inline';
 
 type PoolingTab = 'listings' | 'bookings' | 'chat' | 'profile';
 
@@ -56,6 +60,7 @@ export default function PoolingDashboard() {
   const [rideToDelete, setRideToDelete] = useState<PoolingRide | null>(null);
   const [shareRide, setShareRide] = useState<PoolingRide | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [chatTarget, setChatTarget] = useState<{ rideId?: string; participantId?: string }>({});
 
   useEffect(() => {
@@ -113,14 +118,18 @@ export default function PoolingDashboard() {
   const handleConfirmDeleteRide = async () => {
     if (!rideToDelete || deleting) return;
     setDeleting(true);
+    setDeleteError('');
     try {
-      const ok = await deletePoolingRide(rideToDelete.id);
+      const targetId = rideToDelete.id;
+      const ok = await deletePoolingRide(targetId);
       if (ok) {
-        setRides(prev => prev.filter(r => r.id !== rideToDelete.id));
+        setRides(prev => prev.filter(r => r.id !== targetId));
+        setRideToDelete(null);
+      } else {
+        setDeleteError('Failed to delete ride. Please try again.');
       }
-      setRideToDelete(null);
-    } catch {
-      alert('Failed to delete ride. Please try again.');
+    } catch (err: any) {
+      setDeleteError(err?.response?.data?.message || 'Failed to delete ride. Please try again.');
     } finally {
       setDeleting(false);
     }
@@ -187,98 +196,127 @@ export default function PoolingDashboard() {
               </div>
             ) : (
               <div className="space-y-3.5">
-                {activeRides.map((ride) => (
-                  <div
-                    key={ride.id}
-                    onClick={() => setShareRide(ride)}
-                    className="bg-[#111111] border border-gray-800 hover:border-gray-700 rounded-2xl p-4 shadow-sm space-y-3 cursor-pointer transition-colors"
-                  >
-                    {/* Top strip: Date + vehicle on left, time + fare on right */}
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 text-gray-300 font-medium min-w-0">
-                        <span className="text-white font-semibold">{formatShortRideDate(ride.date)}</span>
-                        <span className="text-gray-600">&bull;</span>
-                        <span className="text-gray-400 capitalize truncate">{ride.vehicleType}</span>
+                {activeRides.map((ride) => {
+                  const bookedSeats = Math.max(0, ride.totalSeats - ride.availableSeats);
+                  const hasBookedSeat =
+                    bookedSeats > 0 ||
+                    bookings.some((b) => b.rideId === ride.id && b.status !== 'CANCELLED');
+                  const fromLabel = formatCompactPlace(ride.from) || ride.from;
+                  const toLabel = formatCompactPlace(ride.to) || ride.to;
+                  const vehicleImg =
+                    ride.vehicleType === 'scooty'
+                      ? poolScootyImg
+                      : ride.vehicleType === 'bike'
+                      ? poolBikeImg
+                      : poolCarImg;
+                  const vehicleAlt =
+                    ride.vehicleType === 'scooty'
+                      ? 'Scooty'
+                      : ride.vehicleType === 'bike'
+                      ? 'Bike'
+                      : 'Car';
+
+                  return (
+                    <div
+                      key={ride.id}
+                      onClick={() => setShareRide(ride)}
+                      className="bg-[#111111] border border-gray-800 hover:border-gray-700 rounded-2xl p-4 shadow-sm space-y-3 cursor-pointer transition-colors"
+                    >
+                      {/* Top strip: Compact vehicle artwork + date on left, time + fare on right */}
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={vehicleImg}
+                            alt={vehicleAlt}
+                            loading="eager"
+                            decoding="sync"
+                            className="h-6 w-10 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
+                          />
+                          <span className="text-gray-600">&bull;</span>
+                          <span className="text-white font-semibold whitespace-nowrap">
+                            {formatShortRideDate(ride.date)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="flex items-center gap-1 text-gray-200 font-medium whitespace-nowrap">
+                            <Clock size={13} className="text-gray-400 shrink-0" />
+                            <span>{ride.time}</span>
+                          </span>
+                          <span className="flex items-center gap-1 text-white font-bold whitespace-nowrap">
+                            <Wallet size={13} className="text-gray-400 shrink-0" />
+                            <span>₹{ride.pricePerSeat} pp</span>
+                          </span>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="flex items-center gap-1 text-gray-200 font-medium whitespace-nowrap">
-                          <Clock size={13} className="text-gray-400 shrink-0" />
-                          <span>{ride.time}</span>
-                        </span>
-                        <span className="flex items-center gap-1 text-white font-bold whitespace-nowrap">
-                          <Wallet size={13} className="text-gray-400 shrink-0" />
-                          <span>₹{ride.pricePerSeat} pp</span>
-                        </span>
+                      {/* Continuous vertical rail Route Timeline (complete dotted line + no state names) */}
+                      <div>
+                        <div className="flex items-stretch gap-2.5">
+                          <div className="flex flex-col items-center w-3.5 shrink-0 pt-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-white shrink-0" />
+                            <div className="flex-1 w-0 border-l-2 border-dashed border-gray-500 my-1 min-h-[14px]" />
+                          </div>
+                          <span className="text-[15px] font-bold text-white leading-snug break-words pb-3 min-w-0 flex-1">
+                            {fromLabel}
+                          </span>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <div className="flex items-center justify-center w-3.5 shrink-0 pt-1">
+                            <Navigation size={13} className="text-white shrink-0" strokeWidth={2.2} />
+                          </div>
+                          <span className="text-[15px] font-bold text-white leading-snug break-words min-w-0 flex-1">
+                            {toLabel}
+                          </span>
+                        </div>
                       </div>
-                    </div>
 
-                    {/* Full-width Route Timeline so From & To locations are clearly visible */}
-                    <div>
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span className="w-2.5 h-2.5 rounded-full bg-white shrink-0 mt-1.5" />
-                        <span className="text-[15px] font-bold text-white leading-snug break-words">
-                          {ride.from}
-                        </span>
-                      </div>
-
-                      <div className="ml-[4px] my-1 h-3.5 border-l-2 border-dashed border-gray-600" />
-
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <Navigation size={14} className="text-white shrink-0 -ml-0.5 mt-1" strokeWidth={2.2} />
-                        <span className="text-[15px] font-bold text-white leading-snug break-words">
-                          {ride.to}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Bottom bar: seats status + Share icon + Delete icon */}
-                    <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-gray-800/70">
-                      {(() => {
-                        const bookedSeats = Math.max(0, ride.totalSeats - ride.availableSeats);
-                        if (bookedSeats > 0) {
-                          return (
-                            <span className="px-2.5 py-1 rounded-lg bg-[#1C1C22] border border-gray-800 text-white text-[10px] font-bold whitespace-nowrap">
-                              {bookedSeats}/{ride.totalSeats} booked
-                            </span>
-                          );
-                        }
-                        return (
+                      {/* Bottom bar: seats status + Share icon (+ Delete icon ONLY when 0 seats booked) */}
+                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-gray-800/70">
+                        {bookedSeats > 0 ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-[#1C1C22] border border-gray-800 text-white text-[10px] font-bold whitespace-nowrap">
+                            {bookedSeats}/{ride.totalSeats} booked
+                          </span>
+                        ) : (
                           <span className="px-2.5 py-1 rounded-lg bg-[#1C1C22] border border-gray-800 text-white text-[10px] font-semibold whitespace-nowrap">
                             {ride.totalSeats} {ride.totalSeats === 1 ? 'seat' : 'seats'} open
                           </span>
-                        );
-                      })()}
+                        )}
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setShareRide(ride);
-                          }}
-                          className="p-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white transition-colors shrink-0"
-                          title="Share ride"
-                          aria-label="Share ride"
-                        >
-                          <Share2 size={14} className="text-white" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRideToDelete(ride);
-                          }}
-                          className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white border border-gray-800 transition-colors shrink-0"
-                          title="Delete ride"
-                          aria-label="Delete ride"
-                        >
-                          <Trash2 size={14} className="text-white" />
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setShareRide(ride);
+                            }}
+                            className="p-2 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white transition-colors shrink-0"
+                            title="Share ride"
+                            aria-label="Share ride"
+                          >
+                            <Share2 size={14} className="text-white" />
+                          </button>
+                          {!hasBookedSeat && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteError('');
+                                setRideToDelete(ride);
+                              }}
+                              className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white border border-gray-800 transition-colors shrink-0"
+                              title="Delete ride"
+                              aria-label="Delete ride"
+                            >
+                              <Trash2 size={14} className="text-white" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -420,13 +458,19 @@ export default function PoolingDashboard() {
           <div className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[330px] w-full space-y-3.5 text-center shadow-2xl">
             <h3 className="text-base font-bold text-white">Delete this ride?</h3>
             <p className="text-xs text-gray-400">
-              {rideToDelete.from} → {rideToDelete.to} on {formatDateDDMMYYYY(rideToDelete.date)}
+              {(formatCompactPlace(rideToDelete.from) || rideToDelete.from)} → {(formatCompactPlace(rideToDelete.to) || rideToDelete.to)} on {formatDateDDMMYYYY(rideToDelete.date)}
             </p>
+            {deleteError && (
+              <p className="text-xs text-red-400">{deleteError}</p>
+            )}
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
                 disabled={deleting}
-                onClick={() => setRideToDelete(null)}
+                onClick={() => {
+                  setDeleteError('');
+                  setRideToDelete(null);
+                }}
                 className="py-2.5 rounded-xl border border-gray-700 text-xs font-semibold text-gray-300"
               >
                 Cancel

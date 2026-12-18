@@ -992,6 +992,7 @@ router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) =
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
     const rideId = String(req.params.id);
+    yield refreshPoolingStore();
     const ride = exports.poolingRides.get(rideId);
     if (!ride || !ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail)) {
         return res.status(404).json({ success: false, message: 'Ride not found.' });

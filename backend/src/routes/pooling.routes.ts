@@ -1125,6 +1125,7 @@ router.delete('/rides/:id', authenticateDealerUser, async (req: Request, res: Re
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
   const rideId = String(req.params.id);
+  await refreshPoolingStore();
   const ride = poolingRides.get(rideId);
   if (!ride || !ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail)) {
     return res.status(404).json({ success: false, message: 'Ride not found.' });

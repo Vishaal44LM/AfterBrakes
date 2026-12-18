@@ -117,7 +117,7 @@ export const HIGH_ACCURACY_GEO_OPTIONS: PositionOptions = {
 };
 
 const STATE_OR_COUNTRY_TAIL_RE =
-  /^(india|tamil\s*nadu|karnataka|kerala|maharashtra|telangana|andhra\s*pradesh|delhi|new\s*delhi|gujarat|rajasthan|west\s*bengal|uttar\s*pradesh|haryana|punjab|goa|puducherry|pondicherry|chandigarh|odisha|bihar|assam|madhya\s*pradesh|jharkhand|chhattisgarh|uttarakhand|\d{6})$/i;
+  /^(india|tamil\s*nadu|karnataka|kerala|maharashtra|telangana|andhra\s*pradesh|delhi|new\s*delhi|gujarat|rajasthan|west\s*bengal|uttar\s*pradesh|haryana|punjab|goa|puducherry|pondicherry|chandigarh|odisha|bihar|assam|madhya\s*pradesh|jharkhand|chhattisgarh|uttarakhand|himachal\s*pradesh|jammu\s*(?:&|and)\s*kashmir|arunachal\s*pradesh|manipur|meghalaya|mizoram|nagaland|sikkim|tripura|ladakh|lakshadweep|andaman\s*(?:&|and)\s*nicobar(?:\s*islands)?|dadra\s*(?:&|and)\s*nagar\s*haveli|daman\s*(?:&|and)\s*diu|\d{6})$/i;
 
 /**
  * Condenses verbose geocoder addresses (e.g. "Urapakkam, Chennai Metropolitan Area, Tamil Nadu")
