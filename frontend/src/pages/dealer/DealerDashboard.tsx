@@ -441,12 +441,12 @@ function DealerVehicleCard({
                 className="inline-flex items-center justify-center p-1.5 rounded-full bg-[#18181D] border border-gray-800 shrink-0"
               >
                 <span
-                  className={`w-2.5 h-2.5 rounded-full ${
+                  className={`w-2 h-2 rounded-full ${
                     availability === 'MAINTENANCE'
-                      ? 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.65)]'
+                      ? 'bg-yellow-400/90'
                       : availability === 'NOT_AVAILABLE'
-                      ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.65)]'
-                      : 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.7)]'
+                      ? 'bg-red-500/90'
+                      : 'bg-emerald-400/90'
                   }`}
                 />
               </span>
