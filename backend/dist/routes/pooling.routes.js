@@ -457,6 +457,79 @@ function getLocationDistanceKm(query, candidate, qLat, qLng, cLat, cLng, radiusK
     }
     return { matched: false, distanceKm: Number.POSITIVE_INFINITY };
 }
+/**
+ * Projects point (pLat, pLng) onto the route segment A -> B using a local
+ * tangent-plane approximation centered at A->B midpoint, then computes exact
+ * Haversine distance to the clamped segment point C.
+ * t < 0 means upstream of start A; 0 <= t <= 1 means between A and B; t > 1 means past B.
+ */
+function projectPointOntoRouteSegment(pLat, pLng, aLat, aLng, bLat, bLng) {
+    const midLatRad = (((aLat + bLat) / 2) * Math.PI) / 180;
+    const kmPerLat = 111.32;
+    const kmPerLng = Math.max(1e-6, 111.32 * Math.cos(midLatRad));
+    const abX = (bLng - aLng) * kmPerLng;
+    const abY = (bLat - aLat) * kmPerLat;
+    const lenSq = abX * abX + abY * abY;
+    const segmentLengthKm = Math.sqrt(lenSq);
+    if (segmentLengthKm < 0.2) {
+        return {
+            t: 0,
+            distanceKm: (0, dealer_routes_1.calculateHaversineKm)(pLat, pLng, aLat, aLng),
+            segmentLengthKm: 0,
+        };
+    }
+    const apX = (pLng - aLng) * kmPerLng;
+    const apY = (pLat - aLat) * kmPerLat;
+    const t = (apX * abX + apY * abY) / lenSq;
+    const clampedT = Math.max(0, Math.min(1, t));
+    const closestLat = aLat + clampedT * (bLat - aLat);
+    const closestLng = aLng + clampedT * (bLng - aLng);
+    const distanceKm = (0, dealer_routes_1.calculateHaversineKm)(pLat, pLng, closestLat, closestLng);
+    return { t, distanceKm, segmentLengthKm };
+}
+function matchRideAlongRouteCorridor(qFrom, qTo, ride, qFromLat, qFromLng, qToLat, qToLng, radiusKm = DEFAULT_POOL_RADIUS_KM) {
+    const hasRideCoords = typeof ride.fromLat === 'number' && Number.isFinite(ride.fromLat) &&
+        typeof ride.fromLng === 'number' && Number.isFinite(ride.fromLng) &&
+        typeof ride.toLat === 'number' && Number.isFinite(ride.toLat) &&
+        typeof ride.toLng === 'number' && Number.isFinite(ride.toLng);
+    if (!hasRideCoords)
+        return { matched: false, totalDistanceKm: Number.POSITIVE_INFINITY };
+    const hasQFrom = Boolean(qFrom.trim());
+    const hasQTo = Boolean(qTo.trim());
+    const hasQFromCoords = typeof qFromLat === 'number' && Number.isFinite(qFromLat) && typeof qFromLng === 'number' && Number.isFinite(qFromLng);
+    const hasQToCoords = typeof qToLat === 'number' && Number.isFinite(qToLat) && typeof qToLng === 'number' && Number.isFinite(qToLng);
+    if (hasQFrom && hasQTo) {
+        if (!hasQFromCoords || !hasQToCoords)
+            return { matched: false, totalDistanceKm: Number.POSITIVE_INFINITY };
+        const projFrom = projectPointOntoRouteSegment(qFromLat, qFromLng, ride.fromLat, ride.fromLng, ride.toLat, ride.toLng);
+        const projTo = projectPointOntoRouteSegment(qToLat, qToLng, ride.fromLat, ride.fromLng, ride.toLat, ride.toLng);
+        if (projFrom.segmentLengthKm < 0.2)
+            return { matched: false, totalDistanceKm: Number.POSITIVE_INFINITY };
+        if (projFrom.distanceKm > radiusKm || projTo.distanceKm > radiusKm) {
+            return { matched: false, totalDistanceKm: Number.POSITIVE_INFINITY };
+        }
+        // Enforce same travel direction: pickup must be upstream of drop along host route A -> B
+        const forwardProgressKm = (projTo.t - projFrom.t) * projFrom.segmentLengthKm;
+        if (forwardProgressKm <= 0.2) {
+            return { matched: false, totalDistanceKm: Number.POSITIVE_INFINITY };
+        }
+        // Small +0.25km tie-breaker so exact endpoint matches rank just above mid-route corridor matches on ties
+        return { matched: true, totalDistanceKm: projFrom.distanceKm + projTo.distanceKm + 0.25 };
+    }
+    if (hasQFrom && !hasQTo && hasQFromCoords) {
+        const projFrom = projectPointOntoRouteSegment(qFromLat, qFromLng, ride.fromLat, ride.fromLng, ride.toLat, ride.toLng);
+        if (projFrom.distanceKm <= radiusKm && projFrom.t <= 0.95) {
+            return { matched: true, totalDistanceKm: projFrom.distanceKm + 0.25 };
+        }
+    }
+    if (!hasQFrom && hasQTo && hasQToCoords) {
+        const projTo = projectPointOntoRouteSegment(qToLat, qToLng, ride.fromLat, ride.fromLng, ride.toLat, ride.toLng);
+        if (projTo.distanceKm <= radiusKm && projTo.t >= 0.05) {
+            return { matched: true, totalDistanceKm: projTo.distanceKm + 0.25 };
+        }
+    }
+    return { matched: false, totalDistanceKm: Number.POSITIVE_INFINITY };
+}
 // GET /api/pooling/fuel-price — Resolve Indian city/state retail petrol price cleanly
 const CITY_FUEL_RATES = [
     { city: 'Chennai', price: 100.80, lat: 13.0827, lng: 80.2707, radiusKm: 52, aliases: ['chennai', 'potheri', 'kattangulathur', 'kattankulathur', 'guduvancheri', 'urapakkam', 'tambaram', 'chengalpattu', 'kanchipuram', 'kelambakkam', 'sholinganallur', 'omr', 'avadi', 'sriperumbudur', 'srm'] },
@@ -1185,15 +1258,21 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
     const rides = candidates
         .map(ride => {
         const fromMatch = getLocationDistanceKm(qFrom, ride.from, parsedFromLat, parsedFromLng, ride.fromLat, ride.fromLng, radiusKm);
-        if (!fromMatch.matched)
-            return null;
         const toMatch = getLocationDistanceKm(qTo, ride.to, parsedToLat, parsedToLng, ride.toLat, ride.toLng, radiusKm);
-        if (!toMatch.matched)
-            return null;
-        return {
-            ride,
-            totalDistanceKm: fromMatch.distanceKm + toMatch.distanceKm,
-        };
+        if (fromMatch.matched && toMatch.matched) {
+            return {
+                ride,
+                totalDistanceKm: fromMatch.distanceKm + toMatch.distanceKm,
+            };
+        }
+        const corridorMatch = matchRideAlongRouteCorridor(qFrom, qTo, ride, parsedFromLat, parsedFromLng, parsedToLat, parsedToLng, radiusKm);
+        if (corridorMatch.matched) {
+            return {
+                ride,
+                totalDistanceKm: corridorMatch.totalDistanceKm,
+            };
+        }
+        return null;
     })
         .filter((entry) => entry !== null)
         .sort((a, b) => a.totalDistanceKm - b.totalDistanceKm ||
