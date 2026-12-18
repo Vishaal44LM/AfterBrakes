@@ -341,7 +341,10 @@ function DealerVehicleCard({
                         }}
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-white cursor-pointer"
                       >
-                        <span>Available</span>
+                        <span className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                          <span>Available</span>
+                        </span>
                         {availability === 'AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                       <button
@@ -354,7 +357,10 @@ function DealerVehicleCard({
                         }}
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] active:bg-[#333333] transition-colors text-gray-300 hover:text-white cursor-pointer"
                       >
-                        <span>Under Maintenance</span>
+                        <span className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-yellow-400 shrink-0" />
+                          <span>Under Maintenance</span>
+                        </span>
                         {availability === 'MAINTENANCE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                       <button
@@ -367,7 +373,10 @@ function DealerVehicleCard({
                         }}
                         className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-[#2A2A2A] text-gray-300 hover:text-white"
                       >
-                        <span>Not Available</span>
+                        <span className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                          <span>Not Available</span>
+                        </span>
                         {availability === 'NOT_AVAILABLE' && <Check size={14} className="text-[#2B5CE0]" />}
                       </button>
                     </div>
@@ -399,7 +408,7 @@ function DealerVehicleCard({
               </span>
             </div>
 
-            {/* Listing & Availability Status Badge */}
+            {/* Listing & Availability Status Indicator */}
             {vehicle.listingStatus === 'PENDING_REVIEW' ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1C1C22] text-gray-200 border border-gray-700 shrink-0">
                 Pending Approval
@@ -408,13 +417,38 @@ function DealerVehicleCard({
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/30 shrink-0">
                 Rejected
               </span>
-            ) : availability !== 'AVAILABLE' ? (
+            ) : availability === 'BOOKED' ? (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-800 text-gray-300 border border-gray-700 shrink-0">
-                {availability === 'MAINTENANCE' ? 'Maintenance' : availability === 'BOOKED' ? 'Booked' : 'Not Available'}
+                Booked
               </span>
             ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
-                Live
+              <span
+                role="status"
+                aria-label={
+                  availability === 'MAINTENANCE'
+                    ? 'Under Maintenance'
+                    : availability === 'NOT_AVAILABLE'
+                    ? 'Not Available'
+                    : 'Live'
+                }
+                title={
+                  availability === 'MAINTENANCE'
+                    ? 'Under Maintenance'
+                    : availability === 'NOT_AVAILABLE'
+                    ? 'Not Available'
+                    : 'Live'
+                }
+                className="inline-flex items-center justify-center p-1.5 rounded-full bg-[#18181D] border border-gray-800 shrink-0"
+              >
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    availability === 'MAINTENANCE'
+                      ? 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.65)]'
+                      : availability === 'NOT_AVAILABLE'
+                      ? 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.65)]'
+                      : 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.7)]'
+                  }`}
+                />
               </span>
             )}
           </div>

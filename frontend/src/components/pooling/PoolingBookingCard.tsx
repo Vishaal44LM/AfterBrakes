@@ -154,8 +154,8 @@ export default function PoolingBookingCard({
 
       {/* Compact Footer Actions */}
       <div className="pt-2 border-t border-gray-800/70 space-y-1.5">
-        <div className="flex items-center justify-between gap-2.5">
-          {showPayButton ? (
+        <div className="flex items-center gap-2.5">
+          {showPayButton && (
             <button
               type="button"
               onClick={onPay}
@@ -163,17 +163,9 @@ export default function PoolingBookingCard({
             >
               Pay ₹{booking.totalAmount}
             </button>
-          ) : (
-            <span className="text-[11px] font-medium text-gray-400 truncate">
-              {telNumber
-                ? telNumber
-                : variant === 'host'
-                  ? 'Contact passenger'
-                  : 'Contact driver'}
-            </span>
           )}
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
             {telNumber ? (
               <a
                 href={`tel:${telNumber}`}

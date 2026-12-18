@@ -601,12 +601,7 @@ export default function Profile() {
           }}
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors duration-75 text-left touch-manipulation cursor-pointer"
         >
-          <div>
-            <span className="text-sm font-semibold text-white block">Account Details</span>
-            <span className="text-[11px] text-gray-500">
-              {userPhone ? `Mobile: ${userPhone}` : 'Add phone number for calls'}
-            </span>
-          </div>
+          <span className="text-sm font-semibold text-white">Account Details</span>
           <span className="text-xs text-gray-500">→</span>
         </button>
 
