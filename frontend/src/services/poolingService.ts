@@ -14,7 +14,7 @@ if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
       try {
         sessionStorage.removeItem('explore_cached_pool_rides');
         localStorage.removeItem('explore_cached_pool_rides');
-      } catch {}
+      } catch { }
       window.dispatchEvent(new CustomEvent('ab_pooling_updated', { detail: evt.data || { type: 'cross_tab' } }));
     };
   } catch {
@@ -409,7 +409,7 @@ export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): 
     hostName = p.name || up.name || u.name || p.collegeName || 'Student Host';
     if (!hostPhone && p.phone) hostPhone = p.phone;
     collegeName = p.collegeName || '';
-  } catch {}
+  } catch { }
 
   const nowIso = new Date().toISOString();
   const optimisticRide: PoolingRide = {
@@ -447,7 +447,7 @@ export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): 
     localStorage.setItem('ab_my_pooling_rides', JSON.stringify(nextMy));
     const nextAvail = [optimisticRide, ...readCachedAvailableRides().filter(r => r.id !== rideId)];
     localStorage.setItem('ab_pooling_available_rides', JSON.stringify(nextAvail));
-  } catch {}
+  } catch { }
   notifyPoolingUpdated('ride_created', optimisticRide);
 
   const done = createPoolingRide({ ...payload, id: rideId })
@@ -456,7 +456,7 @@ export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): 
       try {
         const nextAvail = [savedRide, ...readCachedAvailableRides().filter(r => r.id !== savedRide.id)];
         localStorage.setItem('ab_pooling_available_rides', JSON.stringify(nextAvail));
-      } catch {}
+      } catch { }
       notifyPoolingUpdated('ride_created', savedRide);
       return savedRide;
     })
@@ -470,7 +470,7 @@ export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): 
         localStorage.setItem('ab_my_pooling_rides', JSON.stringify(rolledBackMy));
         const rolledBackAvail = readCachedAvailableRides().filter(r => r.id !== rideId);
         localStorage.setItem('ab_pooling_available_rides', JSON.stringify(rolledBackAvail));
-      } catch {}
+      } catch { }
       notifyPoolingUpdated('ride_rollback', { id: rideId, message: errMsg });
       return null;
     });
@@ -503,7 +503,7 @@ export function notifyPoolingUpdated(type: string, payload?: unknown) {
   } catch { }
   try {
     poolingChannel?.postMessage({ type, payload });
-  } catch {}
+  } catch { }
   window.dispatchEvent(new CustomEvent('ab_pooling_updated', { detail: { type, payload } }));
 }
 
@@ -756,10 +756,11 @@ export const bookPoolingRide = async (
   try {
     const existing = readCachedCustomerPoolingBookings().filter(b => b.id !== booking.id);
     localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify([booking, ...existing]));
-    if (Array.isArray(recentPoolRides)) {
-      recentPoolRides = recentPoolRides
-        .map(r => (r.id === data.ride?.id ? (data.ride as PoolingRide) : r))
+    if (data.ride?.id) {
+      const nextAvail = readCachedAvailableRides()
+        .map(r => (r.id === data.ride.id ? (data.ride as PoolingRide) : r))
         .filter(r => r.availableSeats > 0);
+      localStorage.setItem('ab_pooling_available_rides', JSON.stringify(nextAvail));
     }
   } catch { }
   notifyPoolingUpdated('booking_created', booking);
@@ -813,7 +814,7 @@ export function bookPoolingRideOptimistic(
     passengerUserId = user.id || user._id || poolingProf.userId || '';
     passengerEmail = user.email || poolingProf.email || '';
     passengerName = profile.name || poolingProf.name || user.name || user.email?.split('@')[0] || 'Student';
-  } catch {}
+  } catch { }
 
   const passengerPhone = String(points?.passengerPhone || getSavedAccountPhone() || '').trim();
   const passengerUniversityEmail = String(
@@ -880,7 +881,7 @@ export function bookPoolingRideOptimistic(
       .map(r => (r.id === ride.id ? updatedRide : r))
       .filter(r => r.availableSeats > 0);
     localStorage.setItem('ab_pooling_available_rides', JSON.stringify(avail));
-  } catch {}
+  } catch { }
   notifyPoolingUpdated('booking_created', booking);
 
   const done = bookPoolingRide(ride.id, seats, points)
@@ -895,7 +896,7 @@ export function bookPoolingRideOptimistic(
           ...readCachedCustomerPoolingBookings().filter(b => b.id !== tempId && b.id !== realBooking.id),
         ];
         localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(next));
-      } catch {}
+      } catch { }
       notifyPoolingUpdated('booking_created', realBooking);
       return realBooking;
     })
@@ -909,7 +910,7 @@ export function bookPoolingRideOptimistic(
         sessionStorage.setItem('ab_pooling_booking_error', errMsg);
         const rolledBack = readCachedCustomerPoolingBookings().filter(b => b.id !== tempId);
         localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(rolledBack));
-      } catch {}
+      } catch { }
       notifyPoolingUpdated('booking_rollback', { rideId: ride.id, message: errMsg });
       return null;
     });
