@@ -816,7 +816,6 @@ export default function PoolingOnboarding() {
                     setUniversityEmail(e.target.value);
                     clearInvalid('universityEmail');
                   }}
-                  placeholder="e.g. name@srmist.edu.in"
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
                     invalidFields.has('universityEmail') || (universityEmail.includes('@') && /\.[a-z]{2,}$/i.test(universityEmail.trim()) && !isValidUniversityEmail(universityEmail))
                       ? 'border border-red-500/80 ring-1 ring-red-500/30'

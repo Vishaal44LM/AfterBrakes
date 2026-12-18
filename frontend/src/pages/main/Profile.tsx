@@ -434,7 +434,7 @@ export default function Profile() {
               ref={partnerTrackRef}
               role="slider"
               tabIndex={0}
-              aria-label="Slide right to Partner with After Brakes"
+              aria-label="Slide right to Host with After Brakes"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(partnerSlideProgress * 100)}
@@ -509,7 +509,7 @@ export default function Profile() {
                 style={{ opacity: Math.max(0, 1 - partnerSlideProgress * 1.45) }}
               >
                 <span className="text-sm font-semibold text-white flex items-center gap-2">
-                  Partner with
+                  Host with
                   <img
                     src={logoCroppedInline}
                     decoding="sync"
@@ -691,7 +691,7 @@ export default function Profile() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-white tracking-tight">
-                Partner with <AfterBrakesWordmark className="ml-1" />
+                Host with <AfterBrakesWordmark className="ml-1" />
               </h3>
               <button
                 type="button"

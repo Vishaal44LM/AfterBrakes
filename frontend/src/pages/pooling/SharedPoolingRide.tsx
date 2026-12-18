@@ -532,7 +532,6 @@ export default function SharedPoolingRide() {
                         setBookingSeatUniversityEmail(e.target.value);
                         if (bookingError) setBookingError('');
                       }}
-                      placeholder="e.g. name@srmist.edu.in"
                       className={`w-full bg-[#1A1A1A] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none ${
                         bookingSeatUniversityEmail.includes('@') && /\.[a-z]{2,}$/i.test(bookingSeatUniversityEmail.trim()) && !isValidUniversityEmail(bookingSeatUniversityEmail)
                           ? 'border border-red-500/80'
