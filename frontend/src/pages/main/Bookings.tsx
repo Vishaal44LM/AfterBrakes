@@ -65,7 +65,6 @@ export default function Bookings() {
   const [toastEmail, setToastEmail] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [bookingToDelete, setBookingToDelete] = useState<Booking | null>(null);
-  const [isDeletingBooking, setIsDeletingBooking] = useState(false);
   const [activeOffscreenBooking, setActiveOffscreenBooking] = useState<Booking | null>(null);
   const offscreenInvoiceRef = useRef<HTMLDivElement>(null);
 
@@ -88,38 +87,66 @@ export default function Bookings() {
     }
   };
 
-  const handleConfirmDeleteBooking = async () => {
+  const handleConfirmDeleteBooking = () => {
     if (!bookingToDelete) return;
-    setIsDeletingBooking(true);
+    const targetBooking = bookingToDelete;
+    const previousBookings = bookings;
+    const updated = bookings.filter(booking => booking.id !== targetBooking.id);
+    setBookings(updated);
+    setBookingToDelete(null);
+    setToastMessage('Booking cancelled successfully');
+    setTimeout(() => {
+      if (active.current) setToastMessage(null);
+    }, 3000);
+    let previousSavedRaw: string | null = null;
     try {
-      const token = localStorage.getItem('token');
-      await axios.delete(`${API_URL}/dealer/bookings/${encodeURIComponent(bookingToDelete.id)}`, {
+      previousSavedRaw = localStorage.getItem('ab_bookings');
+      const saved: Booking[] = JSON.parse(previousSavedRaw || '[]');
+      localStorage.setItem('ab_bookings', JSON.stringify(saved.filter(booking => !sameReservation(booking, targetBooking))));
+    } catch {}
+    notifyBookingChange();
+
+    const token = localStorage.getItem('token');
+    void axios
+      .delete(`${API_URL}/dealer/bookings/${encodeURIComponent(targetBooking.id)}`, {
         headers: { Authorization: `Bearer ${token}` },
+      })
+      .catch(() => {
+        if (!active.current) return;
+        setBookings(previousBookings);
+        try {
+          if (previousSavedRaw !== null) localStorage.setItem('ab_bookings', previousSavedRaw);
+        } catch {}
+        notifyBookingChange();
+        setToastMessage('Could not cancel the booking. Please try again.');
+        setTimeout(() => {
+          if (active.current) setToastMessage(null);
+        }, 3000);
       });
-      const updated = bookings.filter(booking => booking.id !== bookingToDelete.id);
-      setBookings(updated);
-      try {
-        const saved: Booking[] = JSON.parse(localStorage.getItem('ab_bookings') || '[]');
-        localStorage.setItem('ab_bookings', JSON.stringify(saved.filter(booking => !sameReservation(booking, bookingToDelete))));
-      } catch {}
-      notifyBookingChange();
-      setToastMessage('Booking cancelled successfully');
-    } catch {
-      setToastMessage('Could not cancel the booking. Please try again.');
-    } finally {
-      setTimeout(() => setToastMessage(null), 3000);
-      setIsDeletingBooking(false);
-      setBookingToDelete(null);
-    }
   };
 
   useEffect(() => {
     active.current = true;
+    try {
+      const pendingErr = sessionStorage.getItem('ab_pooling_booking_error');
+      if (pendingErr) {
+        sessionStorage.removeItem('ab_pooling_booking_error');
+        setSyncError(pendingErr);
+      }
+    } catch {}
     void refreshBookings(true);
     const refreshOnFocus = () => {
       if (document.visibilityState === 'visible') void refreshBookings(true);
     };
     const refreshNow = () => {
+      setPoolingBookings(readCachedCustomerPoolingBookings());
+      try {
+        const pendingErr = sessionStorage.getItem('ab_pooling_booking_error');
+        if (pendingErr) {
+          sessionStorage.removeItem('ab_pooling_booking_error');
+          setSyncError(pendingErr);
+        }
+      } catch {}
       void refreshBookings(true);
     };
     const update = () => {
@@ -656,7 +683,6 @@ export default function Bookings() {
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                disabled={isDeletingBooking}
                 onClick={() => setBookingToDelete(null)}
                 className="w-full py-2.5 rounded-xl border border-gray-700 bg-transparent hover:bg-gray-800 text-xs font-semibold text-gray-300 transition-colors"
               >
@@ -664,18 +690,10 @@ export default function Bookings() {
               </button>
               <button
                 type="button"
-                disabled={isDeletingBooking}
                 onClick={handleConfirmDeleteBooking}
                 className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-xs font-bold text-white transition-all shadow-md shadow-red-900/30 flex items-center justify-center gap-1.5"
               >
-                {isDeletingBooking ? (
-                  <>
-                    <Loader2 size={12} className="animate-spin text-white" />
-                    <span>Cancelling...</span>
-                  </>
-                ) : (
-                  <span>Cancel Booking</span>
-                )}
+                <span>Cancel Booking</span>
               </button>
             </div>
           </div>

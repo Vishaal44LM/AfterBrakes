@@ -2,6 +2,26 @@ import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
+const pendingOptimisticRides = new Map<string, PoolingRide>();
+const pendingOptimisticBookings = new Map<string, PoolingBooking>();
+const pendingOptimisticSeatDeltas = new Map<string, number>();
+
+let poolingChannel: BroadcastChannel | null = null;
+if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+  try {
+    poolingChannel = new BroadcastChannel('ab_pooling_channel');
+    poolingChannel.onmessage = (evt) => {
+      try {
+        sessionStorage.removeItem('explore_cached_pool_rides');
+        localStorage.removeItem('explore_cached_pool_rides');
+      } catch {}
+      window.dispatchEvent(new CustomEvent('ab_pooling_updated', { detail: evt.data || { type: 'cross_tab' } }));
+    };
+  } catch {
+    poolingChannel = null;
+  }
+}
+
 export interface PoolingProfile {
   id: string;
   userId: string;
@@ -148,7 +168,7 @@ export function savePoolingRcNumber(rcNumber: string) {
   try {
     localStorage.setItem(getSavedRcKey(), clean);
     localStorage.setItem('ab_pooling_last_rc', clean);
-  } catch {}
+  } catch { }
 }
 
 export function isPoolingRideExpired(date: string, time: string, nowMs = Date.now()): boolean {
@@ -214,7 +234,7 @@ export const getPoolingProfile = async (): Promise<{
           prefill: { phone: parsed?.phone || '', universityEmail: parsed?.universityEmail || '' },
         };
       }
-    } catch {}
+    } catch { }
     return { hasProfile: false, profile: null };
   }
 };
@@ -317,18 +337,24 @@ export const getMyPoolingRides = async (): Promise<PoolingRide[]> => {
     headers: getAuthHeaders(),
     timeout: 7500,
   });
-  const rides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
+  const serverRides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
     r => r.status === 'ACTIVE' && !isPoolingRideExpired(r.date, r.time)
   );
+  const serverIds = new Set(serverRides.map(r => r.id));
+  const pending = Array.from(pendingOptimisticRides.values()).filter(
+    r => !serverIds.has(r.id) && r.status === 'ACTIVE' && !isPoolingRideExpired(r.date, r.time)
+  );
+  const rides = [...pending, ...serverRides];
   recentMyRides = rides;
   myRidesLoaded = true;
   try {
     localStorage.setItem('ab_my_pooling_rides', JSON.stringify(rides));
-  } catch {}
+  } catch { }
   return rides;
 };
 
-export const createPoolingRide = async (payload: {
+export interface CreatePoolingRidePayload {
+  id?: string;
   from: string;
   to: string;
   fromLat?: number;
@@ -342,7 +368,9 @@ export const createPoolingRide = async (payload: {
   rcNumber: string;
   totalSeats: number;
   pricePerSeat: number;
-}): Promise<PoolingRide> => {
+}
+
+export const createPoolingRide = async (payload: CreatePoolingRidePayload): Promise<PoolingRide> => {
   const { data } = await axios.post(`${API_URL}/pooling/rides`, payload, {
     headers: getAuthHeaders(),
     timeout: 15000,
@@ -357,10 +385,98 @@ export const createPoolingRide = async (payload: {
     recentMyRides = next;
     myRidesLoaded = true;
     localStorage.setItem('ab_my_pooling_rides', JSON.stringify(next));
-  } catch {}
+  } catch { }
   notifyPoolingUpdated('ride_created', ride);
   return ride;
 };
+
+export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): {
+  ride: PoolingRide;
+  done: Promise<PoolingRide | null>;
+} {
+  const rideId = payload.id || `ride-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  let hostUserId = '';
+  let hostEmail = '';
+  let hostName = 'Student Host';
+  let hostPhone = getSavedAccountPhone();
+  let collegeName = '';
+  try {
+    const p = JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}');
+    const up = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+    const u = JSON.parse(localStorage.getItem('user') || '{}');
+    hostUserId = p.userId || u.id || u._id || '';
+    hostEmail = p.email || u.email || '';
+    hostName = p.name || up.name || u.name || p.collegeName || 'Student Host';
+    if (!hostPhone && p.phone) hostPhone = p.phone;
+    collegeName = p.collegeName || '';
+  } catch {}
+
+  const nowIso = new Date().toISOString();
+  const optimisticRide: PoolingRide = {
+    id: rideId,
+    hostUserId,
+    ...(hostEmail ? { hostEmail } : {}),
+    hostName,
+    hostPhone,
+    collegeName,
+    vehicleType: payload.vehicleType,
+    rcNumber: payload.rcNumber,
+    from: payload.from,
+    to: payload.to,
+    ...(payload.fromLat !== undefined ? { fromLat: payload.fromLat } : {}),
+    ...(payload.fromLng !== undefined ? { fromLng: payload.fromLng } : {}),
+    ...(payload.toLat !== undefined ? { toLat: payload.toLat } : {}),
+    ...(payload.toLng !== undefined ? { toLng: payload.toLng } : {}),
+    date: payload.date,
+    time: payload.time,
+    totalSeats: payload.totalSeats,
+    availableSeats: payload.totalSeats,
+    pricePerSeat: Math.round(payload.pricePerSeat),
+    status: 'ACTIVE',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  pendingOptimisticRides.set(rideId, optimisticRide);
+  savePoolingRcNumber(payload.rcNumber);
+  try {
+    sessionStorage.removeItem('ab_pooling_ride_error');
+    const nextMy = [optimisticRide, ...readCachedMyRides().filter(r => r.id !== rideId)];
+    recentMyRides = nextMy;
+    myRidesLoaded = true;
+    localStorage.setItem('ab_my_pooling_rides', JSON.stringify(nextMy));
+    const nextAvail = [optimisticRide, ...readCachedAvailableRides().filter(r => r.id !== rideId)];
+    localStorage.setItem('ab_pooling_available_rides', JSON.stringify(nextAvail));
+  } catch {}
+  notifyPoolingUpdated('ride_created', optimisticRide);
+
+  const done = createPoolingRide({ ...payload, id: rideId })
+    .then((savedRide) => {
+      pendingOptimisticRides.delete(rideId);
+      try {
+        const nextAvail = [savedRide, ...readCachedAvailableRides().filter(r => r.id !== savedRide.id)];
+        localStorage.setItem('ab_pooling_available_rides', JSON.stringify(nextAvail));
+      } catch {}
+      notifyPoolingUpdated('ride_created', savedRide);
+      return savedRide;
+    })
+    .catch((err: any) => {
+      pendingOptimisticRides.delete(rideId);
+      const errMsg = err?.response?.data?.message || err?.message || 'Could not post ride. Please try again.';
+      try {
+        sessionStorage.setItem('ab_pooling_ride_error', errMsg);
+        const rolledBackMy = readCachedMyRides().filter(r => r.id !== rideId);
+        recentMyRides = rolledBackMy;
+        localStorage.setItem('ab_my_pooling_rides', JSON.stringify(rolledBackMy));
+        const rolledBackAvail = readCachedAvailableRides().filter(r => r.id !== rideId);
+        localStorage.setItem('ab_pooling_available_rides', JSON.stringify(rolledBackAvail));
+      } catch {}
+      notifyPoolingUpdated('ride_rollback', { id: rideId, message: errMsg });
+      return null;
+    });
+
+  return { ride: optimisticRide, done };
+}
 
 export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
   const { data } = await axios.delete(`${API_URL}/pooling/rides/${encodeURIComponent(rideId)}`, {
@@ -373,7 +489,7 @@ export const deletePoolingRide = async (rideId: string): Promise<boolean> => {
       recentMyRides = updated;
       myRidesLoaded = true;
       localStorage.setItem('ab_my_pooling_rides', JSON.stringify(updated));
-    } catch {}
+    } catch { }
     notifyPoolingUpdated('ride_deleted', { id: rideId });
   }
   return data?.success === true;
@@ -383,6 +499,10 @@ export function notifyPoolingUpdated(type: string, payload?: unknown) {
   try {
     sessionStorage.removeItem('explore_cached_pool_rides');
     localStorage.removeItem('explore_cached_pool_rides');
+    localStorage.setItem('ab_pooling_sync_ts', String(Date.now()));
+  } catch { }
+  try {
+    poolingChannel?.postMessage({ type, payload });
   } catch {}
   window.dispatchEvent(new CustomEvent('ab_pooling_updated', { detail: { type, payload } }));
 }
@@ -453,7 +573,7 @@ function syncAccountFieldsLocally(fields: { phone?: string; universityEmail?: st
       const prevPool = JSON.parse(rawPool);
       localStorage.setItem('ab_pooling_profile', JSON.stringify({ ...prevPool, ...patch }));
     }
-  } catch {}
+  } catch { }
 }
 
 export function getSavedAccountPhone(): string {
@@ -469,7 +589,7 @@ export function getSavedAccountPhone(): string {
       const digits = s.replace(/\D/g, '');
       if (digits.length >= 10) return s;
     }
-  } catch {}
+  } catch { }
   return '';
 }
 
@@ -484,7 +604,7 @@ export function getSavedUniversityEmail(): string {
       const s = String(raw || '').trim().toLowerCase();
       if (isValidUniversityEmail(s)) return s;
     }
-  } catch {}
+  } catch { }
   return '';
 }
 
@@ -499,7 +619,7 @@ export async function syncSavedAccountPhone(phone: string, name?: string): Promi
       `${API_URL}/auth/me`,
       { ...(name ? { name } : {}), phone: cleanPhone },
       { headers: getAuthHeaders(), timeout: 8000 }
-    ).catch(() => {});
+    ).catch(() => { });
   }
 }
 
@@ -513,7 +633,7 @@ export async function syncSavedUniversityEmail(universityEmail: string, name?: s
       `${API_URL}/auth/me`,
       { ...(name ? { name } : {}), universityEmail: cleanUni },
       { headers: getAuthHeaders(), timeout: 8000 }
-    ).catch(() => {});
+    ).catch(() => { });
   }
 }
 
@@ -523,8 +643,8 @@ export function readCachedAvailableRides(): PoolingRide[] {
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
       ? (parsed as PoolingRide[]).filter(
-          r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)
-        )
+        r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)
+      )
       : [];
   } catch {
     return [];
@@ -553,13 +673,19 @@ export const searchPoolingRides = async (
     signal,
     timeout: 5500,
   });
-  const rides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
+  const rawRides = (Array.isArray(data?.rides) ? (data.rides as PoolingRide[]) : []).filter(
     r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)
   );
+  const rides = rawRides
+    .map(r => {
+      const delta = pendingOptimisticSeatDeltas.get(r.id) || 0;
+      return delta > 0 ? { ...r, availableSeats: Math.max(0, r.availableSeats - delta) } : r;
+    })
+    .filter(r => r.availableSeats > 0);
   if (!params.from && !params.to && !params.date) {
     try {
       localStorage.setItem('ab_pooling_available_rides', JSON.stringify(rides));
-    } catch {}
+    } catch { }
   }
   return rides;
 };
@@ -599,7 +725,7 @@ export const bookPoolingRide = async (
     if (!isValidUniversityEmail(passengerUniversityEmail)) {
       passengerUniversityEmail = getSavedUniversityEmail();
     }
-  } catch {}
+  } catch { }
 
   const { data } = await axios.post(
     `${API_URL}/pooling/rides/${encodeURIComponent(rideId)}/book`,
@@ -630,7 +756,12 @@ export const bookPoolingRide = async (
   try {
     const existing = readCachedCustomerPoolingBookings().filter(b => b.id !== booking.id);
     localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify([booking, ...existing]));
-  } catch {}
+    if (Array.isArray(recentPoolRides)) {
+      recentPoolRides = recentPoolRides
+        .map(r => (r.id === data.ride?.id ? (data.ride as PoolingRide) : r))
+        .filter(r => r.availableSeats > 0);
+    }
+  } catch { }
   notifyPoolingUpdated('booking_created', booking);
   return { booking, ride: data.ride };
 };
@@ -643,7 +774,7 @@ export const getHostPoolingBookings = async (): Promise<PoolingBooking[]> => {
   const bookings = Array.isArray(data?.bookings) ? (data.bookings as PoolingBooking[]) : [];
   try {
     localStorage.setItem('ab_host_pooling_bookings', JSON.stringify(bookings));
-  } catch {}
+  } catch { }
   return bookings;
 };
 
@@ -657,15 +788,146 @@ export function readCachedCustomerPoolingBookings(): PoolingBooking[] {
   }
 }
 
+export function bookPoolingRideOptimistic(
+  ride: PoolingRide,
+  seats: number,
+  points?: {
+    pickupLocation?: string;
+    pickupLat?: number;
+    pickupLng?: number;
+    dropLocation?: string;
+    dropLat?: number;
+    dropLng?: number;
+    passengerPhone?: string;
+    passengerUniversityEmail?: string;
+  }
+): { booking: PoolingBooking; updatedRide: PoolingRide; done: Promise<PoolingBooking | null> } {
+  const tempId = `opt-pbook-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  let passengerUserId = '';
+  let passengerEmail = '';
+  let passengerName = 'Student';
+  try {
+    const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+    const poolingProf = JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}');
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    passengerUserId = user.id || user._id || poolingProf.userId || '';
+    passengerEmail = user.email || poolingProf.email || '';
+    passengerName = profile.name || poolingProf.name || user.name || user.email?.split('@')[0] || 'Student';
+  } catch {}
+
+  const passengerPhone = String(points?.passengerPhone || getSavedAccountPhone() || '').trim();
+  const passengerUniversityEmail = String(
+    points?.passengerUniversityEmail || getSavedUniversityEmail() || ''
+  ).trim().toLowerCase();
+
+  if (passengerPhone || isValidUniversityEmail(passengerUniversityEmail)) {
+    syncAccountFieldsLocally({
+      ...(passengerPhone ? { phone: passengerPhone } : {}),
+      ...(isValidUniversityEmail(passengerUniversityEmail) ? { universityEmail: passengerUniversityEmail } : {}),
+    });
+  }
+
+  const booking: PoolingBooking = {
+    id: tempId,
+    bookingReference: `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+    rideId: ride.id,
+    hostUserId: ride.hostUserId,
+    hostName: ride.hostName,
+    hostPhone: ride.hostPhone,
+    passengerUserId: passengerUserId || passengerEmail,
+    passengerName,
+    passengerEmail,
+    ...(isValidUniversityEmail(passengerUniversityEmail) ? { passengerUniversityEmail } : {}),
+    passengerPhone,
+    seatsBooked: seats,
+    pricePerSeat: ride.pricePerSeat,
+    totalAmount: seats * ride.pricePerSeat,
+    from: ride.from,
+    to: ride.to,
+    date: ride.date,
+    time: ride.time,
+    collegeName: ride.collegeName,
+    vehicleType: ride.vehicleType,
+    ...(ride.rcNumber ? { rcNumber: ride.rcNumber } : {}),
+    ...(ride.fromLat !== undefined ? { fromLat: ride.fromLat } : {}),
+    ...(ride.fromLng !== undefined ? { fromLng: ride.fromLng } : {}),
+    ...(ride.toLat !== undefined ? { toLat: ride.toLat } : {}),
+    ...(ride.toLng !== undefined ? { toLng: ride.toLng } : {}),
+    ...(points?.pickupLocation ? { pickupLocation: points.pickupLocation } : {}),
+    ...(points?.pickupLat !== undefined ? { pickupLat: points.pickupLat } : {}),
+    ...(points?.pickupLng !== undefined ? { pickupLng: points.pickupLng } : {}),
+    ...(points?.dropLocation ? { dropLocation: points.dropLocation } : {}),
+    ...(points?.dropLat !== undefined ? { dropLat: points.dropLat } : {}),
+    ...(points?.dropLng !== undefined ? { dropLng: points.dropLng } : {}),
+    status: 'CONFIRMED',
+    createdAt: new Date().toISOString(),
+  };
+
+  const updatedRide: PoolingRide = {
+    ...ride,
+    availableSeats: Math.max(0, ride.availableSeats - seats),
+    updatedAt: new Date().toISOString(),
+  };
+
+  pendingOptimisticBookings.set(tempId, booking);
+  pendingOptimisticSeatDeltas.set(ride.id, (pendingOptimisticSeatDeltas.get(ride.id) || 0) + seats);
+
+  try {
+    sessionStorage.removeItem('ab_pooling_booking_error');
+    const existing = readCachedCustomerPoolingBookings().filter(b => b.id !== tempId);
+    localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify([booking, ...existing]));
+    const avail = readCachedAvailableRides()
+      .map(r => (r.id === ride.id ? updatedRide : r))
+      .filter(r => r.availableSeats > 0);
+    localStorage.setItem('ab_pooling_available_rides', JSON.stringify(avail));
+  } catch {}
+  notifyPoolingUpdated('booking_created', booking);
+
+  const done = bookPoolingRide(ride.id, seats, points)
+    .then(({ booking: realBooking }) => {
+      pendingOptimisticBookings.delete(tempId);
+      const remainingDelta = Math.max(0, (pendingOptimisticSeatDeltas.get(ride.id) || 0) - seats);
+      if (remainingDelta > 0) pendingOptimisticSeatDeltas.set(ride.id, remainingDelta);
+      else pendingOptimisticSeatDeltas.delete(ride.id);
+      try {
+        const next = [
+          realBooking,
+          ...readCachedCustomerPoolingBookings().filter(b => b.id !== tempId && b.id !== realBooking.id),
+        ];
+        localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(next));
+      } catch {}
+      notifyPoolingUpdated('booking_created', realBooking);
+      return realBooking;
+    })
+    .catch((err: any) => {
+      pendingOptimisticBookings.delete(tempId);
+      const remainingDelta = Math.max(0, (pendingOptimisticSeatDeltas.get(ride.id) || 0) - seats);
+      if (remainingDelta > 0) pendingOptimisticSeatDeltas.set(ride.id, remainingDelta);
+      else pendingOptimisticSeatDeltas.delete(ride.id);
+      const errMsg = err?.response?.data?.message || err?.message || 'Could not confirm seat booking.';
+      try {
+        sessionStorage.setItem('ab_pooling_booking_error', errMsg);
+        const rolledBack = readCachedCustomerPoolingBookings().filter(b => b.id !== tempId);
+        localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(rolledBack));
+      } catch {}
+      notifyPoolingUpdated('booking_rollback', { rideId: ride.id, message: errMsg });
+      return null;
+    });
+
+  return { booking, updatedRide, done };
+}
+
 export const getCustomerPoolingBookings = async (): Promise<PoolingBooking[]> => {
   const { data } = await axios.get(`${API_URL}/pooling/customer-bookings`, {
     headers: getAuthHeaders(),
     timeout: 10000,
   });
-  const bookings = Array.isArray(data?.bookings) ? (data.bookings as PoolingBooking[]) : [];
+  const serverBookings = Array.isArray(data?.bookings) ? (data.bookings as PoolingBooking[]) : [];
+  const pending = Array.from(pendingOptimisticBookings.values());
+  const bookings = [...pending, ...serverBookings];
   try {
     localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(bookings));
-  } catch {}
+  } catch { }
   return bookings;
 };
 
@@ -677,7 +939,7 @@ export const getPoolingChats = async (): Promise<PoolingChatThread[]> => {
   const threads = Array.isArray(data?.threads) ? (data.threads as PoolingChatThread[]) : [];
   try {
     localStorage.setItem('ab_pooling_chats', JSON.stringify(threads));
-  } catch {}
+  } catch { }
   return threads;
 };
 
@@ -687,7 +949,7 @@ export const openPoolingChatThread = async (rideId: string, participantId?: stri
     const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     name = profile.name || user.name || '';
-  } catch {}
+  } catch { }
   const { data } = await axios.get(`${API_URL}/pooling/chats/${encodeURIComponent(rideId)}`, {
     params: { ...(participantId ? { participantId } : {}), ...(name ? { name } : {}) },
     headers: getAuthHeaders(),
@@ -706,7 +968,7 @@ export const sendPoolingChatMessage = async (
     const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     senderName = profile.name || user.name || user.email?.split('@')[0] || '';
-  } catch {}
+  } catch { }
   const { data } = await axios.post(
     `${API_URL}/pooling/chats/${encodeURIComponent(rideId)}/messages`,
     { text, senderName, ...options },
@@ -734,5 +996,5 @@ export function setExploreMode(mode: 'rentals' | 'pooling') {
     sessionStorage.setItem(EXPLORE_MODE_KEY, mode);
     localStorage.setItem(EXPLORE_MODE_KEY, mode);
     window.dispatchEvent(new CustomEvent('ab_explore_mode_sync', { detail: { mode } }));
-  } catch {}
+  } catch { }
 }

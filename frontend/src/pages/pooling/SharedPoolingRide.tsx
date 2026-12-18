@@ -7,7 +7,7 @@ import PhoneInput from '../../components/common/PhoneInput';
 import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import { findAreas } from '../../services/areaSearch';
 import {
-  bookPoolingRide,
+  bookPoolingRideOptimistic,
   getPoolingRideById,
   getSavedAccountPhone,
   getSavedUniversityEmail,
@@ -47,9 +47,11 @@ export default function SharedPoolingRide() {
   const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
   const [bookingSeatUniversityEmail, setBookingSeatUniversityEmail] = useState(() => getSavedUniversityEmail());
   const [needsBookingUniversityEmail, setNeedsBookingUniversityEmail] = useState(() => !getSavedUniversityEmail());
-  const [bookingLoading, setBookingLoading] = useState(false);
 
   const openBookModal = () => {
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    void fetch(`${apiBase}/health`).catch(() => {});
+    void import('../main/Bookings').catch(() => {});
     const savedPhone = getSavedAccountPhone();
     const savedUniEmail = getSavedUniversityEmail();
     setBookingSeatPhone(savedPhone);
@@ -175,8 +177,8 @@ export default function SharedPoolingRide() {
     });
   };
 
-  const handleConfirmBook = async () => {
-    if (!ride || bookingLoading) return;
+  const handleConfirmBook = () => {
+    if (!ride) return;
     let resolvedPhone = getSavedAccountPhone();
     if (!resolvedPhone) {
       const normalized = normalizeIndianPhoneNumber(bookingSeatPhone);
@@ -195,39 +197,32 @@ export default function SharedPoolingRide() {
       }
       resolvedUniEmail = candidateUniEmail;
     }
-    setBookingLoading(true);
     setBookingError('');
-    try {
-      const resolvedPickup = passengerPickup || routeFromPin;
-      const resolvedDrop = passengerDrop || routeToPin;
-      const { ride: updated } = await bookPoolingRide(ride.id, seatCount, {
-        passengerPhone: resolvedPhone,
-        passengerUniversityEmail: resolvedUniEmail,
-        ...(resolvedPickup
-          ? {
-              pickupLocation: resolvedPickup.address || ride.from,
-              pickupLat: resolvedPickup.lat,
-              pickupLng: resolvedPickup.lng,
-            }
-          : { pickupLocation: ride.from }),
-        ...(resolvedDrop
-          ? {
-              dropLocation: resolvedDrop.address || ride.to,
-              dropLat: resolvedDrop.lat,
-              dropLng: resolvedDrop.lng,
-            }
-          : { dropLocation: ride.to }),
-      });
-      setNeedsBookingPhone(false);
-      setNeedsBookingUniversityEmail(false);
-      setRide(updated);
-      setShowBookModal(false);
-      navigate('/bookings');
-    } catch (err: any) {
-      setBookingError(err?.response?.data?.message || err?.message || 'Could not confirm seat booking.');
-    } finally {
-      setBookingLoading(false);
-    }
+    const resolvedPickup = passengerPickup || routeFromPin;
+    const resolvedDrop = passengerDrop || routeToPin;
+    const { updatedRide } = bookPoolingRideOptimistic(ride, seatCount, {
+      passengerPhone: resolvedPhone,
+      passengerUniversityEmail: resolvedUniEmail,
+      ...(resolvedPickup
+        ? {
+            pickupLocation: resolvedPickup.address || ride.from,
+            pickupLat: resolvedPickup.lat,
+            pickupLng: resolvedPickup.lng,
+          }
+        : { pickupLocation: ride.from }),
+      ...(resolvedDrop
+        ? {
+            dropLocation: resolvedDrop.address || ride.to,
+            dropLat: resolvedDrop.lat,
+            dropLng: resolvedDrop.lng,
+          }
+        : { dropLocation: ride.to }),
+    });
+    setNeedsBookingPhone(false);
+    setNeedsBookingUniversityEmail(false);
+    setRide(updatedRide);
+    setShowBookModal(false);
+    navigate('/bookings');
   };
 
   const rideSeoTitle = ride
@@ -557,11 +552,10 @@ export default function SharedPoolingRide() {
 
             <button
               type="button"
-              disabled={bookingLoading}
-              onClick={() => void handleConfirmBook()}
-              className="w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-50"
+              onClick={handleConfirmBook}
+              className="w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors"
             >
-              {bookingLoading ? 'Booking...' : `Confirm ${seatCount} ${seatCount === 1 ? 'Seat' : 'Seats'}`}
+              {`Confirm ${seatCount} ${seatCount === 1 ? 'Seat' : 'Seats'}`}
             </button>
           </div>
         </div>

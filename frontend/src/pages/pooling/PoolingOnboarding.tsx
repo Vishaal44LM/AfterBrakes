@@ -24,7 +24,7 @@ import {
   type CityFuelInfo,
 } from '../../utils/fuelPricing';
 import {
-  createPoolingRide,
+  createPoolingRideOptimistic,
   getMyPoolingRides,
   getPoolingProfile,
   getSavedAccountPhone,
@@ -235,6 +235,11 @@ export default function PoolingOnboarding() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
     setErrorMessage('');
     setInvalidFields(new Set());
+    if (step === 2) {
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+      void fetch(`${apiBase}/health`).catch(() => {});
+      void import('./PoolingDashboard').catch(() => {});
+    }
   }, [step]);
 
   useEffect(() => {
@@ -639,44 +644,26 @@ export default function PoolingOnboarding() {
       return;
     }
 
-    setIsSubmitting(true);
     setErrorMessage('');
-    try {
-      let resolvedFromCoords = fromArea;
-      let resolvedToCoords = toArea;
-      if (!resolvedFromCoords || !resolvedToCoords) {
-        const areaTimeout = new Promise<AreaSuggestion[]>((resolve) => setTimeout(() => resolve([]), 2500));
-        const [fRes, tRes] = await Promise.all([
-          !resolvedFromCoords ? Promise.race([findAreas(fromLocation.trim()).catch(() => []), areaTimeout]) : Promise.resolve([]),
-          !resolvedToCoords ? Promise.race([findAreas(toLocation.trim()).catch(() => []), areaTimeout]) : Promise.resolve([]),
-        ]);
-        if (!resolvedFromCoords && fRes[0]) resolvedFromCoords = fRes[0];
-        if (!resolvedToCoords && tRes[0]) resolvedToCoords = tRes[0];
-      }
-      await createPoolingRide({
-        from: fromLocation.trim(),
-        to: toLocation.trim(),
-        fromLat: resolvedFromCoords?.lat,
-        fromLng: resolvedFromCoords?.lng,
-        toLat: resolvedToCoords?.lat,
-        toLng: resolvedToCoords?.lng,
-        date: rideDate,
-        time: rideTime,
-        vehicleType,
-        mileageKmpl: parsedMileage,
-        rcNumber: cleanedRc,
-        totalSeats: isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats)),
-        pricePerSeat,
-      });
-      savePoolingRcNumber(cleanedRc);
-      navigate('/pooling/dashboard?tab=listings', { replace: true });
-    } catch (err: any) {
-      slideProgressRef.current = 0;
-      setSlideProgress(0);
-      setErrorMessage(err?.response?.data?.message || err?.message || 'Could not post ride');
-    } finally {
-      setIsSubmitting(false);
-    }
+    const resolvedFromCoords = fromArea || findInstantCuratedArea(fromLocation.trim()) || null;
+    const resolvedToCoords = toArea || findInstantCuratedArea(toLocation.trim()) || null;
+
+    createPoolingRideOptimistic({
+      from: fromLocation.trim(),
+      to: toLocation.trim(),
+      fromLat: resolvedFromCoords?.lat,
+      fromLng: resolvedFromCoords?.lng,
+      toLat: resolvedToCoords?.lat,
+      toLng: resolvedToCoords?.lng,
+      date: rideDate,
+      time: rideTime,
+      vehicleType,
+      mileageKmpl: parsedMileage,
+      rcNumber: cleanedRc,
+      totalSeats: isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats)),
+      pricePerSeat,
+    });
+    navigate('/pooling/dashboard?tab=listings', { replace: true });
   };
 
   const updateSlideFromClientX = (clientX: number) => {

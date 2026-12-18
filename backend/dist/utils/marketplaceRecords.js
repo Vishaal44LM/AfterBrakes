@@ -12,6 +12,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.usesMarketplaceDatabase = void 0;
 exports.readMarketplaceRecords = readMarketplaceRecords;
 exports.readPoolingRecords = readPoolingRecords;
+exports.readPoolingRidesOnly = readPoolingRidesOnly;
+exports.upsertSingleMarketplaceRecord = upsertSingleMarketplaceRecord;
+exports.deleteSingleMarketplaceRecord = deleteSingleMarketplaceRecord;
 exports.readLegacyMarketplaceRecords = readLegacyMarketplaceRecords;
 exports.readWishlistRecords = readWishlistRecords;
 exports.deleteWishlistRecords = deleteWishlistRecords;
@@ -50,6 +53,28 @@ function readPoolingRecords() {
     return __awaiter(this, void 0, void 0, function* () {
         yield ensureTable();
         return prisma_1.prisma.$queryRaw `SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope IN ('pooling_profile', 'pooling_ride', 'pooling_booking', 'pooling_chat', 'pooling_blocked', 'account_phone', 'account_university_email')`;
+    });
+}
+function readPoolingRidesOnly() {
+    return __awaiter(this, void 0, void 0, function* () {
+        yield ensureTable();
+        return prisma_1.prisma.$queryRaw `SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope = 'pooling_ride'`;
+    });
+}
+function upsertSingleMarketplaceRecord(scope, id, data) {
+    return __awaiter(this, void 0, void 0, function* () {
+        yield ensureTable();
+        yield prisma_1.prisma.$executeRaw `
+    INSERT INTO "MarketplaceRecord" (scope, id, data)
+    VALUES (${scope}, ${id}, ${JSON.stringify(data)}::jsonb)
+    ON CONFLICT (scope, id) DO UPDATE SET data = EXCLUDED.data
+  `;
+    });
+}
+function deleteSingleMarketplaceRecord(scope, id) {
+    return __awaiter(this, void 0, void 0, function* () {
+        yield ensureTable();
+        yield prisma_1.prisma.$executeRaw `DELETE FROM "MarketplaceRecord" WHERE scope = ${scope} AND id = ${id}`;
     });
 }
 function readLegacyMarketplaceRecords() {
@@ -130,11 +155,16 @@ function reserveMarketplaceVehicle(vehicleId, bookingId, decide) {
         yield ensureTable();
         return prisma_1.prisma.$transaction((db) => __awaiter(this, void 0, void 0, function* () {
             var _a;
-            yield db.$queryRaw `SELECT pg_advisory_xact_lock(hashtext(${vehicleId}))::text`;
-            const rows = yield db.$queryRaw `SELECT scope, data FROM "MarketplaceRecord"
-      WHERE (scope = 'booking' AND (data->>'vehicleId' = ${vehicleId} OR id = ${bookingId})) OR (scope = 'vehicle' AND id = ${vehicleId})`;
-            const result = decide(rows.filter(row => row.scope === 'booking').map(row => row.data), (_a = rows.find(row => row.scope === 'vehicle')) === null || _a === void 0 ? void 0 : _a.data);
-            if (result.booking && !rows.some(row => row.scope === 'booking' && row.data.id === bookingId)) {
+            var _b;
+            const rows = yield db.$queryRaw `
+      WITH _lk AS (SELECT pg_advisory_xact_lock(hashtext(${vehicleId})) AS l)
+      SELECT m.scope, m.data FROM _lk
+      LEFT JOIN "MarketplaceRecord" m
+        ON (m.scope = 'booking' AND (m.data->>'vehicleId' = ${vehicleId} OR m.id = ${bookingId}))
+        OR (m.scope = 'vehicle' AND m.id = ${vehicleId})
+    `;
+            const result = decide(rows.filter(row => row.scope === 'booking' && row.data).map(row => row.data), (_b = (_a = rows.find(row => row.scope === 'vehicle' && row.data)) === null || _a === void 0 ? void 0 : _a.data) !== null && _b !== void 0 ? _b : undefined);
+            if (result.booking && !rows.some(row => { var _a; return row.scope === 'booking' && ((_a = row.data) === null || _a === void 0 ? void 0 : _a.id) === bookingId; })) {
                 const inserted = yield db.$executeRaw `INSERT INTO "MarketplaceRecord" (scope, id, data) VALUES ('booking', ${bookingId}, ${JSON.stringify(result.booking)}::jsonb)
         ON CONFLICT (scope, id) DO NOTHING`;
                 if (!inserted)
@@ -149,16 +179,25 @@ function reservePoolingRideSeats(rideId, bookingId, decide) {
         yield ensureTable();
         return prisma_1.prisma.$transaction((db) => __awaiter(this, void 0, void 0, function* () {
             var _a;
-            yield db.$queryRaw `SELECT pg_advisory_xact_lock(hashtext(${rideId}))::text`;
-            const rows = yield db.$queryRaw `SELECT scope, data FROM "MarketplaceRecord"
-        WHERE (scope = 'pooling_ride' AND id = ${rideId}) OR (scope = 'pooling_booking' AND id = ${bookingId})`;
-            const ride = (_a = rows.find(row => row.scope === 'pooling_ride')) === null || _a === void 0 ? void 0 : _a.data;
+            const rows = yield db.$queryRaw `
+        WITH _lk AS (SELECT pg_advisory_xact_lock(hashtext(${rideId})) AS l)
+        SELECT m.scope, m.data FROM _lk
+        LEFT JOIN "MarketplaceRecord" m
+          ON (m.scope = 'pooling_ride' AND m.id = ${rideId})
+          OR (m.scope = 'pooling_booking' AND m.id = ${bookingId})
+      `;
+            const ride = (_a = rows.find(row => row.scope === 'pooling_ride' && row.data)) === null || _a === void 0 ? void 0 : _a.data;
             const result = decide(ride);
             if (result.ride && result.booking) {
-                yield db.$executeRaw `UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.ride)}::jsonb
-          WHERE scope = 'pooling_ride' AND id = ${rideId}`;
-                yield db.$executeRaw `INSERT INTO "MarketplaceRecord" (scope, id, data) VALUES ('pooling_booking', ${bookingId}, ${JSON.stringify(result.booking)}::jsonb)
-          ON CONFLICT (scope, id) DO NOTHING`;
+                yield db.$executeRaw `
+          WITH upd AS (
+            UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.ride)}::jsonb
+            WHERE scope = 'pooling_ride' AND id = ${rideId}
+          )
+          INSERT INTO "MarketplaceRecord" (scope, id, data)
+          VALUES ('pooling_booking', ${bookingId}, ${JSON.stringify(result.booking)}::jsonb)
+          ON CONFLICT (scope, id) DO NOTHING
+        `;
             }
             return result;
         }), { maxWait: 3000, timeout: 6000 });

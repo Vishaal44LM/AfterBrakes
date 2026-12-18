@@ -35,6 +35,25 @@ export async function readPoolingRecords() {
   return prisma.$queryRaw<MarketplaceRecord[]>`SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope IN ('pooling_profile', 'pooling_ride', 'pooling_booking', 'pooling_chat', 'pooling_blocked', 'account_phone', 'account_university_email')`;
 }
 
+export async function readPoolingRidesOnly() {
+  await ensureTable();
+  return prisma.$queryRaw<MarketplaceRecord[]>`SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope = 'pooling_ride'`;
+}
+
+export async function upsertSingleMarketplaceRecord(scope: RecordScope, id: string, data: object) {
+  await ensureTable();
+  await prisma.$executeRaw`
+    INSERT INTO "MarketplaceRecord" (scope, id, data)
+    VALUES (${scope}, ${id}, ${JSON.stringify(data)}::jsonb)
+    ON CONFLICT (scope, id) DO UPDATE SET data = EXCLUDED.data
+  `;
+}
+
+export async function deleteSingleMarketplaceRecord(scope: RecordScope, id: string) {
+  await ensureTable();
+  await prisma.$executeRaw`DELETE FROM "MarketplaceRecord" WHERE scope = ${scope} AND id = ${id}`;
+}
+
 export async function readLegacyMarketplaceRecords(): Promise<MarketplaceRecord[]> {
   const [dealers, vehicles, bookings] = await Promise.all([
     prisma.dealer.findMany().catch(() => []),
@@ -108,11 +127,18 @@ export async function reserveMarketplaceVehicle<T extends { id: string }>(
 ) {
   await ensureTable();
   return prisma.$transaction(async db => {
-    await db.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${vehicleId}))::text`;
-    const rows = await db.$queryRaw<{ scope: string; data: object }[]>`SELECT scope, data FROM "MarketplaceRecord"
-      WHERE (scope = 'booking' AND (data->>'vehicleId' = ${vehicleId} OR id = ${bookingId})) OR (scope = 'vehicle' AND id = ${vehicleId})`;
-    const result = decide(rows.filter(row => row.scope === 'booking').map(row => row.data as T), rows.find(row => row.scope === 'vehicle')?.data);
-    if (result.booking && !rows.some(row => row.scope === 'booking' && (row.data as T).id === bookingId)) {
+    const rows = await db.$queryRaw<{ scope: string | null; data: object | null }[]>`
+      WITH _lk AS (SELECT pg_advisory_xact_lock(hashtext(${vehicleId})) AS l)
+      SELECT m.scope, m.data FROM _lk
+      LEFT JOIN "MarketplaceRecord" m
+        ON (m.scope = 'booking' AND (m.data->>'vehicleId' = ${vehicleId} OR m.id = ${bookingId}))
+        OR (m.scope = 'vehicle' AND m.id = ${vehicleId})
+    `;
+    const result = decide(
+      rows.filter(row => row.scope === 'booking' && row.data).map(row => row.data as T),
+      rows.find(row => row.scope === 'vehicle' && row.data)?.data ?? undefined,
+    );
+    if (result.booking && !rows.some(row => row.scope === 'booking' && (row.data as T | null)?.id === bookingId)) {
       const inserted = await db.$executeRaw`INSERT INTO "MarketplaceRecord" (scope, id, data) VALUES ('booking', ${bookingId}, ${JSON.stringify(result.booking)}::jsonb)
         ON CONFLICT (scope, id) DO NOTHING`;
       if (!inserted) return { error: 'Booking reference already exists.' };
@@ -129,16 +155,25 @@ export async function reservePoolingRideSeats<R extends { id: string; availableS
   await ensureTable();
   return prisma.$transaction(
     async db => {
-      await db.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${rideId}))::text`;
-      const rows = await db.$queryRaw<{ scope: string; data: object }[]>`SELECT scope, data FROM "MarketplaceRecord"
-        WHERE (scope = 'pooling_ride' AND id = ${rideId}) OR (scope = 'pooling_booking' AND id = ${bookingId})`;
-      const ride = rows.find(row => row.scope === 'pooling_ride')?.data as R | undefined;
+      const rows = await db.$queryRaw<{ scope: string | null; data: object | null }[]>`
+        WITH _lk AS (SELECT pg_advisory_xact_lock(hashtext(${rideId})) AS l)
+        SELECT m.scope, m.data FROM _lk
+        LEFT JOIN "MarketplaceRecord" m
+          ON (m.scope = 'pooling_ride' AND m.id = ${rideId})
+          OR (m.scope = 'pooling_booking' AND m.id = ${bookingId})
+      `;
+      const ride = rows.find(row => row.scope === 'pooling_ride' && row.data)?.data as R | undefined;
       const result = decide(ride);
       if (result.ride && result.booking) {
-        await db.$executeRaw`UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.ride)}::jsonb
-          WHERE scope = 'pooling_ride' AND id = ${rideId}`;
-        await db.$executeRaw`INSERT INTO "MarketplaceRecord" (scope, id, data) VALUES ('pooling_booking', ${bookingId}, ${JSON.stringify(result.booking)}::jsonb)
-          ON CONFLICT (scope, id) DO NOTHING`;
+        await db.$executeRaw`
+          WITH upd AS (
+            UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.ride)}::jsonb
+            WHERE scope = 'pooling_ride' AND id = ${rideId}
+          )
+          INSERT INTO "MarketplaceRecord" (scope, id, data)
+          VALUES ('pooling_booking', ${bookingId}, ${JSON.stringify(result.booking)}::jsonb)
+          ON CONFLICT (scope, id) DO NOTHING
+        `;
       }
       return result;
     },

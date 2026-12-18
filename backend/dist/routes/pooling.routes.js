@@ -161,9 +161,54 @@ function currentPoolingRecords() {
 const recordKey = ({ scope, id }) => `${scope}:${id}`;
 let persisted = new Map();
 let lastRefresh = 0;
+let lastRidesRefresh = 0;
 let version = 0;
 let refreshPromise;
+let ridesRefreshPromise;
 let writeQueue = Promise.resolve();
+function syncPoolingRidesFromDb() {
+    return __awaiter(this, arguments, void 0, function* (force = false) {
+        if (!marketplaceRecords_1.usesMarketplaceDatabase)
+            return;
+        if (lastRefresh === 0) {
+            yield refreshPoolingStore(true);
+            return;
+        }
+        if (!force && Date.now() - lastRidesRefresh < 700)
+            return;
+        ridesRefreshPromise !== null && ridesRefreshPromise !== void 0 ? ridesRefreshPromise : (ridesRefreshPromise = (() => __awaiter(this, void 0, void 0, function* () {
+            const rev = version;
+            const rows = yield Promise.race([
+                (0, marketplaceRecords_1.readPoolingRidesOnly)(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('Rides sync timeout')), 1400)),
+            ]);
+            if (rev !== version)
+                return;
+            const seenIds = new Set();
+            for (const { id, data } of rows) {
+                seenIds.add(id);
+                const ride = data;
+                exports.poolingRides.set(id, ride);
+                const rec = { scope: 'pooling_ride', id, data: ride };
+                persisted.set(recordKey(rec), { record: rec, json: JSON.stringify(ride) });
+            }
+            for (const existingId of Array.from(exports.poolingRides.keys())) {
+                if (!seenIds.has(existingId)) {
+                    exports.poolingRides.delete(existingId);
+                    persisted.delete(recordKey({ scope: 'pooling_ride', id: existingId }));
+                }
+            }
+            lastRidesRefresh = Date.now();
+        }))()
+            .catch((err) => {
+            console.warn('[Pooling] Rides sync notice:', err === null || err === void 0 ? void 0 : err.message);
+        })
+            .finally(() => {
+            ridesRefreshPromise = undefined;
+        }));
+        yield ridesRefreshPromise;
+    });
+}
 function refreshPoolingStore() {
     return __awaiter(this, arguments, void 0, function* (force = false) {
         if (!marketplaceRecords_1.usesMarketplaceDatabase)
@@ -216,7 +261,9 @@ function refreshPoolingStore() {
                 }
             }
             persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
-            lastRefresh = Date.now();
+            const nowTs = Date.now();
+            lastRefresh = nowTs;
+            lastRidesRefresh = nowTs;
         }))()
             .catch((err) => {
             console.warn('[Pooling] Refresh PostgreSQL notice:', err === null || err === void 0 ? void 0 : err.message);
@@ -874,6 +921,7 @@ router.get('/my-rides', dealer_routes_1.authenticateDealerUser, (req, res) => {
 });
 // POST /api/pooling/rides
 router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
@@ -937,25 +985,22 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     let resolvedToLat = Number.isFinite(Number(toLat)) ? Number(toLat) : undefined;
     let resolvedToLng = Number.isFinite(Number(toLng)) ? Number(toLng) : undefined;
     if (resolvedFromLat === undefined || resolvedFromLng === undefined || resolvedToLat === undefined || resolvedToLng === undefined) {
-        const geocodeRace = (place) => Promise.race([
-            resolvePlaceCoords(place),
-            new Promise(resolve => setTimeout(() => resolve(null), 1000)),
-        ]);
-        const [geoFrom, geoTo] = yield Promise.all([
-            resolvedFromLat === undefined || resolvedFromLng === undefined ? geocodeRace(String(from)) : Promise.resolve(null),
-            resolvedToLat === undefined || resolvedToLng === undefined ? geocodeRace(String(to)) : Promise.resolve(null),
-        ]);
-        if (geoFrom) {
-            resolvedFromLat = geoFrom.lat;
-            resolvedFromLng = geoFrom.lng;
+        const cachedFrom = resolvedFromLat === undefined || resolvedFromLng === undefined ? geocodeCache.get(String(from).trim().toLowerCase()) : null;
+        const cachedTo = resolvedToLat === undefined || resolvedToLng === undefined ? geocodeCache.get(String(to).trim().toLowerCase()) : null;
+        if (cachedFrom) {
+            resolvedFromLat = cachedFrom.lat;
+            resolvedFromLng = cachedFrom.lng;
         }
-        if (geoTo) {
-            resolvedToLat = geoTo.lat;
-            resolvedToLng = geoTo.lng;
+        if (cachedTo) {
+            resolvedToLat = cachedTo.lat;
+            resolvedToLng = cachedTo.lng;
         }
     }
     const now = new Date().toISOString();
-    const id = `ride-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const rawClientId = String(((_a = req.body) === null || _a === void 0 ? void 0 : _a.id) || '').trim();
+    const id = /^ride-\d+-\d{1,6}$/.test(rawClientId) && !exports.poolingRides.has(rawClientId)
+        ? rawClientId
+        : `ride-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const ride = {
         id,
         hostUserId: profile.userId || userId,
@@ -981,8 +1026,48 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
         updatedAt: now,
     };
     exports.poolingRides.set(id, ride);
-    lastRefresh = Date.now();
-    yield savePoolingStore();
+    version++;
+    const nowTs = Date.now();
+    lastRefresh = nowTs;
+    lastRidesRefresh = nowTs;
+    if (marketplaceRecords_1.usesMarketplaceDatabase) {
+        const rideRec = { scope: 'pooling_ride', id, data: ride };
+        persisted.set(recordKey(rideRec), { record: rideRec, json: JSON.stringify(ride) });
+        try {
+            yield (0, marketplaceRecords_1.upsertSingleMarketplaceRecord)('pooling_ride', id, ride);
+        }
+        catch (_b) {
+            yield savePoolingStore();
+        }
+        setImmediate(writeLocalStore);
+    }
+    else {
+        writeLocalStore();
+    }
+    // Never block ride publish waiting on remote geocoding; backfill missing coordinates asynchronously.
+    if (ride.fromLat === undefined ||
+        ride.fromLng === undefined ||
+        ride.toLat === undefined ||
+        ride.toLng === undefined) {
+        setImmediate(() => {
+            void (() => __awaiter(void 0, void 0, void 0, function* () {
+                const [gf, gt] = yield Promise.all([
+                    ride.fromLat === undefined || ride.fromLng === undefined ? resolvePlaceCoords(ride.from) : Promise.resolve(null),
+                    ride.toLat === undefined || ride.toLng === undefined ? resolvePlaceCoords(ride.to) : Promise.resolve(null),
+                ]);
+                const current = exports.poolingRides.get(id);
+                if (!current || (!gf && !gt))
+                    return;
+                const patched = Object.assign(Object.assign(Object.assign({}, current), (gf ? { fromLat: gf.lat, fromLng: gf.lng } : {})), (gt ? { toLat: gt.lat, toLng: gt.lng } : {}));
+                exports.poolingRides.set(id, patched);
+                if (marketplaceRecords_1.usesMarketplaceDatabase) {
+                    const rec = { scope: 'pooling_ride', id, data: patched };
+                    persisted.set(recordKey(rec), { record: rec, json: JSON.stringify(patched) });
+                    yield (0, marketplaceRecords_1.upsertSingleMarketplaceRecord)('pooling_ride', id, patched).catch(() => { });
+                }
+            }))();
+        });
+    }
     return res.json({ success: true, ride });
 }));
 // DELETE /api/pooling/rides/:id
@@ -992,7 +1077,9 @@ router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) =
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
     const rideId = String(req.params.id);
-    yield refreshPoolingStore();
+    if (!exports.poolingRides.has(rideId)) {
+        yield syncPoolingRidesFromDb(true);
+    }
     const ride = exports.poolingRides.get(rideId);
     if (!ride || !ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail)) {
         return res.status(404).json({ success: false, message: 'Ride not found.' });
@@ -1005,8 +1092,23 @@ router.delete('/rides/:id', dealer_routes_1.authenticateDealerUser, (req, res) =
         });
     }
     exports.poolingRides.delete(rideId);
-    lastRefresh = Date.now();
-    yield savePoolingStore();
+    version++;
+    const nowTs = Date.now();
+    lastRefresh = nowTs;
+    lastRidesRefresh = nowTs;
+    if (marketplaceRecords_1.usesMarketplaceDatabase) {
+        persisted.delete(recordKey({ scope: 'pooling_ride', id: rideId }));
+        try {
+            yield (0, marketplaceRecords_1.deleteSingleMarketplaceRecord)('pooling_ride', rideId);
+        }
+        catch (_a) {
+            yield savePoolingStore();
+        }
+        setImmediate(writeLocalStore);
+    }
+    else {
+        writeLocalStore();
+    }
     return res.json({ success: true, message: 'Ride deleted successfully.' });
 }));
 // GET /api/pooling/rides/search
@@ -1014,7 +1116,7 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.set('Pragma', 'no-cache');
     res.set('Expires', '0');
-    yield refreshPoolingStore(req.query.refresh === '1');
+    yield syncPoolingRidesFromDb(req.query.refresh === '1');
     pruneExpiredUnbookedRides();
     const { from = '', to = '', date = '', fromLat, fromLng, toLat, toLng, radiusKm: radiusKmRaw, } = req.query;
     const qFrom = String(from).trim();
@@ -1030,7 +1132,7 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
         (qTo && (!Number.isFinite(parsedToLat) || !Number.isFinite(parsedToLng)))) {
         const geoRace = (place) => Promise.race([
             resolvePlaceCoords(place),
-            new Promise(resolve => setTimeout(() => resolve(null), 250)),
+            new Promise(resolve => setTimeout(() => resolve(null), 150)),
         ]);
         const [geoFrom, geoTo] = yield Promise.all([
             qFrom && (!Number.isFinite(parsedFromLat) || !Number.isFinite(parsedFromLng))
@@ -1113,6 +1215,7 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
 }));
 // GET /api/pooling/rides/:id (Public share lookup by QR / link)
 router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const rideId = String(req.params.id || '').trim();
     if (!rideId) {
         return res.status(400).json({ success: false, message: 'Ride ID is required.' });
@@ -1120,13 +1223,13 @@ router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, functio
     pruneExpiredUnbookedRides();
     let ride = exports.poolingRides.get(rideId);
     if (!ride) {
-        yield refreshPoolingStore();
+        yield syncPoolingRidesFromDb(true);
         ride = exports.poolingRides.get(rideId);
     }
     if (!ride || ride.status !== 'ACTIVE' || isPoolingRideExpired(ride)) {
         return res.status(404).json({ success: false, message: 'Pooling ride not found or has departed.' });
     }
-    const latestHostPhone = yield resolveUserPhone(ride.hostUserId, ride.hostEmail, ride.hostPhone);
+    const latestHostPhone = ((_a = ride.hostPhone) === null || _a === void 0 ? void 0 : _a.trim()) || (yield resolveUserPhone(ride.hostUserId, ride.hostEmail, ride.hostPhone));
     return res.json({
         success: true,
         ride: latestHostPhone ? Object.assign(Object.assign({}, ride), { hostPhone: latestHostPhone }) : ride,
@@ -1190,6 +1293,7 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
         exports.poolingRides.set(rideId, result.ride);
         poolingBookings.set(result.booking.id, result.booking);
         version++;
+        lastRidesRefresh = Date.now();
         if (marketplaceRecords_1.usesMarketplaceDatabase) {
             const rideRec = { scope: 'pooling_ride', id: rideId, data: result.ride };
             const bookRec = { scope: 'pooling_booking', id: result.booking.id, data: result.booking };

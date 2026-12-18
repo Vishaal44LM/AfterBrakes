@@ -8,12 +8,12 @@ import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
-import { findAreas } from '../../services/areaSearch';
+import { findAreas, findInstantCuratedArea } from '../../services/areaSearch';
 import type { Car } from '../../components/explore/CarCard';
 import type { Dealer } from '../../services/exploreService';
 import { resolveFastAreaCoords, searchDealers } from '../../services/exploreService';
 import {
-  bookPoolingRide,
+  bookPoolingRideOptimistic,
   getExploreMode,
   getSavedAccountPhone,
   getSavedUniversityEmail,
@@ -351,7 +351,6 @@ export default function Explore() {
   const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
   const [bookingSeatUniversityEmail, setBookingSeatUniversityEmail] = useState(() => getSavedUniversityEmail());
   const [needsBookingUniversityEmail, setNeedsBookingUniversityEmail] = useState(() => !getSavedUniversityEmail());
-  const [bookingSeatLoading, setBookingSeatLoading] = useState(false);
   const [bookingSeatError, setBookingSeatError] = useState('');
 
   const openRideModal = (ride: PoolingRide) => {
@@ -541,6 +540,9 @@ export default function Explore() {
   useEffect(() => {
     lastFocusSyncRef.current = Date.now();
     latestSyncRef.current();
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    void fetch(`${apiBase}/health`).catch(() => {});
+    void import('./Bookings').catch(() => {});
 
     const triggerLiveSync = (bypassThrottle = false) => {
       const now = Date.now();
@@ -553,17 +555,28 @@ export default function Explore() {
       if (document.visibilityState === 'visible') triggerLiveSync(false);
     };
     const handleUpdated = () => triggerLiveSync(true);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'ab_pooling_sync_ts') triggerLiveSync(true);
+    };
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && getExploreMode() === 'pooling') {
+        triggerLiveSync(false);
+      }
+    }, 8000);
     window.addEventListener('focus', handleFocus);
     window.addEventListener('ab_pooling_updated', handleUpdated);
     window.addEventListener('ab_rentals_updated', handleUpdated);
     window.addEventListener('ab_dealer_rated', handleUpdated);
+    window.addEventListener('storage', handleStorage);
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      window.clearInterval(pollId);
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('ab_pooling_updated', handleUpdated);
       window.removeEventListener('ab_rentals_updated', handleUpdated);
       window.removeEventListener('ab_dealer_rated', handleUpdated);
+      window.removeEventListener('storage', handleStorage);
       document.removeEventListener('visibilitychange', handleVisibility);
       requestSeqRef.current++;
       const pending = searchRequest.current;
@@ -610,9 +623,18 @@ export default function Explore() {
     if (!background) setPoolLoading(true);
     const key = buildPoolKey(from, to, date);
     try {
+      const instantFrom = fromCoords || (from ? findInstantCuratedArea(from) : undefined);
+      const instantTo = toCoords || (to ? findInstantCuratedArea(to) : undefined);
+      const raceFastCoords = (place: string, known?: { lat: number; lng: number }) =>
+        known
+          ? Promise.resolve(known)
+          : Promise.race([
+              resolveFastAreaCoords(place, undefined, request.signal),
+              new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 350)),
+            ]);
       const [resolvedFrom, resolvedTo] = await Promise.all([
-        from ? resolveFastAreaCoords(from, fromCoords, request.signal) : Promise.resolve(fromCoords),
-        to ? resolveFastAreaCoords(to, toCoords, request.signal) : Promise.resolve(toCoords),
+        from ? raceFastCoords(from, instantFrom) : Promise.resolve(fromCoords),
+        to ? raceFastCoords(to, instantTo) : Promise.resolve(toCoords),
       ]);
       if (resolvedFrom && (!fromCoords || fromCoords.lat !== resolvedFrom.lat)) {
         setPoolFromCoords(resolvedFrom);
@@ -653,8 +675,8 @@ export default function Explore() {
     }
   }
 
-  const handleConfirmPoolingSeatBook = async () => {
-    if (!bookingRide || bookingSeatLoading) return;
+  const handleConfirmPoolingSeatBook = () => {
+    if (!bookingRide) return;
     let resolvedPhone = getSavedAccountPhone();
     if (!resolvedPhone) {
       const normalized = normalizeIndianPhoneNumber(bookingSeatPhone);
@@ -673,47 +695,40 @@ export default function Explore() {
       }
       resolvedUniEmail = candidateUniEmail;
     }
-    setBookingSeatLoading(true);
     setBookingSeatError('');
-    try {
-      const resolvedPickup = passengerPickup || routeFromPin;
-      const resolvedDrop = passengerDrop || routeToPin;
-      const { ride: updatedRide } = await bookPoolingRide(
-        bookingRide.id,
-        seatCount,
-        {
-          passengerPhone: resolvedPhone,
-          passengerUniversityEmail: resolvedUniEmail,
-          ...(resolvedPickup
-            ? {
-                pickupLocation: resolvedPickup.address || compactPlaceLabel(bookingRide.from),
-                pickupLat: resolvedPickup.lat,
-                pickupLng: resolvedPickup.lng,
-              }
-            : { pickupLocation: compactPlaceLabel(bookingRide.from) }),
-          ...(resolvedDrop
-            ? {
-                dropLocation: resolvedDrop.address || compactPlaceLabel(bookingRide.to),
-                dropLat: resolvedDrop.lat,
-                dropLng: resolvedDrop.lng,
-              }
-            : { dropLocation: compactPlaceLabel(bookingRide.to) }),
-        }
-      );
-      setNeedsBookingPhone(false);
-      setNeedsBookingUniversityEmail(false);
-      setPoolRides(prev => {
-        const next = prev.map(r => (r.id === updatedRide.id ? updatedRide : r)).filter(r => r.availableSeats > 0);
-        recentPoolRides = next;
-        return next;
-      });
-      setBookingRide(null);
-      navigate('/bookings');
-    } catch (err: any) {
-      setBookingSeatError(err?.response?.data?.message || err?.message || 'Could not confirm seat booking.');
-    } finally {
-      setBookingSeatLoading(false);
-    }
+    const resolvedPickup = passengerPickup || routeFromPin;
+    const resolvedDrop = passengerDrop || routeToPin;
+    const { updatedRide } = bookPoolingRideOptimistic(
+      bookingRide,
+      seatCount,
+      {
+        passengerPhone: resolvedPhone,
+        passengerUniversityEmail: resolvedUniEmail,
+        ...(resolvedPickup
+          ? {
+              pickupLocation: resolvedPickup.address || compactPlaceLabel(bookingRide.from),
+              pickupLat: resolvedPickup.lat,
+              pickupLng: resolvedPickup.lng,
+            }
+          : { pickupLocation: compactPlaceLabel(bookingRide.from) }),
+        ...(resolvedDrop
+          ? {
+              dropLocation: resolvedDrop.address || compactPlaceLabel(bookingRide.to),
+              dropLat: resolvedDrop.lat,
+              dropLng: resolvedDrop.lng,
+            }
+          : { dropLocation: compactPlaceLabel(bookingRide.to) }),
+      }
+    );
+    setNeedsBookingPhone(false);
+    setNeedsBookingUniversityEmail(false);
+    setPoolRides(prev => {
+      const next = prev.map(r => (r.id === updatedRide.id ? updatedRide : r)).filter(r => r.availableSeats > 0);
+      recentPoolRides = next;
+      return next;
+    });
+    setBookingRide(null);
+    navigate('/bookings');
   };
 
   const [selectedDealer, setSelectedDealer] = useState<Dealer | null>(null);
@@ -1413,11 +1428,10 @@ export default function Explore() {
 
             <button
               type="button"
-              disabled={bookingSeatLoading}
-              onClick={() => void handleConfirmPoolingSeatBook()}
-              className="w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-50"
+              onClick={handleConfirmPoolingSeatBook}
+              className="w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors"
             >
-              {bookingSeatLoading ? 'Booking...' : `Confirm ${seatCount} ${seatCount === 1 ? 'Seat' : 'Seats'}`}
+              {`Confirm ${seatCount} ${seatCount === 1 ? 'Seat' : 'Seats'}`}
             </button>
           </div>
         </div>

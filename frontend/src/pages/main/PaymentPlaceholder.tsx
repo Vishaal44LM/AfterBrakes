@@ -131,6 +131,10 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
     }
   }, [pickupLocation, deliveryLocation, sameAsDelivery]);
 
+  useEffect(() => {
+    void fetch(`${API_URL}/health`).catch(() => {});
+  }, []);
+
   // Celebratory greeting paper shower effect when payment/booking confirmation is reached
   useEffect(() => {
     if (!showSuccess) return;
@@ -203,14 +207,6 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
     setIsBooking(true);
     setBookingError('');
     try {
-      // Give the pending button a paint before serializing the reservation and documents.
-      await new Promise<void>(resolve => {
-        const fallback = window.setTimeout(resolve, 48);
-        requestAnimationFrame(() => window.setTimeout(() => {
-          clearTimeout(fallback);
-          resolve();
-        }, 0));
-      });
       bookingId.current ??= crypto.randomUUID();
       const deliveryAddress = cleanDropoffAddress || deliveryLocation?.address;
       const pickupAddress = sameAsDelivery ? deliveryAddress : cleanReturnAddress || pickupLocation?.address || deliveryAddress;

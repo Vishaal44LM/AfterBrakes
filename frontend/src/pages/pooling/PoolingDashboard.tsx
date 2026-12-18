@@ -59,8 +59,8 @@ export default function PoolingDashboard() {
   const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
   const [rideToDelete, setRideToDelete] = useState<PoolingRide | null>(null);
   const [shareRide, setShareRide] = useState<PoolingRide | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [rideSyncError, setRideSyncError] = useState('');
   const [chatTarget, setChatTarget] = useState<{ rideId?: string; participantId?: string }>({});
 
   useEffect(() => {
@@ -87,6 +87,13 @@ export default function PoolingDashboard() {
   };
 
   useEffect(() => {
+    try {
+      const pendingErr = sessionStorage.getItem('ab_pooling_ride_error');
+      if (pendingErr) {
+        sessionStorage.removeItem('ab_pooling_ride_error');
+        setRideSyncError(pendingErr);
+      }
+    } catch {}
     void loadData();
     const handleLiveSync = () => {
       if (document.visibilityState === 'visible') {
@@ -94,6 +101,14 @@ export default function PoolingDashboard() {
       }
     };
     const handlePoolingEvent = () => {
+      setRides(readCachedMyRides());
+      try {
+        const pendingErr = sessionStorage.getItem('ab_pooling_ride_error');
+        if (pendingErr) {
+          sessionStorage.removeItem('ab_pooling_ride_error');
+          setRideSyncError(pendingErr);
+        }
+      } catch {}
       void loadData();
     };
     window.addEventListener('focus', handlePoolingEvent);
@@ -115,24 +130,24 @@ export default function PoolingDashboard() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
   };
 
-  const handleConfirmDeleteRide = async () => {
-    if (!rideToDelete || deleting) return;
-    setDeleting(true);
+  const handleConfirmDeleteRide = () => {
+    if (!rideToDelete) return;
+    const targetRide = rideToDelete;
+    const previousRides = rides;
     setDeleteError('');
-    try {
-      const targetId = rideToDelete.id;
-      const ok = await deletePoolingRide(targetId);
-      if (ok) {
-        setRides(prev => prev.filter(r => r.id !== targetId));
-        setRideToDelete(null);
-      } else {
-        setDeleteError('Failed to delete ride. Please try again.');
-      }
-    } catch (err: any) {
-      setDeleteError(err?.response?.data?.message || 'Failed to delete ride. Please try again.');
-    } finally {
-      setDeleting(false);
-    }
+    setRides(prev => prev.filter(r => r.id !== targetRide.id));
+    setRideToDelete(null);
+    void deletePoolingRide(targetRide.id)
+      .then((ok) => {
+        if (!ok) {
+          setRides(previousRides);
+          setRideSyncError('Failed to delete ride. Please try again.');
+        }
+      })
+      .catch((err: any) => {
+        setRides(previousRides);
+        setRideSyncError(err?.response?.data?.message || 'Failed to delete ride. Please try again.');
+      });
   };
 
   const activeRides = rides.filter(r => !isPoolingRideExpired(r.date, r.time));
@@ -176,6 +191,13 @@ export default function PoolingDashboard() {
                 </button>
               )}
             </div>
+
+            {rideSyncError && (
+              <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-red-300">
+                <span>{rideSyncError}</span>
+                <button type="button" onClick={() => setRideSyncError('')} className="text-red-200 font-semibold">Dismiss</button>
+              </div>
+            )}
 
             {loading && activeRides.length === 0 ? (
               <div className="py-12 text-center text-xs text-gray-400">Loading your rides…</div>
@@ -466,7 +488,6 @@ export default function PoolingDashboard() {
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                disabled={deleting}
                 onClick={() => {
                   setDeleteError('');
                   setRideToDelete(null);
@@ -477,11 +498,10 @@ export default function PoolingDashboard() {
               </button>
               <button
                 type="button"
-                disabled={deleting}
-                onClick={() => void handleConfirmDeleteRide()}
-                className="py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-bold text-white disabled:opacity-50"
+                onClick={handleConfirmDeleteRide}
+                className="py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-bold text-white"
               >
-                {deleting ? 'Deleting...' : 'Delete'}
+                Delete
               </button>
             </div>
           </div>
