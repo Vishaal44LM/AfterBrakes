@@ -249,7 +249,7 @@ let writeQueue = Promise.resolve();
 
 export async function refreshPoolingStore(force = false) {
   if (!usesMarketplaceDatabase) return;
-  if (!force && Date.now() - lastRefresh < 400) return;
+  if (!force && Date.now() - lastRefresh < 3000) return;
   refreshPromise ??= (async () => {
     await writeQueue;
     const rev = version;
@@ -331,7 +331,7 @@ function savePoolingStore() {
 }
 
 router.use(async (req, res, next) => {
-  if (req.path !== '/rides/search') {
+  if (req.path !== '/rides/search' && !(req.method === 'POST' && req.path.endsWith('/book'))) {
     await refreshPoolingStore();
   }
   const { userEmail } = getUserContext(req);
@@ -1415,22 +1415,25 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       persisted.set(recordKey(rideRec), { record: rideRec, json: JSON.stringify(result.ride) });
       persisted.set(recordKey(bookRec), { record: bookRec, json: JSON.stringify(result.booking) });
     }
-    if (bodyPassengerPhone) {
-      await syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone);
-    }
-    if (passengerUniversityEmail) {
-      syncUserUniversityEmail(userId, userEmail, passengerUniversityEmail);
-    }
-    if (userEmail && (bodyPassengerPhone || passengerUniversityEmail)) {
-      saveUserToStore(
-        userId || userEmail,
-        userEmail,
-        passengerName,
-        bodyPassengerPhone || undefined,
-        passengerUniversityEmail || undefined
-      );
-    }
-    await savePoolingStore();
+    // Return immediately after atomic seat lock + DB commit; run profile/cache sync asynchronously
+    setImmediate(() => {
+      if (bodyPassengerPhone) {
+        void syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone).catch(() => {});
+      }
+      if (passengerUniversityEmail) {
+        syncUserUniversityEmail(userId, userEmail, passengerUniversityEmail);
+      }
+      if (userEmail && (bodyPassengerPhone || passengerUniversityEmail)) {
+        saveUserToStore(
+          userId || userEmail,
+          userEmail,
+          passengerName,
+          bodyPassengerPhone || undefined,
+          passengerUniversityEmail || undefined
+        );
+      }
+      void savePoolingStore().catch(() => {});
+    });
 
     return res.json({ success: true, booking: result.booking, ride: result.ride });
   } catch (err: any) {

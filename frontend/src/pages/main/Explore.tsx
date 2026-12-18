@@ -365,8 +365,9 @@ export default function Explore() {
     setNeedsBookingPhone(!cachedPhone);
     setBookingSeatUniversityEmail(cachedUniEmail);
     setNeedsBookingUniversityEmail(!cachedUniEmail);
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    void fetch(`${apiBase}/health`).catch(() => {});
     if ((!cachedPhone || !cachedUniEmail) && localStorage.getItem('token')) {
-      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
       fetch(`${apiBase}/auth/me`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       })
@@ -1243,7 +1244,7 @@ export default function Explore() {
           >
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-lg font-bold text-white">Route &amp; Seat Booking</h3>
+                <h3 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Route &amp; Seat Booking</h3>
                 <button
                   type="button"
                   onClick={() => setBookingRide(null)}

@@ -615,7 +615,7 @@ export const bookPoolingRide = async (
       ...(points?.dropLat !== undefined ? { dropLat: points.dropLat } : {}),
       ...(points?.dropLng !== undefined ? { dropLng: points.dropLng } : {}),
     },
-    { headers: getAuthHeaders(), timeout: 15000 }
+    { headers: getAuthHeaders(), timeout: 25000 }
   );
   if (!data?.success || !data.booking) {
     throw new Error(data?.message || 'Could not book seat');

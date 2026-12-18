@@ -394,7 +394,7 @@ export default function SharedPoolingRide() {
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-lg font-bold text-white">Confirm Pooling Seat</h3>
+                  <h3 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Confirm Pooling Seat</h3>
                   <button
                     type="button"
                     onClick={() => setShowBookModal(false)}

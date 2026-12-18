@@ -151,16 +151,16 @@ function reservePoolingRideSeats(rideId, bookingId, decide) {
             var _a;
             yield db.$queryRaw `SELECT pg_advisory_xact_lock(hashtext(${rideId}))::text`;
             const rows = yield db.$queryRaw `SELECT scope, data FROM "MarketplaceRecord"
-      WHERE (scope = 'pooling_ride' AND id = ${rideId}) OR (scope = 'pooling_booking' AND id = ${bookingId})`;
+        WHERE (scope = 'pooling_ride' AND id = ${rideId}) OR (scope = 'pooling_booking' AND id = ${bookingId})`;
             const ride = (_a = rows.find(row => row.scope === 'pooling_ride')) === null || _a === void 0 ? void 0 : _a.data;
             const result = decide(ride);
             if (result.ride && result.booking) {
                 yield db.$executeRaw `UPDATE "MarketplaceRecord" SET data = ${JSON.stringify(result.ride)}::jsonb
-        WHERE scope = 'pooling_ride' AND id = ${rideId}`;
+          WHERE scope = 'pooling_ride' AND id = ${rideId}`;
                 yield db.$executeRaw `INSERT INTO "MarketplaceRecord" (scope, id, data) VALUES ('pooling_booking', ${bookingId}, ${JSON.stringify(result.booking)}::jsonb)
-        ON CONFLICT (scope, id) DO NOTHING`;
+          ON CONFLICT (scope, id) DO NOTHING`;
             }
             return result;
-        }));
+        }), { maxWait: 3000, timeout: 6000 });
     });
 }
