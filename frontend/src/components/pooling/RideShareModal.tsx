@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { Navigation } from 'lucide-react';
 import AfterBrakesWordmark from '../common/AfterBrakesWordmark';
 import type { PoolingRide } from '../../services/poolingService';
+import { formatCompactPlace } from '../../utils/maps';
 
 interface RideShareModalProps {
   ride: PoolingRide | null;
@@ -88,7 +90,7 @@ export default function RideShareModal({ ride, onClose }: RideShareModalProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-5 pt-3 shadow-2xl space-y-4"
+        className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-5 pt-3 shadow-2xl space-y-4"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -127,25 +129,23 @@ export default function RideShareModal({ ride, onClose }: RideShareModalProps) {
 
           {/* Bottom Route & Departure Summary */}
           <div className="px-6 pt-4 pb-5 space-y-2.5">
-            <div className="flex items-start gap-2.5">
-              <div className="flex flex-col items-center pt-1 shrink-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#111827]" />
-                <div className="h-4 border-l-2 border-dashed border-gray-400 my-1" />
-                <svg
-                  className="w-3.5 h-3.5 text-[#111827]"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <polygon points="3 11 22 2 13 21 11 13 3 11" />
-                </svg>
+            <div>
+              <div className="flex items-stretch gap-2.5">
+                <div className="flex flex-col items-center w-3.5 shrink-0 pt-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#111827] shrink-0" />
+                  <div className="flex-1 w-0 border-l-2 border-dashed border-gray-400 my-1 min-h-[14px]" />
+                </div>
+                <p className="text-sm font-bold text-[#111827] leading-snug break-words pb-2.5 min-w-0 flex-1">
+                  {formatCompactPlace(ride.from) || ride.from}
+                </p>
               </div>
-              <div className="min-w-0 flex-1 space-y-3">
-                <p className="text-sm font-bold text-[#111827] truncate">{ride.from}</p>
-                <p className="text-sm font-bold text-[#111827] truncate">{ride.to}</p>
+              <div className="flex items-start gap-2.5">
+                <div className="flex items-center justify-center w-3.5 shrink-0 pt-1">
+                  <Navigation size={13} className="text-[#111827] shrink-0" strokeWidth={2.2} />
+                </div>
+                <p className="text-sm font-bold text-[#111827] leading-snug break-words min-w-0 flex-1">
+                  {formatCompactPlace(ride.to) || ride.to}
+                </p>
               </div>
             </div>
 
