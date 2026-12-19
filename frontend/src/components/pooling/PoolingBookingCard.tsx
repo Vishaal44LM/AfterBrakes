@@ -117,23 +117,34 @@ export default function PoolingBookingCard({
           <h3 className="text-[15px] font-bold text-white leading-tight truncate">
             {personName}
           </h3>
-          <div className="flex items-center gap-1.5 mt-1 min-w-0">
-            {variant === 'passenger' && (
-              <>
-                <img
-                  src={vehicleImg}
-                  alt={vehicleAlt}
-                  loading="eager"
-                  decoding="sync"
-                  className="h-5 w-8 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
-                />
-                <span className="text-[11px] text-gray-500 shrink-0">&bull;</span>
-              </>
-            )}
-            <p className="text-[11px] text-gray-400 font-medium truncate">
-              {formatShortDate(booking.date)} &bull; {booking.time} &bull; {seatLabel}
-            </p>
-          </div>
+          <p className="text-[11px] text-gray-400 font-medium mt-1 truncate">
+            {formatShortDate(booking.date)} &bull; {booking.time} &bull; {seatLabel}
+          </p>
+          {variant === 'passenger' && (
+            <div className="flex items-center gap-2 mt-1.5 min-w-0">
+              <img
+                src={vehicleImg}
+                alt={vehicleAlt}
+                loading="eager"
+                decoding="sync"
+                className="h-6 w-9 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
+              />
+              {(booking.vehicleManufacturer || booking.vehicleModel) && (
+                <div className="flex flex-col leading-[1.2] min-w-0">
+                  {booking.vehicleManufacturer && (
+                    <span className="text-[10.5px] font-medium text-gray-300 truncate">
+                      {booking.vehicleManufacturer}
+                    </span>
+                  )}
+                  {booking.vehicleModel && (
+                    <span className="text-[10px] text-gray-400 truncate">
+                      {booking.vehicleModel}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -212,7 +223,7 @@ export default function PoolingBookingCard({
               Pay ₹{booking.totalAmount}
             </button>
           ) : variant === 'host' ? (
-            <div className="flex items-center pl-0.5">
+            <div className="flex items-center gap-2 pl-0.5 min-w-0 flex-1">
               <img
                 src={vehicleImg}
                 alt={vehicleAlt}
@@ -220,6 +231,20 @@ export default function PoolingBookingCard({
                 decoding="sync"
                 className="h-9 w-16 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
               />
+              {(booking.vehicleManufacturer || booking.vehicleModel) && (
+                <div className="flex flex-col justify-center leading-[1.2] min-w-0">
+                  {booking.vehicleManufacturer && (
+                    <span className="text-[10.5px] font-medium text-gray-300 truncate">
+                      {booking.vehicleManufacturer}
+                    </span>
+                  )}
+                  {booking.vehicleModel && (
+                    <span className="text-[10px] text-gray-400 truncate">
+                      {booking.vehicleModel}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           ) : null}
 

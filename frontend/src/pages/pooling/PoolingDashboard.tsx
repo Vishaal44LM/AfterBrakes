@@ -254,7 +254,21 @@ export default function PoolingDashboard() {
                             decoding="sync"
                             className="h-6 w-10 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
                           />
-                          <span className="text-gray-600">&bull;</span>
+                          {(ride.vehicleManufacturer || ride.vehicleModel) && (
+                            <div className="flex flex-col justify-center leading-[1.18] min-w-0">
+                              {ride.vehicleManufacturer && (
+                                <span className="text-[10px] font-medium text-gray-300 truncate max-w-[92px]">
+                                  {ride.vehicleManufacturer}
+                                </span>
+                              )}
+                              {ride.vehicleModel && (
+                                <span className="text-[9.5px] text-gray-400 truncate max-w-[92px]">
+                                  {ride.vehicleModel}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <span className="text-gray-600 shrink-0">&bull;</span>
                           <span className="text-white font-semibold whitespace-nowrap">
                             {formatShortRideDate(ride.date)}
                           </span>

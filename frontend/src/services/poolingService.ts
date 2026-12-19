@@ -49,6 +49,8 @@ export interface PoolingRide {
   hostPhone: string;
   collegeName: string;
   vehicleType: 'car' | 'bike' | 'scooty';
+  vehicleManufacturer?: string;
+  vehicleModel?: string;
   rcNumber?: string;
   from: string;
   to: string;
@@ -88,6 +90,8 @@ export interface PoolingBooking {
   time: string;
   collegeName: string;
   vehicleType: 'car' | 'bike' | 'scooty';
+  vehicleManufacturer?: string;
+  vehicleModel?: string;
   rcNumber?: string;
   fromLat?: number;
   fromLng?: number;
@@ -392,6 +396,8 @@ export interface CreatePoolingRidePayload {
   date: string;
   time: string;
   vehicleType: 'car' | 'bike' | 'scooty';
+  vehicleManufacturer?: string;
+  vehicleModel?: string;
   mileageKmpl?: number;
   rcNumber: string;
   totalSeats: number;
@@ -448,6 +454,8 @@ export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): 
     hostPhone,
     collegeName,
     vehicleType: payload.vehicleType,
+    ...(payload.vehicleManufacturer ? { vehicleManufacturer: payload.vehicleManufacturer } : {}),
+    ...(payload.vehicleModel ? { vehicleModel: payload.vehicleModel } : {}),
     rcNumber: payload.rcNumber,
     from: payload.from,
     to: payload.to,
@@ -877,6 +885,8 @@ export function bookPoolingRideOptimistic(
     time: ride.time,
     collegeName: ride.collegeName,
     vehicleType: ride.vehicleType,
+    ...(ride.vehicleManufacturer ? { vehicleManufacturer: ride.vehicleManufacturer } : {}),
+    ...(ride.vehicleModel ? { vehicleModel: ride.vehicleModel } : {}),
     ...(ride.rcNumber ? { rcNumber: ride.rcNumber } : {}),
     ...(ride.fromLat !== undefined ? { fromLat: ride.fromLat } : {}),
     ...(ride.fromLng !== undefined ? { fromLng: ride.fromLng } : {}),

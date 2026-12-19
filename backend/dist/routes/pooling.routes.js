@@ -1024,7 +1024,7 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     if (!profile) {
         return res.status(403).json({ success: false, message: 'Complete student pooling verification first.' });
     }
-    const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, mileageKmpl, rcNumber } = req.body || {};
+    const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, vehicleManufacturer, vehicleModel, mileageKmpl, rcNumber } = req.body || {};
     if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
         return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
     }
@@ -1095,30 +1095,9 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     const id = /^ride-\d+-\d{1,6}$/.test(rawClientId) && !exports.poolingRides.has(rawClientId)
         ? rawClientId
         : `ride-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const ride = {
-        id,
-        hostUserId: profile.userId || userId,
-        hostEmail: profile.email || userEmail,
-        hostName: profile.name || ((_b = (0, auth_controller_1.getUserProfileForUser)(userId, userEmail)) === null || _b === void 0 ? void 0 : _b.name) || profile.collegeName || 'Student Host',
-        hostPhone: profile.phone,
-        collegeName: profile.collegeName,
-        vehicleType: normalizedVehicleType,
-        rcNumber: cleanRcNumber,
-        from: String(from).trim(),
-        to: String(to).trim(),
-        fromLat: resolvedFromLat,
-        fromLng: resolvedFromLng,
-        toLat: resolvedToLat,
-        toLng: resolvedToLng,
-        date: String(date).slice(0, 10),
-        time: String(time).trim(),
-        totalSeats: resolvedSeats,
-        availableSeats: resolvedSeats,
-        pricePerSeat: Math.round(fareNum),
-        status: 'ACTIVE',
-        createdAt: now,
-        updatedAt: now,
-    };
+    const cleanVehicleManufacturer = String(vehicleManufacturer || '').trim().slice(0, 60);
+    const cleanVehicleModel = String(vehicleModel || '').trim().slice(0, 80);
+    const ride = Object.assign(Object.assign(Object.assign({ id, hostUserId: profile.userId || userId, hostEmail: profile.email || userEmail, hostName: profile.name || ((_b = (0, auth_controller_1.getUserProfileForUser)(userId, userEmail)) === null || _b === void 0 ? void 0 : _b.name) || profile.collegeName || 'Student Host', hostPhone: profile.phone, collegeName: profile.collegeName, vehicleType: normalizedVehicleType }, (cleanVehicleManufacturer ? { vehicleManufacturer: cleanVehicleManufacturer } : {})), (cleanVehicleModel ? { vehicleModel: cleanVehicleModel } : {})), { rcNumber: cleanRcNumber, from: String(from).trim(), to: String(to).trim(), fromLat: resolvedFromLat, fromLng: resolvedFromLng, toLat: resolvedToLat, toLng: resolvedToLng, date: String(date).slice(0, 10), time: String(time).trim(), totalSeats: resolvedSeats, availableSeats: resolvedSeats, pricePerSeat: Math.round(fareNum), status: 'ACTIVE', createdAt: now, updatedAt: now });
     exports.poolingRides.set(id, ride);
     version++;
     const nowTs = Date.now();
@@ -1380,7 +1359,7 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
         }
         const updatedRide = Object.assign(Object.assign({}, currentRide), { availableSeats: currentRide.availableSeats - seatsRequested, updatedAt: new Date().toISOString() });
         const hostProfile = findPoolingProfile(currentRide.hostUserId, currentRide.hostEmail || '');
-        const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: (hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.phone) || currentRide.hostPhone }, ((hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.upiId) ? { hostUpiId: hostProfile.upiId } : {})), { passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail }), (passengerUniversityEmail ? { passengerUniversityEmail } : {})), { passengerPhone, seatsBooked: seatsRequested, pricePerSeat: currentRide.pricePerSeat, totalAmount: seatsRequested * currentRide.pricePerSeat, from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }), (currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {})), (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
+        const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: (hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.phone) || currentRide.hostPhone }, ((hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.upiId) ? { hostUpiId: hostProfile.upiId } : {})), { passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail }), (passengerUniversityEmail ? { passengerUniversityEmail } : {})), { passengerPhone, seatsBooked: seatsRequested, pricePerSeat: currentRide.pricePerSeat, totalAmount: seatsRequested * currentRide.pricePerSeat, from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }), (currentRide.vehicleManufacturer ? { vehicleManufacturer: currentRide.vehicleManufacturer } : {})), (currentRide.vehicleModel ? { vehicleModel: currentRide.vehicleModel } : {})), (currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {})), (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
         return { ride: updatedRide, booking };
     };
     try {
@@ -1448,7 +1427,7 @@ router.get('/bookings', dealer_routes_1.authenticateDealerUser, (req, res) => __
     const bookings = yield Promise.all(filtered.map((b) => __awaiter(void 0, void 0, void 0, function* () {
         const ride = exports.poolingRides.get(b.rideId);
         const passengerPhone = yield resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone, b.passengerName);
-        return Object.assign(Object.assign(Object.assign({}, b), (passengerPhone ? { passengerPhone } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
+        return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, b), (passengerPhone ? { passengerPhone } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {})), (!b.vehicleManufacturer && (ride === null || ride === void 0 ? void 0 : ride.vehicleManufacturer) ? { vehicleManufacturer: ride.vehicleManufacturer } : {})), (!b.vehicleModel && (ride === null || ride === void 0 ? void 0 : ride.vehicleModel) ? { vehicleModel: ride.vehicleModel } : {}));
     })));
     return res.json({ success: true, bookings });
 }));
@@ -1465,7 +1444,7 @@ router.get('/customer-bookings', dealer_routes_1.authenticateDealerUser, (req, r
         const ride = exports.poolingRides.get(b.rideId);
         const hp = findPoolingProfile(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || '');
         const hostPhone = yield resolveUserPhone(b.hostUserId, (ride === null || ride === void 0 ? void 0 : ride.hostEmail) || (hp === null || hp === void 0 ? void 0 : hp.email) || '', b.hostPhone || (ride === null || ride === void 0 ? void 0 : ride.hostPhone) || (hp === null || hp === void 0 ? void 0 : hp.phone), b.hostName || (ride === null || ride === void 0 ? void 0 : ride.hostName));
-        return Object.assign(Object.assign(Object.assign(Object.assign({}, b), (hostPhone ? { hostPhone } : {})), (!b.hostUpiId && (hp === null || hp === void 0 ? void 0 : hp.upiId) ? { hostUpiId: hp.upiId } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {}));
+        return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, b), (hostPhone ? { hostPhone } : {})), (!b.hostUpiId && (hp === null || hp === void 0 ? void 0 : hp.upiId) ? { hostUpiId: hp.upiId } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {})), (!b.vehicleManufacturer && (ride === null || ride === void 0 ? void 0 : ride.vehicleManufacturer) ? { vehicleManufacturer: ride.vehicleManufacturer } : {})), (!b.vehicleModel && (ride === null || ride === void 0 ? void 0 : ride.vehicleModel) ? { vehicleModel: ride.vehicleModel } : {}));
     })));
     return res.json({ success: true, bookings });
 }));

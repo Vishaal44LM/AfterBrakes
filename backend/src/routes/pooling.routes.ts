@@ -46,6 +46,8 @@ export interface PoolingRide {
   hostPhone: string;
   collegeName: string;
   vehicleType: 'car' | 'bike' | 'scooty';
+  vehicleManufacturer?: string;
+  vehicleModel?: string;
   rcNumber?: string;
   from: string;
   to: string;
@@ -85,6 +87,8 @@ export interface PoolingBooking {
   time: string;
   collegeName: string;
   vehicleType: 'car' | 'bike' | 'scooty';
+  vehicleManufacturer?: string;
+  vehicleModel?: string;
   rcNumber?: string;
   fromLat?: number;
   fromLng?: number;
@@ -1176,7 +1180,7 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     return res.status(403).json({ success: false, message: 'Complete student pooling verification first.' });
   }
 
-  const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, mileageKmpl, rcNumber } = req.body || {};
+  const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, vehicleManufacturer, vehicleModel, mileageKmpl, rcNumber } = req.body || {};
   if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
     return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
   }
@@ -1252,6 +1256,9 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     /^ride-\d+-\d{1,6}$/.test(rawClientId) && !poolingRides.has(rawClientId)
       ? rawClientId
       : `ride-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const cleanVehicleManufacturer = String(vehicleManufacturer || '').trim().slice(0, 60);
+  const cleanVehicleModel = String(vehicleModel || '').trim().slice(0, 80);
+
   const ride: PoolingRide = {
     id,
     hostUserId: profile.userId || userId,
@@ -1260,6 +1267,8 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     hostPhone: profile.phone,
     collegeName: profile.collegeName,
     vehicleType: normalizedVehicleType,
+    ...(cleanVehicleManufacturer ? { vehicleManufacturer: cleanVehicleManufacturer } : {}),
+    ...(cleanVehicleModel ? { vehicleModel: cleanVehicleModel } : {}),
     rcNumber: cleanRcNumber,
     from: String(from).trim(),
     to: String(to).trim(),
@@ -1623,6 +1632,8 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       time: currentRide.time,
       collegeName: currentRide.collegeName,
       vehicleType: currentRide.vehicleType,
+      ...(currentRide.vehicleManufacturer ? { vehicleManufacturer: currentRide.vehicleManufacturer } : {}),
+      ...(currentRide.vehicleModel ? { vehicleModel: currentRide.vehicleModel } : {}),
       ...(currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {}),
       ...(currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {}),
       ...(currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {}),
@@ -1748,6 +1759,8 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
         ...b,
         ...(passengerPhone ? { passengerPhone } : {}),
         ...(!b.rcNumber && ride?.rcNumber ? { rcNumber: ride.rcNumber } : {}),
+        ...(!b.vehicleManufacturer && ride?.vehicleManufacturer ? { vehicleManufacturer: ride.vehicleManufacturer } : {}),
+        ...(!b.vehicleModel && ride?.vehicleModel ? { vehicleModel: ride.vehicleModel } : {}),
       };
     })
   );
@@ -1780,6 +1793,8 @@ router.get('/customer-bookings', authenticateDealerUser, async (req: Request, re
         ...(hostPhone ? { hostPhone } : {}),
         ...(!b.hostUpiId && hp?.upiId ? { hostUpiId: hp.upiId } : {}),
         ...(!b.rcNumber && ride?.rcNumber ? { rcNumber: ride.rcNumber } : {}),
+        ...(!b.vehicleManufacturer && ride?.vehicleManufacturer ? { vehicleManufacturer: ride.vehicleManufacturer } : {}),
+        ...(!b.vehicleModel && ride?.vehicleModel ? { vehicleModel: ride.vehicleModel } : {}),
       };
     })
   );

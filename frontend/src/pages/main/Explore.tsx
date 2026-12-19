@@ -1104,6 +1104,9 @@ export default function Explore() {
 
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1.5">
+                        <span className="text-xs font-semibold text-white truncate block">
+                          {ride.hostName}
+                        </span>
                         <div className="flex items-center gap-2 min-w-0">
                           <img
                             src={
@@ -1118,9 +1121,20 @@ export default function Explore() {
                             decoding="sync"
                             className="h-7 w-11 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
                           />
-                          <span className="text-xs font-semibold text-white truncate">
-                            {ride.hostName}
-                          </span>
+                          {(ride.vehicleManufacturer || ride.vehicleModel) && (
+                            <div className="flex flex-col justify-center leading-[1.2] min-w-0">
+                              {ride.vehicleManufacturer && (
+                                <span className="text-[10.5px] font-medium text-gray-300 truncate">
+                                  {ride.vehicleManufacturer}
+                                </span>
+                              )}
+                              {ride.vehicleModel && (
+                                <span className="text-[10px] text-gray-400 truncate">
+                                  {ride.vehicleModel}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                         {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
                       </div>

@@ -35,6 +35,10 @@ import {
   savePoolingProfile,
   savePoolingRcNumber,
 } from '../../services/poolingService';
+import {
+  getPoolingManufacturers,
+  getPoolingModels,
+} from '../../constants/poolingVehicleData';
 
 const DEFAULT_TIME_OPTIONS = [
   '06:00 AM', '06:30 AM', '07:00 AM', '07:30 AM', '08:00 AM', '08:30 AM',
@@ -121,11 +125,10 @@ export default function PoolingOnboarding() {
   const [isSearchingArea, setIsSearchingArea] = useState(false);
   const [isLocatingFrom, setIsLocatingFrom] = useState(false);
 
-  const [vehicleType, setVehicleType] = useState<'car' | 'bike' | 'scooty'>('car');
-  const [mileageInput, setMileageInput] = useState<string>(() => {
-    const saved = readSavedMileageKmplOrEmpty('car');
-    return saved !== null ? String(saved) : '';
-  });
+  const [vehicleType, setVehicleType] = useState<'' | 'car' | 'bike' | 'scooty'>('');
+  const [vehicleManufacturer, setVehicleManufacturer] = useState('');
+  const [vehicleModel, setVehicleModel] = useState('');
+  const [mileageInput, setMileageInput] = useState<string>('');
   const [rcNumber, setRcNumber] = useState(() => (readSavedPoolingRcNumber() || readCachedMyRides()[0]?.rcNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
@@ -136,12 +139,15 @@ export default function PoolingOnboarding() {
   const [tripTotal, setTripTotal] = useState<number>(200);
   const [seats, setSeats] = useState<number>(2);
   const [mapPinTarget, setMapPinTarget] = useState<'from' | 'to'>('from');
+  const activeVehicleKind: 'car' | 'bike' | 'scooty' = vehicleType || 'car';
   const isTwoWheeler = vehicleType === 'bike' || vehicleType === 'scooty';
-  const minMileageKmpl = MIN_MILEAGE_KMPL[vehicleType];
+  const minMileageKmpl = MIN_MILEAGE_KMPL[activeVehicleKind];
   const parsedMileage = parseFloat(mileageInput);
   const effectiveMileage = Number.isFinite(parsedMileage) && parsedMileage >= minMileageKmpl && parsedMileage <= 120
     ? parsedMileage
-    : DEFAULT_MILEAGE_KMPL[vehicleType];
+    : DEFAULT_MILEAGE_KMPL[activeVehicleKind];
+  const manufacturerOptions = vehicleType ? getPoolingManufacturers(vehicleType) : [];
+  const modelOptions = vehicleType && vehicleManufacturer ? getPoolingModels(vehicleType, vehicleManufacturer) : [];
   const resolvedSeats = isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats));
   const pricePerSeat = Math.max(1, Math.round(tripTotal / resolvedSeats));
   const dateInputRef = useRef<HTMLInputElement>(null);
@@ -626,6 +632,24 @@ export default function PoolingOnboarding() {
       setErrorMessage('Past dates cannot be selected.');
       return;
     }
+    if (!vehicleType) {
+      slideProgressRef.current = 0;
+      setSlideProgress(0);
+      setErrorMessage('Please select a vehicle type.');
+      return;
+    }
+    if (!vehicleManufacturer) {
+      slideProgressRef.current = 0;
+      setSlideProgress(0);
+      setErrorMessage('Please select a vehicle manufacturer.');
+      return;
+    }
+    if (!vehicleModel) {
+      slideProgressRef.current = 0;
+      setSlideProgress(0);
+      setErrorMessage('Please select a vehicle model.');
+      return;
+    }
     if (!Number.isFinite(parsedMileage) || parsedMileage < minMileageKmpl || parsedMileage > 120) {
       slideProgressRef.current = 0;
       setSlideProgress(0);
@@ -671,6 +695,8 @@ export default function PoolingOnboarding() {
       date: rideDate,
       time: rideTime,
       vehicleType,
+      vehicleManufacturer,
+      vehicleModel,
       mileageKmpl: parsedMileage,
       rcNumber: cleanedRc,
       totalSeats: isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats)),
@@ -1175,6 +1201,8 @@ export default function PoolingOnboarding() {
                         const next: 'car' | 'bike' | 'scooty' =
                           val === 'scooty' ? 'scooty' : val === 'bike' ? 'bike' : 'car';
                         setVehicleType(next);
+                        setVehicleManufacturer('');
+                        setVehicleModel('');
                         const savedMileage = readSavedMileageKmplOrEmpty(next);
                         setMileageInput(savedMileage !== null ? String(savedMileage) : '');
                         if (next === 'bike' || next === 'scooty') {
@@ -1185,6 +1213,7 @@ export default function PoolingOnboarding() {
                       }}
                       className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3.5 pr-9 py-2 leading-normal font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
                     >
+                      <option value="" disabled>Select type</option>
                       <option value="car">Car</option>
                       <option value="bike">Bike</option>
                       <option value="scooty">Scooty</option>
@@ -1223,7 +1252,7 @@ export default function PoolingOnboarding() {
                       setMileageInput(raw);
                       const val = parseFloat(raw);
                       if (Number.isFinite(val) && val >= minMileageKmpl && val <= 120) {
-                        saveMileageKmpl(vehicleType, val);
+                        saveMileageKmpl(activeVehicleKind, val);
                       }
                     }}
                     className={`w-full h-11 bg-[#1A1A1A] rounded-xl px-3.5 py-2 leading-normal text-white font-semibold focus:outline-none transition-colors ${
@@ -1232,6 +1261,93 @@ export default function PoolingOnboarding() {
                         : 'border border-gray-700 focus:border-[#2B5CE0]'
                     }`}
                   />
+                </div>
+              </div>
+
+              {/* Smoothly revealed Indian-market Manufacturer & Model dropdowns after selecting Vehicle Type */}
+              <div
+                aria-hidden={!vehicleType}
+                style={{ gridTemplateRows: vehicleType ? '1fr' : '0fr' }}
+                className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  vehicleType ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1 pointer-events-none'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label
+                        htmlFor="pool-manufacturer"
+                        className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5"
+                      >
+                        Manufacturer *
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="pool-manufacturer"
+                          value={vehicleManufacturer}
+                          onChange={(e) => {
+                            setVehicleManufacturer(e.target.value);
+                            setVehicleModel('');
+                          }}
+                          className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 leading-normal text-sm font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer truncate"
+                        >
+                          <option value="">Select brand</option>
+                          {manufacturerOptions.map((brand) => (
+                            <option key={brand} value={brand}>
+                              {brand}
+                            </option>
+                          ))}
+                        </select>
+                        <svg
+                          className="w-3.5 h-3.5 text-white pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2.5}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M6 9l6 6 6-6" />
+                        </svg>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="pool-model"
+                        className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5"
+                      >
+                        Model *
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="pool-model"
+                          disabled={!vehicleManufacturer}
+                          value={vehicleModel}
+                          onChange={(e) => setVehicleModel(e.target.value)}
+                          className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 leading-normal text-sm font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed truncate"
+                        >
+                          <option value="">Select model</option>
+                          {modelOptions.map((model) => (
+                            <option key={model} value={model}>
+                              {model}
+                            </option>
+                          ))}
+                        </select>
+                        <svg
+                          className="w-3.5 h-3.5 text-white pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2.5}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M6 9l6 6 6-6" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
