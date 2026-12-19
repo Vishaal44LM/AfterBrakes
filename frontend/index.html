@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" style="background-color: #1E1E1E;">
+<html lang="en" style="background-color: #2B5CE0;">
   <head>
     <meta charset="UTF-8" />
     <meta name="theme-color" content="#2B5CE0" />
@@ -105,7 +105,7 @@
 
       html.startup-active,
       html.startup-active body {
-        background-color: #2B5CE0;
+        background-color: #2B5CE0 !important;
         overscroll-behavior: none;
       }
 
@@ -113,15 +113,15 @@
         min-height: 100vh;
         min-height: max(100vh, var(--startup-viewport-height, 0px));
         min-height: max(100lvh, var(--startup-viewport-height, 0px));
-        background-color: #1E1E1E;
+        background-color: #2B5CE0;
       }
 
       #initial-splash {
         position: fixed;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        min-height: 100lvh;
+        top: -120px;
+        right: -2px;
+        bottom: -160px;
+        left: -2px;
         z-index: 99999;
         background-color: #2B5CE0;
         touch-action: none;
@@ -133,7 +133,7 @@
       }
 
       #startup-logo {
-        position: absolute;
+        position: fixed;
         top: 50%;
         top: 50svh;
         left: 50%;
@@ -226,7 +226,10 @@
           window.addEventListener('resize', sizeStartupPage);
           viewport?.addEventListener('resize', sizeStartupPage);
 
-          // Keep the splash outside React so the first route can render behind it.
+          // Keep the splash outside React and lock html/body/root blue so bottom safe-area stays blue.
+          document.documentElement.style.backgroundColor = '#2B5CE0';
+          document.body.style.backgroundColor = '#2B5CE0';
+          root.style.backgroundColor = '#2B5CE0';
           root.inert = true;
           template.replaceWith(splash);
           document.documentElement.classList.add('startup-mounted');
@@ -244,6 +247,7 @@
             replaceThemeColor('#1E1E1E');
             document.documentElement.style.backgroundColor = '#1E1E1E';
             if (document.body) document.body.style.backgroundColor = '#1E1E1E';
+            root.style.backgroundColor = '#1E1E1E';
           }
 
           function finishStartup() {
@@ -261,8 +265,11 @@
             window.dispatchEvent(new CustomEvent('ab_startup_finished'));
           }
 
-          // Switch top/bottom browser chrome from splash blue to dark grey as fade-out starts
-          const themeTimer = setTimeout(syncDarkThemeChrome, 1650);
+          // Switch html/body/root and browser chrome to dark grey right as fade-out starts
+          const themeTimer = setTimeout(() => {
+            document.documentElement.classList.remove('startup-active');
+            syncDarkThemeChrome();
+          }, 1650);
 
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);
