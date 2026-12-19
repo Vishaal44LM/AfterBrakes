@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { MessageSquare, Navigation, Phone, Trash2 } from 'lucide-react';
 import { canCancelPoolingBooking, isPoolingRideExpired, type PoolingBooking } from '../../services/poolingService';
 import { formatCompactPlace, getGmapsLocationUrl } from '../../utils/maps';
+import poolCarImg from '../../assets/pool-car.jpg?inline';
+import poolBikeImg from '../../assets/pool-bike.jpg?inline';
+import poolScootyImg from '../../assets/pool-scooty.jpg?inline';
 
 interface PoolingBookingCardProps {
   variant: 'host' | 'passenger';
@@ -71,7 +74,13 @@ export default function PoolingBookingCard({
   const dropUrl = getGmapsLocationUrl(dLat, dLng, rawDrop);
 
   const seatLabel = `${booking.seatsBooked} ${booking.seatsBooked === 1 ? 'seat' : 'seats'}`;
-  const vehicleLabel =
+  const vehicleImg =
+    booking.vehicleType === 'scooty'
+      ? poolScootyImg
+      : booking.vehicleType === 'bike'
+        ? poolBikeImg
+        : poolCarImg;
+  const vehicleAlt =
     booking.vehicleType === 'scooty'
       ? 'Scooty'
       : booking.vehicleType === 'bike'
@@ -108,10 +117,23 @@ export default function PoolingBookingCard({
           <h3 className="text-[15px] font-bold text-white leading-tight truncate">
             {personName}
           </h3>
-          <p className="text-[11px] text-gray-400 font-medium mt-1 truncate">
-            {variant === 'passenger' ? `${vehicleLabel} • ` : ''}
-            {formatShortDate(booking.date)} &bull; {booking.time} &bull; {seatLabel}
-          </p>
+          <div className="flex items-center gap-1.5 mt-1 min-w-0">
+            {variant === 'passenger' && (
+              <>
+                <img
+                  src={vehicleImg}
+                  alt={vehicleAlt}
+                  loading="eager"
+                  decoding="sync"
+                  className="h-5 w-8 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
+                />
+                <span className="text-[11px] text-gray-500 shrink-0">&bull;</span>
+              </>
+            )}
+            <p className="text-[11px] text-gray-400 font-medium truncate">
+              {formatShortDate(booking.date)} &bull; {booking.time} &bull; {seatLabel}
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -181,7 +203,7 @@ export default function PoolingBookingCard({
       {/* Compact Footer Actions */}
       <div className="pt-2 border-t border-gray-800/70 space-y-1.5">
         <div className="flex items-center gap-2.5">
-          {showPayButton && (
+          {showPayButton ? (
             <button
               type="button"
               onClick={onPay}
@@ -189,7 +211,17 @@ export default function PoolingBookingCard({
             >
               Pay ₹{booking.totalAmount}
             </button>
-          )}
+          ) : variant === 'host' ? (
+            <div className="flex items-center pl-0.5">
+              <img
+                src={vehicleImg}
+                alt={vehicleAlt}
+                loading="eager"
+                decoding="sync"
+                className="h-9 w-16 object-contain mix-blend-screen shrink-0 pointer-events-none select-none"
+              />
+            </div>
+          ) : null}
 
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             {telNumber ? (

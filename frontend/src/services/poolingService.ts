@@ -219,14 +219,14 @@ export function isPoolingRideExpired(date: string, time: string, nowMs = Date.no
 export const getPoolingProfile = async (): Promise<{
   hasProfile: boolean;
   profile: PoolingProfile | null;
-  prefill?: { phone?: string; universityEmail?: string };
+  prefill?: { name?: string; phone?: string; universityEmail?: string };
 }> => {
   try {
     const { data } = await axios.get(`${API_URL}/pooling/profile`, {
       headers: getAuthHeaders(),
       timeout: 10000,
     });
-    const prefill = data?.prefill as { phone?: string; universityEmail?: string } | undefined;
+    const prefill = data?.prefill as { name?: string; phone?: string; universityEmail?: string } | undefined;
     if (prefill?.phone && !getSavedAccountPhone()) {
       syncAccountFieldsLocally({ phone: prefill.phone });
     }
@@ -236,10 +236,11 @@ export const getPoolingProfile = async (): Promise<{
     if (data?.profile) {
       localStorage.setItem('ab_pooling_profile', JSON.stringify(data.profile));
       const p = data.profile as PoolingProfile;
-      if (p.phone || p.universityEmail) {
+      if (p.phone || p.universityEmail || p.name) {
         syncAccountFieldsLocally({
           ...(p.phone ? { phone: p.phone } : {}),
           ...(p.universityEmail ? { universityEmail: p.universityEmail } : {}),
+          ...(p.name ? { name: p.name } : {}),
         });
       }
       return { hasProfile: Boolean(data.hasProfile), profile: p, prefill };

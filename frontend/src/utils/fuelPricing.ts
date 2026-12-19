@@ -19,7 +19,7 @@ export const MIN_MILEAGE_KMPL: Record<PoolingVehicleKind, number> = {
 
 const MILEAGE_STORAGE_KEY = 'ab_pooling_mileage_by_type_v1';
 
-export function readSavedMileageKmpl(vehicleType: PoolingVehicleKind): number {
+export function readSavedMileageKmplOrEmpty(vehicleType: PoolingVehicleKind): number | null {
   const minKmpl = MIN_MILEAGE_KMPL[vehicleType];
   try {
     const raw = localStorage.getItem(MILEAGE_STORAGE_KEY);
@@ -31,7 +31,11 @@ export function readSavedMileageKmpl(vehicleType: PoolingVehicleKind): number {
       }
     }
   } catch {}
-  return DEFAULT_MILEAGE_KMPL[vehicleType];
+  return null;
+}
+
+export function readSavedMileageKmpl(vehicleType: PoolingVehicleKind): number {
+  return readSavedMileageKmplOrEmpty(vehicleType) ?? DEFAULT_MILEAGE_KMPL[vehicleType];
 }
 
 export function saveMileageKmpl(vehicleType: PoolingVehicleKind, kmpl: number): void {

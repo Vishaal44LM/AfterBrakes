@@ -660,19 +660,22 @@ router.get('/fuel-price', (req, res) => {
 });
 // GET /api/pooling/profile
 router.get('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
     const profile = findPoolingProfile(userId, userEmail);
+    const prefillName = (profile === null || profile === void 0 ? void 0 : profile.name) || ((_a = (0, auth_controller_1.getUserProfileForUser)(userId, userEmail)) === null || _a === void 0 ? void 0 : _a.name) || '';
     const prefillPhone = (profile === null || profile === void 0 ? void 0 : profile.phone) || (yield resolveUserPhone(userId, userEmail, ''));
     const prefillUniversityEmail = (profile === null || profile === void 0 ? void 0 : profile.universityEmail) || resolveUserUniversityEmail(userId, userEmail);
     return res.json({
         success: true,
         hasProfile: Boolean(profile === null || profile === void 0 ? void 0 : profile.verified),
         profile: profile
-            ? Object.assign(Object.assign({}, profile), (prefillUniversityEmail ? { universityEmail: prefillUniversityEmail } : {})) : null,
+            ? Object.assign(Object.assign(Object.assign({}, profile), (prefillName && !profile.name ? { name: prefillName } : {})), (prefillUniversityEmail ? { universityEmail: prefillUniversityEmail } : {})) : null,
         prefill: {
+            name: prefillName || '',
             phone: prefillPhone || '',
             universityEmail: prefillUniversityEmail || '',
         },
@@ -680,6 +683,7 @@ router.get('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __a
 }));
 // POST /api/pooling/profile
 router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
@@ -721,6 +725,22 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
         updatedAt: now,
     };
     poolingProfiles.set(id, record);
+    if (record.name) {
+        for (const ride of exports.poolingRides.values()) {
+            if (ownsUser(ride.hostUserId, ride.hostEmail, record.userId, record.email || '') && ride.hostName !== record.name) {
+                ride.hostName = record.name;
+            }
+        }
+        for (const booking of poolingBookings.values()) {
+            const rideHostEmail = ((_a = exports.poolingRides.get(booking.rideId)) === null || _a === void 0 ? void 0 : _a.hostEmail) || '';
+            if (ownsUser(booking.hostUserId, rideHostEmail, record.userId, record.email || '') && booking.hostName !== record.name) {
+                booking.hostName = record.name;
+            }
+            if (ownsUser(booking.passengerUserId, booking.passengerEmail, record.userId, record.email || '') && booking.passengerName !== record.name) {
+                booking.passengerName = record.name;
+            }
+        }
+    }
     syncUserPhoneAcrossPooling(record.userId, record.email, record.phone);
     syncUserUniversityEmail(record.userId, record.email, record.universityEmail);
     if (record.email) {
@@ -995,7 +1015,7 @@ router.get('/my-rides', dealer_routes_1.authenticateDealerUser, (req, res) => {
 });
 // POST /api/pooling/rides
 router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a;
+    var _a, _b;
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
@@ -1079,7 +1099,7 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
         id,
         hostUserId: profile.userId || userId,
         hostEmail: profile.email || userEmail,
-        hostName: profile.name || profile.collegeName || 'Student Host',
+        hostName: profile.name || ((_b = (0, auth_controller_1.getUserProfileForUser)(userId, userEmail)) === null || _b === void 0 ? void 0 : _b.name) || profile.collegeName || 'Student Host',
         hostPhone: profile.phone,
         collegeName: profile.collegeName,
         vehicleType: normalizedVehicleType,
@@ -1110,7 +1130,7 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
         try {
             yield (0, marketplaceRecords_1.upsertSingleMarketplaceRecord)('pooling_ride', id, ride);
         }
-        catch (_b) {
+        catch (_c) {
             yield savePoolingStore();
         }
         setImmediate(writeLocalStore);

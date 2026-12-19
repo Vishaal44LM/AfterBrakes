@@ -34,11 +34,17 @@ export function refreshPoolingChat(): Promise<void> {
   });
 }
 
-const PRESET_CHAT_MESSAGES = [
+const COMMON_PRESET_CHAT_MESSAGES = [
+  'Hi',
+  'Yes',
   "I'm at the location.",
   'On my way.',
   'Running about 5 minutes late.',
   'Okay.',
+] as const;
+
+const HOST_ONLY_PRESET_CHAT_MESSAGES = [
+  'Is the location accurate?',
 ] as const;
 
 function mergeBookedThreads(
@@ -395,7 +401,10 @@ export default function PoolingChatView({
 
             {/* Compact 1-tap Preset Messages */}
             <div className="mt-2 flex flex-wrap gap-1.5 shrink-0">
-              {PRESET_CHAT_MESSAGES.map((preset) => (
+              {(mode === 'host'
+                ? [...COMMON_PRESET_CHAT_MESSAGES, ...HOST_ONLY_PRESET_CHAT_MESSAGES]
+                : COMMON_PRESET_CHAT_MESSAGES
+              ).map((preset) => (
                 <button
                   key={preset}
                   type="button"

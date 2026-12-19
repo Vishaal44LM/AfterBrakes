@@ -17,7 +17,7 @@ import {
   DEFAULT_MILEAGE_KMPL,
   MIN_MILEAGE_KMPL,
   estimateDrivingDistanceKm,
-  readSavedMileageKmpl,
+  readSavedMileageKmplOrEmpty,
   resolveAccurateCityFuelInfo,
   resolveIndianCityFuelInstant,
   saveMileageKmpl,
@@ -80,6 +80,16 @@ export default function PoolingOnboarding() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Page 1 Verification state (hydrated immediately from local cache)
+  const [fullName, setFullName] = useState(() => {
+    if (cachedProfile?.name?.trim()) return cachedProfile.name.trim();
+    try {
+      const p = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+      const u = JSON.parse(localStorage.getItem('user') || '{}');
+      return String(p.name || u.name || '').trim();
+    } catch {
+      return '';
+    }
+  });
   const [phone, setPhone] = useState(() => cachedProfile?.phone || getSavedAccountPhone());
   const [universityEmail, setUniversityEmail] = useState(() => cachedProfile?.universityEmail || getSavedUniversityEmail());
   const [collegeName, setCollegeName] = useState(() => cachedProfile?.collegeName || '');
@@ -112,7 +122,10 @@ export default function PoolingOnboarding() {
   const [isLocatingFrom, setIsLocatingFrom] = useState(false);
 
   const [vehicleType, setVehicleType] = useState<'car' | 'bike' | 'scooty'>('car');
-  const [mileageInput, setMileageInput] = useState<string>(() => String(readSavedMileageKmpl('car')));
+  const [mileageInput, setMileageInput] = useState<string>(() => {
+    const saved = readSavedMileageKmplOrEmpty('car');
+    return saved !== null ? String(saved) : '';
+  });
   const [rcNumber, setRcNumber] = useState(() => (readSavedPoolingRcNumber() || readCachedMyRides()[0]?.rcNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
@@ -244,6 +257,9 @@ export default function PoolingOnboarding() {
 
   useEffect(() => {
     getPoolingProfile().then(({ hasProfile, profile, prefill }) => {
+      if (profile?.name) setFullName(profile.name);
+      else if (prefill?.name) setFullName(prev => prev.trim() || prefill.name!);
+
       if (profile?.phone) setPhone(profile.phone);
       else if (prefill?.phone) setPhone(prev => prev.trim() || prefill.phone!);
 
@@ -486,8 +502,10 @@ export default function PoolingOnboarding() {
 
   const handleStep1Next = async () => {
     const missing = new Set<string>();
+    const cleanName = fullName.trim();
     const normalizedPhone = normalizeIndianPhoneNumber(phone);
     const cleanUniEmail = universityEmail.trim().toLowerCase();
+    if (!cleanName) missing.add('fullName');
     if (!normalizedPhone) missing.add('phone');
     if (!isValidUniversityEmail(cleanUniEmail)) missing.add('universityEmail');
     if (!collegeName.trim()) missing.add('collegeName');
@@ -515,12 +533,7 @@ export default function PoolingOnboarding() {
     setErrorMessage('');
     setIsSubmitting(true);
     try {
-      let userName = '';
-      try {
-        const p = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
-        const u = JSON.parse(localStorage.getItem('user') || '{}');
-        userName = p.name || u.name || '';
-      } catch {}
+      const userName = cleanName;
       await savePoolingProfile({
         phone: normalizedPhone,
         universityEmail: cleanUniEmail,
@@ -771,8 +784,30 @@ export default function PoolingOnboarding() {
               )}
             </div>
 
-            {/* 1) Phone Number & 2) College Name */}
+            {/* 1) Name, Phone Number, University Email & College Name */}
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 space-y-3">
+              <div>
+                <label htmlFor="pooling-name" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
+                  Full Name *
+                </label>
+                <input
+                  id="pooling-name"
+                  type="text"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(e) => {
+                    setFullName(e.target.value);
+                    clearInvalid('fullName');
+                  }}
+                  placeholder="Enter your full name"
+                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
+                    invalidFields.has('fullName')
+                      ? 'border border-red-500/80 ring-1 ring-red-500/30'
+                      : 'border border-gray-700/80 focus:border-[#2B5CE0]'
+                  }`}
+                />
+              </div>
+
               <div>
                 <label htmlFor="pooling-phone" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
                   Phone Number *
@@ -1140,7 +1175,8 @@ export default function PoolingOnboarding() {
                         const next: 'car' | 'bike' | 'scooty' =
                           val === 'scooty' ? 'scooty' : val === 'bike' ? 'bike' : 'car';
                         setVehicleType(next);
-                        setMileageInput(String(readSavedMileageKmpl(next)));
+                        const savedMileage = readSavedMileageKmplOrEmpty(next);
+                        setMileageInput(savedMileage !== null ? String(savedMileage) : '');
                         if (next === 'bike' || next === 'scooty') {
                           setSeats(1);
                         } else if (seats <= 1) {
@@ -1471,9 +1507,9 @@ export default function PoolingOnboarding() {
             <div className="space-y-2">
               <div className="flex items-baseline gap-1.5 px-1">
                 <span className="text-sm font-bold text-white">Total seats</span>
-                <span className="text-xs text-gray-400">
-                  {isTwoWheeler ? `(1 seat only for ${vehicleType} pooling)` : '(1 to 6 seats offered)'}
-                </span>
+                {!isTwoWheeler && (
+                  <span className="text-xs text-gray-400">(1 to 6 seats offered)</span>
+                )}
               </div>
 
               <div className="bg-[#111111] border border-gray-800 rounded-2xl px-4 py-3 flex items-center justify-between">

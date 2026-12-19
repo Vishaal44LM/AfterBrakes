@@ -786,6 +786,7 @@ router.get('/profile', authenticateDealerUser, async (req: Request, res: Respons
     return res.status(401).json({ success: false, message: 'Sign in required.' });
   }
   const profile = findPoolingProfile(userId, userEmail);
+  const prefillName = profile?.name || getUserProfileForUser(userId, userEmail)?.name || '';
   const prefillPhone = profile?.phone || (await resolveUserPhone(userId, userEmail, ''));
   const prefillUniversityEmail = profile?.universityEmail || resolveUserUniversityEmail(userId, userEmail);
   return res.json({
@@ -794,10 +795,12 @@ router.get('/profile', authenticateDealerUser, async (req: Request, res: Respons
     profile: profile
       ? {
           ...profile,
+          ...(prefillName && !profile.name ? { name: prefillName } : {}),
           ...(prefillUniversityEmail ? { universityEmail: prefillUniversityEmail } : {}),
         }
       : null,
     prefill: {
+      name: prefillName || '',
       phone: prefillPhone || '',
       universityEmail: prefillUniversityEmail || '',
     },
@@ -851,6 +854,22 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
   };
 
   poolingProfiles.set(id, record);
+  if (record.name) {
+    for (const ride of poolingRides.values()) {
+      if (ownsUser(ride.hostUserId, ride.hostEmail, record.userId, record.email || '') && ride.hostName !== record.name) {
+        ride.hostName = record.name;
+      }
+    }
+    for (const booking of poolingBookings.values()) {
+      const rideHostEmail = poolingRides.get(booking.rideId)?.hostEmail || '';
+      if (ownsUser(booking.hostUserId, rideHostEmail, record.userId, record.email || '') && booking.hostName !== record.name) {
+        booking.hostName = record.name;
+      }
+      if (ownsUser(booking.passengerUserId, booking.passengerEmail, record.userId, record.email || '') && booking.passengerName !== record.name) {
+        booking.passengerName = record.name;
+      }
+    }
+  }
   syncUserPhoneAcrossPooling(record.userId, record.email, record.phone);
   syncUserUniversityEmail(record.userId, record.email, record.universityEmail);
   if (record.email) {
@@ -1237,7 +1256,7 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     id,
     hostUserId: profile.userId || userId,
     hostEmail: profile.email || userEmail,
-    hostName: profile.name || profile.collegeName || 'Student Host',
+    hostName: profile.name || getUserProfileForUser(userId, userEmail)?.name || profile.collegeName || 'Student Host',
     hostPhone: profile.phone,
     collegeName: profile.collegeName,
     vehicleType: normalizedVehicleType,
