@@ -1291,7 +1291,7 @@ export default function PoolingOnboarding() {
                           }}
                           className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 leading-normal text-sm font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer truncate"
                         >
-                          <option value="">Select brand</option>
+                          <option value=""></option>
                           {manufacturerOptions.map((brand) => (
                             <option key={brand} value={brand}>
                               {brand}
@@ -1327,7 +1327,7 @@ export default function PoolingOnboarding() {
                           onChange={(e) => setVehicleModel(e.target.value)}
                           className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 leading-normal text-sm font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed truncate"
                         >
-                          <option value="">Select model</option>
+                          <option value=""></option>
                           {modelOptions.map((model) => (
                             <option key={model} value={model}>
                               {model}
