@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'rea
 import Auth from './pages/Auth';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
+import ModalScrollLock from './components/common/ModalScrollLock';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
 import MainLayout from './layouts/MainLayout';
@@ -276,6 +277,7 @@ export default function App() {
           style={{ height: 'env(safe-area-inset-top, 0px)' }}
         />
         <SessionSync />
+        <ModalScrollLock />
         <ScrollToTop />
         <CookieBanner />
         <Suspense fallback={<div role="status" className="flex min-h-[100dvh] items-center justify-center text-sm text-gray-300">Loading…</div>}>

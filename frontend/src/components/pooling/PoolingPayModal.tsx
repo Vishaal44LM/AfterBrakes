@@ -19,7 +19,58 @@ interface UpiAppOption {
   id: string;
   name: string;
   href: string;
+  playStoreUrl: string;
+  appStoreUrl: string;
   logo: ReactNode;
+}
+
+function getMobilePlatform(): 'android' | 'ios' | 'other' {
+  if (typeof navigator === 'undefined') return 'other';
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return 'android';
+  if (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    return 'ios';
+  }
+  return 'other';
+}
+
+function launchUpiAppWithStoreFallback(app: UpiAppOption) {
+  const platform = getMobilePlatform();
+  const storeUrl =
+    platform === 'android'
+      ? app.playStoreUrl
+      : platform === 'ios'
+      ? app.appStoreUrl
+      : '';
+
+  let didLeavePage = false;
+  let timerId = 0;
+
+  const cleanup = () => {
+    didLeavePage = true;
+    if (timerId) window.clearTimeout(timerId);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', cleanup);
+    window.removeEventListener('blur', cleanup);
+  };
+
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') cleanup();
+  };
+
+  if (storeUrl) {
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', cleanup);
+    window.addEventListener('blur', cleanup);
+    timerId = window.setTimeout(() => {
+      cleanup();
+      if (!didLeavePage || document.visibilityState === 'visible') {
+        window.location.href = storeUrl;
+      }
+    }, 1500);
+  }
+
+  window.location.href = app.href;
 }
 
 function GooglePayLogo() {
@@ -94,15 +145,16 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
     ? `${rentalBooking.durationDays} ${rentalBooking.durationDays === 1 ? 'day' : 'days'}`
     : 'Total rental';
 
+  // Encode spaces as %20 (never '+' via URLSearchParams) and set description strictly to "After Brakes"
   const upiParams = (booking || rentalBooking) && upiId
-    ? new URLSearchParams({
-        pa: upiId,
-        pn: payeeName || 'After Brakes',
-        am: fixedAmount,
-        cu: 'INR',
-        tn: `After Brakes ${isRental ? 'Rental' : 'Pool'} ${reference}`,
-        tr: reference,
-      }).toString()
+    ? [
+        `pa=${encodeURIComponent(upiId)}`,
+        `pn=${encodeURIComponent(payeeName || 'After Brakes')}`,
+        `am=${encodeURIComponent(fixedAmount)}`,
+        'cu=INR',
+        `tn=${encodeURIComponent('After Brakes')}`,
+        `tr=${encodeURIComponent(reference)}`,
+      ].join('&')
     : '';
 
   const genericUpiUri = upiParams ? `upi://pay?${upiParams}` : '';
@@ -138,18 +190,19 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
 
   useEffect(() => {
     if (!optionsOpen) return;
-    const scrollToBottom = () => {
-      const container = scrollContainerRef.current;
-      if (container) {
-        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const scrollToBottomFast = () => {
+      const target = container.scrollHeight - container.clientHeight;
+      if (target > container.scrollTop) {
+        container.scrollTo({ top: target, behavior: 'smooth' });
       }
-      optionsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     };
-    const t1 = window.setTimeout(scrollToBottom, 60);
-    const t2 = window.setTimeout(scrollToBottom, 260);
+    const raf = window.requestAnimationFrame(scrollToBottomFast);
+    const t1 = window.setTimeout(scrollToBottomFast, 110);
     return () => {
+      window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
-      window.clearTimeout(t2);
     };
   }, [optionsOpen]);
 
@@ -157,10 +210,38 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
 
   const upiApps: UpiAppOption[] = upiParams
     ? [
-        { id: 'gpay', name: 'Google Pay', href: `tez://upi/pay?${upiParams}`, logo: <GooglePayLogo /> },
-        { id: 'phonepe', name: 'PhonePe', href: `phonepe://pay?${upiParams}`, logo: <PhonePeLogo /> },
-        { id: 'paytm', name: 'Paytm', href: `paytmmp://pay?${upiParams}`, logo: <PaytmLogo /> },
-        { id: 'upi', name: 'Other UPI', href: genericUpiUri, logo: <BhimUpiLogo /> },
+        {
+          id: 'gpay',
+          name: 'Google Pay',
+          href: `tez://upi/pay?${upiParams}`,
+          playStoreUrl: 'https://play.google.com/store/apps/details?id=com.google.android.apps.nbu.paisa.user',
+          appStoreUrl: 'https://apps.apple.com/in/app/google-pay-save-pay-manage/id1193357041',
+          logo: <GooglePayLogo />,
+        },
+        {
+          id: 'phonepe',
+          name: 'PhonePe',
+          href: `phonepe://pay?${upiParams}`,
+          playStoreUrl: 'https://play.google.com/store/apps/details?id=com.phonepe.app',
+          appStoreUrl: 'https://apps.apple.com/in/app/phonepe-secure-payments-app/id1170055821',
+          logo: <PhonePeLogo />,
+        },
+        {
+          id: 'paytm',
+          name: 'Paytm',
+          href: `paytmmp://pay?${upiParams}`,
+          playStoreUrl: 'https://play.google.com/store/apps/details?id=net.one97.paytm',
+          appStoreUrl: 'https://apps.apple.com/in/app/paytm-secure-upi-payments/id473941634',
+          logo: <PaytmLogo />,
+        },
+        {
+          id: 'upi',
+          name: 'Other UPI',
+          href: genericUpiUri,
+          playStoreUrl: 'https://play.google.com/store/apps/details?id=in.org.npci.upiapp',
+          appStoreUrl: 'https://apps.apple.com/in/app/bhim-making-india-cashless/id1200315258',
+          logo: <BhimUpiLogo />,
+        },
       ]
     : [];
 
@@ -294,23 +375,24 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
               <div
                 aria-hidden={!optionsOpen}
                 style={{ gridTemplateRows: optionsOpen ? '1fr' : '0fr' }}
-                className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`grid transition-[grid-template-rows,opacity,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   optionsOpen ? 'opacity-100 translate-y-0 mt-3' : 'opacity-0 -translate-y-1 pointer-events-none'
                 }`}
               >
                 <div className="overflow-hidden">
                   <div className="grid grid-cols-2 gap-2.5 px-0.5 pb-1">
                     {upiApps.map((app) => (
-                      <a
+                      <button
                         key={app.id}
-                        href={app.href}
-                        className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E26] border border-white/[0.09] border-b-[3px] border-b-[#08080C] shadow-[0_6px_14px_-4px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1.5px] active:border-b transition-all"
+                        type="button"
+                        onClick={() => launchUpiAppWithStoreFallback(app)}
+                        className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E26] border border-white/[0.09] border-b-[3px] border-b-[#08080C] shadow-[0_6px_14px_-4px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1.5px] active:border-b transition-all cursor-pointer text-left"
                       >
                         {app.logo}
                         <span className="text-xs font-bold text-white whitespace-nowrap truncate">
                           {app.name}
                         </span>
-                      </a>
+                      </button>
                     ))}
                   </div>
                 </div>

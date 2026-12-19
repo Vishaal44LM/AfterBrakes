@@ -110,7 +110,7 @@ export default function PoolingBookingCard({
 
   const telNumber = sanitizeTelPhone(phone);
   const blueIconBtnClass =
-    'w-11 h-10 rounded-[10px] bg-[#2B5CE0] hover:bg-[#2550C0] border border-[#4C78EA]/45 border-b-[3px] border-b-[#17399A] shadow-[0_3px_8px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-white flex items-center justify-center shrink-0 transition-all cursor-pointer';
+    'w-10 h-10 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-95 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer';
 
   return (
     <div className="bg-[#121212] border border-gray-800/90 rounded-2xl p-4 space-y-3 shadow-sm">
@@ -216,14 +216,14 @@ export default function PoolingBookingCard({
 
       {/* Compact Footer Actions */}
       <div className="pt-2 border-t border-gray-800/70 space-y-1.5">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between gap-2.5">
           {showPayButton ? (
             <button
               type="button"
               onClick={onPay}
-              className="flex-1 h-10 rounded-[10px] bg-[#2B5CE0] hover:bg-[#2550C0] border border-[#4C78EA]/45 border-b-[3px] border-b-[#17399A] shadow-[0_3px_8px_rgba(0,0,0,0.45)] active:border-b active:translate-y-[1px] text-xs font-bold text-white flex items-center justify-center transition-all cursor-pointer"
+              className="h-10 px-5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-95 text-sm font-extrabold tracking-wide text-white inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer whitespace-nowrap"
             >
-              Pay ₹{booking.totalAmount}
+              PAY ₹{booking.totalAmount}
             </button>
           ) : variant === 'host' ? (
             <div className="flex items-center gap-2 pl-0.5 min-w-0 flex-1">

@@ -408,7 +408,7 @@ export default function Bookings() {
                       <a
                         href={`tel:${cardDealerPhone.replace(/\s+/g, '')}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="sm:hidden w-7 h-7 rounded-lg bg-[#1C1C22] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors shadow-sm"
+                        className="sm:hidden w-7 h-7 rounded-lg bg-[#1C1C22] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors"
                         title={`Call Host (${formatDisplayPhoneNumber(cardDealerPhone)})`}
                         aria-label="Call Host"
                       >
@@ -567,13 +567,15 @@ export default function Bookings() {
 
                   {/* Compact Action Buttons */}
                   {computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status) !== 'CANCELLED' && (
-                    <button
-                      type="button"
-                      onClick={() => setPayRentalBooking(b)}
-                      className="w-full bg-[#2b5ce0] hover:bg-[#2550c0] text-white text-xs font-bold py-2.5 px-3 rounded-xl transition-colors active:scale-[0.99] shadow-sm"
-                    >
-                      Pay ₹{Math.max(1, Math.round(b.estimatedTotal)).toLocaleString('en-IN')}
-                    </button>
+                    <div className="flex justify-start">
+                      <button
+                        type="button"
+                        onClick={() => setPayRentalBooking(b)}
+                        className="bg-[#2b5ce0] hover:bg-[#2550c0] text-white text-sm font-extrabold tracking-wide py-2 px-5 rounded-xl transition-colors active:scale-95 whitespace-nowrap cursor-pointer"
+                      >
+                        PAY ₹{Math.max(1, Math.round(b.estimatedTotal)).toLocaleString('en-IN')}
+                      </button>
+                    </div>
                   )}
 
                   <div className="grid grid-cols-2 gap-2">

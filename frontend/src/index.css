@@ -118,6 +118,20 @@
   z-index: 0 !important;
 }
 
+/* Lock background scrolling cleanly whenever any modal/subpage overlay is open */
+html.ab-modal-open,
+body.ab-modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+.fixed.inset-0,
+.fixed.inset-0 [class*="overflow-y-auto"],
+.fixed.inset-0 [class*="overflow-auto"] {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Google Maps style pulsating live location dot */
 @keyframes gmapsPulse {
   0% {

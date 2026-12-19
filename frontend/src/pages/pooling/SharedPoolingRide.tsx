@@ -359,7 +359,7 @@ export default function SharedPoolingRide() {
                     {ride.hostPhone && (
                       <a
                         href={`tel:${ride.hostPhone.replace(/\s+/g, '')}`}
-                        className="flex-1 py-3 rounded-[8px] bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 border-b-[3px] border-b-[#08080B] shadow-[0_4px_8px_rgba(0,0,0,0.55)] active:border-b active:translate-y-[1px] text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-all"
+                        className="flex-1 py-3 rounded-xl bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 active:scale-95 text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Phone size={14} className="shrink-0 text-white" />
                         <span>Call Host</span>
@@ -368,7 +368,7 @@ export default function SharedPoolingRide() {
                     <button
                       type="button"
                       onClick={handleChat}
-                      className="flex-1 py-3 rounded-[8px] bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 border-b-[3px] border-b-[#08080B] shadow-[0_4px_8px_rgba(0,0,0,0.55)] active:border-b active:translate-y-[1px] text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-all"
+                      className="flex-1 py-3 rounded-xl bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 active:scale-95 text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <MessageSquare size={14} className="shrink-0 text-white" />
                       <span>Chat Host</span>

@@ -1363,7 +1363,7 @@ export default function DealerDashboard() {
                               <a
                                 href={`tel:${b.customerPhone.replace(/\s+/g, '')}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors shadow-sm"
+                                className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors"
                                 title={`Call Customer (${formatDisplayPhoneNumber(b.customerPhone)})`}
                                 aria-label="Call Customer"
                               >
@@ -2483,7 +2483,7 @@ export default function DealerDashboard() {
                       <a
                         href={`tel:${selectedBookingSummary.customerPhone.replace(/\s+/g, '')}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors shadow-sm"
+                        className="sm:hidden w-7 h-7 rounded-lg bg-[#222226] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors"
                         title={`Call Customer (${formatDisplayPhoneNumber(selectedBookingSummary.customerPhone)})`}
                         aria-label="Call Customer"
                       >
