@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Navigation } from 'lucide-react';
 import type { PoolingBooking } from '../../services/poolingService';
 import type { Booking } from '../../services/customerBookings';
+import { formatCompactPlace } from '../../utils/maps';
 import googlePayLogo from '../../assets/upi/googlepay.svg?inline';
 import phonePeLogo from '../../assets/upi/phonepe.svg?inline';
 import paytmLogo from '../../assets/upi/paytm.svg?inline';
@@ -57,6 +58,8 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const optionsSectionRef = useRef<HTMLDivElement>(null);
 
   const isRental = !booking && Boolean(rentalBooking);
   const payeeName = booking
@@ -75,14 +78,20 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
     ? booking.bookingReference
     : (rentalBooking?.bookingReference || rentalBooking?.id || 'AB-RENTAL');
 
-  const subtitle = booking
-    ? `${booking.from} → ${booking.to} • ${booking.seatsBooked} ${booking.seatsBooked === 1 ? 'seat' : 'seats'}`
-    : rentalBooking
+  const fromLabel = booking
+    ? formatCompactPlace(booking.pickupLocation || booking.from) || booking.from
+    : '';
+  const toLabel = booking
+    ? formatCompactPlace(booking.dropLocation || booking.to) || booking.to
+    : '';
+  const rentalSubtitle = rentalBooking
     ? `${rentalBooking.car?.manufacturer || ''} ${rentalBooking.car?.model || ''} • ${rentalBooking.durationDays} ${rentalBooking.durationDays === 1 ? 'Day' : 'Days'}`.trim()
     : '';
 
   const fareDetailText = booking
-    ? `${booking.seatsBooked} × ₹${booking.pricePerSeat}`
+    ? `${booking.seatsBooked} ${booking.seatsBooked === 1 ? 'seat' : 'seats'} × ₹${booking.pricePerSeat}`
+    : rentalBooking
+    ? `${rentalBooking.durationDays} ${rentalBooking.durationDays === 1 ? 'day' : 'days'}`
     : 'Total rental';
 
   const upiParams = (booking || rentalBooking) && upiId
@@ -127,6 +136,23 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
     setOptionsOpen(false);
   }, [booking?.id, rentalBooking?.id]);
 
+  useEffect(() => {
+    if (!optionsOpen) return;
+    const scrollToBottom = () => {
+      const container = scrollContainerRef.current;
+      if (container) {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      }
+      optionsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    };
+    const t1 = window.setTimeout(scrollToBottom, 60);
+    const t2 = window.setTimeout(scrollToBottom, 260);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [optionsOpen]);
+
   if (!booking && !rentalBooking) return null;
 
   const upiApps: UpiAppOption[] = upiParams
@@ -158,30 +184,57 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-5 pt-3 space-y-4 shadow-2xl"
+        ref={scrollContainerRef}
+        className="w-full max-w-md max-h-[92dvh] overflow-y-auto scroll-smooth bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-5 pt-3 space-y-4 shadow-2xl"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 rounded-full bg-gray-600 mx-auto" />
 
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-xl font-bold text-white tracking-tight">Pay {payeeName}</h2>
-            <p className="text-xs text-gray-400 truncate mt-0.5">{subtitle}</p>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xl font-bold text-white tracking-tight min-w-0">Pay {payeeName}</h2>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 shrink-0 cursor-pointer"
+            >
+              Close
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 shrink-0"
-          >
-            Close
-          </button>
+
+          {booking ? (
+            <div className="bg-[#151518] border border-gray-800/80 rounded-xl px-3 py-2.5 space-y-1">
+              <div className="flex items-start gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-white shrink-0 mt-1.5" />
+                <span className="text-xs font-semibold text-white leading-snug break-words min-w-0 flex-1">
+                  {fromLabel}
+                </span>
+              </div>
+              <div className="ml-[3.5px] h-2 border-l border-dashed border-gray-600" />
+              <div className="flex items-start gap-2 min-w-0">
+                <Navigation size={11} className="text-white shrink-0 -ml-[1.5px] mt-0.5" strokeWidth={2.2} />
+                <span className="text-xs font-semibold text-white leading-snug break-words min-w-0 flex-1">
+                  {toLabel}
+                </span>
+              </div>
+            </div>
+          ) : rentalSubtitle ? (
+            <p className="text-xs text-gray-300 leading-snug break-words">{rentalSubtitle}</p>
+          ) : null}
         </div>
 
-        {/* Amount Summary */}
-        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between">
-          <span className="text-sm font-medium text-gray-300">{fareDetailText}</span>
-          <span className="text-2xl font-extrabold text-white tracking-tight">
+        {/* Fare Summary */}
+        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block">
+              FARE
+            </span>
+            <span className="text-sm font-medium text-gray-200 mt-0.5 block">
+              {fareDetailText}
+            </span>
+          </div>
+          <span className="text-2xl font-extrabold text-white tracking-tight shrink-0">
             ₹{fixedAmountNum.toLocaleString('en-IN')}
           </span>
         </div>
@@ -224,7 +277,7 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
             </div>
 
             {/* Minimalistic Payment Options Drawer */}
-            <div className="pt-0.5">
+            <div ref={optionsSectionRef} className="pt-0.5">
               <button
                 type="button"
                 aria-expanded={optionsOpen}

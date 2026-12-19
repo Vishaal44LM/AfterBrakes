@@ -2,7 +2,7 @@
 <html lang="en" style="background-color: #1E1E1E;">
   <head>
     <meta charset="UTF-8" />
-    <meta name="theme-color" content="#2B5CE0" />
+    <meta name="theme-color" content="#1E1E1E" />
     <script>
       {
         const query = new URLSearchParams(window.location.search);
@@ -114,9 +114,13 @@
       #initial-splash {
         position: fixed;
         inset: 0;
+        width: 100%;
+        height: 100%;
+        min-height: 100lvh;
         z-index: 99999;
         background-color: #2B5CE0;
         touch-action: none;
+        pointer-events: none;
         will-change: opacity;
         -webkit-backface-visibility: hidden;
         backface-visibility: hidden;
@@ -223,6 +227,15 @@
           template.replaceWith(splash);
           document.documentElement.classList.add('startup-mounted');
 
+          function syncDarkThemeChrome() {
+            const currentTheme = document.querySelector('meta[name="theme-color"]');
+            if (currentTheme) {
+              currentTheme.setAttribute('content', '#1E1E1E');
+            }
+            document.documentElement.style.backgroundColor = '#1E1E1E';
+            if (document.body) document.body.style.backgroundColor = '#1E1E1E';
+          }
+
           function finishStartup() {
             clearTimeout(fallback);
             window.removeEventListener('resize', sizeStartupPage);
@@ -230,16 +243,12 @@
             document.documentElement.style.removeProperty('--startup-viewport-height');
             splash.remove();
             root.inert = false;
-            theme.content = '#1E1E1E';
             document.documentElement.classList.remove('startup-active', 'startup-mounted');
-            document.documentElement.style.backgroundColor = '#1E1E1E';
+            syncDarkThemeChrome();
           }
 
-            // Switch status/theme color right as splash begins fading so top edge is dark cleanly
-          const themeTimer = setTimeout(() => {
-            if (theme) theme.content = '#1E1E1E';
-            document.documentElement.style.backgroundColor = '#1E1E1E';
-          }, 1620);
+          // Keep browser status bar and safe-area background locked to dark surface during fade-out
+          const themeTimer = setTimeout(syncDarkThemeChrome, 1600);
 
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);

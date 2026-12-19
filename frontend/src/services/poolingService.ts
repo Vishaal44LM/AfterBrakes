@@ -109,6 +109,39 @@ export interface PoolingBooking {
 }
 
 export const POOLING_CANCEL_WINDOW_MS = 60 * 60 * 1000;
+export const POOLING_PAY_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+function parsePoolingRideTimestamp(date: string, time: string): number | null {
+  const cleanDate = String(date || '').slice(0, 10);
+  const parts = cleanDate.split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
+  const [y, m, d] = parts;
+  const match = String(time || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!match) {
+    return new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+  }
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3]?.toUpperCase();
+  if (meridiem === 'PM' && hours < 12) hours += 12;
+  else if (meridiem === 'AM' && hours === 12) hours = 0;
+  const rideMs = new Date(y, m - 1, d, hours, minutes, 0, 0).getTime();
+  return Number.isFinite(rideMs) ? rideMs : null;
+}
+
+export function isWithinPoolingPayWindow(
+  booking: Pick<PoolingBooking, 'status' | 'date' | 'time' | 'createdAt'>,
+  nowMs = Date.now(),
+): boolean {
+  if (booking.status !== 'CONFIRMED') return false;
+  const rideMs = parsePoolingRideTimestamp(booking.date, booking.time);
+  const createdMs = Date.parse(booking.createdAt);
+  const payUntilFromRide = rideMs !== null ? rideMs + POOLING_PAY_WINDOW_MS : 0;
+  const payUntilFromBooking = Number.isFinite(createdMs) ? createdMs + POOLING_PAY_WINDOW_MS : 0;
+  const payUntilMs = Math.max(payUntilFromRide, payUntilFromBooking);
+  if (payUntilMs <= 0) return true;
+  return nowMs <= payUntilMs;
+}
 
 export function canCancelPoolingBooking(
   booking: Pick<PoolingBooking, 'status' | 'date' | 'time' | 'createdAt'>,

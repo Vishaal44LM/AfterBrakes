@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { MessageSquare, Navigation, Phone, Trash2 } from 'lucide-react';
-import { canCancelPoolingBooking, isPoolingRideExpired, type PoolingBooking } from '../../services/poolingService';
+import {
+  canCancelPoolingBooking,
+  isPoolingRideExpired,
+  isWithinPoolingPayWindow,
+  type PoolingBooking,
+} from '../../services/poolingService';
 import { formatCompactPlace, getGmapsLocationUrl } from '../../utils/maps';
 import poolCarImg from '../../assets/pool-car.jpg?inline';
 import poolBikeImg from '../../assets/pool-bike.jpg?inline';
@@ -42,17 +47,21 @@ export default function PoolingBookingCard({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const isCancelled = booking.status === 'CANCELLED';
   const isExpired = isPoolingRideExpired(booking.date, booking.time);
-  const isPast = isCancelled || isExpired;
   const showCancelButton =
     variant === 'passenger' &&
     Boolean(onCancel) &&
     canCancelPoolingBooking(booking, nowMs);
+  const showPayButton =
+    variant === 'passenger' &&
+    booking.status === 'CONFIRMED' &&
+    Boolean(onPay) &&
+    isWithinPoolingPayWindow(booking, nowMs);
 
   useEffect(() => {
-    if (variant !== 'passenger' || !onCancel || booking.status !== 'CONFIRMED' || isExpired) return;
+    if (variant !== 'passenger' || booking.status !== 'CONFIRMED' || (!showCancelButton && !showPayButton)) return;
     const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
     return () => window.clearInterval(id);
-  }, [variant, onCancel, booking.status, isExpired]);
+  }, [variant, booking.status, showCancelButton, showPayButton]);
 
   const personName =
     variant === 'host'
@@ -98,12 +107,6 @@ export default function PoolingBookingCard({
     : isExpired
       ? 'text-gray-400'
       : 'text-[#608AFA]';
-
-  const showPayButton =
-    variant === 'passenger' &&
-    !isPast &&
-    booking.status === 'CONFIRMED' &&
-    Boolean(onPay);
 
   const telNumber = sanitizeTelPhone(phone);
   const blueIconBtnClass =
