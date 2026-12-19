@@ -143,14 +143,25 @@ function SessionSync() {
   const token = localStorage.getItem('token');
 
   useEffect(() => {
-    const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.setAttribute('content', '#1E1E1E');
-    document.documentElement.style.backgroundColor = '#1E1E1E';
-    document.body.style.backgroundColor = '#1E1E1E';
+    const applyDarkChrome = () => {
+      if (document.documentElement.classList.contains('startup-active')) return;
+      document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
+      const meta = document.createElement('meta');
+      meta.setAttribute('name', 'theme-color');
+      meta.setAttribute('content', '#1E1E1E');
+      document.head.appendChild(meta);
+      document.documentElement.style.backgroundColor = '#1E1E1E';
+      document.body.style.backgroundColor = '#1E1E1E';
+    };
+    applyDarkChrome();
+    window.addEventListener('ab_startup_finished', applyDarkChrome);
     const request = new AbortController();
     if (!token) {
       fetch(`${API_URL}/health`, { signal: request.signal }).catch(() => {});
-      return () => request.abort();
+      return () => {
+        window.removeEventListener('ab_startup_finished', applyDarkChrome);
+        request.abort();
+      };
     }
 
     fetch(`${API_URL}/auth/me`, {
@@ -242,7 +253,10 @@ function SessionSync() {
       } catch {}
       window.dispatchEvent(new CustomEvent('ab_auth_sync', { detail: { updatedUser, authData } }));
     }).catch(() => {});
-    return () => request.abort();
+    return () => {
+      window.removeEventListener('ab_startup_finished', applyDarkChrome);
+      request.abort();
+    };
   }, [token]);
 
   return null;

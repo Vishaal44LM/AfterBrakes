@@ -2,15 +2,20 @@
 <html lang="en" style="background-color: #1E1E1E;">
   <head>
     <meta charset="UTF-8" />
-    <meta name="theme-color" content="#1E1E1E" />
+    <meta name="theme-color" content="#2B5CE0" />
     <script>
       {
         const query = new URLSearchParams(window.location.search);
         if (['token', 'error', 'google_otp'].some((key) => query.has(key))) {
-          document.querySelector('meta[name="theme-color"]').content = '#1E1E1E';
+          document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
+          const m = document.createElement('meta');
+          m.setAttribute('name', 'theme-color');
+          m.setAttribute('content', '#1E1E1E');
+          document.head.appendChild(m);
           document.documentElement.style.backgroundColor = '#1E1E1E';
         } else {
           document.documentElement.classList.add('startup-active');
+          document.documentElement.style.backgroundColor = '#2B5CE0';
         }
       }
     </script>
@@ -100,7 +105,7 @@
 
       html.startup-active,
       html.startup-active body {
-        background-color: #1E1E1E;
+        background-color: #2B5CE0;
         overscroll-behavior: none;
       }
 
@@ -209,7 +214,6 @@
           const template = document.getElementById('initial-splash-template');
           const splash = template.content.firstElementChild;
           const root = document.getElementById('root');
-          const theme = document.querySelector('meta[name="theme-color"]');
           const viewport = window.visualViewport;
 
           function sizeStartupPage() {
@@ -227,17 +231,24 @@
           template.replaceWith(splash);
           document.documentElement.classList.add('startup-mounted');
 
+          function replaceThemeColor(color) {
+            // Recreate the meta tag so iOS Safari/WebView & Chrome repaint top/bottom chrome immediately
+            document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
+            const meta = document.createElement('meta');
+            meta.setAttribute('name', 'theme-color');
+            meta.setAttribute('content', color);
+            document.head.appendChild(meta);
+          }
+
           function syncDarkThemeChrome() {
-            const currentTheme = document.querySelector('meta[name="theme-color"]');
-            if (currentTheme) {
-              currentTheme.setAttribute('content', '#1E1E1E');
-            }
+            replaceThemeColor('#1E1E1E');
             document.documentElement.style.backgroundColor = '#1E1E1E';
             if (document.body) document.body.style.backgroundColor = '#1E1E1E';
           }
 
           function finishStartup() {
             clearTimeout(fallback);
+            clearTimeout(themeTimer);
             window.removeEventListener('resize', sizeStartupPage);
             viewport?.removeEventListener('resize', sizeStartupPage);
             document.documentElement.style.removeProperty('--startup-viewport-height');
@@ -245,16 +256,18 @@
             root.inert = false;
             document.documentElement.classList.remove('startup-active', 'startup-mounted');
             syncDarkThemeChrome();
+            requestAnimationFrame(syncDarkThemeChrome);
+            setTimeout(syncDarkThemeChrome, 80);
+            window.dispatchEvent(new CustomEvent('ab_startup_finished'));
           }
 
-          // Keep browser status bar and safe-area background locked to dark surface during fade-out
-          const themeTimer = setTimeout(syncDarkThemeChrome, 1600);
+          // Switch top/bottom browser chrome from splash blue to dark grey as fade-out starts
+          const themeTimer = setTimeout(syncDarkThemeChrome, 1650);
 
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);
           splash.addEventListener('animationend', (event) => {
             if (event.target === splash) {
-              clearTimeout(themeTimer);
               finishStartup();
             }
           });
