@@ -146,10 +146,13 @@ function SessionSync() {
     const applyDarkChrome = () => {
       if (document.documentElement.classList.contains('startup-active')) return;
       document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
-      const meta = document.createElement('meta');
-      meta.setAttribute('name', 'theme-color');
-      meta.setAttribute('content', '#1E1E1E');
-      document.head.appendChild(meta);
+      ['', '(prefers-color-scheme: light)', '(prefers-color-scheme: dark)'].forEach((mq) => {
+        const meta = document.createElement('meta');
+        meta.setAttribute('name', 'theme-color');
+        if (mq) meta.setAttribute('media', mq);
+        meta.setAttribute('content', '#1E1E1E');
+        document.head.appendChild(meta);
+      });
       document.documentElement.style.backgroundColor = '#1E1E1E';
       document.body.style.backgroundColor = '#1E1E1E';
     };

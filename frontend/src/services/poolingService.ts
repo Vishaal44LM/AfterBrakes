@@ -51,6 +51,8 @@ export interface PoolingRide {
   vehicleType: 'car' | 'bike' | 'scooty';
   vehicleManufacturer?: string;
   vehicleModel?: string;
+  mileageKmpl?: number;
+  fuelPricePerLitre?: number;
   rcNumber?: string;
   from: string;
   to: string;
@@ -84,6 +86,7 @@ export interface PoolingBooking {
   seatsBooked: number;
   pricePerSeat: number;
   totalAmount: number;
+  distanceKm?: number;
   from: string;
   to: string;
   date: string;
@@ -92,6 +95,8 @@ export interface PoolingBooking {
   vehicleType: 'car' | 'bike' | 'scooty';
   vehicleManufacturer?: string;
   vehicleModel?: string;
+  mileageKmpl?: number;
+  fuelPricePerLitre?: number;
   rcNumber?: string;
   fromLat?: number;
   fromLng?: number;
@@ -432,9 +437,10 @@ export interface CreatePoolingRidePayload {
   vehicleManufacturer?: string;
   vehicleModel?: string;
   mileageKmpl?: number;
+  fuelPricePerLitre?: number;
   rcNumber: string;
   totalSeats: number;
-  pricePerSeat: number;
+  pricePerSeat?: number;
 }
 
 export const createPoolingRide = async (payload: CreatePoolingRidePayload): Promise<PoolingRide> => {
@@ -489,6 +495,8 @@ export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): 
     vehicleType: payload.vehicleType,
     ...(payload.vehicleManufacturer ? { vehicleManufacturer: payload.vehicleManufacturer } : {}),
     ...(payload.vehicleModel ? { vehicleModel: payload.vehicleModel } : {}),
+    ...(payload.mileageKmpl !== undefined ? { mileageKmpl: payload.mileageKmpl } : {}),
+    ...(payload.fuelPricePerLitre !== undefined ? { fuelPricePerLitre: payload.fuelPricePerLitre } : {}),
     rcNumber: payload.rcNumber,
     from: payload.from,
     to: payload.to,
@@ -500,7 +508,7 @@ export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): 
     time: payload.time,
     totalSeats: payload.totalSeats,
     availableSeats: payload.totalSeats,
-    pricePerSeat: Math.round(payload.pricePerSeat),
+    pricePerSeat: Math.round(payload.pricePerSeat || 0),
     status: 'ACTIVE',
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -870,6 +878,7 @@ export function bookPoolingRideOptimistic(
     dropLng?: number;
     passengerPhone?: string;
     passengerUniversityEmail?: string;
+    pricePerSeatOverride?: number;
   }
 ): { booking: PoolingBooking; updatedRide: PoolingRide; done: Promise<PoolingBooking | null> } {
   const tempId = `opt-pbook-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -897,6 +906,11 @@ export function bookPoolingRideOptimistic(
     });
   }
 
+  const effectivePricePerSeat =
+    typeof points?.pricePerSeatOverride === 'number' && Number.isFinite(points.pricePerSeatOverride) && points.pricePerSeatOverride > 0
+      ? Math.round(points.pricePerSeatOverride)
+      : ride.pricePerSeat;
+
   const booking: PoolingBooking = {
     id: tempId,
     bookingReference: `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
@@ -910,8 +924,8 @@ export function bookPoolingRideOptimistic(
     ...(isValidUniversityEmail(passengerUniversityEmail) ? { passengerUniversityEmail } : {}),
     passengerPhone,
     seatsBooked: seats,
-    pricePerSeat: ride.pricePerSeat,
-    totalAmount: seats * ride.pricePerSeat,
+    pricePerSeat: effectivePricePerSeat,
+    totalAmount: seats * effectivePricePerSeat,
     from: ride.from,
     to: ride.to,
     date: ride.date,

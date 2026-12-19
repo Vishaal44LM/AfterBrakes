@@ -28,6 +28,12 @@ import {
 import PhoneInput from '../../components/common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import {
+  DEFAULT_MILEAGE_KMPL,
+  calculateOneWayFuelCostInr,
+  calculateRoadAdjustedHaversineKm,
+  resolveIndianCityFuelInstant,
+} from '../../utils/fuelPricing';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 import PullToRefresh from '../../components/common/PullToRefresh';
 import heroArtwork from '../../assets/explore-truck-1080p.jpg?inline';
@@ -698,12 +704,29 @@ export default function Explore() {
     setBookingSeatError('');
     const resolvedPickup = passengerPickup || routeFromPin;
     const resolvedDrop = passengerDrop || routeToPin;
+    const activeMileage =
+      typeof bookingRide.mileageKmpl === 'number' && bookingRide.mileageKmpl >= 4
+        ? bookingRide.mileageKmpl
+        : DEFAULT_MILEAGE_KMPL[bookingRide.vehicleType];
+    const activeFuelPrice =
+      typeof bookingRide.fuelPricePerLitre === 'number' && bookingRide.fuelPricePerLitre > 0
+        ? bookingRide.fuelPricePerLitre
+        : resolveIndianCityFuelInstant({ fromText: bookingRide.from }).pricePerLitre;
+    const liveFarePerSeat =
+      resolvedPickup && resolvedDrop
+        ? calculateOneWayFuelCostInr(
+            calculateRoadAdjustedHaversineKm(resolvedPickup.lat, resolvedPickup.lng, resolvedDrop.lat, resolvedDrop.lng),
+            activeMileage,
+            activeFuelPrice
+          )
+        : bookingRide.pricePerSeat;
     const { updatedRide } = bookPoolingRideOptimistic(
       bookingRide,
       seatCount,
       {
         passengerPhone: resolvedPhone,
         passengerUniversityEmail: resolvedUniEmail,
+        pricePerSeatOverride: liveFarePerSeat,
         ...(resolvedPickup
           ? {
               pickupLocation: resolvedPickup.address || compactPlaceLabel(bookingRide.from),
@@ -1432,7 +1455,26 @@ export default function Explore() {
             <div className="flex items-center justify-between px-1 text-sm">
               <span className="text-gray-400 font-medium">Total Fare</span>
               <span className="text-xl font-extrabold text-white">
-                ₹{(seatCount * bookingRide.pricePerSeat).toLocaleString('en-IN')}
+                ₹{(seatCount * (() => {
+                  const p = passengerPickup || routeFromPin;
+                  const d = passengerDrop || routeToPin;
+                  if (p && d) {
+                    const mileage =
+                      typeof bookingRide.mileageKmpl === 'number' && bookingRide.mileageKmpl >= 4
+                        ? bookingRide.mileageKmpl
+                        : DEFAULT_MILEAGE_KMPL[bookingRide.vehicleType];
+                    const fuelPrice =
+                      typeof bookingRide.fuelPricePerLitre === 'number' && bookingRide.fuelPricePerLitre > 0
+                        ? bookingRide.fuelPricePerLitre
+                        : resolveIndianCityFuelInstant({ fromText: bookingRide.from }).pricePerLitre;
+                    return calculateOneWayFuelCostInr(
+                      calculateRoadAdjustedHaversineKm(p.lat, p.lng, d.lat, d.lng),
+                      mileage,
+                      fuelPrice
+                    );
+                  }
+                  return bookingRide.pricePerSeat;
+                })()).toLocaleString('en-IN')}
               </span>
             </div>
 

@@ -3,15 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="theme-color" content="#2B5CE0" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#2B5CE0" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2B5CE0" />
     <script>
       {
         const query = new URLSearchParams(window.location.search);
         if (['token', 'error', 'google_otp'].some((key) => query.has(key))) {
           document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
-          const m = document.createElement('meta');
-          m.setAttribute('name', 'theme-color');
-          m.setAttribute('content', '#1E1E1E');
-          document.head.appendChild(m);
+          ['', '(prefers-color-scheme: light)', '(prefers-color-scheme: dark)'].forEach((mq) => {
+            const m = document.createElement('meta');
+            m.setAttribute('name', 'theme-color');
+            if (mq) m.setAttribute('media', mq);
+            m.setAttribute('content', '#1E1E1E');
+            document.head.appendChild(m);
+          });
           document.documentElement.style.backgroundColor = '#1E1E1E';
         } else {
           document.documentElement.classList.add('startup-active');
@@ -29,7 +34,7 @@
     <!-- Browser & PWA Theme Colors -->
     <meta name="msapplication-TileColor" content="#1E1E1E" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="After Brakes" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -235,12 +240,15 @@
           document.documentElement.classList.add('startup-mounted');
 
           function replaceThemeColor(color) {
-            // Recreate the meta tag so iOS Safari/WebView & Chrome repaint top/bottom chrome immediately
+            // Recreate plain + light/dark meta tags so iOS Safari Dark Mode, WebView & Chrome repaint chrome
             document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
-            const meta = document.createElement('meta');
-            meta.setAttribute('name', 'theme-color');
-            meta.setAttribute('content', color);
-            document.head.appendChild(meta);
+            ['', '(prefers-color-scheme: light)', '(prefers-color-scheme: dark)'].forEach((mq) => {
+              const meta = document.createElement('meta');
+              meta.setAttribute('name', 'theme-color');
+              if (mq) meta.setAttribute('media', mq);
+              meta.setAttribute('content', color);
+              document.head.appendChild(meta);
+            });
           }
 
           function syncDarkThemeChrome() {

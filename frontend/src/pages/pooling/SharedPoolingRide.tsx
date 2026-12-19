@@ -21,6 +21,12 @@ import {
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { SeoHead } from '../../utils/seo';
+import {
+  DEFAULT_MILEAGE_KMPL,
+  calculateOneWayFuelCostInr,
+  calculateRoadAdjustedHaversineKm,
+  resolveIndianCityFuelInstant,
+} from '../../utils/fuelPricing';
 
 function formatShortDate(isoDate: string): string {
   if (!isoDate) return '';
@@ -200,9 +206,26 @@ export default function SharedPoolingRide() {
     setBookingError('');
     const resolvedPickup = passengerPickup || routeFromPin;
     const resolvedDrop = passengerDrop || routeToPin;
+    const activeMileage =
+      typeof ride.mileageKmpl === 'number' && ride.mileageKmpl >= 4
+        ? ride.mileageKmpl
+        : DEFAULT_MILEAGE_KMPL[ride.vehicleType];
+    const activeFuelPrice =
+      typeof ride.fuelPricePerLitre === 'number' && ride.fuelPricePerLitre > 0
+        ? ride.fuelPricePerLitre
+        : resolveIndianCityFuelInstant({ fromText: ride.from }).pricePerLitre;
+    const liveFarePerSeat =
+      resolvedPickup && resolvedDrop
+        ? calculateOneWayFuelCostInr(
+            calculateRoadAdjustedHaversineKm(resolvedPickup.lat, resolvedPickup.lng, resolvedDrop.lat, resolvedDrop.lng),
+            activeMileage,
+            activeFuelPrice
+          )
+        : ride.pricePerSeat;
     const { updatedRide } = bookPoolingRideOptimistic(ride, seatCount, {
       passengerPhone: resolvedPhone,
       passengerUniversityEmail: resolvedUniEmail,
+      pricePerSeatOverride: liveFarePerSeat,
       ...(resolvedPickup
         ? {
             pickupLocation: resolvedPickup.address || ride.from,
@@ -544,7 +567,26 @@ export default function SharedPoolingRide() {
             <div className="flex items-center justify-between px-1 text-sm">
               <span className="text-gray-400 font-medium">Total Fare</span>
               <span className="text-xl font-extrabold text-white">
-                ₹{(seatCount * ride.pricePerSeat).toLocaleString('en-IN')}
+                ₹{(seatCount * (() => {
+                  const p = passengerPickup || routeFromPin;
+                  const d = passengerDrop || routeToPin;
+                  if (p && d) {
+                    const mileage =
+                      typeof ride.mileageKmpl === 'number' && ride.mileageKmpl >= 4
+                        ? ride.mileageKmpl
+                        : DEFAULT_MILEAGE_KMPL[ride.vehicleType];
+                    const fuelPrice =
+                      typeof ride.fuelPricePerLitre === 'number' && ride.fuelPricePerLitre > 0
+                        ? ride.fuelPricePerLitre
+                        : resolveIndianCityFuelInstant({ fromText: ride.from }).pricePerLitre;
+                    return calculateOneWayFuelCostInr(
+                      calculateRoadAdjustedHaversineKm(p.lat, p.lng, d.lat, d.lng),
+                      mileage,
+                      fuelPrice
+                    );
+                  }
+                  return ride.pricePerSeat;
+                })()).toLocaleString('en-IN')}
               </span>
             </div>
 

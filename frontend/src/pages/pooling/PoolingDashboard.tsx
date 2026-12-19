@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarCheck, Clock, FileText, Navigation, Plus, Share2, Trash2, User, Wallet } from 'lucide-react';
+import { CalendarCheck, Clock, FileText, Navigation, Plus, Share2, Trash2, User } from 'lucide-react';
 import {
   deletePoolingRide,
   getHostPoolingBookings,
@@ -278,10 +278,6 @@ export default function PoolingDashboard() {
                           <span className="flex items-center gap-1 text-gray-200 font-medium whitespace-nowrap">
                             <Clock size={13} className="text-gray-400 shrink-0" />
                             <span>{ride.time}</span>
-                          </span>
-                          <span className="flex items-center gap-1 text-white font-bold whitespace-nowrap">
-                            <Wallet size={13} className="text-gray-400 shrink-0" />
-                            <span>₹{ride.pricePerSeat} pp</span>
                           </span>
                         </div>
                       </div>

@@ -12,11 +12,7 @@ import { uploadMediaToSupabase } from '../../utils/storageService';
 import { findAreas, findColleges, findInstantCuratedArea, type AreaSuggestion } from '../../services/areaSearch';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import {
-  calculateOneWayFuelCostInr,
-  calculateRoadAdjustedHaversineKm,
-  DEFAULT_MILEAGE_KMPL,
   MIN_MILEAGE_KMPL,
-  estimateDrivingDistanceKm,
   readSavedMileageKmplOrEmpty,
   resolveAccurateCityFuelInfo,
   resolveIndianCityFuelInstant,
@@ -132,24 +128,17 @@ export default function PoolingOnboarding() {
   const [rcNumber, setRcNumber] = useState(() => (readSavedPoolingRcNumber() || readCachedMyRides()[0]?.rcNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
   const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
   const [rideTime, setRideTime] = useState('11:00 AM');
-  const [routeDistanceKm, setRouteDistanceKm] = useState<number | null>(null);
   const [fuelInfo, setFuelInfo] = useState<CityFuelInfo>(() =>
     resolveIndianCityFuelInstant({ fromText: '' })
   );
-  const [tripTotal, setTripTotal] = useState<number>(200);
   const [seats, setSeats] = useState<number>(2);
   const [mapPinTarget, setMapPinTarget] = useState<'from' | 'to'>('from');
   const activeVehicleKind: 'car' | 'bike' | 'scooty' = vehicleType || 'car';
   const isTwoWheeler = vehicleType === 'bike' || vehicleType === 'scooty';
   const minMileageKmpl = MIN_MILEAGE_KMPL[activeVehicleKind];
   const parsedMileage = parseFloat(mileageInput);
-  const effectiveMileage = Number.isFinite(parsedMileage) && parsedMileage >= minMileageKmpl && parsedMileage <= 120
-    ? parsedMileage
-    : DEFAULT_MILEAGE_KMPL[activeVehicleKind];
   const manufacturerOptions = vehicleType ? getPoolingManufacturers(vehicleType) : [];
   const modelOptions = vehicleType && vehicleManufacturer ? getPoolingModels(vehicleType, vehicleManufacturer) : [];
-  const resolvedSeats = isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats));
-  const pricePerSeat = Math.max(1, Math.round(tripTotal / resolvedSeats));
   const dateInputRef = useRef<HTMLInputElement>(null);
   const docUploadSeqRef = useRef<Record<string, number>>({});
 
@@ -157,15 +146,7 @@ export default function PoolingOnboarding() {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const applyCalculatedCost = (distKm: number | null, cityData: CityFuelInfo) => {
-      setFuelInfo(cityData);
-      if (distKm !== null) {
-        setRouteDistanceKm(distKm);
-        setTripTotal(calculateOneWayFuelCostInr(distKm, effectiveMileage, cityData.pricePerLitre));
-      }
-    };
-
-    const resolveRouteAndFuel = async () => {
+    const resolveCityFuel = async () => {
       let f = fromArea;
       let t = toArea;
       if (!f && fromLocation.trim().length >= 3) {
@@ -176,50 +157,18 @@ export default function PoolingOnboarding() {
         const instantT = findInstantCuratedArea(toLocation.trim());
         if (instantT) t = { name: instantT.name, lat: instantT.lat, lng: instantT.lng };
       }
-
-      if (!f && fromLocation.trim().length >= 3) {
-        const list = await findAreas(fromLocation.trim(), controller.signal).catch(() => []);
-        if (!controller.signal.aborted && list[0]) f = list[0];
-      }
-      if (!t && toLocation.trim().length >= 3) {
-        const list = await findAreas(toLocation.trim(), controller.signal).catch(() => []);
-        if (!controller.signal.aborted && list[0]) t = list[0];
-      }
-
-      if (controller.signal.aborted) return;
-
       const activeCoords = f ? { lat: f.lat, lng: f.lng } : t ? { lat: t.lat, lng: t.lng } : undefined;
-      const instantFuel = resolveIndianCityFuelInstant({
+      const resolvedFuel = await resolveAccurateCityFuelInfo({
         fromText: fromLocation,
         toText: toLocation,
         coords: activeCoords,
+        signal: controller.signal,
       });
-
-      const instantDist = f && t
-        ? calculateRoadAdjustedHaversineKm(f.lat, f.lng, t.lat, t.lng)
-        : null;
-
-      applyCalculatedCost(instantDist, instantFuel);
-      if (!f || !t) {
-        if (!fromLocation.trim() || !toLocation.trim()) setRouteDistanceKm(null);
-      }
-
-      const [resolvedFuel, roadKm] = await Promise.all([
-        resolveAccurateCityFuelInfo({
-          fromText: fromLocation,
-          toText: toLocation,
-          coords: activeCoords,
-          signal: controller.signal,
-        }),
-        f && t ? estimateDrivingDistanceKm(f, t, controller.signal) : Promise.resolve(null),
-      ]);
-
       if (!controller.signal.aborted) {
-        applyCalculatedCost(roadKm ?? instantDist, resolvedFuel);
+        setFuelInfo(resolvedFuel);
       }
     };
 
-    // Always resolve city immediately when typing or pinning even before both endpoints are set
     const instantCity = resolveIndianCityFuelInstant({
       fromText: fromLocation,
       toText: toLocation,
@@ -227,21 +176,19 @@ export default function PoolingOnboarding() {
     });
     setFuelInfo(instantCity);
 
-    if (fromArea && toArea) {
-      void resolveRouteAndFuel();
+    if (fromArea || toArea) {
+      void resolveCityFuel();
     } else if (fromLocation.trim().length >= 3 || toLocation.trim().length >= 3) {
       timer = setTimeout(() => {
-        void resolveRouteAndFuel();
+        void resolveCityFuel();
       }, 350);
-    } else {
-      setRouteDistanceKm(null);
     }
 
     return () => {
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [fromArea, toArea, fromLocation, toLocation, effectiveMileage]);
+  }, [fromArea, toArea, fromLocation, toLocation]);
 
   // Slide to create ride state (Pointer capture + GPU translate3d)
   const sliderTrackRef = useRef<HTMLDivElement>(null);
@@ -660,19 +607,6 @@ export default function PoolingOnboarding() {
       );
       return;
     }
-    if (!pricePerSeat || pricePerSeat <= 0) {
-      slideProgressRef.current = 0;
-      setSlideProgress(0);
-      setErrorMessage('Per-seat fare must be greater than ₹0.');
-      return;
-    }
-    if (tripTotal > 1000) {
-      slideProgressRef.current = 0;
-      setSlideProgress(0);
-      setTripTotal(1000);
-      setErrorMessage('Maximum fuel cost allowed is ₹1,000.');
-      return;
-    }
     const cleanedRc = rcNumber.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (cleanedRc.length < 5 || /[^A-Za-z0-9]/.test(rcNumber)) {
       slideProgressRef.current = 0;
@@ -698,9 +632,9 @@ export default function PoolingOnboarding() {
       vehicleManufacturer,
       vehicleModel,
       mileageKmpl: parsedMileage,
+      fuelPricePerLitre: fuelInfo.pricePerLitre,
       rcNumber: cleanedRc,
       totalSeats: isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats)),
-      pricePerSeat,
     });
     navigate('/pooling/dashboard?tab=listings', { replace: true });
   };
@@ -1581,43 +1515,6 @@ export default function PoolingOnboarding() {
               }}
               heightClass="h-44"
             />
-
-            {/* Card 2: Automated Per seat & Fuel cost */}
-            <div className="w-full text-left bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
-              <div className="grid grid-cols-2 items-center gap-3">
-                <div>
-                  <span className="text-[11px] font-medium text-gray-400 block">Per seat</span>
-                  <span className="text-2xl font-extrabold text-white tracking-tight mt-0.5 block">
-                    ₹{pricePerSeat}
-                  </span>
-                </div>
-
-                <div className="border-l border-gray-800 pl-4">
-                  <span className="text-[11px] font-medium text-gray-400 block">Fuel cost</span>
-                  <span className="text-2xl font-extrabold text-white tracking-tight mt-0.5 block">
-                    ₹{tripTotal.toLocaleString('en-IN')}
-                  </span>
-                </div>
-              </div>
-
-              <div className="h-px bg-gray-800" />
-
-              <div className="flex items-center justify-between gap-2 text-[11px] text-gray-300">
-                <span className="truncate">
-                  {routeDistanceKm !== null
-                    ? `${routeDistanceKm.toFixed(1)} km`
-                    : 'Set route'}
-                  {' '}&bull;{' '}
-                  {effectiveMileage} km/l
-                  {' '}&bull;{' '}
-                  {fuelInfo.city} ₹{fuelInfo.pricePerLitre.toFixed(2)}/L
-                </span>
-              </div>
-
-              <div className="text-[11px] text-gray-400">
-                Split equally &bull; {resolvedSeats} {resolvedSeats === 1 ? 'seat' : 'seats'}
-              </div>
-            </div>
 
             {/* Card 3: Total seats (1 only for Bike/Scooty, 1 up to 6 for Car) */}
             <div className="space-y-2">
