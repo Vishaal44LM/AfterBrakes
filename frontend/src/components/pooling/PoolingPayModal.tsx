@@ -7,6 +7,7 @@ import { formatCompactPlace } from '../../utils/maps';
 import googlePayLogo from '../../assets/upi/googlepay.svg?inline';
 import phonePeLogo from '../../assets/upi/phonepe.svg?inline';
 import paytmLogo from '../../assets/upi/paytm.svg?inline';
+import bhimLogo from '../../assets/upi/bhim.svg?inline';
 import upiLogo from '../../assets/upi/upi.svg?inline';
 
 interface PoolingPayModalProps {
@@ -97,7 +98,15 @@ function PaytmLogo() {
   );
 }
 
-function BhimUpiLogo() {
+function BhimLogo() {
+  return (
+    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+      <img src={bhimLogo} alt="" className="w-full h-full object-contain" />
+    </span>
+  );
+}
+
+function OtherUpiLogo() {
   return (
     <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
       <img src={upiLogo} alt="" className="w-full h-full object-contain" />
@@ -208,6 +217,12 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
 
   if (!booking && !rentalBooking) return null;
 
+  const platform = getMobilePlatform();
+  const bhimHref =
+    platform === 'android'
+      ? `intent://pay?${upiParams}#Intent;scheme=upi;package=in.org.npci.upiapp;end`
+      : `bhim://pay?${upiParams}`;
+
   const upiApps: UpiAppOption[] = upiParams
     ? [
         {
@@ -235,12 +250,20 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
           logo: <PaytmLogo />,
         },
         {
+          id: 'bhim',
+          name: 'BHIM UPI',
+          href: bhimHref,
+          playStoreUrl: 'https://play.google.com/store/apps/details?id=in.org.npci.upiapp',
+          appStoreUrl: 'https://apps.apple.com/in/app/bhim-making-india-cashless/id1200315258',
+          logo: <BhimLogo />,
+        },
+        {
           id: 'upi',
           name: 'Other UPI',
           href: genericUpiUri,
           playStoreUrl: 'https://play.google.com/store/apps/details?id=in.org.npci.upiapp',
           appStoreUrl: 'https://apps.apple.com/in/app/bhim-making-india-cashless/id1200315258',
-          logo: <BhimUpiLogo />,
+          logo: <OtherUpiLogo />,
         },
       ]
     : [];
@@ -386,7 +409,9 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
                         key={app.id}
                         type="button"
                         onClick={() => launchUpiAppWithStoreFallback(app)}
-                        className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E26] border border-white/[0.09] border-b-[3px] border-b-[#08080C] shadow-[0_6px_14px_-4px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1.5px] active:border-b transition-all cursor-pointer text-left"
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E26] border border-white/[0.09] border-b-[3px] border-b-[#08080C] shadow-[0_6px_14px_-4px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1.5px] active:border-b transition-all cursor-pointer text-left ${
+                          app.id === 'upi' ? 'col-span-2 justify-center' : ''
+                        }`}
                       >
                         {app.logo}
                         <span className="text-xs font-bold text-white whitespace-nowrap truncate">
