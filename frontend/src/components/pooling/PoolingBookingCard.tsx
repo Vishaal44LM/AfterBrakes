@@ -124,8 +124,8 @@ export default function PoolingBookingCard({
   const dateTimeLabel = [formatShortDate(booking.date), booking.time].filter(Boolean).join(', ');
   const whatsAppMessage =
     variant === 'passenger'
-      ? `Hi ${personName}, I just booked a seat on your After Brakes pool from ${pickupLabel} to ${dropLabel} at ${dateTimeLabel}. Let me know the exact pickup spot!`
-      : `Hi ${personName}, I'm your ride host on After Brakes for the ${pickupLabel} to ${dropLabel} trip at ${dateTimeLabel}. Sharing my live location shortly!`;
+      ? `Hi ${personName}, I just booked a seat on your After Brakes pool from ${pickupLabel} to ${dropLabel} at ${dateTimeLabel}.`
+      : `Hi ${personName}, I'm your ride host on After Brakes for the ${pickupLabel} to ${dropLabel} trip at ${dateTimeLabel}.`;
   const whatsAppUrl = buildWhatsAppHref(phone, whatsAppMessage);
   const blueIconBtnClass =
     'w-10 h-10 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-95 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer';
