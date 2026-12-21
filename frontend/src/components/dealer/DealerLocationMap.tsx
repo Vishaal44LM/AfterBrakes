@@ -170,19 +170,6 @@ export default function DealerLocationMap({
     mapInstanceRef.current = null;
   }, []);
 
-  // Zoom controls
-  const handleZoomIn = () => {
-    if (mapInstanceRef.current) {
-      mapInstanceRef.current.zoomIn();
-    }
-  };
-
-  const handleZoomOut = () => {
-    if (mapInstanceRef.current) {
-      mapInstanceRef.current.zoomOut();
-    }
-  };
-
   // Recenter to current GPS or initial spot
   const handleUseCurrentGPS = async () => {
     try {
@@ -238,35 +225,18 @@ export default function DealerLocationMap({
         </div>
       </div>
 
-      {/* Floating controls in bottom right */}
-      <div className="absolute bottom-3 right-3 z-10 flex flex-col gap-1.5">
-        <button
-          type="button"
-          onClick={handleUseCurrentGPS}
-          title="Use current GPS location"
-          className="w-8 h-8 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 flex items-center justify-center shadow-md transition-colors"
-        >
-          <svg className="w-4 h-4 text-[#2B5CE0]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="3 11 22 2 13 21 11 13 3 11" fill="currentColor" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={handleZoomIn}
-          title="Zoom in"
-          className="w-8 h-8 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 font-bold text-sm flex items-center justify-center shadow-md transition-colors"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          onClick={handleZoomOut}
-          title="Zoom out"
-          className="w-8 h-8 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 font-bold text-sm flex items-center justify-center shadow-md transition-colors"
-        >
-          −
-        </button>
-      </div>
+      {/* Floating recenter control in bottom right */}
+      <button
+        type="button"
+        onClick={handleUseCurrentGPS}
+        title="Use current GPS location"
+        aria-label="Use current GPS location"
+        className="absolute bottom-3 right-3 z-10 w-9 h-9 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white flex items-center justify-center shadow-md transition-colors"
+      >
+        <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="3 11 22 2 13 21 11 13 3 11" />
+        </svg>
+      </button>
     </div>
   );
 }

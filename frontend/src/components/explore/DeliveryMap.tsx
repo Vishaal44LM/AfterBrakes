@@ -833,31 +833,21 @@ export default function DeliveryMap({
           </span>
         </div>
 
-        {/* Floating Google Maps Style Locate Me Button */}
+        {/* Floating Recenter Button */}
         <button
           type="button"
           onClick={handleLocateMe}
           title="Center on my location"
-          className="absolute bottom-2.5 right-3 z-20 w-10 h-10 rounded-full bg-white hover:bg-gray-100 active:scale-90 shadow-md shadow-black/20 border border-gray-200 flex items-center justify-center transition-all group"
+          aria-label="Center on my location"
+          className="absolute bottom-2.5 right-3 z-20 w-9 h-9 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-95 shadow-md text-white flex items-center justify-center transition-colors"
         >
-          <svg
-            width="19"
-            height="19"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={liveCoords ? '#2B5CE0' : '#4B5563'}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`transition-colors group-hover:stroke-[#2B5CE0] ${isLocating ? 'animate-spin' : ''}`}
-          >
-            <circle cx="12" cy="12" r="7" />
-            <line x1="12" y1="1" x2="12" y2="5" />
-            <line x1="12" y1="19" x2="12" y2="23" />
-            <line x1="1" y1="12" x2="5" y2="12" />
-            <line x1="19" y1="12" x2="23" y2="12" />
-            {liveCoords && <circle cx="12" cy="12" r="2.5" fill="#2B5CE0" />}
-          </svg>
+          {isLocating ? (
+            <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+          ) : (
+            <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="3 11 22 2 13 21 11 13 3 11" />
+            </svg>
+          )}
         </button>
       </div>
 

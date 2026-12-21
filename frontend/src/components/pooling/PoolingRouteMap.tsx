@@ -550,7 +550,7 @@ export default function PoolingRouteMap({
                 activeHostTarget === 'from' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
               }`}
             >
-              Pin From
+              From
             </button>
             <button
               type="button"
@@ -559,7 +559,7 @@ export default function PoolingRouteMap({
                 activeHostTarget === 'to' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
               }`}
             >
-              Pin To
+              To
             </button>
           </div>
           <span className="text-[11px] text-gray-400">Tap map to pin</span>
@@ -608,51 +608,25 @@ export default function PoolingRouteMap({
       <div className={`relative z-0 isolate w-full ${heightClass} rounded-2xl overflow-hidden border border-gray-800 bg-[#141418]`}>
         <div ref={containerRef} className="w-full h-full z-0" />
         {mapStatus === 'ready' && (
-          <div className="absolute bottom-2.5 right-2.5 z-10 flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleUseCurrentGps();
-              }}
-              disabled={locatingGps}
-              title="Use current GPS location"
-              aria-label="Use current GPS location"
-              className="w-7 h-7 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 flex items-center justify-center shadow-md transition-colors disabled:opacity-50"
-            >
-              {locatingGps ? (
-                <div className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-              ) : (
-                <svg className="w-3.5 h-3.5 text-[#2B5CE0]" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="3 11 22 2 13 21 11 13 3 11" />
-                </svg>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                mapRef.current?.zoomIn();
-              }}
-              title="Zoom in"
-              aria-label="Zoom in"
-              className="w-7 h-7 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 font-bold text-xs flex items-center justify-center shadow-md transition-colors"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                mapRef.current?.zoomOut();
-              }}
-              title="Zoom out"
-              aria-label="Zoom out"
-              className="w-7 h-7 rounded-lg bg-[#111111]/90 hover:bg-[#222222] text-white border border-gray-700/80 font-bold text-xs flex items-center justify-center shadow-md transition-colors"
-            >
-              −
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleUseCurrentGps();
+            }}
+            disabled={locatingGps}
+            title="Use current GPS location"
+            aria-label="Use current GPS location"
+            className="absolute bottom-2.5 right-2.5 z-10 w-8 h-8 rounded-lg bg-[#2B5CE0] hover:bg-[#2550C0] text-white flex items-center justify-center shadow-md transition-colors disabled:opacity-50"
+          >
+            {locatingGps ? (
+              <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+            ) : (
+              <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="3 11 22 2 13 21 11 13 3 11" />
+              </svg>
+            )}
+          </button>
         )}
         {mapStatus === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#141418] text-xs text-gray-400">

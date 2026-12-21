@@ -390,6 +390,11 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
           ))}
         </div>
 
+        {/* Footer */}
+        <footer className="pt-2 pb-2 text-center text-[11px] font-medium text-gray-500">
+          © 2026 After Brakes
+        </footer>
+
       </div>
     </div>
   );

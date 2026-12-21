@@ -1531,9 +1531,6 @@ export default function PoolingOnboarding() {
             <div className="space-y-2">
               <div className="flex items-baseline gap-1.5 px-1">
                 <span className="text-sm font-bold text-white">Total seats</span>
-                {!isTwoWheeler && (
-                  <span className="text-xs text-gray-400">(1 to 6 seats offered)</span>
-                )}
               </div>
 
               <div className="bg-[#111111] border border-gray-800 rounded-2xl px-4 py-3 flex items-center justify-between">
@@ -1578,7 +1575,7 @@ export default function PoolingOnboarding() {
                 className="relative h-14 bg-[#111111] border border-gray-700 rounded-2xl p-1.5 flex items-center select-none overflow-hidden cursor-grab active:cursor-grabbing"
               >
                 <div
-                  className={`absolute inset-y-0 left-0 bg-[#2B5CE0]/25 ${
+                  className={`absolute inset-y-0 left-0 bg-[#2B5CE0] ${
                     isDraggingSlide ? 'transition-none' : 'transition-all duration-200 ease-out'
                   }`}
                   style={{ width: `${Math.round(slideProgress * 100)}%` }}
@@ -1586,6 +1583,8 @@ export default function PoolingOnboarding() {
 
                 <div
                   className={`relative z-10 w-12 h-11 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center shadow-md shrink-0 pointer-events-none ${
+                    slideProgress > 0 ? 'border border-white/25' : ''
+                  } ${
                     isDraggingSlide ? 'transition-none' : 'transition-transform duration-200 ease-out'
                   }`}
                   style={{
