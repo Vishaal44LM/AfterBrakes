@@ -5,7 +5,7 @@ import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
-import { ensureTerminatedEmailsLoaded, isAccountTerminated, purgePoolingUser, refreshPoolingStore, resolveUserPhone, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
+import { ensureTerminatedEmailsLoaded, hasVerifiedPoolingProfileForUser, isAccountTerminated, purgePoolingUser, refreshPoolingStore, resolveUserPhone, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
 
 const router = Router();
 
@@ -192,6 +192,7 @@ router.get('/me', async (req, res) => {
     const dealerCheck = await findDealerForUser(decoded.id, cleanEmail);
     const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
     const isPendingReview = Boolean(dealerCheck.isPendingReview);
+    const hasPoolingProfile = await hasVerifiedPoolingProfileForUser(decoded.id, cleanEmail);
     const role = isDealer ? 'DEALER' : 'CUSTOMER';
     const isAdmin = cleanEmail === 'afterbrakes@gmail.com';
     if (!phone && dealerCheck.dealer?.phone) {
@@ -210,6 +211,7 @@ router.get('/me', async (req, res) => {
       role,
       isDealer,
       isPendingReview,
+      hasPoolingProfile,
       isAdmin,
       applicationStatus: dealerCheck.dealer?.applicationStatus || (isDealer ? 'APPROVED' : null),
       dealer: dealerCheck.dealer || null

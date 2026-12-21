@@ -391,10 +391,6 @@ export default function PoolingDashboard() {
                     key={b.id}
                     variant="host"
                     booking={b}
-                    onChat={() => {
-                      setChatTarget({ rideId: b.rideId, participantId: b.passengerUserId });
-                      handleTabChange('chat', true);
-                    }}
                   />
                 ))}
               </div>

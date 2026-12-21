@@ -12,7 +12,6 @@ import {
 } from '../../services/poolingService';
 import PoolingBookingCard from '../../components/pooling/PoolingBookingCard';
 import PoolingPayModal from '../../components/pooling/PoolingPayModal';
-import { useNavigate } from 'react-router-dom';
 import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
 import axios from 'axios';
 import { formatCompactPlace, getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
@@ -56,7 +55,6 @@ function formatCrispAddress(raw?: string): string {
 }
 
 export default function Bookings() {
-  const navigate = useNavigate();
   const [bookings, setBookings] = useState(readCachedBookings);
   const [poolingBookings, setPoolingBookings] = useState<PoolingBooking[]>(readCachedCustomerPoolingBookings);
   const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
@@ -341,7 +339,6 @@ export default function Bookings() {
               variant="passenger"
               booking={pb}
               onPay={() => setPayBooking(pb)}
-              onChat={() => navigate(`/chat?rideId=${encodeURIComponent(pb.rideId)}`)}
               onCancel={() => setPoolingBookingToCancel(pb)}
             />
           ))}

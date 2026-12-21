@@ -9,6 +9,7 @@ import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import { uploadMediaToSupabase } from '../../utils/storageService';
+import { getDealerProfile } from '../../services/dealerService';
 import { findAreas, findColleges, findInstantCuratedArea, type AreaSuggestion } from '../../services/areaSearch';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import {
@@ -207,6 +208,16 @@ export default function PoolingOnboarding() {
       void import('./PoolingDashboard').catch(() => {});
     }
   }, [step]);
+
+  useEffect(() => {
+    getDealerProfile()
+      .then(({ isDealer, isPendingReview }) => {
+        if (isDealer || isPendingReview) {
+          navigate('/profile', { replace: true });
+        }
+      })
+      .catch(() => {});
+  }, [navigate]);
 
   useEffect(() => {
     getPoolingProfile().then(({ hasProfile, profile, prefill }) => {

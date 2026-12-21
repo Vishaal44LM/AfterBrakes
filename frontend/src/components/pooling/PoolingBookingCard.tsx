@@ -14,7 +14,7 @@ import poolScootyImg from '../../assets/pool-scooty.jpg?inline';
 interface PoolingBookingCardProps {
   variant: 'host' | 'passenger';
   booking: PoolingBooking;
-  onChat: () => void;
+  onChat?: () => void;
   onPay?: () => void;
   onCancel?: () => void;
 }
@@ -36,10 +36,22 @@ function sanitizeTelPhone(raw?: string): string {
   return normalized.replace(/\D/g, '').length >= 7 ? normalized : '';
 }
 
+function normalizeWhatsAppPhone(raw?: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
+  return digits.length >= 10 ? digits : '';
+}
+
+function buildWhatsAppHref(phone: string | undefined, message: string): string {
+  const waDigits = normalizeWhatsAppPhone(phone);
+  if (!waDigits) return '';
+  return `https://wa.me/${waDigits}?text=${encodeURIComponent(message)}`;
+}
+
 export default function PoolingBookingCard({
   variant,
   booking,
-  onChat,
   onPay,
   onCancel,
 }: PoolingBookingCardProps) {
@@ -109,6 +121,12 @@ export default function PoolingBookingCard({
       : 'text-[#608AFA]';
 
   const telNumber = sanitizeTelPhone(phone);
+  const dateTimeLabel = [formatShortDate(booking.date), booking.time].filter(Boolean).join(', ');
+  const whatsAppMessage =
+    variant === 'passenger'
+      ? `Hi ${personName}, I just booked a seat on your After Brakes pool from ${pickupLabel} to ${dropLabel} at ${dateTimeLabel}. Let me know the exact pickup spot!`
+      : `Hi ${personName}, I'm your ride host on After Brakes for the ${pickupLabel} to ${dropLabel} trip at ${dateTimeLabel}. Sharing my live location shortly!`;
+  const whatsAppUrl = buildWhatsAppHref(phone, whatsAppMessage);
   const blueIconBtnClass =
     'w-10 h-10 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-95 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer';
 
@@ -272,21 +290,34 @@ export default function PoolingBookingCard({
                 <Phone size={17} className="text-white" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={onChat}
-              className={blueIconBtnClass}
-              aria-label={`Chat with ${personName}`}
-              title={`Chat with ${personName}`}
-            >
-              <MessageSquare size={17} className="text-white" />
-            </button>
+            {whatsAppUrl ? (
+              <a
+                href={whatsAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={blueIconBtnClass}
+                aria-label={`Chat with ${personName} on WhatsApp`}
+                title={`Chat with ${personName} on WhatsApp`}
+              >
+                <MessageSquare size={17} className="text-white" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPhoneHint((prev) => !prev)}
+                className={`${blueIconBtnClass} opacity-65`}
+                aria-label={`WhatsApp unavailable for ${personName}`}
+                title="Phone number not added yet"
+              >
+                <MessageSquare size={17} className="text-white" />
+              </button>
+            )}
           </div>
         </div>
 
-        {phoneHint && !telNumber && (
+        {phoneHint && (!telNumber || !whatsAppUrl) && (
           <p className="text-[11px] text-gray-400">
-            Phone number not added yet — message directly using Chat.
+            Phone number not added yet — ask them to add it in Account Details.
           </p>
         )}
       </div>

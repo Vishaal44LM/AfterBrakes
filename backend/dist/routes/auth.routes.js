@@ -219,6 +219,7 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         const dealerCheck = yield (0, dealer_routes_1.findDealerForUser)(decoded.id, cleanEmail);
         const isDealer = Boolean(dealerCheck.isDealer && dealerCheck.dealer);
         const isPendingReview = Boolean(dealerCheck.isPendingReview);
+        const hasPoolingProfile = yield (0, pooling_routes_1.hasVerifiedPoolingProfileForUser)(decoded.id, cleanEmail);
         const role = isDealer ? 'DEALER' : 'CUSTOMER';
         const isAdmin = cleanEmail === 'afterbrakes@gmail.com';
         if (!phone && ((_a = dealerCheck.dealer) === null || _a === void 0 ? void 0 : _a.phone)) {
@@ -234,6 +235,7 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             role,
             isDealer,
             isPendingReview,
+            hasPoolingProfile,
             isAdmin,
             applicationStatus: ((_b = dealerCheck.dealer) === null || _b === void 0 ? void 0 : _b.applicationStatus) || (isDealer ? 'APPROVED' : null),
             dealer: dealerCheck.dealer || null

@@ -1,9 +1,10 @@
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { authenticateDealerUser, calculateHaversineKm, memoryDealers } from './dealer.routes';
+import { authenticateDealerUser, calculateHaversineKm, findDealerForUser, memoryDealers } from './dealer.routes';
 import { prisma } from '../utils/prisma';
 import { getUserProfileForUser, memoryUsers, saveUserToStore } from '../controllers/auth.controller';
+import { registerPoolingProfileChecker } from '../utils/hostRoleGuard';
 import {
   cancelPoolingBookingRecord,
   deleteSingleMarketplaceRecord,
@@ -422,6 +423,16 @@ function findPoolingProfile(userId: string, userEmail: string): PoolingProfile |
   }
   return undefined;
 }
+
+export async function hasVerifiedPoolingProfileForUser(userId?: string, userEmail?: string): Promise<boolean> {
+  const cleanUserId = String(userId || '').trim();
+  const cleanEmail = String(userEmail || '').trim().toLowerCase();
+  if (!cleanUserId && !cleanEmail) return false;
+  await refreshPoolingStore().catch(() => {});
+  return Boolean(findPoolingProfile(cleanUserId, cleanEmail)?.verified);
+}
+
+registerPoolingProfileChecker(hasVerifiedPoolingProfileForUser);
 
 function ownsUser(targetUserId: string, targetEmail: string | undefined, userId: string, userEmail: string) {
   return Boolean(
@@ -894,6 +905,16 @@ router.post('/profile', authenticateDealerUser, async (req: Request, res: Respon
   const { userId, userEmail } = getUserContext(req);
   if (!userId && !userEmail) {
     return res.status(401).json({ success: false, message: 'Sign in required.' });
+  }
+
+  // Enforce mutual exclusivity: an account can host either Rentals OR Student Pooling, not both
+  const dealerCheck = await findDealerForUser(userId, userEmail).catch(() => ({ isDealer: false, isPendingReview: false }));
+  if (dealerCheck.isDealer || dealerCheck.isPendingReview) {
+    return res.status(409).json({
+      success: false,
+      code: 'HOST_ROLE_CONFLICT',
+      message: 'This account is already registered as a rental host. Each account can host either rentals or pooling.',
+    });
   }
 
   const { phone, universityEmail, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, dlBackUrl, upiId, name } = req.body || {};

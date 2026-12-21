@@ -23,6 +23,7 @@ import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 import PhoneInput from '../../components/common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
+import { getPoolingProfile } from '../../services/poolingService';
 import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
@@ -408,6 +409,14 @@ export default function DealerOnboarding() {
     }
 
     // 4. Fetch dealer profile from server to ensure complete pre-fill for existing dealers
+    getPoolingProfile()
+      .then(({ hasProfile }) => {
+        if (hasProfile) {
+          navigate('/profile', { replace: true });
+        }
+      })
+      .catch(() => {});
+
     getDealerProfile().then(({ isDealer, isPendingReview, dealer }) => {
       if ((isDealer || isPendingReview) && dealer) {
         if (!isBranchMode) {

@@ -164,6 +164,12 @@ export default function Profile() {
     }
   });
 
+  useEffect(() => {
+    if ((isDealer || isPendingReview || hasPoolingProfile) && showPartnerOptions) {
+      setShowPartnerOptions(false);
+    }
+  }, [isDealer, isPendingReview, hasPoolingProfile, showPartnerOptions]);
+
   const syncProfile = async (force = false) => {
     const token = localStorage.getItem('token');
     const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
@@ -203,6 +209,9 @@ export default function Profile() {
           }
           if (res.data?.email?.trim().toLowerCase() === 'afterbrakes@gmail.com') {
             setIsAdmin(true);
+          }
+          if (typeof res.data?.hasPoolingProfile === 'boolean') {
+            setHasPoolingProfile(res.data.hasPoolingProfile);
           }
           if (res.data?.isDealer && res.data?.applicationStatus === 'APPROVED') {
             setIsDealer(true);
@@ -427,8 +436,8 @@ export default function Profile() {
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">
 
-        {/* Partner with After Brakes — shown only for partner option(s) user does not already hold */}
-        {((!isDealer && !isPendingReview) || !hasPoolingProfile) && (
+        {/* Host with After Brakes — hidden once the account opts into either rentals or pooling */}
+        {!isDealer && !isPendingReview && !hasPoolingProfile && (
           <>
             <div
               ref={partnerTrackRef}
@@ -673,7 +682,7 @@ export default function Profile() {
       )}
 
       {/* Partner With Options Modal: Rentals vs Pooling */}
-      {showPartnerOptions && (
+      {showPartnerOptions && !isDealer && !isPendingReview && !hasPoolingProfile && (
         <div
           role="dialog"
           aria-modal="true"

@@ -25,6 +25,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.poolingRides = void 0;
 exports.refreshPoolingStore = refreshPoolingStore;
+exports.hasVerifiedPoolingProfileForUser = hasVerifiedPoolingProfileForUser;
 exports.resolveUserPhone = resolveUserPhone;
 exports.resolveUserUniversityEmail = resolveUserUniversityEmail;
 exports.syncUserUniversityEmail = syncUserUniversityEmail;
@@ -41,6 +42,7 @@ const path_1 = __importDefault(require("path"));
 const dealer_routes_1 = require("./dealer.routes");
 const prisma_1 = require("../utils/prisma");
 const auth_controller_1 = require("../controllers/auth.controller");
+const hostRoleGuard_1 = require("../utils/hostRoleGuard");
 const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const router = (0, express_1.Router)();
 const POOLING_CANCEL_WINDOW_MS = 60 * 60 * 1000; // 1 hour from booking creation
@@ -341,6 +343,18 @@ function findPoolingProfile(userId, userEmail) {
     }
     return undefined;
 }
+function hasVerifiedPoolingProfileForUser(userId, userEmail) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a;
+        const cleanUserId = String(userId || '').trim();
+        const cleanEmail = String(userEmail || '').trim().toLowerCase();
+        if (!cleanUserId && !cleanEmail)
+            return false;
+        yield refreshPoolingStore().catch(() => { });
+        return Boolean((_a = findPoolingProfile(cleanUserId, cleanEmail)) === null || _a === void 0 ? void 0 : _a.verified);
+    });
+}
+(0, hostRoleGuard_1.registerPoolingProfileChecker)(hasVerifiedPoolingProfileForUser);
 function ownsUser(targetUserId, targetEmail, userId, userEmail) {
     return Boolean((isConcreteUserId(userId) && isConcreteUserId(targetUserId) && targetUserId === userId) ||
         (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail));
@@ -736,6 +750,15 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    // Enforce mutual exclusivity: an account can host either Rentals OR Student Pooling, not both
+    const dealerCheck = yield (0, dealer_routes_1.findDealerForUser)(userId, userEmail).catch(() => ({ isDealer: false, isPendingReview: false }));
+    if (dealerCheck.isDealer || dealerCheck.isPendingReview) {
+        return res.status(409).json({
+            success: false,
+            code: 'HOST_ROLE_CONFLICT',
+            message: 'This account is already registered as a rental host. Each account can host either rentals or pooling.',
+        });
     }
     const { phone, universityEmail, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, dlBackUrl, upiId, name } = req.body || {};
     const existing = findPoolingProfile(userId, userEmail);

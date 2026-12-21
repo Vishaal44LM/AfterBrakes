@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MessageSquare, X } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import {
   getCustomerPoolingBookings,
   getHostPoolingBookings,
@@ -351,14 +351,6 @@ export default function PoolingChatView({
                   {formatDateDDMMYYYY(activeThread.rideDate)} &bull; {activeThread.rideTime}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleCloseThread}
-                aria-label="Close chat"
-                className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-[#1C1C22] shrink-0"
-              >
-                <X size={16} />
-              </button>
             </div>
 
             {/* Messages Area */}

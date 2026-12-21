@@ -11,6 +11,7 @@ import type { MarketplaceChange, MarketplaceRecord } from '../utils/marketplaceR
 import { calculateDistanceKm, deliveryTerms, fullDayBikeRental } from '../utils/handover';
 import { rentalBoundary, rentalDatesOverlap } from '../utils/rentalDates';
 import type { RentalDates } from '../utils/rentalDates';
+import { hasVerifiedPoolingProfile } from '../utils/hostRoleGuard';
 
 const router = Router();
 
@@ -992,6 +993,20 @@ router.delete('/me', authenticateDealerUser, async (req: Request, res: Response)
   }
 });
 
+async function blockIfAlreadyPoolingHost(req: Request, res: Response): Promise<boolean> {
+  const userId = String((req as any).userId || '').trim();
+  const userEmail = String((req as any).userEmail || '').trim().toLowerCase();
+  if (await hasVerifiedPoolingProfile(userId, userEmail)) {
+    res.status(409).json({
+      success: false,
+      code: 'HOST_ROLE_CONFLICT',
+      message: 'This account is already registered for student pooling. Each account can host either rentals or pooling.'
+    });
+    return true;
+  }
+  return false;
+}
+
 /**
  * POST /api/dealer/onboarding/address
  * Step 1 & 2: Save business address and coordinates
@@ -1000,6 +1015,7 @@ router.post('/onboarding/address', authenticateDealerUser, async (req: Request, 
   const userId = (req as any).userId;
   if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
   if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
+  if (await blockIfAlreadyPoolingHost(req, res)) return;
   const {
     businessName,
     country = 'India',
@@ -1169,6 +1185,7 @@ router.post('/onboarding/identity', authenticateDealerUser, async (req: Request,
   const userId = (req as any).userId;
   if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
   if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
+  if (await blockIfAlreadyPoolingHost(req, res)) return;
   const {
     legalName,
     phone,
@@ -1288,6 +1305,7 @@ router.post('/onboarding/shop-photo', authenticateDealerUser, async (req: Reques
   const userId = (req as any).userId;
   if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
   if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
+  if (await blockIfAlreadyPoolingHost(req, res)) return;
   const userEmail = (req as any).userEmail ? String((req as any).userEmail).trim().toLowerCase() : undefined;
   const { shopPhoto } = req.body;
 
@@ -1363,6 +1381,7 @@ router.post('/onboarding/submit-review', authenticateDealerUser, async (req: Req
   const userId = (req as any).userId;
   if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
   if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
+  if (await blockIfAlreadyPoolingHost(req, res)) return;
   const dealerId = getDealerId(req);
   const userEmail = (req as any).userEmail ? String((req as any).userEmail).trim().toLowerCase() : undefined;
 
@@ -1748,6 +1767,7 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
   const cleanEmail = String((req as any).userEmail || '').trim().toLowerCase();
   if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
   if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
+  if (await blockIfAlreadyPoolingHost(req, res)) return;
   const dealerId = getDealerId(req);
   const { accountHolderName, accountNumber, ifscCode, panNumber, branchId } = req.body;
 
@@ -1931,6 +1951,7 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
   const userId = (req as any).userId;
   if (!userId) return res.status(401).json({ success: false, message: 'Sign in required.' });
   if (!marketplaceAvailable()) return res.status(503).json({ success: false, message: 'Store unavailable.' });
+  if (await blockIfAlreadyPoolingHost(req, res)) return;
   const dealerId = getDealerId(req);
   const userEmail = (req as any).userEmail;
   const cleanEmail = (userEmail || '').trim().toLowerCase();
