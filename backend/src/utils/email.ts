@@ -37,7 +37,7 @@ function renderEmailDocument(innerHtml: string, maxWidth = 480): string {
     ${renderEmailHeaderLogo(EMAIL_COVER_URL)}
     ${innerHtml}
     <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #888888; text-align: left;">
-      After Brakes - Self Drive Rentals and Student Pooling
+      After Brakes - Student Pooling and Self-Drive Rentals
     </div>
   </div>
 </body>
@@ -239,7 +239,7 @@ export const sendOTP = async (email: string, otp: string) => {
     '',
     'This code will expire in 10 minutes. For your security, never share this code with anyone.',
     '',
-    'After Brakes - Self Drive Rentals and Student Pooling',
+    'After Brakes - Student Pooling and Self-Drive Rentals',
   ].join('\n');
 
   const delivered = await dispatchEmail({
@@ -310,7 +310,7 @@ export const sendVehicleLiveEmail = async (params: {
     `Your listing for ${params.vehicleName?.trim() || 'your rental fleet'}${params.shopName ? ` at ${params.shopName}` : ''} is now approved and live on After Brakes.`,
     'Customers can discover and book your vehicles on https://afterbrakes.in',
     '',
-    'After Brakes - Self Drive Rentals and Student Pooling',
+    'After Brakes - Student Pooling and Self-Drive Rentals',
   ].join('\n');
 
   const delivered = await dispatchEmail({
@@ -407,7 +407,7 @@ export const sendInvoiceEmail = async (params: {
     `Total Amount Paid Online: INR ${params.totalAmount.toLocaleString('en-IN')}`,
     ...(params.depositAmount && params.depositAmount > 0 ? [`Refundable Security Deposit (to host at delivery): INR ${params.depositAmount.toLocaleString('en-IN')}`] : []),
     '',
-    'After Brakes - Self Drive Rentals and Student Pooling',
+    'After Brakes - Student Pooling and Self-Drive Rentals',
   ].join('\n');
 
   const attachments: EmailAttachmentPayload[] = params.pdfBase64

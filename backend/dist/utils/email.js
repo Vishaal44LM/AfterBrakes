@@ -49,7 +49,7 @@ function renderEmailDocument(innerHtml, maxWidth = 480) {
     ${renderEmailHeaderLogo(exports.EMAIL_COVER_URL)}
     ${innerHtml}
     <div style="border-top: 1px solid #282828; padding-top: 18px; font-size: 12px; color: #888888; text-align: left;">
-      After Brakes - Self Drive Rentals and Student Pooling
+      After Brakes - Student Pooling and Self-Drive Rentals
     </div>
   </div>
 </body>
@@ -212,7 +212,7 @@ const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
         '',
         'This code will expire in 10 minutes. For your security, never share this code with anyone.',
         '',
-        'After Brakes - Self Drive Rentals and Student Pooling',
+        'After Brakes - Student Pooling and Self-Drive Rentals',
     ].join('\n');
     const delivered = yield dispatchEmail({
         to: email,
@@ -272,7 +272,7 @@ const sendVehicleLiveEmail = (params) => __awaiter(void 0, void 0, void 0, funct
         `Your listing for ${((_b = params.vehicleName) === null || _b === void 0 ? void 0 : _b.trim()) || 'your rental fleet'}${params.shopName ? ` at ${params.shopName}` : ''} is now approved and live on After Brakes.`,
         'Customers can discover and book your vehicles on https://afterbrakes.in',
         '',
-        'After Brakes - Self Drive Rentals and Student Pooling',
+        'After Brakes - Student Pooling and Self-Drive Rentals',
     ].join('\n');
     const delivered = yield dispatchEmail({
         to: params.toEmail,
@@ -353,7 +353,7 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
         `Total Amount Paid Online: INR ${params.totalAmount.toLocaleString('en-IN')}`,
         ...(params.depositAmount && params.depositAmount > 0 ? [`Refundable Security Deposit (to host at delivery): INR ${params.depositAmount.toLocaleString('en-IN')}`] : []),
         '',
-        'After Brakes - Self Drive Rentals and Student Pooling',
+        'After Brakes - Student Pooling and Self-Drive Rentals',
     ].join('\n');
     const attachments = params.pdfBase64
         ? [{ filename: `AfterBrakes_Invoice_${params.invoiceNum}.pdf`, content: params.pdfBase64 }]
