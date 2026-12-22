@@ -29,6 +29,8 @@ exports.hasVerifiedPoolingProfileForUser = hasVerifiedPoolingProfileForUser;
 exports.resolveUserPhone = resolveUserPhone;
 exports.resolveUserUniversityEmail = resolveUserUniversityEmail;
 exports.syncUserUniversityEmail = syncUserUniversityEmail;
+exports.resolveUserStudentDetails = resolveUserStudentDetails;
+exports.syncUserStudentDetails = syncUserStudentDetails;
 exports.syncUserPhoneAcrossPooling = syncUserPhoneAcrossPooling;
 exports.isAccountTerminated = isAccountTerminated;
 exports.ensureTerminatedEmailsLoaded = ensureTerminatedEmailsLoaded;
@@ -53,6 +55,7 @@ const poolingChats = new Map();
 const terminatedEmails = new Set();
 const accountPhones = new Map();
 const accountUniversityEmails = new Map();
+const accountStudentProfiles = new Map();
 const DATA_FILE = path_1.default.join(__dirname, '../../pooling_store.json');
 const BLOCKED_PERSONAL_EMAIL_DOMAINS = new Set([
     'gmail.com',
@@ -124,6 +127,11 @@ function loadLocalStore() {
                     if (typeof k === 'string' && typeof v === 'string' && v.trim())
                         accountUniversityEmails.set(k, v.trim().toLowerCase());
                 });
+            if (Array.isArray(raw.accountStudentProfiles))
+                raw.accountStudentProfiles.forEach(([k, v]) => {
+                    if (typeof k === 'string' && v && typeof v === 'object')
+                        accountStudentProfiles.set(k, v);
+                });
         }
     }
     catch (err) {
@@ -141,6 +149,7 @@ function writeLocalStore() {
         terminatedEmails: Array.from(terminatedEmails.values()),
         accountPhones: Array.from(accountPhones.entries()),
         accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
+        accountStudentProfiles: Array.from(accountStudentProfiles.entries()),
     }, null, 2);
     poolingWriteQueue = poolingWriteQueue.then(() => __awaiter(this, void 0, void 0, function* () {
         const tmp = `${DATA_FILE}.tmp`;
@@ -159,6 +168,7 @@ function currentPoolingRecords() {
         ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked', id: email, data: { email } })),
         ...Array.from(accountPhones, ([id, phone]) => ({ scope: 'account_phone', id, data: { phone } })),
         ...Array.from(accountUniversityEmails, ([id, universityEmail]) => ({ scope: 'account_university_email', id, data: { universityEmail } })),
+        ...Array.from(accountStudentProfiles, ([id, data]) => ({ scope: 'account_student_profile', id, data })),
     ];
 }
 const recordKey = ({ scope, id }) => `${scope}:${id}`;
@@ -241,6 +251,7 @@ function refreshPoolingStore() {
             terminatedEmails.clear();
             accountPhones.clear();
             accountUniversityEmails.clear();
+            accountStudentProfiles.clear();
             for (const { scope, id, data } of records) {
                 if (scope === 'pooling_profile')
                     poolingProfiles.set(id, data);
@@ -261,6 +272,9 @@ function refreshPoolingStore() {
                     const ue = String((data === null || data === void 0 ? void 0 : data.universityEmail) || '').trim().toLowerCase();
                     if (ue)
                         accountUniversityEmails.set(id, ue);
+                }
+                if (scope === 'account_student_profile' && data && typeof data === 'object') {
+                    accountStudentProfiles.set(id, data);
                 }
             }
             persisted = new Map(records.map(record => [recordKey(record), { record, json: JSON.stringify(record.data) }]));
@@ -729,9 +743,15 @@ router.get('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __a
         return res.status(401).json({ success: false, message: 'Sign in required.' });
     }
     const profile = findPoolingProfile(userId, userEmail);
+    const studentDetails = resolveUserStudentDetails(userId, userEmail);
     const prefillName = (profile === null || profile === void 0 ? void 0 : profile.name) || ((_a = (0, auth_controller_1.getUserProfileForUser)(userId, userEmail)) === null || _a === void 0 ? void 0 : _a.name) || '';
     const prefillPhone = (profile === null || profile === void 0 ? void 0 : profile.phone) || (yield resolveUserPhone(userId, userEmail, ''));
-    const prefillUniversityEmail = (profile === null || profile === void 0 ? void 0 : profile.universityEmail) || resolveUserUniversityEmail(userId, userEmail);
+    const prefillUniversityEmail = (profile === null || profile === void 0 ? void 0 : profile.universityEmail) ||
+        studentDetails.universityEmail ||
+        resolveUserUniversityEmail(userId, userEmail);
+    const prefillCollegeName = (profile === null || profile === void 0 ? void 0 : profile.collegeName) || studentDetails.collegeName || '';
+    const prefillCollegeIdFrontUrl = (profile === null || profile === void 0 ? void 0 : profile.collegeIdFrontUrl) || studentDetails.collegeIdFrontUrl || '';
+    const prefillCollegeIdBackUrl = (profile === null || profile === void 0 ? void 0 : profile.collegeIdBackUrl) || studentDetails.collegeIdBackUrl || '';
     return res.json({
         success: true,
         hasProfile: Boolean(profile === null || profile === void 0 ? void 0 : profile.verified),
@@ -741,6 +761,9 @@ router.get('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __a
             name: prefillName || '',
             phone: prefillPhone || '',
             universityEmail: prefillUniversityEmail || '',
+            collegeName: prefillCollegeName,
+            collegeIdFrontUrl: prefillCollegeIdFrontUrl,
+            collegeIdBackUrl: prefillCollegeIdBackUrl,
         },
     });
 }));
@@ -762,16 +785,20 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
     }
     const { phone, universityEmail, collegeName, collegeIdFrontUrl, collegeIdBackUrl, dlUrl, dlBackUrl, upiId, name } = req.body || {};
     const existing = findPoolingProfile(userId, userEmail);
-    const resolvedUniEmail = String(universityEmail || (existing === null || existing === void 0 ? void 0 : existing.universityEmail) || resolveUserUniversityEmail(userId, userEmail) || '')
+    const storedStudent = resolveUserStudentDetails(userId, userEmail);
+    const resolvedUniEmail = String(universityEmail || (existing === null || existing === void 0 ? void 0 : existing.universityEmail) || storedStudent.universityEmail || resolveUserUniversityEmail(userId, userEmail) || '')
         .trim()
         .toLowerCase();
+    const resolvedCollegeName = String(collegeName || (existing === null || existing === void 0 ? void 0 : existing.collegeName) || storedStudent.collegeName || '').trim();
+    const resolvedCollegeIdFrontUrl = String(collegeIdFrontUrl || (existing === null || existing === void 0 ? void 0 : existing.collegeIdFrontUrl) || storedStudent.collegeIdFrontUrl || '').trim();
+    const resolvedCollegeIdBackUrl = String(collegeIdBackUrl || (existing === null || existing === void 0 ? void 0 : existing.collegeIdBackUrl) || storedStudent.collegeIdBackUrl || '').trim();
     if (!isValidEmailFormat(resolvedUniEmail)) {
         return res.status(400).json({
             success: false,
             message: 'Enter university mail id.',
         });
     }
-    if (!phone || !String(collegeName || '').trim() || !collegeIdFrontUrl || !collegeIdBackUrl || !dlUrl || !dlBackUrl || !String(upiId || '').trim()) {
+    if (!phone || !resolvedCollegeName || !resolvedCollegeIdFrontUrl || !resolvedCollegeIdBackUrl || !dlUrl || !dlBackUrl || !String(upiId || '').trim()) {
         return res.status(400).json({
             success: false,
             message: 'Phone number, valid University Email, College Name, College ID (front & back), Driving Licence (front & back), and UPI ID are required.',
@@ -786,9 +813,9 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
         name: String(name || (existing === null || existing === void 0 ? void 0 : existing.name) || (userEmail === null || userEmail === void 0 ? void 0 : userEmail.split('@')[0]) || 'Student').trim(),
         phone: String(phone).trim(),
         universityEmail: resolvedUniEmail,
-        collegeName: String(collegeName).trim(),
-        collegeIdFrontUrl: String(collegeIdFrontUrl),
-        collegeIdBackUrl: String(collegeIdBackUrl),
+        collegeName: resolvedCollegeName,
+        collegeIdFrontUrl: resolvedCollegeIdFrontUrl,
+        collegeIdBackUrl: resolvedCollegeIdBackUrl,
         dlUrl: String(dlUrl),
         dlBackUrl: String(dlBackUrl),
         upiId: String(upiId).trim(),
@@ -815,6 +842,12 @@ router.post('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __
     }
     syncUserPhoneAcrossPooling(record.userId, record.email, record.phone);
     syncUserUniversityEmail(record.userId, record.email, record.universityEmail);
+    syncUserStudentDetails(record.userId, record.email, {
+        collegeName: record.collegeName,
+        collegeIdFrontUrl: record.collegeIdFrontUrl,
+        collegeIdBackUrl: record.collegeIdBackUrl,
+        universityEmail: record.universityEmail,
+    });
     if (record.email) {
         (0, auth_controller_1.saveUserToStore)(record.userId, record.email, record.name, record.phone, record.universityEmail);
         if (record.name) {
@@ -1015,6 +1048,93 @@ function syncUserUniversityEmail(userId, email, universityEmail) {
                 changed = true;
             }
         }
+    }
+    if (changed) {
+        lastRefresh = Date.now();
+        void savePoolingStore();
+    }
+}
+function resolveUserStudentDetails(userId, email) {
+    const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const poolingProf = findPoolingProfile(cleanUserId, cleanEmail);
+    const byEmail = cleanEmail ? accountStudentProfiles.get(`email:${cleanEmail}`) : undefined;
+    const byId = cleanUserId ? accountStudentProfiles.get(`id:${cleanUserId}`) : undefined;
+    const collegeName = String((poolingProf === null || poolingProf === void 0 ? void 0 : poolingProf.collegeName) || (byEmail === null || byEmail === void 0 ? void 0 : byEmail.collegeName) || (byId === null || byId === void 0 ? void 0 : byId.collegeName) || '').trim();
+    const collegeIdFrontUrl = String((poolingProf === null || poolingProf === void 0 ? void 0 : poolingProf.collegeIdFrontUrl) || (byEmail === null || byEmail === void 0 ? void 0 : byEmail.collegeIdFrontUrl) || (byId === null || byId === void 0 ? void 0 : byId.collegeIdFrontUrl) || '').trim();
+    const collegeIdBackUrl = String((poolingProf === null || poolingProf === void 0 ? void 0 : poolingProf.collegeIdBackUrl) || (byEmail === null || byEmail === void 0 ? void 0 : byEmail.collegeIdBackUrl) || (byId === null || byId === void 0 ? void 0 : byId.collegeIdBackUrl) || '').trim();
+    const universityEmail = resolveUserUniversityEmail(cleanUserId, cleanEmail, (byEmail === null || byEmail === void 0 ? void 0 : byEmail.universityEmail) || (byId === null || byId === void 0 ? void 0 : byId.universityEmail) || '');
+    return { collegeName, collegeIdFrontUrl, collegeIdBackUrl, universityEmail };
+}
+function syncUserStudentDetails(userId, email, details) {
+    if (!details)
+        return;
+    const cleanUserId = isConcreteUserId(userId) ? (userId || '').trim() : '';
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanUserId && !cleanEmail)
+        return;
+    const existingEmail = cleanEmail ? accountStudentProfiles.get(`email:${cleanEmail}`) : undefined;
+    const existingId = cleanUserId ? accountStudentProfiles.get(`id:${cleanUserId}`) : undefined;
+    const nextCollegeName = String(details.collegeName || (existingEmail === null || existingEmail === void 0 ? void 0 : existingEmail.collegeName) || (existingId === null || existingId === void 0 ? void 0 : existingId.collegeName) || '').trim();
+    const nextFront = String(details.collegeIdFrontUrl || (existingEmail === null || existingEmail === void 0 ? void 0 : existingEmail.collegeIdFrontUrl) || (existingId === null || existingId === void 0 ? void 0 : existingId.collegeIdFrontUrl) || '').trim();
+    const nextBack = String(details.collegeIdBackUrl || (existingEmail === null || existingEmail === void 0 ? void 0 : existingEmail.collegeIdBackUrl) || (existingId === null || existingId === void 0 ? void 0 : existingId.collegeIdBackUrl) || '').trim();
+    const rawUni = String(details.universityEmail || (existingEmail === null || existingEmail === void 0 ? void 0 : existingEmail.universityEmail) || (existingId === null || existingId === void 0 ? void 0 : existingId.universityEmail) || '').trim().toLowerCase();
+    const nextUni = isValidEmailFormat(rawUni) ? rawUni : '';
+    if (!nextCollegeName && !nextFront && !nextBack && !nextUni)
+        return;
+    const nextRecord = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, (nextCollegeName ? { collegeName: nextCollegeName } : {})), (nextFront ? { collegeIdFrontUrl: nextFront } : {})), (nextBack ? { collegeIdBackUrl: nextBack } : {})), (nextUni ? { universityEmail: nextUni } : {})), { updatedAt: new Date().toISOString() });
+    let changed = false;
+    const keysToWrite = [
+        ...(cleanEmail ? [`email:${cleanEmail}`] : []),
+        ...(cleanUserId ? [`id:${cleanUserId}`] : []),
+    ];
+    for (const k of keysToWrite) {
+        const prev = accountStudentProfiles.get(k);
+        if ((prev === null || prev === void 0 ? void 0 : prev.collegeName) !== nextRecord.collegeName ||
+            (prev === null || prev === void 0 ? void 0 : prev.collegeIdFrontUrl) !== nextRecord.collegeIdFrontUrl ||
+            (prev === null || prev === void 0 ? void 0 : prev.collegeIdBackUrl) !== nextRecord.collegeIdBackUrl ||
+            (prev === null || prev === void 0 ? void 0 : prev.universityEmail) !== nextRecord.universityEmail) {
+            accountStudentProfiles.set(k, nextRecord);
+            changed = true;
+        }
+    }
+    const prof = findPoolingProfile(cleanUserId, cleanEmail);
+    if (prof) {
+        if (nextCollegeName && !prof.collegeName) {
+            prof.collegeName = nextCollegeName;
+            changed = true;
+        }
+        if (nextFront && !prof.collegeIdFrontUrl) {
+            prof.collegeIdFrontUrl = nextFront;
+            changed = true;
+        }
+        if (nextBack && !prof.collegeIdBackUrl) {
+            prof.collegeIdBackUrl = nextBack;
+            changed = true;
+        }
+        if (nextUni && !prof.universityEmail) {
+            prof.universityEmail = nextUni;
+            changed = true;
+        }
+    }
+    for (const booking of poolingBookings.values()) {
+        if (ownsUser(booking.passengerUserId, booking.passengerEmail, cleanUserId, cleanEmail)) {
+            if (nextCollegeName && booking.passengerCollegeName !== nextCollegeName) {
+                booking.passengerCollegeName = nextCollegeName;
+                changed = true;
+            }
+            if (nextFront && booking.passengerCollegeIdFrontUrl !== nextFront) {
+                booking.passengerCollegeIdFrontUrl = nextFront;
+                changed = true;
+            }
+            if (nextBack && booking.passengerCollegeIdBackUrl !== nextBack) {
+                booking.passengerCollegeIdBackUrl = nextBack;
+                changed = true;
+            }
+        }
+    }
+    if (nextUni) {
+        syncUserUniversityEmail(cleanUserId, cleanEmail, nextUni);
     }
     if (changed) {
         lastRefresh = Date.now();
@@ -1399,7 +1519,7 @@ router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, functio
 }));
 // POST /api/pooling/rides/:id/book
 router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s;
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in to book a pooling seat.' });
@@ -1417,14 +1537,28 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
     if (bodyUniEmail && !isValidEmailFormat(bodyUniEmail)) {
         return res.status(400).json({ success: false, message: 'Enter university mail id.' });
     }
+    const existingStudent = resolveUserStudentDetails(userId, userEmail);
     const passengerUniversityEmail = (isValidEmailFormat(bodyUniEmail) ? bodyUniEmail : '') ||
+        existingStudent.universityEmail ||
         resolveUserUniversityEmail(userId, userEmail, '');
-    const pickupLocation = String(((_e = req.body) === null || _e === void 0 ? void 0 : _e.pickupLocation) || '').trim();
-    const pickupLat = Number.isFinite(Number((_f = req.body) === null || _f === void 0 ? void 0 : _f.pickupLat)) ? Number((_g = req.body) === null || _g === void 0 ? void 0 : _g.pickupLat) : undefined;
-    const pickupLng = Number.isFinite(Number((_h = req.body) === null || _h === void 0 ? void 0 : _h.pickupLng)) ? Number((_j = req.body) === null || _j === void 0 ? void 0 : _j.pickupLng) : undefined;
-    const dropLocation = String(((_k = req.body) === null || _k === void 0 ? void 0 : _k.dropLocation) || '').trim();
-    const dropLat = Number.isFinite(Number((_l = req.body) === null || _l === void 0 ? void 0 : _l.dropLat)) ? Number((_m = req.body) === null || _m === void 0 ? void 0 : _m.dropLat) : undefined;
-    const dropLng = Number.isFinite(Number((_o = req.body) === null || _o === void 0 ? void 0 : _o.dropLng)) ? Number((_p = req.body) === null || _p === void 0 ? void 0 : _p.dropLng) : undefined;
+    const passengerCollegeName = String(((_e = req.body) === null || _e === void 0 ? void 0 : _e.passengerCollegeName) || '').trim() || existingStudent.collegeName;
+    const passengerCollegeIdFrontUrl = String(((_f = req.body) === null || _f === void 0 ? void 0 : _f.passengerCollegeIdFrontUrl) || '').trim() || existingStudent.collegeIdFrontUrl;
+    const passengerCollegeIdBackUrl = String(((_g = req.body) === null || _g === void 0 ? void 0 : _g.passengerCollegeIdBackUrl) || '').trim() || existingStudent.collegeIdBackUrl;
+    if (!passengerUniversityEmail) {
+        return res.status(400).json({ success: false, message: 'Enter university mail id.' });
+    }
+    if (!passengerCollegeName || !passengerCollegeIdFrontUrl || !passengerCollegeIdBackUrl) {
+        return res.status(400).json({
+            success: false,
+            message: 'College name and College ID card (front & back) are required.',
+        });
+    }
+    const pickupLocation = String(((_h = req.body) === null || _h === void 0 ? void 0 : _h.pickupLocation) || '').trim();
+    const pickupLat = Number.isFinite(Number((_j = req.body) === null || _j === void 0 ? void 0 : _j.pickupLat)) ? Number((_k = req.body) === null || _k === void 0 ? void 0 : _k.pickupLat) : undefined;
+    const pickupLng = Number.isFinite(Number((_l = req.body) === null || _l === void 0 ? void 0 : _l.pickupLng)) ? Number((_m = req.body) === null || _m === void 0 ? void 0 : _m.pickupLng) : undefined;
+    const dropLocation = String(((_o = req.body) === null || _o === void 0 ? void 0 : _o.dropLocation) || '').trim();
+    const dropLat = Number.isFinite(Number((_p = req.body) === null || _p === void 0 ? void 0 : _p.dropLat)) ? Number((_q = req.body) === null || _q === void 0 ? void 0 : _q.dropLat) : undefined;
+    const dropLng = Number.isFinite(Number((_r = req.body) === null || _r === void 0 ? void 0 : _r.dropLng)) ? Number((_s = req.body) === null || _s === void 0 ? void 0 : _s.dropLng) : undefined;
     const bookingId = `pbook-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const bookingReference = `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     const decide = (currentRide) => {
@@ -1449,7 +1583,7 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
             dropLng,
         });
         const hostProfile = findPoolingProfile(currentRide.hostUserId, currentRide.hostEmail || '');
-        const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: (hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.phone) || currentRide.hostPhone }, ((hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.upiId) ? { hostUpiId: hostProfile.upiId } : {})), { passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail }), (passengerUniversityEmail ? { passengerUniversityEmail } : {})), { passengerPhone, seatsBooked: seatsRequested, pricePerSeat: fareCalc.pricePerSeat, totalAmount: seatsRequested * fareCalc.pricePerSeat }), (fareCalc.distanceKm !== undefined ? { distanceKm: fareCalc.distanceKm } : {})), { from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }), (currentRide.vehicleManufacturer ? { vehicleManufacturer: currentRide.vehicleManufacturer } : {})), (currentRide.vehicleModel ? { vehicleModel: currentRide.vehicleModel } : {})), (currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {})), (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
+        const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: (hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.phone) || currentRide.hostPhone }, ((hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.upiId) ? { hostUpiId: hostProfile.upiId } : {})), { passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail }), (passengerUniversityEmail ? { passengerUniversityEmail } : {})), (passengerCollegeName ? { passengerCollegeName } : {})), (passengerCollegeIdFrontUrl ? { passengerCollegeIdFrontUrl } : {})), (passengerCollegeIdBackUrl ? { passengerCollegeIdBackUrl } : {})), { passengerPhone, seatsBooked: seatsRequested, pricePerSeat: fareCalc.pricePerSeat, totalAmount: seatsRequested * fareCalc.pricePerSeat }), (fareCalc.distanceKm !== undefined ? { distanceKm: fareCalc.distanceKm } : {})), { from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }), (currentRide.vehicleManufacturer ? { vehicleManufacturer: currentRide.vehicleManufacturer } : {})), (currentRide.vehicleModel ? { vehicleModel: currentRide.vehicleModel } : {})), (currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {})), (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
         return { ride: updatedRide, booking };
     };
     try {
@@ -1476,6 +1610,14 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
             }
             if (passengerUniversityEmail) {
                 syncUserUniversityEmail(userId, userEmail, passengerUniversityEmail);
+            }
+            if (passengerCollegeName || passengerCollegeIdFrontUrl || passengerCollegeIdBackUrl || passengerUniversityEmail) {
+                syncUserStudentDetails(userId, userEmail, {
+                    collegeName: passengerCollegeName,
+                    collegeIdFrontUrl: passengerCollegeIdFrontUrl,
+                    collegeIdBackUrl: passengerCollegeIdBackUrl,
+                    universityEmail: passengerUniversityEmail,
+                });
             }
             if (userEmail && (bodyPassengerPhone || passengerUniversityEmail)) {
                 (0, auth_controller_1.saveUserToStore)(userId || userEmail, userEmail, passengerName, bodyPassengerPhone || undefined, passengerUniversityEmail || undefined);
@@ -1892,6 +2034,10 @@ function purgePoolingUserInternal(userId_1, email_1, profileId_1) {
                 poolingProfiles.delete(k);
             }
         }
+        if (cleanEmail)
+            accountStudentProfiles.delete(`email:${cleanEmail}`);
+        if (userId)
+            accountStudentProfiles.delete(`id:${userId}`);
         const purgedRideIds = new Set();
         for (const [k, r] of exports.poolingRides.entries()) {
             if ((cleanEmail && ((_b = r.hostEmail) === null || _b === void 0 ? void 0 : _b.trim().toLowerCase()) === cleanEmail) || (userId && r.hostUserId === userId)) {

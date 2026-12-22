@@ -5,7 +5,7 @@ import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
-import { ensureTerminatedEmailsLoaded, hasVerifiedPoolingProfileForUser, isAccountTerminated, purgePoolingUser, refreshPoolingStore, resolveUserPhone, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
+import { ensureTerminatedEmailsLoaded, hasVerifiedPoolingProfileForUser, isAccountTerminated, purgePoolingUser, refreshPoolingStore, resolveUserPhone, resolveUserStudentDetails, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
 
 const router = Router();
 
@@ -199,8 +199,12 @@ router.get('/me', async (req, res) => {
       phone = dealerCheck.dealer.phone;
     }
 
+    const studentDetails = resolveUserStudentDetails(decoded.id, cleanEmail);
     const resolvedUniversityEmail =
-      memUser?.universityEmail || resolveUserUniversityEmail(decoded.id, cleanEmail) || '';
+      studentDetails.universityEmail ||
+      memUser?.universityEmail ||
+      resolveUserUniversityEmail(decoded.id, cleanEmail) ||
+      '';
 
     return res.json({
       id: decoded.id,
@@ -208,6 +212,9 @@ router.get('/me', async (req, res) => {
       name,
       phone: phone || '',
       universityEmail: resolvedUniversityEmail,
+      collegeName: studentDetails.collegeName || '',
+      collegeIdFrontUrl: studentDetails.collegeIdFrontUrl || '',
+      collegeIdBackUrl: studentDetails.collegeIdBackUrl || '',
       role,
       isDealer,
       isPendingReview,

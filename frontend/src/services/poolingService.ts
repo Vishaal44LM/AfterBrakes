@@ -82,6 +82,9 @@ export interface PoolingBooking {
   passengerName: string;
   passengerEmail?: string;
   passengerUniversityEmail?: string;
+  passengerCollegeName?: string;
+  passengerCollegeIdFrontUrl?: string;
+  passengerCollegeIdBackUrl?: string;
   passengerPhone?: string;
   seatsBooked: number;
   pricePerSeat: number;
@@ -258,33 +261,53 @@ export function isPoolingRideExpired(date: string, time: string, nowMs = Date.no
   return Number.isFinite(rideMs) ? nowMs > rideMs : false;
 }
 
+export interface PoolingProfilePrefill {
+  name?: string;
+  phone?: string;
+  universityEmail?: string;
+  collegeName?: string;
+  collegeIdFrontUrl?: string;
+  collegeIdBackUrl?: string;
+}
+
 export const getPoolingProfile = async (): Promise<{
   hasProfile: boolean;
   profile: PoolingProfile | null;
-  prefill?: { name?: string; phone?: string; universityEmail?: string };
+  prefill?: PoolingProfilePrefill;
 }> => {
   try {
     const { data } = await axios.get(`${API_URL}/pooling/profile`, {
       headers: getAuthHeaders(),
       timeout: 10000,
     });
-    const prefill = data?.prefill as { name?: string; phone?: string; universityEmail?: string } | undefined;
-    if (prefill?.phone && !getSavedAccountPhone()) {
-      syncAccountFieldsLocally({ phone: prefill.phone });
-    }
-    if (prefill?.universityEmail && !getSavedUniversityEmail()) {
-      syncAccountFieldsLocally({ universityEmail: prefill.universityEmail });
+    const prefill = data?.prefill as PoolingProfilePrefill | undefined;
+    const savedStudent = getSavedStudentCollegeDetails();
+    if (
+      (prefill?.phone && !getSavedAccountPhone()) ||
+      (prefill?.universityEmail && !getSavedUniversityEmail()) ||
+      (prefill?.collegeName && !savedStudent.collegeName) ||
+      (prefill?.collegeIdFrontUrl && !savedStudent.collegeIdFrontUrl) ||
+      (prefill?.collegeIdBackUrl && !savedStudent.collegeIdBackUrl)
+    ) {
+      syncAccountFieldsLocally({
+        ...(prefill?.phone && !getSavedAccountPhone() ? { phone: prefill.phone } : {}),
+        ...(prefill?.universityEmail && !getSavedUniversityEmail() ? { universityEmail: prefill.universityEmail } : {}),
+        ...(prefill?.collegeName && !savedStudent.collegeName ? { collegeName: prefill.collegeName } : {}),
+        ...(prefill?.collegeIdFrontUrl && !savedStudent.collegeIdFrontUrl ? { collegeIdFrontUrl: prefill.collegeIdFrontUrl } : {}),
+        ...(prefill?.collegeIdBackUrl && !savedStudent.collegeIdBackUrl ? { collegeIdBackUrl: prefill.collegeIdBackUrl } : {}),
+      });
     }
     if (data?.profile) {
       localStorage.setItem('ab_pooling_profile', JSON.stringify(data.profile));
       const p = data.profile as PoolingProfile;
-      if (p.phone || p.universityEmail || p.name) {
-        syncAccountFieldsLocally({
-          ...(p.phone ? { phone: p.phone } : {}),
-          ...(p.universityEmail ? { universityEmail: p.universityEmail } : {}),
-          ...(p.name ? { name: p.name } : {}),
-        });
-      }
+      syncAccountFieldsLocally({
+        ...(p.phone ? { phone: p.phone } : {}),
+        ...(p.universityEmail ? { universityEmail: p.universityEmail } : {}),
+        ...(p.name ? { name: p.name } : {}),
+        ...(p.collegeName ? { collegeName: p.collegeName } : {}),
+        ...(p.collegeIdFrontUrl ? { collegeIdFrontUrl: p.collegeIdFrontUrl } : {}),
+        ...(p.collegeIdBackUrl ? { collegeIdBackUrl: p.collegeIdBackUrl } : {}),
+      });
       return { hasProfile: Boolean(data.hasProfile), profile: p, prefill };
     }
     localStorage.removeItem('ab_pooling_profile');
@@ -627,12 +650,22 @@ export function isValidUniversityEmail(value: string): boolean {
   return true;
 }
 
-function syncAccountFieldsLocally(fields: { phone?: string; universityEmail?: string; name?: string }) {
+function syncAccountFieldsLocally(fields: {
+  phone?: string;
+  universityEmail?: string;
+  name?: string;
+  collegeName?: string;
+  collegeIdFrontUrl?: string;
+  collegeIdBackUrl?: string;
+}) {
   try {
     const patch: Record<string, string> = {};
     if (fields.phone?.trim()) patch.phone = fields.phone.trim();
     if (fields.universityEmail?.trim()) patch.universityEmail = fields.universityEmail.trim().toLowerCase();
     if (fields.name?.trim()) patch.name = fields.name.trim();
+    if (fields.collegeName?.trim()) patch.collegeName = fields.collegeName.trim();
+    if (fields.collegeIdFrontUrl?.trim()) patch.collegeIdFrontUrl = fields.collegeIdFrontUrl.trim();
+    if (fields.collegeIdBackUrl?.trim()) patch.collegeIdBackUrl = fields.collegeIdBackUrl.trim();
     if (Object.keys(patch).length === 0) return;
 
     const rawProfile = localStorage.getItem('ab_user_profile');
@@ -651,6 +684,38 @@ function syncAccountFieldsLocally(fields: { phone?: string; universityEmail?: st
       localStorage.setItem('ab_pooling_profile', JSON.stringify({ ...prevPool, ...patch }));
     }
   } catch { }
+}
+
+export interface StudentCollegeDetails {
+  collegeName: string;
+  collegeIdFrontUrl: string;
+  collegeIdBackUrl: string;
+}
+
+export function getSavedStudentCollegeDetails(): StudentCollegeDetails {
+  try {
+    const poolProf = JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}');
+    const userProf = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const pick = (key: keyof StudentCollegeDetails) => {
+      for (const src of [poolProf, userProf, user]) {
+        const v = String(src?.[key] || '').trim();
+        if (v) return v;
+      }
+      return '';
+    };
+    return {
+      collegeName: pick('collegeName'),
+      collegeIdFrontUrl: pick('collegeIdFrontUrl'),
+      collegeIdBackUrl: pick('collegeIdBackUrl'),
+    };
+  } catch {
+    return { collegeName: '', collegeIdFrontUrl: '', collegeIdBackUrl: '' };
+  }
+}
+
+export function saveStudentCollegeDetailsLocally(details: Partial<StudentCollegeDetails> & { universityEmail?: string }) {
+  syncAccountFieldsLocally(details);
 }
 
 export function getSavedAccountPhone(): string {
@@ -786,11 +851,18 @@ export const bookPoolingRide = async (
     dropLng?: number;
     passengerPhone?: string;
     passengerUniversityEmail?: string;
+    passengerCollegeName?: string;
+    passengerCollegeIdFrontUrl?: string;
+    passengerCollegeIdBackUrl?: string;
   }
 ): Promise<{ booking: PoolingBooking; ride: PoolingRide }> => {
   let passengerName = 'Student';
   let passengerPhone = String(points?.passengerPhone || '').trim();
   let passengerUniversityEmail = String(points?.passengerUniversityEmail || '').trim().toLowerCase();
+  const savedStudent = getSavedStudentCollegeDetails();
+  let passengerCollegeName = String(points?.passengerCollegeName || savedStudent.collegeName || '').trim();
+  let passengerCollegeIdFrontUrl = String(points?.passengerCollegeIdFrontUrl || savedStudent.collegeIdFrontUrl || '').trim();
+  let passengerCollegeIdBackUrl = String(points?.passengerCollegeIdBackUrl || savedStudent.collegeIdBackUrl || '').trim();
   try {
     const profile = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
     const poolingProf = JSON.parse(localStorage.getItem('ab_pooling_profile') || '{}');
@@ -811,6 +883,9 @@ export const bookPoolingRide = async (
       passengerName,
       passengerPhone,
       ...(isValidUniversityEmail(passengerUniversityEmail) ? { passengerUniversityEmail } : {}),
+      ...(passengerCollegeName ? { passengerCollegeName } : {}),
+      ...(passengerCollegeIdFrontUrl ? { passengerCollegeIdFrontUrl } : {}),
+      ...(passengerCollegeIdBackUrl ? { passengerCollegeIdBackUrl } : {}),
       ...(points?.pickupLocation ? { pickupLocation: points.pickupLocation } : {}),
       ...(points?.pickupLat !== undefined ? { pickupLat: points.pickupLat } : {}),
       ...(points?.pickupLng !== undefined ? { pickupLng: points.pickupLng } : {}),
@@ -829,6 +904,13 @@ export const bookPoolingRide = async (
   }
   if (isValidUniversityEmail(passengerUniversityEmail)) {
     void syncSavedUniversityEmail(passengerUniversityEmail);
+  }
+  if (passengerCollegeName || passengerCollegeIdFrontUrl || passengerCollegeIdBackUrl) {
+    syncAccountFieldsLocally({
+      ...(passengerCollegeName ? { collegeName: passengerCollegeName } : {}),
+      ...(passengerCollegeIdFrontUrl ? { collegeIdFrontUrl: passengerCollegeIdFrontUrl } : {}),
+      ...(passengerCollegeIdBackUrl ? { collegeIdBackUrl: passengerCollegeIdBackUrl } : {}),
+    });
   }
   try {
     const existing = readCachedCustomerPoolingBookings().filter(b => b.id !== booking.id);
@@ -878,6 +960,9 @@ export function bookPoolingRideOptimistic(
     dropLng?: number;
     passengerPhone?: string;
     passengerUniversityEmail?: string;
+    passengerCollegeName?: string;
+    passengerCollegeIdFrontUrl?: string;
+    passengerCollegeIdBackUrl?: string;
     pricePerSeatOverride?: number;
   }
 ): { booking: PoolingBooking; updatedRide: PoolingRide; done: Promise<PoolingBooking | null> } {
@@ -894,15 +979,28 @@ export function bookPoolingRideOptimistic(
     passengerName = profile.name || poolingProf.name || user.name || user.email?.split('@')[0] || 'Student';
   } catch { }
 
+  const savedStudent = getSavedStudentCollegeDetails();
   const passengerPhone = String(points?.passengerPhone || getSavedAccountPhone() || '').trim();
   const passengerUniversityEmail = String(
     points?.passengerUniversityEmail || getSavedUniversityEmail() || ''
   ).trim().toLowerCase();
+  const passengerCollegeName = String(points?.passengerCollegeName || savedStudent.collegeName || '').trim();
+  const passengerCollegeIdFrontUrl = String(points?.passengerCollegeIdFrontUrl || savedStudent.collegeIdFrontUrl || '').trim();
+  const passengerCollegeIdBackUrl = String(points?.passengerCollegeIdBackUrl || savedStudent.collegeIdBackUrl || '').trim();
 
-  if (passengerPhone || isValidUniversityEmail(passengerUniversityEmail)) {
+  if (
+    passengerPhone ||
+    isValidUniversityEmail(passengerUniversityEmail) ||
+    passengerCollegeName ||
+    passengerCollegeIdFrontUrl ||
+    passengerCollegeIdBackUrl
+  ) {
     syncAccountFieldsLocally({
       ...(passengerPhone ? { phone: passengerPhone } : {}),
       ...(isValidUniversityEmail(passengerUniversityEmail) ? { universityEmail: passengerUniversityEmail } : {}),
+      ...(passengerCollegeName ? { collegeName: passengerCollegeName } : {}),
+      ...(passengerCollegeIdFrontUrl ? { collegeIdFrontUrl: passengerCollegeIdFrontUrl } : {}),
+      ...(passengerCollegeIdBackUrl ? { collegeIdBackUrl: passengerCollegeIdBackUrl } : {}),
     });
   }
 
@@ -922,6 +1020,9 @@ export function bookPoolingRideOptimistic(
     passengerName,
     passengerEmail,
     ...(isValidUniversityEmail(passengerUniversityEmail) ? { passengerUniversityEmail } : {}),
+    ...(passengerCollegeName ? { passengerCollegeName } : {}),
+    ...(passengerCollegeIdFrontUrl ? { passengerCollegeIdFrontUrl } : {}),
+    ...(passengerCollegeIdBackUrl ? { passengerCollegeIdBackUrl } : {}),
     passengerPhone,
     seatsBooked: seats,
     pricePerSeat: effectivePricePerSeat,

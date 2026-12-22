@@ -25,6 +25,7 @@ import {
   getMyPoolingRides,
   getPoolingProfile,
   getSavedAccountPhone,
+  getSavedStudentCollegeDetails,
   getSavedUniversityEmail,
   isValidUniversityEmail,
   readCachedMyRides,
@@ -91,14 +92,15 @@ export default function PoolingOnboarding() {
       return '';
     }
   });
+  const cachedStudent = getSavedStudentCollegeDetails();
   const [phone, setPhone] = useState(() => cachedProfile?.phone || getSavedAccountPhone());
   const [universityEmail, setUniversityEmail] = useState(() => cachedProfile?.universityEmail || getSavedUniversityEmail());
-  const [collegeName, setCollegeName] = useState(() => cachedProfile?.collegeName || '');
+  const [collegeName, setCollegeName] = useState(() => cachedProfile?.collegeName || cachedStudent.collegeName || '');
   const [collegeSuggestions, setCollegeSuggestions] = useState<string[]>([]);
   const [isSearchingCollege, setIsSearchingCollege] = useState(false);
   const [showCollegeSuggestions, setShowCollegeSuggestions] = useState(false);
-  const [collegeIdFrontUrl, setCollegeIdFrontUrl] = useState(() => cachedProfile?.collegeIdFrontUrl || '');
-  const [collegeIdBackUrl, setCollegeIdBackUrl] = useState(() => cachedProfile?.collegeIdBackUrl || '');
+  const [collegeIdFrontUrl, setCollegeIdFrontUrl] = useState(() => cachedProfile?.collegeIdFrontUrl || cachedStudent.collegeIdFrontUrl || '');
+  const [collegeIdBackUrl, setCollegeIdBackUrl] = useState(() => cachedProfile?.collegeIdBackUrl || cachedStudent.collegeIdBackUrl || '');
   const [dlUrl, setDlUrl] = useState(() => cachedProfile?.dlUrl || '');
   const [dlBackUrl, setDlBackUrl] = useState(() => cachedProfile?.dlBackUrl || '');
   const [upiId, setUpiId] = useState(() => cachedProfile?.upiId || '');
@@ -230,10 +232,16 @@ export default function PoolingOnboarding() {
       if (profile?.universityEmail) setUniversityEmail(profile.universityEmail);
       else if (prefill?.universityEmail) setUniversityEmail(prev => prev.trim() || prefill.universityEmail!);
 
+      if (profile?.collegeName) setCollegeName(profile.collegeName);
+      else if (prefill?.collegeName) setCollegeName(prev => prev.trim() || prefill.collegeName!);
+
+      if (profile?.collegeIdFrontUrl) setCollegeIdFrontUrl(profile.collegeIdFrontUrl);
+      else if (prefill?.collegeIdFrontUrl) setCollegeIdFrontUrl(prev => prev.trim() || prefill.collegeIdFrontUrl!);
+
+      if (profile?.collegeIdBackUrl) setCollegeIdBackUrl(profile.collegeIdBackUrl);
+      else if (prefill?.collegeIdBackUrl) setCollegeIdBackUrl(prev => prev.trim() || prefill.collegeIdBackUrl!);
+
       if (profile) {
-        if (profile.collegeName) setCollegeName(profile.collegeName);
-        if (profile.collegeIdFrontUrl) setCollegeIdFrontUrl(profile.collegeIdFrontUrl);
-        if (profile.collegeIdBackUrl) setCollegeIdBackUrl(profile.collegeIdBackUrl);
         if (profile.dlUrl) setDlUrl(profile.dlUrl);
         if (profile.dlBackUrl) setDlBackUrl(profile.dlBackUrl);
         if (profile.upiId) setUpiId(profile.upiId);

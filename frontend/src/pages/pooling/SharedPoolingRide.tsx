@@ -5,14 +5,17 @@ import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PhoneInput from '../../components/common/PhoneInput';
 import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
+import PassengerCollegeFields from '../../components/pooling/PassengerCollegeFields';
 import { findAreas } from '../../services/areaSearch';
 import {
   bookPoolingRideOptimistic,
   getPoolingRideById,
   getSavedAccountPhone,
+  getSavedStudentCollegeDetails,
   getSavedUniversityEmail,
   isValidUniversityEmail,
   readCachedCustomerPoolingBookings,
+  saveStudentCollegeDetailsLocally,
   setExploreMode,
   syncSavedAccountPhone,
   syncSavedUniversityEmail,
@@ -53,6 +56,13 @@ export default function SharedPoolingRide() {
   const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
   const [bookingSeatUniversityEmail, setBookingSeatUniversityEmail] = useState(() => getSavedUniversityEmail());
   const [needsBookingUniversityEmail, setNeedsBookingUniversityEmail] = useState(() => !getSavedUniversityEmail());
+  const [bookingSeatCollegeName, setBookingSeatCollegeName] = useState(() => getSavedStudentCollegeDetails().collegeName);
+  const [needsBookingCollegeName, setNeedsBookingCollegeName] = useState(() => !getSavedStudentCollegeDetails().collegeName);
+  const [bookingSeatCollegeIdFront, setBookingSeatCollegeIdFront] = useState(() => getSavedStudentCollegeDetails().collegeIdFrontUrl);
+  const [needsBookingCollegeIdFront, setNeedsBookingCollegeIdFront] = useState(() => !getSavedStudentCollegeDetails().collegeIdFrontUrl);
+  const [bookingSeatCollegeIdBack, setBookingSeatCollegeIdBack] = useState(() => getSavedStudentCollegeDetails().collegeIdBackUrl);
+  const [needsBookingCollegeIdBack, setNeedsBookingCollegeIdBack] = useState(() => !getSavedStudentCollegeDetails().collegeIdBackUrl);
+  const [isUploadingPassengerId, setIsUploadingPassengerId] = useState(false);
 
   const openBookModal = () => {
     const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
@@ -60,11 +70,25 @@ export default function SharedPoolingRide() {
     void import('../main/Bookings').catch(() => {});
     const savedPhone = getSavedAccountPhone();
     const savedUniEmail = getSavedUniversityEmail();
+    const savedStudent = getSavedStudentCollegeDetails();
     setBookingSeatPhone(savedPhone);
     setNeedsBookingPhone(!savedPhone);
     setBookingSeatUniversityEmail(savedUniEmail);
     setNeedsBookingUniversityEmail(!savedUniEmail);
-    if ((!savedPhone || !savedUniEmail) && localStorage.getItem('token')) {
+    setBookingSeatCollegeName(savedStudent.collegeName);
+    setNeedsBookingCollegeName(!savedStudent.collegeName);
+    setBookingSeatCollegeIdFront(savedStudent.collegeIdFrontUrl);
+    setNeedsBookingCollegeIdFront(!savedStudent.collegeIdFrontUrl);
+    setBookingSeatCollegeIdBack(savedStudent.collegeIdBackUrl);
+    setNeedsBookingCollegeIdBack(!savedStudent.collegeIdBackUrl);
+    setIsUploadingPassengerId(false);
+    const missingAny =
+      !savedPhone ||
+      !savedUniEmail ||
+      !savedStudent.collegeName ||
+      !savedStudent.collegeIdFrontUrl ||
+      !savedStudent.collegeIdBackUrl;
+    if (missingAny && localStorage.getItem('token')) {
       const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
       fetch(`${apiBase}/auth/me`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
@@ -82,6 +106,28 @@ export default function SharedPoolingRide() {
             setBookingSeatUniversityEmail(remoteUniEmail);
             setNeedsBookingUniversityEmail(false);
             void syncSavedUniversityEmail(remoteUniEmail, d?.name);
+          }
+          const remoteCollege = String(d?.collegeName || '').trim();
+          const remoteFront = String(d?.collegeIdFrontUrl || '').trim();
+          const remoteBack = String(d?.collegeIdBackUrl || '').trim();
+          if (remoteCollege) {
+            setBookingSeatCollegeName(remoteCollege);
+            setNeedsBookingCollegeName(false);
+          }
+          if (remoteFront) {
+            setBookingSeatCollegeIdFront(remoteFront);
+            setNeedsBookingCollegeIdFront(false);
+          }
+          if (remoteBack) {
+            setBookingSeatCollegeIdBack(remoteBack);
+            setNeedsBookingCollegeIdBack(false);
+          }
+          if (remoteCollege || remoteFront || remoteBack) {
+            saveStudentCollegeDetailsLocally({
+              ...(remoteCollege ? { collegeName: remoteCollege } : {}),
+              ...(remoteFront ? { collegeIdFrontUrl: remoteFront } : {}),
+              ...(remoteBack ? { collegeIdBackUrl: remoteBack } : {}),
+            });
           }
         })
         .catch(() => {});
@@ -203,6 +249,22 @@ export default function SharedPoolingRide() {
       }
       resolvedUniEmail = candidateUniEmail;
     }
+    const savedStudent = getSavedStudentCollegeDetails();
+    const resolvedCollegeName = (savedStudent.collegeName || bookingSeatCollegeName).trim();
+    const resolvedCollegeIdFront = (savedStudent.collegeIdFrontUrl || bookingSeatCollegeIdFront).trim();
+    const resolvedCollegeIdBack = (savedStudent.collegeIdBackUrl || bookingSeatCollegeIdBack).trim();
+    if (isUploadingPassengerId) {
+      setBookingError('Please wait for College ID verification to finish.');
+      return;
+    }
+    if (!resolvedCollegeName) {
+      setBookingError('Enter your college or university name.');
+      return;
+    }
+    if (!resolvedCollegeIdFront || !resolvedCollegeIdBack) {
+      setBookingError('Upload original front & back photos of your College ID card.');
+      return;
+    }
     setBookingError('');
     const resolvedPickup = passengerPickup || routeFromPin;
     const resolvedDrop = passengerDrop || routeToPin;
@@ -225,6 +287,9 @@ export default function SharedPoolingRide() {
     const { updatedRide } = bookPoolingRideOptimistic(ride, seatCount, {
       passengerPhone: resolvedPhone,
       passengerUniversityEmail: resolvedUniEmail,
+      passengerCollegeName: resolvedCollegeName,
+      passengerCollegeIdFrontUrl: resolvedCollegeIdFront,
+      passengerCollegeIdBackUrl: resolvedCollegeIdBack,
       pricePerSeatOverride: liveFarePerSeat,
       ...(resolvedPickup
         ? {
@@ -243,6 +308,9 @@ export default function SharedPoolingRide() {
     });
     setNeedsBookingPhone(false);
     setNeedsBookingUniversityEmail(false);
+    setNeedsBookingCollegeName(false);
+    setNeedsBookingCollegeIdFront(false);
+    setNeedsBookingCollegeIdBack(false);
     setRide(updatedRide);
     setShowBookModal(false);
     navigate('/bookings');
@@ -516,7 +584,7 @@ export default function SharedPoolingRide() {
               </div>
             </div>
 
-            {(needsBookingPhone || needsBookingUniversityEmail) && (
+            {(needsBookingPhone || needsBookingUniversityEmail || needsBookingCollegeName || needsBookingCollegeIdFront || needsBookingCollegeIdBack) && (
               <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
                 {needsBookingPhone && (
                   <div className="space-y-1.5">
@@ -532,35 +600,25 @@ export default function SharedPoolingRide() {
                     />
                   </div>
                 )}
-                {needsBookingUniversityEmail && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="shared-booking-uni-email" className="text-xs font-bold text-white block">
-                        University Email <span className="text-red-400">*</span>
-                      </label>
-                      <span className="text-[10px] text-gray-400">One-time student verification</span>
-                    </div>
-                    <input
-                      id="shared-booking-uni-email"
-                      type="email"
-                      inputMode="email"
-                      autoComplete="email"
-                      value={bookingSeatUniversityEmail}
-                      onChange={(e) => {
-                        setBookingSeatUniversityEmail(e.target.value);
-                        if (bookingError) setBookingError('');
-                      }}
-                      className={`w-full bg-[#1A1A1A] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none ${
-                        bookingSeatUniversityEmail.includes('@') && /\.[a-z]{2,}$/i.test(bookingSeatUniversityEmail.trim()) && !isValidUniversityEmail(bookingSeatUniversityEmail)
-                          ? 'border border-red-500/80'
-                          : 'border border-gray-700/80 focus:border-[#2B5CE0]'
-                      }`}
-                    />
-                    {bookingSeatUniversityEmail.includes('@') && /\.[a-z]{2,}$/i.test(bookingSeatUniversityEmail.trim()) && !isValidUniversityEmail(bookingSeatUniversityEmail) && (
-                      <p className="text-[11px] text-red-400">Enter university mail id.</p>
-                    )}
-                  </div>
-                )}
+                <PassengerCollegeFields
+                  idPrefix="shared-booking"
+                  showUniversityEmail={needsBookingUniversityEmail}
+                  showCollegeName={needsBookingCollegeName}
+                  showCollegeIdFront={needsBookingCollegeIdFront}
+                  showCollegeIdBack={needsBookingCollegeIdBack}
+                  universityEmail={bookingSeatUniversityEmail}
+                  onChangeUniversityEmail={setBookingSeatUniversityEmail}
+                  collegeName={bookingSeatCollegeName}
+                  onChangeCollegeName={setBookingSeatCollegeName}
+                  collegeIdFrontUrl={bookingSeatCollegeIdFront}
+                  onChangeCollegeIdFrontUrl={setBookingSeatCollegeIdFront}
+                  collegeIdBackUrl={bookingSeatCollegeIdBack}
+                  onChangeCollegeIdBackUrl={setBookingSeatCollegeIdBack}
+                  onUploadingChange={setIsUploadingPassengerId}
+                  onClearError={() => {
+                    if (bookingError) setBookingError('');
+                  }}
+                />
               </div>
             )}
 
@@ -594,10 +652,11 @@ export default function SharedPoolingRide() {
 
             <button
               type="button"
+              disabled={isUploadingPassengerId}
               onClick={handleConfirmBook}
-              className="w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors"
+              className="w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-50"
             >
-              {`Confirm ${seatCount} ${seatCount === 1 ? 'Seat' : 'Seats'}`}
+              {isUploadingPassengerId ? 'Verifying ID…' : `Confirm ${seatCount} ${seatCount === 1 ? 'Seat' : 'Seats'}`}
             </button>
           </div>
         </div>

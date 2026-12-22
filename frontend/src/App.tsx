@@ -190,6 +190,9 @@ function SessionSync() {
       const isPending = Boolean(authData.isPendingReview || authData.applicationStatus === 'PENDING_REVIEW');
       const serverPhone = typeof authData.phone === 'string' ? authData.phone.trim() : '';
       const serverUniEmail = typeof authData.universityEmail === 'string' ? authData.universityEmail.trim().toLowerCase() : '';
+      const serverCollegeName = typeof authData.collegeName === 'string' ? authData.collegeName.trim() : '';
+      const serverCollegeIdFrontUrl = typeof authData.collegeIdFrontUrl === 'string' ? authData.collegeIdFrontUrl.trim() : '';
+      const serverCollegeIdBackUrl = typeof authData.collegeIdBackUrl === 'string' ? authData.collegeIdBackUrl.trim() : '';
       const prevUser = JSON.parse(localStorage.getItem('user') || '{}');
       const updatedUser = {
         ...prevUser,
@@ -198,6 +201,9 @@ function SessionSync() {
         name: authData.name || prevUser.name,
         ...(serverPhone ? { phone: serverPhone } : {}),
         ...(serverUniEmail ? { universityEmail: serverUniEmail } : {}),
+        ...(serverCollegeName ? { collegeName: serverCollegeName } : {}),
+        ...(serverCollegeIdFrontUrl ? { collegeIdFrontUrl: serverCollegeIdFrontUrl } : {}),
+        ...(serverCollegeIdBackUrl ? { collegeIdBackUrl: serverCollegeIdBackUrl } : {}),
         role: isApproved ? 'DEALER' : 'CUSTOMER',
         isDealer: isApproved,
         isPendingReview: isPending,
@@ -205,7 +211,7 @@ function SessionSync() {
       };
       localStorage.setItem('user', JSON.stringify(updatedUser));
 
-      if (authData.name || serverPhone || serverUniEmail) {
+      if (authData.name || serverPhone || serverUniEmail || serverCollegeName || serverCollegeIdFrontUrl || serverCollegeIdBackUrl) {
         try {
           const previous = JSON.parse(localStorage.getItem('ab_user_profile') || '{}');
           localStorage.setItem(
@@ -216,6 +222,9 @@ function SessionSync() {
               ...(authData.email ? { email: authData.email } : {}),
               ...(serverPhone ? { phone: serverPhone } : {}),
               ...(serverUniEmail ? { universityEmail: serverUniEmail } : {}),
+              ...(serverCollegeName ? { collegeName: serverCollegeName } : {}),
+              ...(serverCollegeIdFrontUrl ? { collegeIdFrontUrl: serverCollegeIdFrontUrl } : {}),
+              ...(serverCollegeIdBackUrl ? { collegeIdBackUrl: serverCollegeIdBackUrl } : {}),
             })
           );
         } catch {}

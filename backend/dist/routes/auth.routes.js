@@ -225,13 +225,20 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         if (!phone && ((_a = dealerCheck.dealer) === null || _a === void 0 ? void 0 : _a.phone)) {
             phone = dealerCheck.dealer.phone;
         }
-        const resolvedUniversityEmail = (memUser === null || memUser === void 0 ? void 0 : memUser.universityEmail) || (0, pooling_routes_1.resolveUserUniversityEmail)(decoded.id, cleanEmail) || '';
+        const studentDetails = (0, pooling_routes_1.resolveUserStudentDetails)(decoded.id, cleanEmail);
+        const resolvedUniversityEmail = studentDetails.universityEmail ||
+            (memUser === null || memUser === void 0 ? void 0 : memUser.universityEmail) ||
+            (0, pooling_routes_1.resolveUserUniversityEmail)(decoded.id, cleanEmail) ||
+            '';
         return res.json({
             id: decoded.id,
             email,
             name,
             phone: phone || '',
             universityEmail: resolvedUniversityEmail,
+            collegeName: studentDetails.collegeName || '',
+            collegeIdFrontUrl: studentDetails.collegeIdFrontUrl || '',
+            collegeIdBackUrl: studentDetails.collegeIdBackUrl || '',
             role,
             isDealer,
             isPendingReview,
