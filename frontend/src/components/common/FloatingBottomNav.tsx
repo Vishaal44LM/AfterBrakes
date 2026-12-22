@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface FloatingNavItem<T extends string = string> {
   key: T;
@@ -94,12 +95,17 @@ export default function FloatingBottomNav<T extends string = string>({
     };
   });
 
-  return (
+  const navEl = (
     <nav
       hidden={hidden}
       aria-label="Primary navigation"
       className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
-      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
+      style={{
+        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)',
+        transform: 'translate3d(0, 0, 0)',
+        WebkitTransform: 'translate3d(0, 0, 0)',
+        willChange: 'transform',
+      }}
     >
       <div
         ref={trackRef}
@@ -114,11 +120,12 @@ export default function FloatingBottomNav<T extends string = string>({
           };
         }}
         className="max-w-[340px] mx-auto bg-[#1C1C1C] rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto relative touch-none select-none overflow-hidden"
+        style={{ isolation: 'isolate' }}
       >
         {/* Smooth sliding active indicator pill */}
         <div
           aria-hidden="true"
-          className={`absolute top-1.5 bottom-1.5 left-1.5 rounded-[1.5rem] bg-[#2A2A2A] pointer-events-none ${
+          className={`absolute top-1.5 bottom-1.5 left-1.5 rounded-[1.5rem] bg-[#2A2A2A] pointer-events-none z-0 ${
             dragIndex !== null ? 'transition-none' : 'transition-transform duration-200 ease-out'
           }`}
           style={{
@@ -127,7 +134,10 @@ export default function FloatingBottomNav<T extends string = string>({
           }}
         />
 
-        <ul className="relative z-10 flex justify-between items-center">
+        <ul
+          className="relative z-10 flex justify-between items-center"
+          style={{ transform: 'translateZ(0)', WebkitTransform: 'translateZ(0)' }}
+        >
           {items.map((item, idx) => {
             const isActive = idx === highlightedIdx;
             return (
@@ -165,4 +175,6 @@ export default function FloatingBottomNav<T extends string = string>({
       </div>
     </nav>
   );
+
+  return typeof document !== 'undefined' ? createPortal(navEl, document.body) : navEl;
 }

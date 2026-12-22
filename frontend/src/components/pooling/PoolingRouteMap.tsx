@@ -451,7 +451,7 @@ export default function PoolingRouteMap({
 
     // Passenger On-The-Way Pickup Marker
     if (mode === 'passenger' && validPassengerPickup) {
-      const icon = makePinIcon(L, 'Your Pickup', '#FFFFFF', '#111827', '#2B5CE0');
+      const icon = makePinIcon(L, 'Pickup', '#FFFFFF', '#111827', '#2B5CE0');
       if (!passengerMarkerRef.current) {
         const marker = L.marker([validPassengerPickup.lat, validPassengerPickup.lng], {
           icon,
@@ -483,7 +483,7 @@ export default function PoolingRouteMap({
 
     // Passenger On-The-Way Drop Marker
     if (mode === 'passenger' && validPassengerDrop) {
-      const icon = makePinIcon(L, 'Your Drop', '#111827', '#FFFFFF', '#2B5CE0');
+      const icon = makePinIcon(L, 'Drop', '#111827', '#FFFFFF', '#2B5CE0');
       if (!passengerDropMarkerRef.current) {
         const marker = L.marker([validPassengerDrop.lat, validPassengerDrop.lng], {
           icon,
@@ -576,7 +576,7 @@ export default function PoolingRouteMap({
                 activePassengerTarget === 'pickup' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
               }`}
             >
-              Pin Pickup
+              From
             </button>
             <button
               type="button"
@@ -585,7 +585,7 @@ export default function PoolingRouteMap({
                 activePassengerTarget === 'drop' ? 'bg-[#2B5CE0] text-white' : 'text-gray-400 hover:text-white'
               }`}
             >
-              Pin Drop
+              To
             </button>
           </div>
           <span className="text-[11px] text-[#60A5FA] font-semibold">

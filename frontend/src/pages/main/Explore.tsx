@@ -7,7 +7,7 @@ import DealerCard from '../../components/explore/DealerCard';
 import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
-import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
+import PoolingRouteMap, { clampPointOnWay, resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import PassengerCollegeFields from '../../components/pooling/PassengerCollegeFields';
 import { findAreas, findInstantCuratedArea } from '../../services/areaSearch';
 import type { Car } from '../../components/explore/CarCard';
@@ -354,6 +354,7 @@ export default function Explore() {
   const [passengerPickup, setPassengerPickup] = useState<MapPinPoint | null>(null);
   const hasTouchedPickupRef = useRef(false);
   const [passengerDrop, setPassengerDrop] = useState<MapPinPoint | null>(null);
+  const hasTouchedDropRef = useRef(false);
   const [passengerPinTarget, setPassengerPinTarget] = useState<'pickup' | 'drop'>('pickup');
   const [seatCount, setSeatCount] = useState(1);
   const [bookingSeatPhone, setBookingSeatPhone] = useState(() => getSavedAccountPhone());
@@ -371,6 +372,7 @@ export default function Explore() {
 
   const openRideModal = (ride: PoolingRide) => {
     hasTouchedPickupRef.current = false;
+    hasTouchedDropRef.current = false;
     setBookingRide(ride);
     setSeatCount(1);
     setBookingSeatError('');
@@ -474,18 +476,100 @@ export default function Explore() {
   };
 
   useEffect(() => {
-    if (!bookingRide || !routeFromPin || !routeToPin || hasTouchedPickupRef.current) return;
+    if (!bookingRide || !routeFromPin || !routeToPin) return;
     let cancelled = false;
-    void resolveDefaultLivePickup(
-      routeFromPin,
-      routeToPin,
-      (pin) => setPassengerPickup(pin),
-      () => cancelled || hasTouchedPickupRef.current,
-    );
+
+    const cleanSearchFrom = poolFrom.trim();
+    const cleanSearchTo = poolTo.trim();
+
+    const pinFromCoords = (coords: { lat: number; lng: number }, label: string) => {
+      const checked = clampPointOnWay(coords.lat, coords.lng, routeFromPin, routeToPin);
+      return {
+        lat: checked.lat,
+        lng: checked.lng,
+        address: compactPlaceLabel(label) || label,
+      };
+    };
+
+    // Auto-pin Pickup from the pool hailer's searched "From" (Where field), clamped onto the ride route
+    if (!hasTouchedPickupRef.current) {
+      if (poolFromCoords && Number.isFinite(poolFromCoords.lat) && Number.isFinite(poolFromCoords.lng)) {
+        setPassengerPickup(pinFromCoords(poolFromCoords, cleanSearchFrom || bookingRide.from));
+      } else if (cleanSearchFrom) {
+        const instantFrom = findInstantCuratedArea(cleanSearchFrom);
+        if (instantFrom) {
+          setPassengerPickup(pinFromCoords(instantFrom, cleanSearchFrom));
+        } else {
+          void findAreas(cleanSearchFrom)
+            .then((res) => {
+              if (!cancelled && !hasTouchedPickupRef.current && res[0]) {
+                setPassengerPickup(pinFromCoords(res[0], cleanSearchFrom));
+              } else if (!cancelled && !hasTouchedPickupRef.current) {
+                void resolveDefaultLivePickup(
+                  routeFromPin,
+                  routeToPin,
+                  (pin) => setPassengerPickup(pin),
+                  () => cancelled || hasTouchedPickupRef.current,
+                );
+              }
+            })
+            .catch(() => {
+              if (!cancelled && !hasTouchedPickupRef.current) {
+                void resolveDefaultLivePickup(
+                  routeFromPin,
+                  routeToPin,
+                  (pin) => setPassengerPickup(pin),
+                  () => cancelled || hasTouchedPickupRef.current,
+                );
+              }
+            });
+        }
+      } else {
+        void resolveDefaultLivePickup(
+          routeFromPin,
+          routeToPin,
+          (pin) => setPassengerPickup(pin),
+          () => cancelled || hasTouchedPickupRef.current,
+        );
+      }
+    }
+
+    // Auto-pin Drop from the pool hailer's searched "To" (Where field), clamped onto the ride route
+    if (!hasTouchedDropRef.current) {
+      if (poolToCoords && Number.isFinite(poolToCoords.lat) && Number.isFinite(poolToCoords.lng)) {
+        setPassengerDrop(pinFromCoords(poolToCoords, cleanSearchTo || bookingRide.to));
+      } else if (cleanSearchTo) {
+        const instantTo = findInstantCuratedArea(cleanSearchTo);
+        if (instantTo) {
+          setPassengerDrop(pinFromCoords(instantTo, cleanSearchTo));
+        } else {
+          void findAreas(cleanSearchTo)
+            .then((res) => {
+              if (!cancelled && !hasTouchedDropRef.current && res[0]) {
+                setPassengerDrop(pinFromCoords(res[0], cleanSearchTo));
+              }
+            })
+            .catch(() => {});
+        }
+      }
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [bookingRide?.id, routeFromPin?.lat, routeFromPin?.lng, routeToPin?.lat, routeToPin?.lng]);
+  }, [
+    bookingRide?.id,
+    routeFromPin?.lat,
+    routeFromPin?.lng,
+    routeToPin?.lat,
+    routeToPin?.lng,
+    poolFrom,
+    poolTo,
+    poolFromCoords?.lat,
+    poolFromCoords?.lng,
+    poolToCoords?.lat,
+    poolToCoords?.lng,
+  ]);
 
   // Synchronize vehicleType from sessionStorage/localStorage when modals change
   useEffect(() => {
@@ -1399,7 +1483,10 @@ export default function Explore() {
                     setPassengerPickup(pt);
                   }}
                   passengerDropPoint={passengerDrop}
-                  onChangePassengerDropPoint={(pt) => setPassengerDrop(pt)}
+                  onChangePassengerDropPoint={(pt) => {
+                    hasTouchedDropRef.current = true;
+                    setPassengerDrop(pt);
+                  }}
                   fromLabel={compactPlaceLabel(bookingRide.from)}
                   toLabel={compactPlaceLabel(bookingRide.to)}
                   heightClass="h-48"
@@ -1430,7 +1517,10 @@ export default function Explore() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => setPassengerDrop(null)}
+                          onClick={() => {
+                            hasTouchedDropRef.current = true;
+                            setPassengerDrop(null);
+                          }}
                           className="text-[11px] font-semibold text-gray-400 hover:text-white shrink-0"
                         >
                           Clear

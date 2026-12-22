@@ -655,7 +655,15 @@ export default function PoolingOnboarding() {
       rcNumber: cleanedRc,
       totalSeats: isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats)),
     });
-    navigate('/pooling/dashboard?tab=listings', { replace: true });
+    // Blur any focused input (e.g. RC plate/mileage) and let pointer-capture release complete
+    // before unmounting so iOS Safari resets visualViewport & renders the dashboard bottom nav cleanly.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    requestAnimationFrame(() => {
+      navigate('/pooling/dashboard?tab=listings', { replace: true });
+    });
   };
 
   const updateSlideFromClientX = (clientX: number) => {
