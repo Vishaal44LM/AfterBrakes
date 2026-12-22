@@ -232,11 +232,7 @@ function resolveClientIdentity(req) {
         if (parts.length === 2 && /^Bearer$/i.test(parts[0])) {
             try {
                 const jwt = require('jsonwebtoken');
-                const secret = (process.env.JWT_SECRET || '').trim();
-                if (!secret && process.env.NODE_ENV === 'production') {
-                    return { id: null, role: 'guest', tier: 'guest', isAuth: false };
-                }
-                const decoded = jwt.verify(parts[1], secret || 'afterbrakes-local-dev-secret-do-not-use-in-prod');
+                const decoded = jwt.verify(parts[1], process.env.JWT_SECRET || 'fallback_secret');
                 if (decoded && (decoded.id || decoded.userId)) {
                     const rawRole = (decoded.role || (decoded.isDealer ? 'dealer' : 'customer')).toLowerCase();
                     const role = rawRole === 'dealer' ? 'dealer' : 'customer';

@@ -15,7 +15,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.authenticateAdmin = void 0;
 const express_1 = require("express");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
-const jwt_1 = require("../utils/jwt");
 const prisma_1 = require("../utils/prisma");
 const email_1 = require("../utils/email");
 const dealer_routes_1 = require("./dealer.routes");
@@ -38,7 +37,7 @@ const authenticateAdmin = (req, res, next) => {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, (0, jwt_1.getJwtSecret)());
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         const email = (decoded.email || '').trim().toLowerCase();
         if (email !== ADMIN_EMAIL) {
             return res.status(403).json({ success: false, message: 'Access denied: Admin credentials required.' });

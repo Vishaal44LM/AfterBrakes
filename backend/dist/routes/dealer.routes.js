@@ -39,7 +39,6 @@ const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const handover_1 = require("../utils/handover");
 const rentalDates_1 = require("../utils/rentalDates");
 const hostRoleGuard_1 = require("../utils/hostRoleGuard");
-const jwt_1 = require("../utils/jwt");
 const router = (0, express_1.Router)();
 exports.memoryDealers = new Map();
 exports.memoryVehicles = new Map();
@@ -290,7 +289,7 @@ const authenticateDealerUser = (req, res, next) => {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, (0, jwt_1.getJwtSecret)());
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         req.userId = decoded.id;
         req.userEmail = decoded.email;
         next();

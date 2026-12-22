@@ -12,7 +12,6 @@ import { calculateDistanceKm, deliveryTerms, fullDayBikeRental } from '../utils/
 import { rentalBoundary, rentalDatesOverlap } from '../utils/rentalDates';
 import type { RentalDates } from '../utils/rentalDates';
 import { hasVerifiedPoolingProfile } from '../utils/hostRoleGuard';
-import { getJwtSecret } from '../utils/jwt';
 
 const router = Router();
 
@@ -407,7 +406,7 @@ export const authenticateDealerUser = (req: Request, res: Response, next: Functi
 
   const token = authHeader.split(' ')[1];
   try {
-    const decoded: any = jwt.verify(token, getJwtSecret());
+    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
     (req as any).userId = decoded.id;
     (req as any).userEmail = decoded.email;
     next();

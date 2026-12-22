@@ -49,7 +49,6 @@ const express_1 = require("express");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importStar(require("../utils/passport"));
-const jwt_1 = require("../utils/jwt");
 const prisma_1 = require("../utils/prisma");
 const dealer_routes_1 = require("./dealer.routes");
 const pooling_routes_1 = require("./pooling.routes");
@@ -190,7 +189,7 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, (0, jwt_1.getJwtSecret)());
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
         const cleanEmail = (email || '').trim().toLowerCase();
         yield (0, pooling_routes_1.ensureTerminatedEmailsLoaded)().catch(() => { });
@@ -261,7 +260,7 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, (0, jwt_1.getJwtSecret)());
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         const { name, phone, universityEmail } = req.body || {};
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
         const cleanEmail = String(email || '').trim().toLowerCase();
@@ -332,7 +331,7 @@ router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* (
     const token = authHeader.split(' ')[1];
     let decoded;
     try {
-        decoded = jsonwebtoken_1.default.verify(token, (0, jwt_1.getJwtSecret)());
+        decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
     }
     catch (_b) {
         return res.status(401).json({ message: 'Invalid token' });
