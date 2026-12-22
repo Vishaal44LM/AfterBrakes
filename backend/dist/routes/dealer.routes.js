@@ -39,6 +39,7 @@ const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const handover_1 = require("../utils/handover");
 const rentalDates_1 = require("../utils/rentalDates");
 const hostRoleGuard_1 = require("../utils/hostRoleGuard");
+const jwt_1 = require("../utils/jwt");
 const router = (0, express_1.Router)();
 exports.memoryDealers = new Map();
 exports.memoryVehicles = new Map();
@@ -289,7 +290,7 @@ const authenticateDealerUser = (req, res, next) => {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+        const decoded = jsonwebtoken_1.default.verify(token, (0, jwt_1.getJwtSecret)());
         req.userId = decoded.id;
         req.userEmail = decoded.email;
         next();
@@ -1476,22 +1477,10 @@ router.post('/onboarding/payout', exports.authenticateDealerUser, (req, res) => 
     }
     let dealer = exports.memoryDealers.get(targetId) || exports.memoryDealers.get(dealerId);
     if (!dealer) {
-        dealer = {
-            id: targetId,
-            userId: req.userId || 'current-user',
-            businessName: 'After Brakes Partner',
-            country: 'India',
-            city: 'Chennai',
-            state: 'Tamil Nadu',
-            fullAddress: 'Grand Southern Trunk Road, Nandhivaram, Chennai',
-            latitude: 12.834,
-            longitude: 80.065,
-            applicationStatus: 'DRAFT',
-            identityStatus: 'NOT_SUBMITTED',
-            locationStatus: 'NOT_SUBMITTED',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-        };
+        return res.status(400).json({
+            success: false,
+            message: 'Please complete your business address before saving payout details.'
+        });
     }
     dealer.bankAccountHolder = String(accountHolderName).trim();
     dealer.bankAccountNumber = String(accountNumber).trim();
@@ -1639,23 +1628,10 @@ router.post('/onboarding/submit', exports.authenticateDealerUser, (req, res) => 
     const isAlreadyApproved = (dealer === null || dealer === void 0 ? void 0 : dealer.applicationStatus) === 'APPROVED';
     const resolvedStatus = isAlreadyApproved ? 'APPROVED' : 'PENDING_REVIEW';
     if (!dealer) {
-        dealer = {
-            id: dealerId,
-            userId: userId || 'current-user',
-            email: cleanEmail || undefined,
-            businessName: 'After Brakes Partner',
-            country: 'India',
-            city: 'Chennai',
-            state: 'Tamil Nadu',
-            fullAddress: 'Grand Southern Trunk Road, Nandhivaram, Chennai',
-            latitude: 12.834,
-            longitude: 80.065,
-            applicationStatus: resolvedStatus,
-            identityStatus: 'PROCESSING',
-            locationStatus: 'APPROVED',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-        };
+        return res.status(400).json({
+            success: false,
+            message: 'Please complete your business address before submitting your application.'
+        });
     }
     else {
         dealer.applicationStatus = resolvedStatus;

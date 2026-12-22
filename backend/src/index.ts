@@ -17,8 +17,10 @@ import poolingRoutes, { poolingRides, refreshPoolingStore } from './routes/pooli
 import adminRoutes from './routes/admin.routes';
 import passport from './utils/passport';
 import rateLimiter from './rateLimiter';
+import { startLiveFuelPriceSync } from './utils/liveFuelPrices';
 
 const app = express();
+startLiveFuelPriceSync();
 
 // --- CORS Configuration ---
 const allowedOrigins = [

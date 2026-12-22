@@ -16,6 +16,7 @@ import {
   syncSavedAccountPhone,
   syncSavedUniversityEmail,
 } from './services/poolingService';
+import { warmLiveFuelPrices } from './utils/fuelPricing';
 
 const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
 const DealerOnboarding = lazy(() => import('./pages/dealer/DealerOnboarding'));
@@ -158,6 +159,7 @@ function SessionSync() {
       document.body.style.backgroundColor = '#1E1E1E';
     };
     applyDarkChrome();
+    warmLiveFuelPrices();
     window.addEventListener('ab_startup_finished', applyDarkChrome);
     const request = new AbortController();
     if (!token) {

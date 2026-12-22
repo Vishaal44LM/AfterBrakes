@@ -2,7 +2,7 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { requestOTP, verifyOTP, getVerifiedEmailForUser, getUserProfileForUser, deleteUserFromStore, saveUserToStore, generateAndSendOTP } from '../controllers/auth.controller';
 import passport, { exchangeGooglePopupCode } from '../utils/passport';
-import { generateToken } from '../utils/jwt';
+import { generateToken, getJwtSecret } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
 import { ensureTerminatedEmailsLoaded, hasVerifiedPoolingProfileForUser, isAccountTerminated, purgePoolingUser, refreshPoolingStore, resolveUserPhone, resolveUserStudentDetails, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
@@ -161,7 +161,7 @@ router.get('/me', async (req, res) => {
   }
   const token = authHeader.split(' ')[1];
   try {
-    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const decoded: any = jwt.verify(token, getJwtSecret());
     const email = decoded.email || getVerifiedEmailForUser(decoded.id);
 
     const cleanEmail = (email || '').trim().toLowerCase();
@@ -236,7 +236,7 @@ router.put('/me', async (req, res) => {
   }
   const token = authHeader.split(' ')[1];
   try {
-    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const decoded: any = jwt.verify(token, getJwtSecret());
     const { name, phone, universityEmail } = req.body || {};
     const email = decoded.email || getVerifiedEmailForUser(decoded.id);
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -310,7 +310,7 @@ router.delete('/me', async (req, res) => {
   const token = authHeader.split(' ')[1];
   let decoded: any;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    decoded = jwt.verify(token, getJwtSecret());
   } catch {
     return res.status(401).json({ message: 'Invalid token' });
   }

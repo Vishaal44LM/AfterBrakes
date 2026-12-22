@@ -45,6 +45,7 @@ const dealer_routes_1 = require("./dealer.routes");
 const prisma_1 = require("../utils/prisma");
 const auth_controller_1 = require("../controllers/auth.controller");
 const hostRoleGuard_1 = require("../utils/hostRoleGuard");
+const liveFuelPrices_1 = require("../utils/liveFuelPrices");
 const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const router = (0, express_1.Router)();
 const POOLING_CANCEL_WINDOW_MS = 60 * 60 * 1000; // 1 hour from booking creation
@@ -662,11 +663,79 @@ const STATE_FUEL_DEFAULT_RATES = [
     { keys: ['goa'], defaultCity: 'Goa', price: 96.56 },
 ];
 function resolveFuelPriceForLocation(params) {
+    var _a;
+    (0, liveFuelPrices_1.ensureLiveFuelPricesFresh)();
+    const snap = (0, liveFuelPrices_1.getLiveFuelSnapshot)();
     const qCity = String(params.city || '').trim();
     const qState = String(params.state || '').trim();
     const qLoc = String(params.location || '').trim();
     const lat = Number(params.lat);
     const lng = Number(params.lng);
+    // Helper: prefer live daily price for a city, then live price for its state, then static baseline
+    const priceWithLive = (cityName, stateName, fallbackPrice) => {
+        const liveCity = (0, liveFuelPrices_1.getLiveCityFuelPrice)(cityName);
+        if (liveCity !== undefined)
+            return { price: liveCity, source: 'live' };
+        if (stateName) {
+            const liveState = (0, liveFuelPrices_1.getLiveStateFuelPrice)(stateName);
+            if (liveState !== undefined)
+                return { price: liveState, source: 'live' };
+        }
+        return { price: fallbackPrice, source: 'fallback' };
+    };
+    const inferStateForCity = (cityLower) => {
+        if (['chennai', 'vellore', 'coimbatore', 'madurai', 'tiruchirappalli', 'salem', 'erode', 'tiruppur', 'thanjavur'].includes(cityLower))
+            return 'tamil nadu';
+        if (['bengaluru', 'bangalore', 'mysuru', 'mangaluru', 'hubballi'].includes(cityLower))
+            return 'karnataka';
+        if (['mumbai', 'pune', 'nagpur', 'nashik', 'thane'].includes(cityLower))
+            return 'maharashtra';
+        if (['hyderabad', 'warangal'].includes(cityLower))
+            return 'telangana';
+        if (['visakhapatnam', 'vijayawada', 'tirupati'].includes(cityLower))
+            return 'andhra pradesh';
+        if (['kochi', 'thiruvananthapuram', 'kozhikode'].includes(cityLower))
+            return 'kerala';
+        if (['delhi', 'new delhi'].includes(cityLower))
+            return 'delhi';
+        if (['noida', 'lucknow', 'kanpur', 'varanasi', 'agra'].includes(cityLower))
+            return 'uttar pradesh';
+        if (['gurugram', 'gurgaon', 'faridabad'].includes(cityLower))
+            return 'haryana';
+        if (['chandigarh'].includes(cityLower))
+            return 'chandigarh';
+        if (['jaipur', 'udaipur', 'jodhpur'].includes(cityLower))
+            return 'rajasthan';
+        if (['ahmedabad', 'surat', 'vadodara', 'rajkot'].includes(cityLower))
+            return 'gujarat';
+        if (['kolkata'].includes(cityLower))
+            return 'west bengal';
+        if (['bhubaneswar'].includes(cityLower))
+            return 'odisha';
+        if (['patna'].includes(cityLower))
+            return 'bihar';
+        if (['bhopal', 'indore'].includes(cityLower))
+            return 'madhya pradesh';
+        if (['raipur'].includes(cityLower))
+            return 'chhattisgarh';
+        if (['ranchi'].includes(cityLower))
+            return 'jharkhand';
+        if (['guwahati'].includes(cityLower))
+            return 'assam';
+        if (['dehradun'].includes(cityLower))
+            return 'uttarakhand';
+        if (['puducherry', 'pondicherry'].includes(cityLower))
+            return 'puducherry';
+        if (['panaji', 'goa'].includes(cityLower))
+            return 'goa';
+        return undefined;
+    };
+    if (qCity) {
+        const directLiveCity = (0, liveFuelPrices_1.getLiveCityFuelPrice)(qCity);
+        if (directLiveCity !== undefined) {
+            return { city: qCity, pricePerLitre: directLiveCity, source: 'live', updatedDate: snap.updatedDate };
+        }
+    }
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
         let best = null;
         for (const c of CITY_FUEL_RATES) {
@@ -675,23 +744,37 @@ function resolveFuelPriceForLocation(params) {
                 best = { city: c.city, price: c.price, dist };
             }
         }
-        if (best)
-            return { city: best.city, pricePerLitre: best.price };
+        if (best) {
+            const resolved = priceWithLive(best.city, inferStateForCity(best.city.toLowerCase()), best.price);
+            return { city: best.city, pricePerLitre: resolved.price, source: resolved.source, updatedDate: snap.updatedDate };
+        }
     }
     const hay = `${qCity} ${qLoc}`.toLowerCase().trim();
     if (hay) {
         for (const c of CITY_FUEL_RATES) {
             if (c.aliases.some(a => hay.includes(a)) || hay.includes(c.city.toLowerCase())) {
-                return { city: c.city, pricePerLitre: c.price };
+                const resolved = priceWithLive(c.city, inferStateForCity(c.city.toLowerCase()), c.price);
+                return { city: c.city, pricePerLitre: resolved.price, source: resolved.source, updatedDate: snap.updatedDate };
             }
         }
     }
     const stateHay = `${qState} ${qLoc}`.toLowerCase();
     const stateHit = STATE_FUEL_DEFAULT_RATES.find(s => s.keys.some(k => stateHay.includes(k)));
     if (stateHit) {
-        return { city: qCity || stateHit.defaultCity, pricePerLitre: stateHit.price };
+        const liveState = (_a = (0, liveFuelPrices_1.getLiveStateFuelPrice)(stateHit.defaultCity)) !== null && _a !== void 0 ? _a : stateHit.keys.map(k => (0, liveFuelPrices_1.getLiveStateFuelPrice)(k)).find(v => v !== undefined);
+        return {
+            city: qCity || stateHit.defaultCity,
+            pricePerLitre: liveState !== null && liveState !== void 0 ? liveState : stateHit.price,
+            source: liveState !== undefined ? 'live' : 'fallback',
+            updatedDate: snap.updatedDate,
+        };
     }
-    return { city: qCity || 'India Avg', pricePerLitre: 101.5 };
+    return {
+        city: qCity || 'India Avg',
+        pricePerLitre: 101.5,
+        source: 'fallback',
+        updatedDate: snap.updatedDate,
+    };
 }
 const DEFAULT_POOL_MILEAGE_BY_TYPE = {
     car: 16,
@@ -750,6 +833,10 @@ router.get('/fuel-price', (req, res) => {
         lng: Number(req.query.lng),
     });
     return res.json(Object.assign({ success: true }, result));
+});
+router.get('/fuel-prices/live', (_req, res) => {
+    (0, liveFuelPrices_1.ensureLiveFuelPricesFresh)();
+    return res.json(Object.assign({ success: true }, (0, liveFuelPrices_1.getLiveFuelSnapshot)()));
 });
 // GET /api/pooling/profile
 router.get('/profile', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {

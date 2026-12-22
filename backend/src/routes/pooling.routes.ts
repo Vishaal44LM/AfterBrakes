@@ -6,6 +6,12 @@ import { prisma } from '../utils/prisma';
 import { getUserProfileForUser, memoryUsers, saveUserToStore } from '../controllers/auth.controller';
 import { registerPoolingProfileChecker } from '../utils/hostRoleGuard';
 import {
+  ensureLiveFuelPricesFresh,
+  getLiveCityFuelPrice,
+  getLiveFuelSnapshot,
+  getLiveStateFuelPrice,
+} from '../utils/liveFuelPrices';
+import {
   cancelPoolingBookingRecord,
   deleteSingleMarketplaceRecord,
   readPoolingRecords,
@@ -800,12 +806,58 @@ function resolveFuelPriceForLocation(params: {
   location?: string;
   lat?: number;
   lng?: number;
-}): { city: string; pricePerLitre: number } {
+}): { city: string; pricePerLitre: number; source: 'live' | 'fallback'; updatedDate: string | null } {
+  ensureLiveFuelPricesFresh();
+  const snap = getLiveFuelSnapshot();
   const qCity = String(params.city || '').trim();
   const qState = String(params.state || '').trim();
   const qLoc = String(params.location || '').trim();
   const lat = Number(params.lat);
   const lng = Number(params.lng);
+
+  // Helper: prefer live daily price for a city, then live price for its state, then static baseline
+  const priceWithLive = (cityName: string, stateName: string | undefined, fallbackPrice: number) => {
+    const liveCity = getLiveCityFuelPrice(cityName);
+    if (liveCity !== undefined) return { price: liveCity, source: 'live' as const };
+    if (stateName) {
+      const liveState = getLiveStateFuelPrice(stateName);
+      if (liveState !== undefined) return { price: liveState, source: 'live' as const };
+    }
+    return { price: fallbackPrice, source: 'fallback' as const };
+  };
+
+  const inferStateForCity = (cityLower: string): string | undefined => {
+    if (['chennai', 'vellore', 'coimbatore', 'madurai', 'tiruchirappalli', 'salem', 'erode', 'tiruppur', 'thanjavur'].includes(cityLower)) return 'tamil nadu';
+    if (['bengaluru', 'bangalore', 'mysuru', 'mangaluru', 'hubballi'].includes(cityLower)) return 'karnataka';
+    if (['mumbai', 'pune', 'nagpur', 'nashik', 'thane'].includes(cityLower)) return 'maharashtra';
+    if (['hyderabad', 'warangal'].includes(cityLower)) return 'telangana';
+    if (['visakhapatnam', 'vijayawada', 'tirupati'].includes(cityLower)) return 'andhra pradesh';
+    if (['kochi', 'thiruvananthapuram', 'kozhikode'].includes(cityLower)) return 'kerala';
+    if (['delhi', 'new delhi'].includes(cityLower)) return 'delhi';
+    if (['noida', 'lucknow', 'kanpur', 'varanasi', 'agra'].includes(cityLower)) return 'uttar pradesh';
+    if (['gurugram', 'gurgaon', 'faridabad'].includes(cityLower)) return 'haryana';
+    if (['chandigarh'].includes(cityLower)) return 'chandigarh';
+    if (['jaipur', 'udaipur', 'jodhpur'].includes(cityLower)) return 'rajasthan';
+    if (['ahmedabad', 'surat', 'vadodara', 'rajkot'].includes(cityLower)) return 'gujarat';
+    if (['kolkata'].includes(cityLower)) return 'west bengal';
+    if (['bhubaneswar'].includes(cityLower)) return 'odisha';
+    if (['patna'].includes(cityLower)) return 'bihar';
+    if (['bhopal', 'indore'].includes(cityLower)) return 'madhya pradesh';
+    if (['raipur'].includes(cityLower)) return 'chhattisgarh';
+    if (['ranchi'].includes(cityLower)) return 'jharkhand';
+    if (['guwahati'].includes(cityLower)) return 'assam';
+    if (['dehradun'].includes(cityLower)) return 'uttarakhand';
+    if (['puducherry', 'pondicherry'].includes(cityLower)) return 'puducherry';
+    if (['panaji', 'goa'].includes(cityLower)) return 'goa';
+    return undefined;
+  };
+
+  if (qCity) {
+    const directLiveCity = getLiveCityFuelPrice(qCity);
+    if (directLiveCity !== undefined) {
+      return { city: qCity, pricePerLitre: directLiveCity, source: 'live', updatedDate: snap.updatedDate };
+    }
+  }
 
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
     let best: { city: string; price: number; dist: number } | null = null;
@@ -815,14 +867,18 @@ function resolveFuelPriceForLocation(params: {
         best = { city: c.city, price: c.price, dist };
       }
     }
-    if (best) return { city: best.city, pricePerLitre: best.price };
+    if (best) {
+      const resolved = priceWithLive(best.city, inferStateForCity(best.city.toLowerCase()), best.price);
+      return { city: best.city, pricePerLitre: resolved.price, source: resolved.source, updatedDate: snap.updatedDate };
+    }
   }
 
   const hay = `${qCity} ${qLoc}`.toLowerCase().trim();
   if (hay) {
     for (const c of CITY_FUEL_RATES) {
       if (c.aliases.some(a => hay.includes(a)) || hay.includes(c.city.toLowerCase())) {
-        return { city: c.city, pricePerLitre: c.price };
+        const resolved = priceWithLive(c.city, inferStateForCity(c.city.toLowerCase()), c.price);
+        return { city: c.city, pricePerLitre: resolved.price, source: resolved.source, updatedDate: snap.updatedDate };
       }
     }
   }
@@ -832,10 +888,21 @@ function resolveFuelPriceForLocation(params: {
     s.keys.some(k => stateHay.includes(k))
   );
   if (stateHit) {
-    return { city: qCity || stateHit.defaultCity, pricePerLitre: stateHit.price };
+    const liveState = getLiveStateFuelPrice(stateHit.defaultCity) ?? stateHit.keys.map(k => getLiveStateFuelPrice(k)).find(v => v !== undefined);
+    return {
+      city: qCity || stateHit.defaultCity,
+      pricePerLitre: liveState ?? stateHit.price,
+      source: liveState !== undefined ? 'live' : 'fallback',
+      updatedDate: snap.updatedDate,
+    };
   }
 
-  return { city: qCity || 'India Avg', pricePerLitre: 101.5 };
+  return {
+    city: qCity || 'India Avg',
+    pricePerLitre: 101.5,
+    source: 'fallback',
+    updatedDate: snap.updatedDate,
+  };
 }
 
 const DEFAULT_POOL_MILEAGE_BY_TYPE: Record<PoolingRide['vehicleType'], number> = {
@@ -913,6 +980,11 @@ router.get('/fuel-price', (req: Request, res: Response) => {
     lng: Number(req.query.lng),
   });
   return res.json({ success: true, ...result });
+});
+
+router.get('/fuel-prices/live', (_req: Request, res: Response) => {
+  ensureLiveFuelPricesFresh();
+  return res.json({ success: true, ...getLiveFuelSnapshot() });
 });
 
 // GET /api/pooling/profile

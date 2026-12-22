@@ -217,6 +217,19 @@ export function resolveIndianCityFuelInstant(params: {
   reverseCity?: string;
   reverseState?: string;
 }): CityFuelInfo {
+  hydrateDailyFuelCache();
+  const applyLive = (base: CityFuelInfo): CityFuelInfo => {
+    const cityKey = `${base.city.toLowerCase()}|`;
+    const direct = remoteFuelCache.get(cityKey);
+    if (direct) return direct;
+    const revStateKey = params.reverseState ? `state:${params.reverseState.trim().toLowerCase()}` : '';
+    const byState = revStateKey ? remoteFuelCache.get(revStateKey) : undefined;
+    if (byState && base.city === 'India Avg') return { city: params.reverseCity?.trim() || byState.city, pricePerLitre: byState.pricePerLitre };
+    for (const [k, v] of remoteFuelCache.entries()) {
+      if (k.startsWith(`${base.city.toLowerCase()}|`)) return v;
+    }
+    return base;
+  };
   const combinedFromFirst = `${params.fromText || ''} ${params.toText || ''}`.trim();
 
   // 1. Coordinate match within known Indian city metro radius
@@ -229,7 +242,7 @@ export function resolveIndianCityFuelInstant(params: {
       }
     }
     if (best) {
-      return { city: best.entry.city, pricePerLitre: best.entry.basePrice };
+      return applyLive({ city: best.entry.city, pricePerLitre: best.entry.basePrice });
     }
   }
 
@@ -238,14 +251,14 @@ export function resolveIndianCityFuelInstant(params: {
   if (revCityLower) {
     for (const entry of INDIAN_CITY_PETROL_PRICES) {
       if (entry.aliases.some(a => revCityLower.includes(a)) || revCityLower.includes(entry.city.toLowerCase())) {
-        return { city: entry.city, pricePerLitre: entry.basePrice };
+        return applyLive({ city: entry.city, pricePerLitre: entry.basePrice });
       }
     }
     const stateHit = matchStatePrice(params.reverseState || '');
-    return {
+    return applyLive({
       city: params.reverseCity!.trim(),
       pricePerLitre: stateHit ? stateHit.price : 101.50,
-    };
+    });
   }
 
   // 3. Prioritize matching fromLocation text first, then combined text
@@ -254,7 +267,7 @@ export function resolveIndianCityFuelInstant(params: {
     if (!lower) continue;
     for (const entry of INDIAN_CITY_PETROL_PRICES) {
       if (entry.aliases.some(alias => lower.includes(alias))) {
-        return { city: entry.city, pricePerLitre: entry.basePrice };
+        return applyLive({ city: entry.city, pricePerLitre: entry.basePrice });
       }
     }
   }
@@ -262,18 +275,93 @@ export function resolveIndianCityFuelInstant(params: {
   // 4. PIN code or state name fallback
   const pinMatch = matchPinPrefix(combinedFromFirst);
   if (pinMatch) {
-    return { city: pinMatch.city, pricePerLitre: pinMatch.price };
+    return applyLive({ city: pinMatch.city, pricePerLitre: pinMatch.price });
   }
 
   const stateHit = matchStatePrice(`${params.reverseState || ''} ${combinedFromFirst}`);
   if (stateHit) {
-    return { city: stateHit.defaultCity, pricePerLitre: stateHit.price };
+    return applyLive({ city: stateHit.defaultCity, pricePerLitre: stateHit.price });
   }
 
   return { city: 'India Avg', pricePerLitre: 101.50 };
 }
 
+let liveWarmStarted = false;
+export function warmLiveFuelPrices(): void {
+  hydrateDailyFuelCache();
+  if (liveWarmStarted) return;
+  liveWarmStarted = true;
+  if (remoteFuelCache.size > 0) return; // Already synced for today (IST)
+  void axios
+    .get(`${API_URL}/pooling/fuel-prices/live`, { timeout: 3000 })
+    .then((res) => {
+      if (!res.data?.success || res.data.source !== 'live') return;
+      const cityPrices = (res.data.cityPrices || {}) as Record<string, number>;
+      const statePrices = (res.data.statePrices || {}) as Record<string, number>;
+      let wrote = false;
+      for (const [city, price] of Object.entries(cityPrices)) {
+        if (Number.isFinite(price) && price >= 70 && price <= 160) {
+          remoteFuelCache.set(`${city.toLowerCase()}|`, { city, pricePerLitre: Number(price) });
+          wrote = true;
+        }
+      }
+      for (const [st, price] of Object.entries(statePrices)) {
+        if (Number.isFinite(price) && price >= 70 && price <= 160) {
+          remoteFuelCache.set(`state:${st.toLowerCase()}`, { city: st, pricePerLitre: Number(price) });
+          remoteFuelCache.set(`${st.toLowerCase()}|`, { city: st, pricePerLitre: Number(price) });
+          wrote = true;
+        }
+      }
+      if (wrote) persistDailyFuelCache();
+    })
+    .catch(() => {
+      liveWarmStarted = false;
+    });
+}
+
+const FUEL_CACHE_STORAGE_KEY = 'ab_live_fuel_cache_v1';
+
+function getTodayIstDateKey(): string {
+  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  return ist.toISOString().slice(0, 10);
+}
+
+interface DailyFuelCache {
+  date: string;
+  entries: Record<string, CityFuelInfo>;
+}
+
 const remoteFuelCache = new Map<string, CityFuelInfo>();
+let hydratedCacheDate = '';
+
+function hydrateDailyFuelCache() {
+  const today = getTodayIstDateKey();
+  if (hydratedCacheDate === today) return;
+  hydratedCacheDate = today;
+  remoteFuelCache.clear();
+  try {
+    const raw = localStorage.getItem(FUEL_CACHE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as DailyFuelCache;
+    if (parsed?.date === today && parsed.entries && typeof parsed.entries === 'object') {
+      for (const [k, v] of Object.entries(parsed.entries)) {
+        if (v && Number.isFinite(v.pricePerLitre) && v.pricePerLitre >= 70 && v.pricePerLitre <= 160) {
+          remoteFuelCache.set(k, v);
+        }
+      }
+    }
+  } catch {}
+}
+
+function persistDailyFuelCache() {
+  try {
+    const payload: DailyFuelCache = {
+      date: getTodayIstDateKey(),
+      entries: Object.fromEntries(remoteFuelCache.entries()),
+    };
+    localStorage.setItem(FUEL_CACHE_STORAGE_KEY, JSON.stringify(payload));
+  } catch {}
+}
 
 export async function resolveAccurateCityFuelInfo(params: {
   fromText?: string;
@@ -281,6 +369,7 @@ export async function resolveAccurateCityFuelInfo(params: {
   coords?: { lat: number; lng: number };
   signal?: AbortSignal;
 }): Promise<CityFuelInfo> {
+  hydrateDailyFuelCache();
   let reverseCity = '';
   let reverseState = '';
 
@@ -329,7 +418,11 @@ export async function resolveAccurateCityFuelInfo(params: {
         city: String(res.data.city || localResolved.city).trim() || localResolved.city,
         pricePerLitre: Number(res.data.pricePerLitre),
       };
-      remoteFuelCache.set(cacheKey, result);
+      // Only cache for the full IST day when it came from live daily sync so fallback values re-check smoothly
+      if (res.data.source === 'live') {
+        remoteFuelCache.set(cacheKey, result);
+        persistDailyFuelCache();
+      }
       return result;
     }
   } catch {

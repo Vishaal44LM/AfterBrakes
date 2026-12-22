@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { getJwtSecret } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
 import { sendVehicleLiveEmail } from '../utils/email';
 import { 
@@ -37,7 +38,7 @@ export const authenticateAdmin = (req: Request, res: Response, next: NextFunctio
 
   const token = authHeader.split(' ')[1];
   try {
-    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const decoded: any = jwt.verify(token, getJwtSecret());
     const email = (decoded.email || '').trim().toLowerCase();
     if (email !== ADMIN_EMAIL) {
       return res.status(403).json({ success: false, message: 'Access denied: Admin credentials required.' });

@@ -325,8 +325,11 @@ function getLocalDealersFallback(
             sanitizationPolicy: v.sanitizationPolicy || 'Cleaned & Safety Checked',
             dealerName: profile.businessName || 'After Brakes Partner',
             dealerId: profile.id,
-            dealerCoordinates: { lat: profile.latitude || 12.8534106, lng: profile.longitude || 80.0680474 },
-            dealerAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
+            dealerCoordinates:
+              profile.latitude && profile.longitude
+                ? { lat: Number(profile.latitude), lng: Number(profile.longitude) }
+                : undefined,
+            dealerAddress: profile.fullAddress || (profile.locality && profile.city ? `${profile.locality}, ${profile.city}` : profile.city || profile.locality || ''),
             dealerTimingFrom: profile.timingFrom || '9:00 AM',
             dealerTimingTo: profile.timingTo || '9:00 PM',
             dealerShopTimings: (profile.timingFrom && profile.timingTo) ? `${profile.timingFrom} - ${profile.timingTo}` : '9:00 AM - 9:00 PM',
@@ -341,15 +344,16 @@ function getLocalDealersFallback(
           }; });
 
         if (approvedCars.length > 0) {
-          const dealerLat = profile.latitude || 12.8534106;
-          const dealerLng = profile.longitude || 80.0680474;
-          const distanceKm = coords ? calculateHaversineDistanceKm(coords.lat, coords.lng, dealerLat, dealerLng) : undefined;
+          const hasDealerCoords = Number.isFinite(Number(profile.latitude)) && Number.isFinite(Number(profile.longitude)) && Number(profile.latitude) !== 0;
+          const dealerLat = hasDealerCoords ? Number(profile.latitude) : 0;
+          const dealerLng = hasDealerCoords ? Number(profile.longitude) : 0;
+          const distanceKm = coords && hasDealerCoords ? calculateHaversineDistanceKm(coords.lat, coords.lng, dealerLat, dealerLng) : undefined;
 
           localResults.push({
             id: profile.id || 'dealer-local',
             name: profile.businessName || 'After Brakes Partner',
             locality: profile.locality, city: profile.city, state: profile.state, pincode: profile.pincode, addressConfirmed: profile.addressConfirmed,
-            location: profile.locality ? `${profile.locality}, ${profile.city}` : (profile.city || profile.fullAddress || 'Chennai'),
+            location: profile.locality && profile.city ? `${profile.locality}, ${profile.city}` : (profile.city || profile.fullAddress || ''),
             address: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
             fullAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
             coordinates: { lat: dealerLat, lng: dealerLng },

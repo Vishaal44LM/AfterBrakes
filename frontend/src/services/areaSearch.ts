@@ -684,59 +684,269 @@ const CURATED_COLLEGES: string[] = [
   'Ashoka University, Sonipat',
 ];
 
-const collegeCache = new Map<string, string[]>();
+interface OpenAlexInstitution {
+  display_name?: string;
+  type?: string;
+  geo?: {
+    city?: string;
+    region?: string;
+  };
+}
+
+const COLLEGE_KEYWORD_RE =
+  /\b(college|university|institute|institution|polytechnic|academy|vidyapeeth|vidyalaya|vishwavidyalaya|engineering|medical|dental|nursing|pharmacy|law|arts|science|commerce|education|b\.?ed|m\.?ed|iti|campus|school of)\b/i;
+
+const K12_SCHOOL_RE =
+  /\b(high school|higher secondary|secondary school|public school|primary school|matric|matriculation|cbse|icse|convent|montessori|kindergarten|play school|middle school|vidya mandir|kendriya vidyalaya|jawahar navodaya)\b/i;
+
+function formatCollegeLabel(rawName: string, city?: string, state?: string): string {
+  const cleanName = rawName.replace(/\s+/g, ' ').trim();
+  if (!cleanName) return '';
+  const lowName = cleanName.toLowerCase();
+  const cleanCity = String(city || '').replace(/\s+/g, ' ').trim();
+  const cleanState = String(state || '').replace(/\s+/g, ' ').trim();
+
+  const parts = [cleanName];
+  if (cleanCity && !lowName.includes(cleanCity.toLowerCase())) {
+    parts.push(cleanCity);
+  } else if (!cleanCity && cleanState && !lowName.includes(cleanState.toLowerCase())) {
+    parts.push(cleanState);
+  }
+  return parts.join(', ');
+}
+
+function collegeDedupKey(label: string): string {
+  const base = label
+    .split(',')[0]
+    .toLowerCase()
+    .replace(/\b(of|and|the|for)\b/g, ' ')
+    .replace(/[^a-z0-9]/g, '');
+  const cityPart = (label.split(',')[1] || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return `${base}|${cityPart.slice(0, 8)}`;
+}
+
+async function fetchOpenAlexColleges(
+  query: string,
+  signal?: AbortSignal
+): Promise<Array<{ label: string; scoreBoost: number }>> {
+  try {
+    const { data } = await axios.get<{ results?: OpenAlexInstitution[] }>(
+      'https://api.openalex.org/institutions',
+      {
+        params: {
+          search: query,
+          filter: 'country_code:IN',
+          'per-page': 10,
+        },
+        signal,
+        timeout: 4500,
+      }
+    );
+    const out: Array<{ label: string; scoreBoost: number }> = [];
+    for (const inst of data?.results || []) {
+      const name = String(inst.display_name || '').trim();
+      if (!name) continue;
+      if (inst.type && inst.type !== 'education' && !COLLEGE_KEYWORD_RE.test(name)) continue;
+      const label = formatCollegeLabel(name, inst.geo?.city, inst.geo?.region);
+      if (label) out.push({ label, scoreBoost: 24 });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchArcGisColleges(
+  query: string,
+  wantsSchool: boolean,
+  signal?: AbortSignal
+): Promise<Array<{ label: string; scoreBoost: number }>> {
+  try {
+    const { data } = await axios.get<{ candidates?: ArcGisCandidate[] }>(
+      'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates',
+      {
+        params: {
+          f: 'json',
+          SingleLine: query,
+          countryCode: 'IND',
+          category: 'College,University,Education',
+          outFields: 'ShortLabel,PlaceName,Type,City,Subregion,Region,Place_addr',
+          maxLocations: 10,
+        },
+        signal,
+        timeout: 4500,
+      }
+    );
+    const out: Array<{ label: string; scoreBoost: number }> = [];
+    for (const c of data?.candidates || []) {
+      if (typeof c.score === 'number' && c.score < 68) continue;
+      const attr = c.attributes || {};
+      const name = String(attr.ShortLabel || attr.PlaceName || c.address || '').trim();
+      if (!name) continue;
+      const type = String(attr.Type || '').toLowerCase();
+      if (!wantsSchool && (type === 'school' || K12_SCHOOL_RE.test(name)) && !COLLEGE_KEYWORD_RE.test(name.replace(/\bschool\b/gi, ''))) {
+        continue;
+      }
+      const city = attr.City || attr.Subregion || '';
+      const label = formatCollegeLabel(name, city, attr.Region);
+      if (label) out.push({ label, scoreBoost: type.includes('college') || type.includes('university') ? 10 : 4 });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchPhotonColleges(
+  query: string,
+  signal?: AbortSignal
+): Promise<Array<{ label: string; scoreBoost: number }>> {
+  try {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=10&lang=en&bbox=68.1,6.5,97.4,35.6&osm_tag=amenity:college&osm_tag=amenity:university`;
+    const { data } = await axios.get<{ features?: PhotonFeature[] }>(url, {
+      signal,
+      timeout: 4500,
+    });
+    const out: Array<{ label: string; scoreBoost: number }> = [];
+    for (const f of data?.features || []) {
+      const p = f.properties;
+      const cc = (p?.countrycode || '').toUpperCase();
+      const country = (p?.country || '').toLowerCase();
+      if (cc && cc !== 'IN' && country && country !== 'india') continue;
+      const name = String(p?.name || '').trim();
+      if (!name || isNonLatinScript(name)) continue;
+      const city = p?.city || p?.district || p?.county || p?.locality || '';
+      const label = formatCollegeLabel(name, city, p?.state);
+      if (label) out.push({ label, scoreBoost: 10 });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchNominatimColleges(
+  query: string,
+  wantsSchool: boolean,
+  signal?: AbortSignal
+): Promise<Array<{ label: string; scoreBoost: number }>> {
+  try {
+    const { data } = await axios.get<NominatimItem[]>('https://nominatim.openstreetmap.org/search', {
+      params: {
+        format: 'jsonv2',
+        q: query,
+        countrycodes: 'in',
+        addressdetails: 1,
+        namedetails: 1,
+        dedupe: 1,
+        limit: 10,
+      },
+      headers: { 'Accept-Language': 'en' },
+      signal,
+      timeout: 4500,
+    });
+    if (!Array.isArray(data)) return [];
+    const out: Array<{ label: string; scoreBoost: number }> = [];
+    for (const item of data) {
+      const englishName = item.namedetails?.['name:en'] || item.namedetails?.['official_name:en'];
+      const rawName = (
+        englishName ||
+        (item.name && !isNonLatinScript(item.name) ? item.name : '') ||
+        item.address?.amenity ||
+        item.display_name?.split(',')[0] ||
+        ''
+      ).trim();
+      if (!rawName || isNonLatinScript(rawName)) continue;
+
+      const isEduType = item.type === 'university' || item.type === 'college';
+      if (!isEduType && !COLLEGE_KEYWORD_RE.test(rawName)) continue;
+      if (!wantsSchool && !isEduType && K12_SCHOOL_RE.test(rawName)) continue;
+
+      const city = item.address?.city || item.address?.town || item.address?.state_district || item.address?.county || '';
+      const label = formatCollegeLabel(rawName, city, item.address?.state);
+      if (label) out.push({ label, scoreBoost: isEduType ? 9 : 4 });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+const collegeCache = new Map<string, { expiresAt: number; items: string[] }>();
 
 export async function findColleges(query: string, signal?: AbortSignal): Promise<string[]> {
   const clean = query.trim().replace(/\s+/g, ' ');
   if (clean.length < 2) return [];
   const key = clean.toLowerCase();
   const hit = collegeCache.get(key);
-  if (hit) return hit;
+  if (hit && hit.expiresAt > Date.now()) return hit.items;
 
-  const tokens = key.split(/\s+/).filter(Boolean);
+  const tokens = key.split(/\s+/).filter(t => t.length >= 2);
+  const wantsSchool = /\bschool\b/i.test(clean);
+
   const localMatches = CURATED_COLLEGES.filter((c) => {
     const lc = c.toLowerCase();
     return tokens.every((t) => lc.includes(t));
-  });
+  }).map((label) => ({ label, scoreBoost: 12 }));
 
-  let remoteMatches: string[] = [];
-  if (localMatches.length < 5) {
-    try {
-      const { data } = await axios.get<NominatimItem[]>('https://nominatim.openstreetmap.org/search', {
-        params: {
-          format: 'jsonv2',
-          q: `${clean} college university`,
-          countrycodes: 'in',
-          addressdetails: 1,
-          limit: 8,
-        },
-        headers: { 'Accept-Language': 'en' },
-        signal,
-        timeout: 4000,
-      });
-      if (Array.isArray(data)) {
-        remoteMatches = data
-          .map((item) => {
-            const rawName = item.name || item.address?.amenity || item.display_name?.split(',')[0] || '';
-            const city = item.address?.city || item.address?.town || item.address?.state_district || '';
-            const trimmed = rawName.trim();
-            if (!trimmed) return '';
-            return city && !trimmed.toLowerCase().includes(city.toLowerCase()) ? `${trimmed}, ${city}` : trimmed;
-          })
-          .filter(Boolean);
-      }
-    } catch {
-      // Ignore network errors and rely on curated matches
-    }
+  const [openAlexRes, arcRes, photonRes, nomRes] = await Promise.all([
+    fetchOpenAlexColleges(clean, signal),
+    fetchArcGisColleges(clean, wantsSchool, signal),
+    fetchPhotonColleges(clean, signal),
+    fetchNominatimColleges(clean, wantsSchool, signal),
+  ]);
+
+  if (signal?.aborted) {
+    return localMatches.map(m => m.label).slice(0, 12);
   }
 
-  const merged = Array.from(new Set([...localMatches, ...remoteMatches])).slice(0, 8);
-  if (merged.length > 0) {
-    if (collegeCache.size >= 60) {
+  let combined = [...localMatches, ...openAlexRes, ...arcRes, ...photonRes, ...nomRes];
+
+  // Fallback with "college" hint for very short district/town/acronym queries returning few results
+  if (combined.length < 3 && !COLLEGE_KEYWORD_RE.test(clean)) {
+    const [extraArc, extraNom] = await Promise.all([
+      fetchArcGisColleges(`${clean} college`, wantsSchool, signal),
+      fetchNominatimColleges(`${clean} college`, wantsSchool, signal),
+    ]);
+    combined = [...combined, ...extraArc, ...extraNom];
+  }
+
+  const scored = combined
+    .map((entry) => {
+      const low = entry.label.toLowerCase();
+      const base = low.split(',')[0].trim();
+      let score = entry.scoreBoost;
+      if (base === key) score += 50;
+      else if (base.startsWith(key)) score += 32;
+      else if (base.includes(key)) score += 22;
+      else if (low.includes(key)) score += 12;
+
+      const matchedTokens = tokens.filter(t => low.includes(t)).length;
+      score += matchedTokens * 10;
+      if (tokens.length > 0 && matchedTokens === tokens.length) score += 18;
+      if (/\b(department|unit|gate|hostel|canteen|parking|block|lab|ground|playground|stadium|under construction|medical unit)\b/i.test(base)) {
+        score -= 22;
+      }
+      return { label: entry.label, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const deduped: string[] = [];
+  const seen = new Set<string>();
+  for (const item of scored) {
+    const dKey = collegeDedupKey(item.label);
+    if (!dKey || dKey === '|' || seen.has(dKey)) continue;
+    seen.add(dKey);
+    deduped.push(item.label);
+    if (deduped.length >= 12) break;
+  }
+
+  if (deduped.length > 0) {
+    if (collegeCache.size >= 80) {
       const oldest = collegeCache.keys().next().value;
       if (oldest) collegeCache.delete(oldest);
     }
-    collegeCache.set(key, merged);
+    collegeCache.set(key, { expiresAt: Date.now() + 10 * 60_000, items: deduped });
   }
-  return merged;
+  return deduped;
 }

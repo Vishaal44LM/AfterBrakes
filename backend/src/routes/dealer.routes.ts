@@ -12,6 +12,7 @@ import { calculateDistanceKm, deliveryTerms, fullDayBikeRental } from '../utils/
 import { rentalBoundary, rentalDatesOverlap } from '../utils/rentalDates';
 import type { RentalDates } from '../utils/rentalDates';
 import { hasVerifiedPoolingProfile } from '../utils/hostRoleGuard';
+import { getJwtSecret } from '../utils/jwt';
 
 const router = Router();
 
@@ -406,7 +407,7 @@ export const authenticateDealerUser = (req: Request, res: Response, next: Functi
 
   const token = authHeader.split(' ')[1];
   try {
-    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const decoded: any = jwt.verify(token, getJwtSecret());
     (req as any).userId = decoded.id;
     (req as any).userEmail = decoded.email;
     next();
@@ -1787,22 +1788,10 @@ router.post('/onboarding/payout', authenticateDealerUser, async (req: Request, r
   }
   let dealer = memoryDealers.get(targetId) || memoryDealers.get(dealerId);
   if (!dealer) {
-    dealer = {
-      id: targetId,
-      userId: (req as any).userId || 'current-user',
-      businessName: 'After Brakes Partner',
-      country: 'India',
-      city: 'Chennai',
-      state: 'Tamil Nadu',
-      fullAddress: 'Grand Southern Trunk Road, Nandhivaram, Chennai',
-      latitude: 12.834,
-      longitude: 80.065,
-      applicationStatus: 'DRAFT',
-      identityStatus: 'NOT_SUBMITTED',
-      locationStatus: 'NOT_SUBMITTED',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
+    return res.status(400).json({
+      success: false,
+      message: 'Please complete your business address before saving payout details.'
+    });
   }
 
   dealer.bankAccountHolder = String(accountHolderName).trim();
@@ -1961,23 +1950,10 @@ router.post('/onboarding/submit', authenticateDealerUser, async (req: Request, r
   const resolvedStatus = isAlreadyApproved ? 'APPROVED' : 'PENDING_REVIEW';
 
   if (!dealer) {
-    dealer = {
-      id: dealerId,
-      userId: userId || 'current-user',
-      email: cleanEmail || undefined,
-      businessName: 'After Brakes Partner',
-      country: 'India',
-      city: 'Chennai',
-      state: 'Tamil Nadu',
-      fullAddress: 'Grand Southern Trunk Road, Nandhivaram, Chennai',
-      latitude: 12.834,
-      longitude: 80.065,
-      applicationStatus: resolvedStatus,
-      identityStatus: 'PROCESSING',
-      locationStatus: 'APPROVED',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
+    return res.status(400).json({
+      success: false,
+      message: 'Please complete your business address before submitting your application.'
+    });
   } else {
     dealer.applicationStatus = resolvedStatus;
     if (cleanEmail && !dealer.email) {

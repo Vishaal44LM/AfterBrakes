@@ -1,6 +1,7 @@
 import type { RentalDates } from '../utils/dateUtils';
 import { canDeliverRental, deliveryTerms } from '../utils/handover';
 import axios from 'axios';
+import { findAreas } from './areaSearch';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -242,14 +243,14 @@ export async function searchDeliveryLocations(query: string): Promise<Array<{ di
     } catch {}
   }
 
-  // 4. Ensure we never leave user with empty list if they entered something valid
+  // 4. Fallback to unified multi-provider POI+area search (ArcGIS + Photon + Nominatim) instead of fake Chennai coordinates
   if (results.length === 0) {
-    // Return custom manual location item so user can click to pin
-    results.push({
-      display_name: `${cleanQuery}, India`,
-      lat: 13.0418, // Default region center
-      lon: 80.2341
-    });
+    try {
+      const areaHits = await findAreas(cleanQuery);
+      for (const hit of areaHits) {
+        addResult(hit.address && hit.address !== hit.name ? `${hit.name} (${hit.address})` : hit.name, hit.lat, hit.lng);
+      }
+    } catch {}
   }
 
   return results.slice(0, 6);
@@ -510,8 +511,8 @@ export async function fetchLiveUserLocation(): Promise<LiveLocationResult> {
     if (ipRes.data) {
       const { latitude, longitude, city, locality, principalSubdivision } = ipRes.data;
       if (latitude && longitude) {
-        const locParts = [locality || city, principalSubdivision || 'Tamil Nadu'].filter(Boolean);
-        const locationName = locParts.join(', ');
+        const locParts = [locality || city, principalSubdivision || ''].filter(Boolean);
+        const locationName = locParts.join(', ') || city || 'Current location';
         localStorage.setItem('userLat', latitude.toString());
         localStorage.setItem('userLng', longitude.toString());
         localStorage.setItem('ab_search_lat', latitude.toString());
@@ -523,22 +524,12 @@ export async function fetchLiveUserLocation(): Promise<LiveLocationResult> {
     }
   } catch {}
 
-  // 3. Fallback to After Brakes Chennai hub default
-  const defaultLat = 12.8340;
-  const defaultLng = 80.0650;
-  const defaultName = 'Guduvancheri, Chennai, Tamil Nadu';
-
-  localStorage.setItem('userLat', defaultLat.toString());
-  localStorage.setItem('userLng', defaultLng.toString());
-  localStorage.setItem('ab_search_lat', defaultLat.toString());
-  localStorage.setItem('ab_search_lng', defaultLng.toString());
-  localStorage.setItem('ab_search_location', defaultName);
-  localStorage.setItem('userLocation', defaultName);
-
+  // 3. Do NOT overwrite localStorage with hardcoded Chennai coordinates when GPS & IP both fail.
+  // Callers check `locationName` / non-zero coords and preserve any existing user location.
   return {
-    lat: defaultLat,
-    lng: defaultLng,
-    locationName: defaultName
+    lat: 0,
+    lng: 0,
+    locationName: ''
   };
 }
 

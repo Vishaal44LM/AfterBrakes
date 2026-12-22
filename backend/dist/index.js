@@ -54,7 +54,9 @@ const pooling_routes_1 = __importStar(require("./routes/pooling.routes"));
 const admin_routes_1 = __importDefault(require("./routes/admin.routes"));
 const passport_1 = __importDefault(require("./utils/passport"));
 const rateLimiter_1 = __importDefault(require("./rateLimiter"));
+const liveFuelPrices_1 = require("./utils/liveFuelPrices");
 const app = (0, express_1.default)();
+(0, liveFuelPrices_1.startLiveFuelPriceSync)();
 // --- CORS Configuration ---
 const allowedOrigins = [
     'http://localhost:5173',

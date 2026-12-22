@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react';
 import { calculateHaversineDistanceKm, getUserLiveCoordinates, reverseGeocodeLocation } from '../services/deliveryService';
-import { DEFAULT_DEALER_COORDS } from '../utils/maps';
 
 export interface DeliveryLocation {
   address: string;
@@ -124,7 +123,7 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       } catch {}
     }
     if (!dealer) {
-      dealer = { lat: DEFAULT_DEALER_COORDS.lat, lng: DEFAULT_DEALER_COORDS.lng };
+      return { lat, lng };
     }
     const dist = calculateHaversineDistanceKm(dealer.lat, dealer.lng, lat, lng, true);
     if (dist <= radiusKm) return { lat, lng };
@@ -290,7 +289,7 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
         }
       } catch {}
     }
-    setActiveDealerCoords(resolvedCoords || { lat: 12.834, lng: 80.065 });
+    setActiveDealerCoords(resolvedCoords || null);
     if (dealerName) {
       setActiveDealerName(dealerName);
     } else {
@@ -302,13 +301,14 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     setActiveMapTab(initialTab);
 
     // Keep user's pinned delivery location if already set; otherwise seed from live location
-    const targetDealer = resolvedCoords || { lat: 12.834, lng: 80.065 };
     const existingDelivery = deliveryLocation;
     const baseDelivery = existingDelivery || (() => {
       const live = getUserLiveCoordinates();
       return { address: 'Current Location', lat: live.lat, lng: live.lng };
     })();
-    const clampedLive = clampToRadius(baseDelivery.lat, baseDelivery.lng, targetDealer, radiusKm);
+    const clampedLive = resolvedCoords
+      ? clampToRadius(baseDelivery.lat, baseDelivery.lng, resolvedCoords, radiusKm)
+      : { lat: baseDelivery.lat, lng: baseDelivery.lng };
     const liveLoc: DeliveryLocation = {
       address: baseDelivery.address || 'Current Location',
       lat: clampedLive.lat,
@@ -322,7 +322,9 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('ab_pickup_location', JSON.stringify(liveLoc));
     } else {
       const currentPick = pickupLocation || liveLoc;
-      const clampedPick = clampToRadius(currentPick.lat, currentPick.lng, targetDealer, radiusKm);
+      const clampedPick = resolvedCoords
+        ? clampToRadius(currentPick.lat, currentPick.lng, resolvedCoords, radiusKm)
+        : { lat: currentPick.lat, lng: currentPick.lng };
       const fixedPick = { ...currentPick, lat: clampedPick.lat, lng: clampedPick.lng };
       setPickupLocationState(fixedPick);
       localStorage.setItem('ab_pickup_location', JSON.stringify(fixedPick));
