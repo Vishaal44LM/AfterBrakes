@@ -524,20 +524,42 @@ async function resolvePlaceCoords(placeName: string): Promise<{ lat: number; lng
   if (geocodeCache.has(key)) return geocodeCache.get(key) ?? null;
 
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(placeName.trim())}`;
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'AfterBrakes-PoolingSearch/1.0' },
-      signal: AbortSignal.timeout(1800),
-    });
-    if (!res.ok) {
-      geocodeCache.set(key, null);
-      return null;
+    const clean = placeName.trim();
+    const [arcRes, nomRes] = await Promise.all([
+      fetch(
+        `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&SingleLine=${encodeURIComponent(clean)}&countryCode=IND&category=${encodeURIComponent('POI,Address,Postal,Populated Place')}&maxLocations=1`,
+        { signal: AbortSignal.timeout(1800) }
+      )
+        .then(r => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(clean)}`,
+        {
+          headers: { 'User-Agent': 'AfterBrakes-PoolingSearch/1.0' },
+          signal: AbortSignal.timeout(1800),
+        }
+      )
+        .then(r => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]);
+
+    const firstNom = Array.isArray(nomRes) ? nomRes[0] : undefined;
+    const nomLat = firstNom?.lat ? Number(firstNom.lat) : NaN;
+    const nomLng = firstNom?.lon ? Number(firstNom.lon) : NaN;
+
+    const firstArc = (arcRes as any)?.candidates?.[0];
+    const arcScore = typeof firstArc?.score === 'number' ? firstArc.score : 0;
+    const arcLat = Number(firstArc?.location?.y);
+    const arcLng = Number(firstArc?.location?.x);
+
+    let coords: { lat: number; lng: number } | null = null;
+    if (Number.isFinite(arcLat) && Number.isFinite(arcLng) && arcScore >= 75) {
+      coords = { lat: arcLat, lng: arcLng };
+    } else if (Number.isFinite(nomLat) && Number.isFinite(nomLng)) {
+      coords = { lat: nomLat, lng: nomLng };
+    } else if (Number.isFinite(arcLat) && Number.isFinite(arcLng) && arcScore >= 60) {
+      coords = { lat: arcLat, lng: arcLng };
     }
-    const items = (await res.json()) as Array<{ lat?: string; lon?: string }>;
-    const first = items?.[0];
-    const lat = first?.lat ? Number(first.lat) : NaN;
-    const lng = first?.lon ? Number(first.lon) : NaN;
-    const coords = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
     geocodeCache.set(key, coords);
     return coords;
   } catch {

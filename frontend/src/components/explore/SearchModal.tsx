@@ -107,7 +107,11 @@ export default function SearchModal({
       try {
         const areas = await findAreas(query, request.signal);
         if (!request.signal.aborted) {
-          setSuggestions(Array.from(new Map(areas.map(area => [area.name, area])).values()));
+          setSuggestions(
+            Array.from(
+              new Map(areas.map(area => [`${area.name}|${area.lat.toFixed(4)},${area.lng.toFixed(4)}`, area])).values()
+            )
+          );
         }
       } catch {
         if (!request.signal.aborted) setSuggestionError(true);
@@ -143,7 +147,11 @@ export default function SearchModal({
       try {
         const areas = await findAreas(query, request.signal);
         if (!request.signal.aborted) {
-          setPoolSuggestions(Array.from(new Map(areas.map(area => [area.name, area])).values()));
+          setPoolSuggestions(
+            Array.from(
+              new Map(areas.map(area => [`${area.name}|${area.lat.toFixed(4)},${area.lng.toFixed(4)}`, area])).values()
+            )
+          );
         }
       } catch {
         if (!request.signal.aborted) setPoolSuggestionError(true);
@@ -438,14 +446,14 @@ export default function SearchModal({
                     {isSearchingPool ? (
                       <div className="px-4 py-2.5 text-xs text-gray-400 flex items-center gap-2">
                         <div className="w-3.5 h-3.5 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
-                        Searching areas...
+                        Searching places...
                       </div>
                     ) : poolSuggestionError ? (
                       <div className="px-4 py-2.5 text-xs text-gray-400">Suggestions unavailable.</div>
                     ) : poolSuggestions.length > 0 ? (
                       poolSuggestions.map(city => (
                         <button
-                          key={city.name}
+                          key={`${city.name}-${city.lat.toFixed(4)}-${city.lng.toFixed(4)}`}
                           type="button"
                           onClick={() => {
                             setFromLocation(city.name);
@@ -461,7 +469,7 @@ export default function SearchModal({
                         </button>
                       ))
                     ) : (
-                      <div className="px-4 py-2.5 text-xs text-gray-400">No matching areas found</div>
+                      <div className="px-4 py-2.5 text-xs text-gray-400">No matching places found</div>
                     )}
                   </div>
                 )}
@@ -489,14 +497,14 @@ export default function SearchModal({
                     {isSearchingPool ? (
                       <div className="px-4 py-2.5 text-xs text-gray-400 flex items-center gap-2">
                         <div className="w-3.5 h-3.5 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
-                        Searching areas...
+                        Searching places...
                       </div>
                     ) : poolSuggestionError ? (
                       <div className="px-4 py-2.5 text-xs text-gray-400">Suggestions unavailable.</div>
                     ) : poolSuggestions.length > 0 ? (
                       poolSuggestions.map(city => (
                         <button
-                          key={city.name}
+                          key={`${city.name}-${city.lat.toFixed(4)}-${city.lng.toFixed(4)}`}
                           type="button"
                           onClick={() => {
                             setToLocation(city.name);
@@ -512,7 +520,7 @@ export default function SearchModal({
                         </button>
                       ))
                     ) : (
-                      <div className="px-4 py-2.5 text-xs text-gray-400">No matching areas found</div>
+                      <div className="px-4 py-2.5 text-xs text-gray-400">No matching places found</div>
                     )}
                   </div>
                 )}
@@ -552,14 +560,14 @@ export default function SearchModal({
                     {isSearching ? (
                       <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
                         <div className="w-4 h-4 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
-                        Searching areas...
+                        Searching places...
                       </div>
                     ) : suggestionError ? (
                       <div className="px-4 py-3 text-sm text-gray-400">Suggestions are unavailable. You can still search.</div>
                     ) : suggestions.length > 0 ? (
                       suggestions.map(city => (
                         <button
-                          key={city.name}
+                          key={`${city.name}-${city.lat.toFixed(4)}-${city.lng.toFixed(4)}`}
                           type="button"
                           onClick={() => {
                             locationRevision.current++;
@@ -568,13 +576,16 @@ export default function SearchModal({
                             setSelectedArea(city);
                             setShowSuggestions(false);
                           }}
-                          className="w-full text-left px-4 py-3 hover:bg-gray-700 border-b border-gray-700 last:border-0 text-sm font-medium text-gray-200"
+                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0"
                         >
-                          {city.name}
+                          <span className="text-sm font-medium text-gray-100 block truncate">{city.name}</span>
+                          {city.address && city.address !== city.name && (
+                            <span className="text-[10px] text-gray-400 block truncate">{city.address}</span>
+                          )}
                         </button>
                       ))
                     ) : (
-                      <div className="px-4 py-3 text-sm text-gray-400">No matching areas found</div>
+                      <div className="px-4 py-3 text-sm text-gray-400">No matching places found</div>
                     )}
                   </div>
                 )}

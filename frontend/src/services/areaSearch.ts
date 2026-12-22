@@ -3,6 +3,7 @@ import axios from 'axios';
 export interface AreaSuggestion {
   name: string;
   address?: string;
+  category?: string;
   lat: number;
   lng: number;
 }
@@ -11,6 +12,8 @@ interface PhotonFeature {
   geometry?: { coordinates?: number[] };
   properties?: {
     name?: string;
+    osm_key?: string;
+    osm_value?: string;
     housenumber?: string;
     street?: string;
     locality?: string;
@@ -29,6 +32,9 @@ interface NominatimItem {
   lon: string;
   display_name?: string;
   name?: string;
+  category?: string;
+  type?: string;
+  namedetails?: Record<string, string>;
   address?: {
     amenity?: string;
     building?: string;
@@ -46,6 +52,22 @@ interface NominatimItem {
     state?: string;
     postcode?: string;
     country_code?: string;
+  };
+}
+
+interface ArcGisCandidate {
+  address?: string;
+  score?: number;
+  location?: { x?: number; y?: number };
+  attributes?: {
+    ShortLabel?: string;
+    PlaceName?: string;
+    Type?: string;
+    City?: string;
+    Subregion?: string;
+    Region?: string;
+    Addr_type?: string;
+    Place_addr?: string;
   };
 }
 
@@ -161,12 +183,167 @@ export function findInstantCuratedArea(query: string): AreaSuggestion | undefine
   return matchCuratedAreas(clean)[0];
 }
 
+const POI_LABEL_MAP: Record<string, string> = {
+  supermarket: 'Supermarket',
+  grocery: 'Grocery',
+  department_store: 'Department Store',
+  convenience: 'Store',
+  mall: 'Shopping Mall',
+  clothes: 'Clothing Store',
+  electronics: 'Electronics Shop',
+  bakery: 'Bakery',
+  pharmacy: 'Pharmacy',
+  cinema: 'Cinema',
+  theatre: 'Theatre',
+  restaurant: 'Restaurant',
+  fast_food: 'Fast Food',
+  cafe: 'Cafe',
+  food_court: 'Food Court',
+  ice_cream: 'Cafe',
+  hotel: 'Hotel',
+  hospital: 'Hospital',
+  clinic: 'Clinic',
+  college: 'College',
+  university: 'University',
+  school: 'School',
+  bus_station: 'Bus Station',
+  station: 'Station',
+  marketplace: 'Market',
+  fuel: 'Fuel Station',
+  bank: 'Bank',
+  gym: 'Gym',
+};
+
+const POI_HINT_TYPES = new Set([
+  'supermarket', 'grocery', 'shopping center', 'mall', 'department_store', 'convenience',
+  'clothes', 'clothing store', 'electronics', 'specialty store', 'bakery', 'pharmacy',
+  'cinema', 'theatre', 'performing arts', 'other arts and entertainment', 'arts and entertainment',
+  'restaurant', 'indian food', 'vegetarian food', 'fast food', 'fast_food', 'cafe', 'coffee shop',
+  'chinese food', 'sandwich shop', 'pizza', 'ice cream', 'food court', 'food_court',
+  'hotel', 'hospital', 'clinic', 'college', 'university', 'train station', 'bus station',
+  'tourist attraction', 'market', 'marketplace', 'convenience store',
+]);
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatPoiCategory(rawType?: string, osmKey?: string): string | undefined {
+  const t = String(rawType || '').trim();
+  if (!t) return undefined;
+  const low = t.toLowerCase();
+  if (POI_LABEL_MAP[low]) return POI_LABEL_MAP[low];
+  if (low === 'other arts and entertainment' || low === 'performing arts') return 'Theatre / Cinema';
+  if (low === 'shopping center') return 'Shopping Mall';
+  if (
+    low === 'poi' ||
+    low === 'streetaddress' ||
+    low === 'pointaddress' ||
+    low === 'streetname' ||
+    low === 'locality' ||
+    low === 'sublocality' ||
+    low === 'sector' ||
+    low === 'city' ||
+    low === 'postal' ||
+    low === 'building' ||
+    low === 'residential' ||
+    low === 'residential area' ||
+    low === 'administrative' ||
+    low === 'yes'
+  ) {
+    return undefined;
+  }
+  if (osmKey === 'shop') return 'Shop';
+  if (t.length <= 24) return t;
+  return undefined;
+}
+
+function formatAddressWithCategory(rawAddress: string, category?: string): string {
+  const addr = rawAddress.trim();
+  if (!category) return addr;
+  if (!addr) return category;
+  if (addr.toLowerCase().includes(category.toLowerCase())) return addr;
+  return `${category} • ${addr}`;
+}
+
+function isNonLatinScript(s: string): boolean {
+  return /[^\u0020-\u007F\u00C0-\u024F\u2000-\u206F]/.test(s);
+}
+
+async function fetchArcGisAreas(
+  query: string,
+  bias: { lat: number; lon: number },
+  signal?: AbortSignal
+): Promise<AreaSuggestion[]> {
+  try {
+    const wantsParking = /\bparking\b/i.test(query);
+    const { data } = await axios.get<{ candidates?: ArcGisCandidate[] }>(
+      'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates',
+      {
+        params: {
+          f: 'json',
+          SingleLine: query,
+          countryCode: 'IND',
+          location: `${bias.lon},${bias.lat}`,
+          category: 'POI,Address,Postal,Populated Place',
+          outFields: 'ShortLabel,PlaceName,Type,City,Subregion,Region,Addr_type,Place_addr',
+          maxLocations: 12,
+        },
+        signal,
+        timeout: 4500,
+      }
+    );
+    const out: AreaSuggestion[] = [];
+    for (const c of data?.candidates || []) {
+      const lat = Number(c.location?.y);
+      const lng = Number(c.location?.x);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      if (typeof c.score === 'number' && c.score < 68) continue;
+
+      const attr = c.attributes || {};
+      const rawType = String(attr.Type || attr.Addr_type || '').trim();
+      if (!wantsParking && /parking/i.test(rawType)) continue;
+
+      const primary = String(attr.ShortLabel || attr.PlaceName || c.address || '').trim();
+      if (!primary) continue;
+
+      const placeAddr = String(attr.Place_addr || '').trim();
+      const addrParts = placeAddr
+        .split(',')
+        .map(s => s.trim())
+        .filter(s => s && !/^\d{6}$/.test(s) && s.toLowerCase() !== 'india' && s.toLowerCase() !== 'ind');
+      const cityHint = addrParts.find(p => p.toLowerCase() !== primary.toLowerCase()) || attr.City || attr.Subregion || '';
+      const name =
+        cityHint && !primary.toLowerCase().includes(cityHint.toLowerCase())
+          ? `${primary}, ${cityHint}`
+          : primary;
+
+      const category = formatPoiCategory(rawType);
+      const address = formatAddressWithCategory(addrParts.slice(0, 4).join(', ') || primary, category);
+      out.push({ name, address, ...(category ? { category } : {}), lat, lng });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function fetchPhotonAreas(
   query: string,
   bias: { lat: number; lon: number },
   signal?: AbortSignal
 ): Promise<AreaSuggestion[]> {
   try {
+    const wantsParking = /\bparking\b/i.test(query);
     const { data } = await axios.get<{ features?: PhotonFeature[] }>('https://photon.komoot.io/api/', {
       params: {
         q: query,
@@ -174,6 +351,7 @@ async function fetchPhotonAreas(
         lang: 'en',
         lat: bias.lat,
         lon: bias.lon,
+        bbox: '68.1,6.5,97.4,35.6',
       },
       signal,
       timeout: 4500,
@@ -186,6 +364,7 @@ async function fetchPhotonAreas(
       const cc = (p?.countrycode || '').toUpperCase();
       const country = (p?.country || '').toLowerCase();
       if (cc && cc !== 'IN' && country && country !== 'india') continue;
+      if (!wantsParking && p?.osm_value === 'parking') continue;
 
       const street = [p?.housenumber, p?.street].filter(Boolean).join(' ');
       const locality = p?.locality || p?.suburb;
@@ -193,11 +372,15 @@ async function fetchPhotonAreas(
       const primary = p?.name || street || locality || city;
       if (!primary) continue;
 
-      const name = Array.from(new Set([primary, locality && locality !== primary ? locality : '', city && city !== primary ? city : ''].filter(Boolean)))
-        .slice(0, 3)
+      const name = Array.from(
+        new Set([primary, locality && locality !== primary ? locality : '', city && city !== primary ? city : ''].filter(Boolean))
+      )
+        .slice(0, 2)
         .join(', ');
-      const address = Array.from(new Set([p?.name, street, locality, city, p?.state].filter(Boolean))).join(', ');
-      out.push({ name, address, lat, lng });
+      const category = formatPoiCategory(p?.osm_value, p?.osm_key);
+      const rawAddress = Array.from(new Set([street, locality, city, p?.state].filter(Boolean))).join(', ') || name;
+      const address = formatAddressWithCategory(rawAddress, category);
+      out.push({ name, address, ...(category ? { category } : {}), lat, lng });
     }
     return out;
   } catch {
@@ -205,8 +388,14 @@ async function fetchPhotonAreas(
   }
 }
 
-async function fetchNominatimAreas(query: string, signal?: AbortSignal): Promise<AreaSuggestion[]> {
+async function fetchNominatimAreas(
+  query: string,
+  bias: { lat: number; lon: number },
+  signal?: AbortSignal
+): Promise<AreaSuggestion[]> {
   try {
+    const wantsParking = /\bparking\b/i.test(query);
+    const viewbox = `${(bias.lon - 0.6).toFixed(4)},${(bias.lat + 0.6).toFixed(4)},${(bias.lon + 0.6).toFixed(4)},${(bias.lat - 0.6).toFixed(4)}`;
     const { data } = await axios.get<NominatimItem[]>('https://nominatim.openstreetmap.org/search', {
       params: {
         format: 'jsonv2',
@@ -216,6 +405,8 @@ async function fetchNominatimAreas(query: string, signal?: AbortSignal): Promise
         namedetails: 1,
         dedupe: 1,
         limit: 10,
+        viewbox,
+        bounded: 0,
       },
       headers: {
         'Accept-Language': 'en',
@@ -230,10 +421,13 @@ async function fetchNominatimAreas(query: string, signal?: AbortSignal): Promise
       const lat = parseFloat(item.lat);
       const lng = parseFloat(item.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      if (!wantsParking && item.type === 'parking') continue;
 
       const a = item.address as Record<string, string | undefined> | undefined;
-      const primary =
-        item.name ||
+      const englishName = item.namedetails?.['name:en'] || item.namedetails?.['official_name:en'];
+      const rawPrimary =
+        englishName ||
+        (item.name && !isNonLatinScript(item.name) ? item.name : '') ||
         a?.amenity ||
         a?.shop ||
         a?.restaurant ||
@@ -248,28 +442,81 @@ async function fetchNominatimAreas(query: string, signal?: AbortSignal): Promise
         a?.suburb ||
         a?.village ||
         a?.town ||
-        a?.city;
+        a?.city ||
+        item.name;
 
       const fallbackParts = String(item.display_name || '')
         .split(',')
         .map(s => s.trim())
-        .filter(s => s && s.toLowerCase() !== 'india');
+        .filter(s => s && s.toLowerCase() !== 'india' && !/^\d{6}$/.test(s));
 
       const locality = a?.neighbourhood || a?.suburb || a?.residential || a?.quarter || a?.village || a?.town;
       const city = a?.city || a?.state_district || a?.county;
       const nameParts = Array.from(
-        new Set([primary, locality, city].filter(Boolean) as string[])
-      ).slice(0, 3);
+        new Set([rawPrimary, locality, city].filter(Boolean) as string[])
+      ).slice(0, 2);
 
-      const name = nameParts.length > 0 ? nameParts.join(', ') : fallbackParts.slice(0, 3).join(', ');
+      const name = nameParts.length > 0 ? nameParts.join(', ') : fallbackParts.slice(0, 2).join(', ');
       if (!name) continue;
-      const address = fallbackParts.slice(0, 4).join(', ') || name;
-      out.push({ name, address, lat, lng });
+      const category = formatPoiCategory(item.type, item.category);
+      const rawAddress = fallbackParts.slice(0, 4).join(', ') || name;
+      const address = formatAddressWithCategory(rawAddress, category);
+      out.push({ name, address, ...(category ? { category } : {}), lat, lng });
     }
     return out;
   } catch {
     return [];
   }
+}
+
+const GENERIC_POI_QUERIES = new Set([
+  'shop', 'shops', 'store', 'stores', 'supermarket', 'super market', 'grocery',
+  'mall', 'malls', 'shopping mall', 'cinema', 'cinemas', 'theatre', 'theatres', 'theater', 'theaters',
+  'restaurant', 'restaurants', 'hotel', 'hotels', 'cafe', 'cafes', 'bakery', 'pharmacy',
+]);
+
+function rankSuggestion(
+  item: AreaSuggestion,
+  queryLower: string,
+  tokens: string[],
+  bias: { lat: number; lon: number },
+  isCurated: boolean
+): number {
+  const nameLower = item.name.toLowerCase();
+  const primaryLower = nameLower.split(',')[0].trim();
+  const fullLower = `${item.name} ${item.address || ''}`.toLowerCase();
+  const isGeneric = GENERIC_POI_QUERIES.has(queryLower);
+  let score = isCurated ? 35 : 0;
+
+  if (!isGeneric) {
+    if (primaryLower === queryLower) score += 60;
+    else if (primaryLower.startsWith(queryLower)) score += 40;
+    else if (primaryLower.includes(queryLower)) score += 28;
+    else if (nameLower.includes(queryLower)) score += 18;
+    else if (fullLower.includes(queryLower)) score += 10;
+  } else if (fullLower.includes(queryLower)) {
+    score += 10;
+  }
+
+  const matchedTokens = tokens.filter(t => fullLower.includes(t)).length;
+  score += matchedTokens * 12;
+  if (tokens.length > 0 && matchedTokens === tokens.length) score += isGeneric ? 8 : 20;
+
+  const distKm = haversineKm(bias.lat, bias.lon, item.lat, item.lng);
+  if (distKm <= 5) score += isGeneric ? 55 : 32;
+  else if (distKm <= 15) score += isGeneric ? 40 : 24;
+  else if (distKm <= 35) score += isGeneric ? 24 : 16;
+  else if (distKm <= 80) score += 8;
+  else if (distKm > 400) score -= 12;
+
+  if (item.category && POI_HINT_TYPES.has(item.category.toLowerCase())) {
+    score += 6;
+  }
+  if (isNonLatinScript(primaryLower)) {
+    score -= 20;
+  }
+
+  return score;
 }
 
 export async function findAreas(query: string, signal?: AbortSignal): Promise<AreaSuggestion[]> {
@@ -281,19 +528,22 @@ export async function findAreas(query: string, signal?: AbortSignal): Promise<Ar
 
   const curated = matchCuratedAreas(text);
   const bias = getBiasCoords();
+  const tokens = key.split(/\s+/).filter(t => t.length >= 2);
 
-  const [photonRes, nominatimRes] = await Promise.all([
+  const [arcRes, photonRes, nominatimRes] = await Promise.all([
+    fetchArcGisAreas(text, bias, signal),
     fetchPhotonAreas(text, bias, signal),
-    fetchNominatimAreas(text, signal),
+    fetchNominatimAreas(text, bias, signal),
   ]);
 
   if (signal?.aborted) return curated;
 
-  let combined = [...curated, ...photonRes, ...nominatimRes];
+  const curatedSet = new Set(curated);
+  let combined: AreaSuggestion[] = [...curated, ...arcRes, ...photonRes, ...nominatimRes];
 
-  // Broaden query with India suffix if specific local street returned too few results
+  // Broaden query with India suffix if specific local venue/street returned too few results
   if (combined.length < 3 && !key.includes('india')) {
-    const indiaRes = await fetchNominatimAreas(`${text}, India`, signal);
+    const indiaRes = await fetchNominatimAreas(`${text}, India`, bias, signal);
     combined = [...combined, ...indiaRes];
   }
 
@@ -302,21 +552,35 @@ export async function findAreas(query: string, signal?: AbortSignal): Promise<Ar
     const words = text.split(' ').filter(w => w.length >= 2);
     if (words.length >= 2) {
       const subQuery = words.slice(-2).join(' ');
-      const subRes = await fetchPhotonAreas(subQuery, bias, signal);
-      combined = [...combined, ...subRes];
+      const [subArc, subPhoton] = await Promise.all([
+        fetchArcGisAreas(subQuery, bias, signal),
+        fetchPhotonAreas(subQuery, bias, signal),
+      ]);
+      combined = [...combined, ...subArc, ...subPhoton];
     }
   }
 
+  // Rank by text relevance + proximity to user + POI richness
+  const ranked = combined
+    .map((item) => ({
+      item,
+      score: rankSuggestion(item, key, tokens, bias, curatedSet.has(item)),
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  // Deduplicate by primary name + 200m coordinate grid so distinct branches of chains (KFC, DMart, Zudio, Reliance Smart) remain visible
   const deduped: AreaSuggestion[] = [];
-  const seenKeys = new Set<string>();
-  for (const item of combined) {
-    const labelKey = item.name.trim().toLowerCase();
-    const coordKey = `${item.lat.toFixed(3)},${item.lng.toFixed(3)}:${labelKey.slice(0, 12)}`;
-    if (seenKeys.has(labelKey) || seenKeys.has(coordKey)) continue;
-    seenKeys.add(labelKey);
-    seenKeys.add(coordKey);
+  const seenGrid = new Set<string>();
+  const seenExact = new Set<string>();
+  for (const { item } of ranked) {
+    const primaryKey = item.name.split(',')[0].trim().toLowerCase();
+    const gridKey = `${Math.round(item.lat * 500)},${Math.round(item.lng * 500)}:${primaryKey.slice(0, 14)}`;
+    const exactKey = `${item.name.trim().toLowerCase()}@${item.lat.toFixed(3)},${item.lng.toFixed(3)}`;
+    if (seenExact.has(exactKey) || seenGrid.has(gridKey)) continue;
+    seenExact.add(exactKey);
+    seenGrid.add(gridKey);
     deduped.push(item);
-    if (deduped.length >= 10) break;
+    if (deduped.length >= 12) break;
   }
 
   if (deduped.length > 0) {

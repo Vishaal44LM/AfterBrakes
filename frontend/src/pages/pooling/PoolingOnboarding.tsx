@@ -322,7 +322,11 @@ export default function PoolingOnboarding() {
       try {
         const list = await findAreas(query, controller.signal);
         if (!controller.signal.aborted) {
-          setSuggestions(Array.from(new Map(list.map(a => [a.name, a])).values()));
+          setSuggestions(
+            Array.from(
+              new Map(list.map(a => [`${a.name}|${a.lat.toFixed(4)},${a.lng.toFixed(4)}`, a])).values()
+            )
+          );
         }
       } catch {
         if (!controller.signal.aborted) setSuggestions([]);
@@ -1435,7 +1439,7 @@ export default function PoolingOnboarding() {
                   ) : (
                     suggestions.map((area) => (
                       <button
-                        key={area.name}
+                        key={`${area.name}-${area.lat.toFixed(4)}-${area.lng.toFixed(4)}`}
                         type="button"
                         onClick={() => {
                           if (activeField === 'from') {
