@@ -1391,6 +1391,12 @@ export default function Explore() {
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         initialVehicleType={vehicleType}
+        initialSearchMode={
+          (searchMode === 'pooling' && hasSearchedPooling) ||
+          (searchMode === 'rentals' && hasSearched)
+            ? searchMode
+            : null
+        }
         onPoolingSearch={({ from, to, date, fromCoords, toCoords }) => {
           setExploreMode('pooling');
           setSearchMode('pooling');

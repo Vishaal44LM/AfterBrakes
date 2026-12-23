@@ -17,6 +17,7 @@ export default function SearchModal({
   onSearch,
   onPoolingSearch,
   initialVehicleType,
+  initialSearchMode = null,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -37,6 +38,7 @@ export default function SearchModal({
     toCoords?: { lat: number; lng: number };
   }) => void;
   initialVehicleType?: 'cars' | 'bikes';
+  initialSearchMode?: 'rentals' | 'pooling' | null;
 }) {
   useEffect(() => {
     for (const src of [carArtwork, bikeArtwork, scooterArtwork]) {
@@ -85,12 +87,12 @@ export default function SearchModal({
 
   const formatDateDisplay = (dateStr: string) => formatDateDDMMYYYY(dateStr);
 
-  // Reset What? slider to middle by default whenever modal opens
+  // Restore already-selected What? mode when reopening search after a search; default to middle otherwise
   useEffect(() => {
     if (isOpen) {
-      setSearchMode(null);
+      setSearchMode(initialSearchMode ?? null);
     }
-  }, [isOpen]);
+  }, [isOpen, initialSearchMode]);
 
   // Rentals location suggestions
   useEffect(() => {
