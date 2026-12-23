@@ -77,9 +77,6 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [unavailableMessage, setUnavailableMessage] = useState('');
-  const launchTimerRef = useRef<number>(0);
-  const launchCleanupRef = useRef<(() => void) | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const optionsSectionRef = useRef<HTMLDivElement>(null);
 
@@ -157,55 +154,7 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
   useEffect(() => {
     setCopied(false);
     setOptionsOpen(false);
-    setUnavailableMessage('');
-    launchCleanupRef.current?.();
   }, [booking?.id, rentalBooking?.id]);
-
-  useEffect(() => {
-    return () => {
-      launchCleanupRef.current?.();
-    };
-  }, []);
-
-  const handleLaunchUpiApp = (app: UpiAppOption) => {
-    launchCleanupRef.current?.();
-    setUnavailableMessage('');
-
-    let leftPage = false;
-
-    const cleanup = () => {
-      leftPage = true;
-      if (launchTimerRef.current) {
-        window.clearTimeout(launchTimerRef.current);
-        launchTimerRef.current = 0;
-      }
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', cleanup);
-      if (launchCleanupRef.current === cleanup) {
-        launchCleanupRef.current = null;
-      }
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        cleanup();
-      }
-    };
-
-    launchCleanupRef.current = cleanup;
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', cleanup);
-
-    launchTimerRef.current = window.setTimeout(() => {
-      const stillHere = !leftPage && document.visibilityState === 'visible';
-      cleanup();
-      if (stillHere) {
-        setUnavailableMessage(`${app.name} is not available in your device`);
-      }
-    }, 1500);
-
-    window.location.href = app.href;
-  };
 
   useEffect(() => {
     if (!optionsOpen) return;
@@ -415,10 +364,9 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
                 <div className="overflow-hidden">
                   <div className="grid grid-cols-2 gap-2.5 px-0.5 pb-1">
                     {upiApps.map((app) => (
-                      <button
+                      <a
                         key={app.id}
-                        type="button"
-                        onClick={() => handleLaunchUpiApp(app)}
+                        href={app.href}
                         className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#2A2A2E] hover:bg-[#333338] border border-white/[0.08] active:scale-[0.99] transition-colors cursor-pointer text-left ${
                           app.id === 'upi' ? 'col-span-2 justify-center' : ''
                         }`}
@@ -427,17 +375,9 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
                         <span className="text-xs font-bold text-white whitespace-nowrap truncate">
                           {app.name}
                         </span>
-                      </button>
+                      </a>
                     ))}
                   </div>
-                  {unavailableMessage && (
-                    <p
-                      role="status"
-                      className="mt-2 px-3 py-2 rounded-xl bg-[#2A2A2E] border border-white/[0.08] text-xs font-medium text-gray-200 text-center"
-                    >
-                      {unavailableMessage}
-                    </p>
-                  )}
                 </div>
               </div>
             </div>
