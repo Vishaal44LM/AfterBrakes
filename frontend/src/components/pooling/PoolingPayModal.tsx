@@ -20,8 +20,6 @@ interface UpiAppOption {
   id: string;
   name: string;
   href: string;
-  playStoreUrl: string;
-  appStoreUrl: string;
   logo: ReactNode;
 }
 
@@ -33,58 +31,6 @@ function getMobilePlatform(): 'android' | 'ios' | 'other' {
     return 'ios';
   }
   return 'other';
-}
-
-function launchUpiAppWithStoreFallback(app: UpiAppOption) {
-  const platform = getMobilePlatform();
-  const storeUrl =
-    platform === 'android'
-      ? app.playStoreUrl
-      : platform === 'ios'
-      ? app.appStoreUrl
-      : '';
-
-  // Android intent:// URLs carry S.browser_fallback_url natively so Chrome redirects
-  // straight to the Play Store with zero error dialog if the UPI app isn't installed.
-  if (platform === 'android' && app.href.startsWith('intent://')) {
-    window.location.href = app.href;
-    return;
-  }
-
-  let leftPage = false;
-  let timerId = 0;
-
-  const cancelFallback = () => {
-    leftPage = true;
-    if (timerId) {
-      window.clearTimeout(timerId);
-      timerId = 0;
-    }
-    document.removeEventListener('visibilitychange', onVisibility);
-    window.removeEventListener('pagehide', cancelFallback);
-  };
-
-  const onVisibility = () => {
-    if (document.visibilityState === 'hidden') {
-      cancelFallback();
-    }
-  };
-
-  if (storeUrl) {
-    // Do NOT listen to `blur`: iOS Safari's native alert fires `blur` when an app is missing,
-    // which would cancel the App Store redirect timer prematurely.
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', cancelFallback);
-    timerId = window.setTimeout(() => {
-      const stillHere = !leftPage && document.visibilityState === 'visible';
-      cancelFallback();
-      if (stillHere) {
-        window.location.href = storeUrl;
-      }
-    }, 1800);
-  }
-
-  window.location.href = app.href;
 }
 
 function GooglePayLogo() {
@@ -131,6 +77,9 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [unavailableMessage, setUnavailableMessage] = useState('');
+  const launchTimerRef = useRef<number>(0);
+  const launchCleanupRef = useRef<(() => void) | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const optionsSectionRef = useRef<HTMLDivElement>(null);
 
@@ -208,7 +157,55 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
   useEffect(() => {
     setCopied(false);
     setOptionsOpen(false);
+    setUnavailableMessage('');
+    launchCleanupRef.current?.();
   }, [booking?.id, rentalBooking?.id]);
+
+  useEffect(() => {
+    return () => {
+      launchCleanupRef.current?.();
+    };
+  }, []);
+
+  const handleLaunchUpiApp = (app: UpiAppOption) => {
+    launchCleanupRef.current?.();
+    setUnavailableMessage('');
+
+    let leftPage = false;
+
+    const cleanup = () => {
+      leftPage = true;
+      if (launchTimerRef.current) {
+        window.clearTimeout(launchTimerRef.current);
+        launchTimerRef.current = 0;
+      }
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', cleanup);
+      if (launchCleanupRef.current === cleanup) {
+        launchCleanupRef.current = null;
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        cleanup();
+      }
+    };
+
+    launchCleanupRef.current = cleanup;
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', cleanup);
+
+    launchTimerRef.current = window.setTimeout(() => {
+      const stillHere = !leftPage && document.visibilityState === 'visible';
+      cleanup();
+      if (stillHere) {
+        setUnavailableMessage(`${app.name} is not available in your device`);
+      }
+    }, 1500);
+
+    window.location.href = app.href;
+  };
 
   useEffect(() => {
     if (!optionsOpen) return;
@@ -231,13 +228,8 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
   if (!booking && !rentalBooking) return null;
 
   const platform = getMobilePlatform();
-  const makeAndroidIntent = (scheme: string, hostPath: string, pkg: string, playStoreUrl: string) =>
-    `intent://${hostPath}?${upiParams}#Intent;scheme=${scheme};package=${pkg};S.browser_fallback_url=${encodeURIComponent(playStoreUrl)};end`;
-
-  const gpayPlay = 'https://play.google.com/store/apps/details?id=com.google.android.apps.nbu.paisa.user';
-  const phonepePlay = 'https://play.google.com/store/apps/details?id=com.phonepe.app';
-  const paytmPlay = 'https://play.google.com/store/apps/details?id=net.one97.paytm';
-  const bhimPlay = 'https://play.google.com/store/apps/details?id=in.org.npci.upiapp';
+  const makeAndroidIntent = (scheme: string, hostPath: string, pkg: string) =>
+    `intent://${hostPath}?${upiParams}#Intent;scheme=${scheme};package=${pkg};end`;
 
   const upiApps: UpiAppOption[] = upiParams
     ? [
@@ -246,10 +238,8 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
           name: 'Google Pay',
           href:
             platform === 'android'
-              ? makeAndroidIntent('tez', 'upi/pay', 'com.google.android.apps.nbu.paisa.user', gpayPlay)
+              ? makeAndroidIntent('tez', 'upi/pay', 'com.google.android.apps.nbu.paisa.user')
               : `tez://upi/pay?${upiParams}`,
-          playStoreUrl: gpayPlay,
-          appStoreUrl: 'https://apps.apple.com/in/app/google-pay-save-pay-manage/id1193357041',
           logo: <GooglePayLogo />,
         },
         {
@@ -257,10 +247,8 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
           name: 'PhonePe',
           href:
             platform === 'android'
-              ? makeAndroidIntent('phonepe', 'pay', 'com.phonepe.app', phonepePlay)
+              ? makeAndroidIntent('phonepe', 'pay', 'com.phonepe.app')
               : `phonepe://pay?${upiParams}`,
-          playStoreUrl: phonepePlay,
-          appStoreUrl: 'https://apps.apple.com/in/app/phonepe-secure-payments-app/id1170055821',
           logo: <PhonePeLogo />,
         },
         {
@@ -268,29 +256,23 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
           name: 'Paytm',
           href:
             platform === 'android'
-              ? makeAndroidIntent('paytmmp', 'pay', 'net.one97.paytm', paytmPlay)
+              ? makeAndroidIntent('paytmmp', 'pay', 'net.one97.paytm')
               : `paytmmp://pay?${upiParams}`,
-          playStoreUrl: paytmPlay,
-          appStoreUrl: 'https://apps.apple.com/in/app/paytm-secure-upi-payments/id473941634',
           logo: <PaytmLogo />,
         },
         {
           id: 'bhim',
-          name: 'BHIM UPI',
+          name: 'BHIM',
           href:
             platform === 'android'
-              ? makeAndroidIntent('upi', 'pay', 'in.org.npci.upiapp', bhimPlay)
+              ? makeAndroidIntent('upi', 'pay', 'in.org.npci.upiapp')
               : `bhim://pay?${upiParams}`,
-          playStoreUrl: bhimPlay,
-          appStoreUrl: 'https://apps.apple.com/in/app/bhim-making-india-cashless/id1200315258',
           logo: <BhimLogo />,
         },
         {
           id: 'upi',
           name: 'Other UPI',
           href: genericUpiUri,
-          playStoreUrl: bhimPlay,
-          appStoreUrl: 'https://apps.apple.com/in/app/bhim-making-india-cashless/id1200315258',
           logo: <OtherUpiLogo />,
         },
       ]
@@ -436,7 +418,7 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
                       <button
                         key={app.id}
                         type="button"
-                        onClick={() => launchUpiAppWithStoreFallback(app)}
+                        onClick={() => handleLaunchUpiApp(app)}
                         className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#2A2A2E] hover:bg-[#333338] border border-white/[0.08] active:scale-[0.99] transition-colors cursor-pointer text-left ${
                           app.id === 'upi' ? 'col-span-2 justify-center' : ''
                         }`}
@@ -448,6 +430,14 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
                       </button>
                     ))}
                   </div>
+                  {unavailableMessage && (
+                    <p
+                      role="status"
+                      className="mt-2 px-3 py-2 rounded-xl bg-[#2A2A2E] border border-white/[0.08] text-xs font-medium text-gray-200 text-center"
+                    >
+                      {unavailableMessage}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
