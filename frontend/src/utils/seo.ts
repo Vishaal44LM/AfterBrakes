@@ -64,7 +64,7 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
 
   if (cleanPath === '/' || cleanPath === '/home') {
     return {
-      title: 'After Brakes | Student Pool and Car & Bike Rentals',
+      title: 'After Brakes | Student Pooling & Self-Drive Rentals',
       description:
         'Split commute fuel costs with verified student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
       canonicalPath: '/',
