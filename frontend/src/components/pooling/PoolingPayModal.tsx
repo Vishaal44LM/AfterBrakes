@@ -44,31 +44,44 @@ function launchUpiAppWithStoreFallback(app: UpiAppOption) {
       ? app.appStoreUrl
       : '';
 
-  let didLeavePage = false;
+  // Android intent:// URLs carry S.browser_fallback_url natively so Chrome redirects
+  // straight to the Play Store with zero error dialog if the UPI app isn't installed.
+  if (platform === 'android' && app.href.startsWith('intent://')) {
+    window.location.href = app.href;
+    return;
+  }
+
+  let leftPage = false;
   let timerId = 0;
 
-  const cleanup = () => {
-    didLeavePage = true;
-    if (timerId) window.clearTimeout(timerId);
+  const cancelFallback = () => {
+    leftPage = true;
+    if (timerId) {
+      window.clearTimeout(timerId);
+      timerId = 0;
+    }
     document.removeEventListener('visibilitychange', onVisibility);
-    window.removeEventListener('pagehide', cleanup);
-    window.removeEventListener('blur', cleanup);
+    window.removeEventListener('pagehide', cancelFallback);
   };
 
   const onVisibility = () => {
-    if (document.visibilityState === 'hidden') cleanup();
+    if (document.visibilityState === 'hidden') {
+      cancelFallback();
+    }
   };
 
   if (storeUrl) {
+    // Do NOT listen to `blur`: iOS Safari's native alert fires `blur` when an app is missing,
+    // which would cancel the App Store redirect timer prematurely.
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', cleanup);
-    window.addEventListener('blur', cleanup);
+    window.addEventListener('pagehide', cancelFallback);
     timerId = window.setTimeout(() => {
-      cleanup();
-      if (!didLeavePage || document.visibilityState === 'visible') {
+      const stillHere = !leftPage && document.visibilityState === 'visible';
+      cancelFallback();
+      if (stillHere) {
         window.location.href = storeUrl;
       }
-    }, 1500);
+    }, 1800);
   }
 
   window.location.href = app.href;
@@ -76,7 +89,7 @@ function launchUpiAppWithStoreFallback(app: UpiAppOption) {
 
 function GooglePayLogo() {
   return (
-    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0" aria-hidden="true">
       <img src={googlePayLogo} alt="" className="w-full h-full object-contain" />
     </span>
   );
@@ -84,7 +97,7 @@ function GooglePayLogo() {
 
 function PhonePeLogo() {
   return (
-    <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+    <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0" aria-hidden="true">
       <img src={phonePeLogo} alt="" className="w-6 h-6 object-contain" />
     </span>
   );
@@ -92,7 +105,7 @@ function PhonePeLogo() {
 
 function PaytmLogo() {
   return (
-    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0" aria-hidden="true">
       <img src={paytmLogo} alt="" className="w-full h-full object-contain" />
     </span>
   );
@@ -100,7 +113,7 @@ function PaytmLogo() {
 
 function BhimLogo() {
   return (
-    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0" aria-hidden="true">
       <img src={bhimLogo} alt="" className="w-full h-full object-contain" />
     </span>
   );
@@ -108,7 +121,7 @@ function BhimLogo() {
 
 function OtherUpiLogo() {
   return (
-    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+    <span className="w-10 h-6 rounded-md bg-white px-1 py-0.5 flex items-center justify-center shrink-0" aria-hidden="true">
       <img src={upiLogo} alt="" className="w-full h-full object-contain" />
     </span>
   );
@@ -218,42 +231,57 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
   if (!booking && !rentalBooking) return null;
 
   const platform = getMobilePlatform();
-  const bhimHref =
-    platform === 'android'
-      ? `intent://pay?${upiParams}#Intent;scheme=upi;package=in.org.npci.upiapp;end`
-      : `bhim://pay?${upiParams}`;
+  const makeAndroidIntent = (scheme: string, hostPath: string, pkg: string, playStoreUrl: string) =>
+    `intent://${hostPath}?${upiParams}#Intent;scheme=${scheme};package=${pkg};S.browser_fallback_url=${encodeURIComponent(playStoreUrl)};end`;
+
+  const gpayPlay = 'https://play.google.com/store/apps/details?id=com.google.android.apps.nbu.paisa.user';
+  const phonepePlay = 'https://play.google.com/store/apps/details?id=com.phonepe.app';
+  const paytmPlay = 'https://play.google.com/store/apps/details?id=net.one97.paytm';
+  const bhimPlay = 'https://play.google.com/store/apps/details?id=in.org.npci.upiapp';
 
   const upiApps: UpiAppOption[] = upiParams
     ? [
         {
           id: 'gpay',
           name: 'Google Pay',
-          href: `tez://upi/pay?${upiParams}`,
-          playStoreUrl: 'https://play.google.com/store/apps/details?id=com.google.android.apps.nbu.paisa.user',
+          href:
+            platform === 'android'
+              ? makeAndroidIntent('tez', 'upi/pay', 'com.google.android.apps.nbu.paisa.user', gpayPlay)
+              : `tez://upi/pay?${upiParams}`,
+          playStoreUrl: gpayPlay,
           appStoreUrl: 'https://apps.apple.com/in/app/google-pay-save-pay-manage/id1193357041',
           logo: <GooglePayLogo />,
         },
         {
           id: 'phonepe',
           name: 'PhonePe',
-          href: `phonepe://pay?${upiParams}`,
-          playStoreUrl: 'https://play.google.com/store/apps/details?id=com.phonepe.app',
+          href:
+            platform === 'android'
+              ? makeAndroidIntent('phonepe', 'pay', 'com.phonepe.app', phonepePlay)
+              : `phonepe://pay?${upiParams}`,
+          playStoreUrl: phonepePlay,
           appStoreUrl: 'https://apps.apple.com/in/app/phonepe-secure-payments-app/id1170055821',
           logo: <PhonePeLogo />,
         },
         {
           id: 'paytm',
           name: 'Paytm',
-          href: `paytmmp://pay?${upiParams}`,
-          playStoreUrl: 'https://play.google.com/store/apps/details?id=net.one97.paytm',
+          href:
+            platform === 'android'
+              ? makeAndroidIntent('paytmmp', 'pay', 'net.one97.paytm', paytmPlay)
+              : `paytmmp://pay?${upiParams}`,
+          playStoreUrl: paytmPlay,
           appStoreUrl: 'https://apps.apple.com/in/app/paytm-secure-upi-payments/id473941634',
           logo: <PaytmLogo />,
         },
         {
           id: 'bhim',
           name: 'BHIM UPI',
-          href: bhimHref,
-          playStoreUrl: 'https://play.google.com/store/apps/details?id=in.org.npci.upiapp',
+          href:
+            platform === 'android'
+              ? makeAndroidIntent('upi', 'pay', 'in.org.npci.upiapp', bhimPlay)
+              : `bhim://pay?${upiParams}`,
+          playStoreUrl: bhimPlay,
           appStoreUrl: 'https://apps.apple.com/in/app/bhim-making-india-cashless/id1200315258',
           logo: <BhimLogo />,
         },
@@ -261,7 +289,7 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
           id: 'upi',
           name: 'Other UPI',
           href: genericUpiUri,
-          playStoreUrl: 'https://play.google.com/store/apps/details?id=in.org.npci.upiapp',
+          playStoreUrl: bhimPlay,
           appStoreUrl: 'https://apps.apple.com/in/app/bhim-making-india-cashless/id1200315258',
           logo: <OtherUpiLogo />,
         },
@@ -409,7 +437,7 @@ export default function PoolingPayModal({ booking, rentalBooking, onClose }: Poo
                         key={app.id}
                         type="button"
                         onClick={() => launchUpiAppWithStoreFallback(app)}
-                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-[#16161B] hover:bg-[#1E1E26] border border-white/[0.09] border-b-[3px] border-b-[#08080C] shadow-[0_6px_14px_-4px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] active:translate-y-[1.5px] active:border-b transition-all cursor-pointer text-left ${
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#2A2A2E] hover:bg-[#333338] border border-white/[0.08] active:scale-[0.99] transition-colors cursor-pointer text-left ${
                           app.id === 'upi' ? 'col-span-2 justify-center' : ''
                         }`}
                       >
