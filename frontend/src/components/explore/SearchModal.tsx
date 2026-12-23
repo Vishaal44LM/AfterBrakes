@@ -814,7 +814,7 @@ export default function SearchModal({
                 <span className="text-white font-medium">Pick a date</span>
               ) : (
                 <span className="text-white truncate font-medium">
-                  {fromLocation} → {toLocation} &bull; {formatDateDisplay(poolDate)}
+                  {formatDateDisplay(poolDate)}
                 </span>
               )
             ) : !isWhatValid ? (
