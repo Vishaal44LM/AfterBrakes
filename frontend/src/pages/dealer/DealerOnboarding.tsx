@@ -18,7 +18,7 @@ import {
   discardBranchDraft,
   discardOnboardingDraft
 } from '../../services/dealerService';
-import { verifyDocumentWithOCR } from '../../utils/documentOcr';
+import { verifyDocumentDetailed } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 import PhoneInput from '../../components/common/PhoneInput';
@@ -649,13 +649,13 @@ export default function DealerOnboarding() {
     }, 25000);
 
     try {
-      const isValid = await verifyDocumentWithOCR(
+      const verification = await verifyDocumentDetailed(
         file,
         side === 'front' ? 'DRIVING_LICENCE' : 'DRIVING_LICENCE_BACK'
       );
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      if (!isValid) {
-        setErr('Invalid document — upload original photo');
+      if (!verification.valid) {
+        setErr(verification.message);
         setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
       } else {
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
@@ -671,7 +671,7 @@ export default function DealerOnboarding() {
     } catch (err) {
       console.warn('DL OCR error:', err);
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      setErr('Invalid document — upload original photo');
+      setErr('Image is not clear');
       setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
     } finally {
       clearTimeout(safetyTimer);
@@ -706,10 +706,10 @@ export default function DealerOnboarding() {
     }, 25000);
 
     try {
-      const isValid = await verifyDocumentWithOCR(file, 'AADHAAR');
+      const verification = await verifyDocumentDetailed(file, 'AADHAAR');
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      if (!isValid) {
-        setAadhaarError('Invalid document — upload original photo');
+      if (!verification.valid) {
+        setAadhaarError(verification.message);
         setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
       } else {
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
@@ -724,7 +724,7 @@ export default function DealerOnboarding() {
     } catch (err) {
       console.warn('Aadhaar OCR error:', err);
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      setAadhaarError('Invalid document — upload original photo');
+      setAadhaarError('Image is not clear');
       setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
     } finally {
       clearTimeout(safetyTimer);
@@ -1583,7 +1583,9 @@ export default function DealerOnboarding() {
                     return (
                       <label key={side} className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
                         <span className="text-white text-[11px] font-semibold leading-tight">{sideErr}</span>
-                        <span className="text-[10px] text-gray-400 mt-1 underline">Upload original photo</span>
+                        <span className="text-[10px] text-gray-400 mt-1 underline">
+                          {sideErr === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
+                        </span>
                         <input
                           type="file"
                           accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
@@ -1659,8 +1661,10 @@ export default function DealerOnboarding() {
               ) : aadhaarError ? (
                 /* Invalid: white text 'invalid documemt' without any lucide icons */
                 <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-3 text-center">
-                  <span className="text-white text-xs font-semibold">invalid documemt</span>
-                  <span className="text-[10px] text-gray-400 mt-1 underline">Click to upload again</span>
+                  <span className="text-white text-xs font-semibold">{aadhaarError}</span>
+                  <span className="text-[10px] text-gray-400 mt-1 underline">
+                    {aadhaarError === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
+                  </span>
                   <input
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"

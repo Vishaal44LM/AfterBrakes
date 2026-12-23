@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { findColleges } from '../../services/areaSearch';
-import { verifyDocumentWithOCR } from '../../utils/documentOcr';
+import { verifyDocumentDetailed } from '../../utils/documentOcr';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 import { isValidUniversityEmail } from '../../services/poolingService';
 
@@ -114,18 +114,18 @@ export default function PassengerCollegeFields({
 
     try {
       const collegeTokens = collegeName.split(/\s+/).filter(w => w.length >= 3);
-      const isValid = await verifyDocumentWithOCR(
+      const verification = await verifyDocumentDetailed(
         file,
         side === 'front' ? 'COLLEGE_ID_FRONT' : 'COLLEGE_ID_BACK',
         collegeTokens
       );
       if (uploadSeqRef.current[side] !== seq) return;
-      if (!isValid) {
+      if (!verification.valid) {
         if (side === 'front') {
-          setFrontError('Invalid document — upload original photo');
+          setFrontError(verification.message);
           onChangeCollegeIdFrontUrl('');
         } else {
-          setBackError('Invalid document — upload original photo');
+          setBackError(verification.message);
           onChangeCollegeIdBackUrl('');
         }
         return;
@@ -144,10 +144,10 @@ export default function PassengerCollegeFields({
     } catch {
       if (uploadSeqRef.current[side] !== seq) return;
       if (side === 'front') {
-        setFrontError('Invalid document — upload original photo');
+        setFrontError('Image is not clear');
         onChangeCollegeIdFrontUrl('');
       } else {
-        setBackError('Invalid document — upload original photo');
+        setBackError('Image is not clear');
         onChangeCollegeIdBackUrl('');
       }
     } finally {
@@ -172,7 +172,7 @@ export default function PassengerCollegeFields({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <label htmlFor={`${idPrefix}-uni-email`} className="text-xs font-bold text-white block">
-              College Email <span className="text-red-400">*</span>
+              College Email <span className="text-gray-400">*</span>
             </label>
             <span className="text-[10px] text-gray-400">One-time student verification</span>
           </div>
@@ -201,7 +201,7 @@ export default function PassengerCollegeFields({
       {showCollegeName && (
         <div className="space-y-1.5 relative">
           <label htmlFor={`${idPrefix}-college-name`} className="text-xs font-bold text-white block">
-            College / University Name <span className="text-red-400">*</span>
+            College / University Name <span className="text-gray-400">*</span>
           </label>
           <input
             id={`${idPrefix}-college-name`}
@@ -251,7 +251,7 @@ export default function PassengerCollegeFields({
           <div className="flex items-center justify-between gap-2">
             <div>
               <span className="text-xs font-bold text-white block">
-                College ID Card <span className="text-red-400">*</span>
+                College ID Card <span className="text-gray-400">*</span>
               </span>
               <span className="text-[10px] text-gray-400">Original front &amp; back photos (no xerox)</span>
             </div>
@@ -288,7 +288,9 @@ export default function PassengerCollegeFields({
                   {frontError ? (
                     <>
                       <span className="text-white text-[10px] font-semibold leading-tight">{frontError}</span>
-                      <span className="text-[9px] text-gray-400 mt-1 underline">Upload original photo</span>
+                      <span className="text-[9px] text-gray-400 mt-1 underline">
+                        {frontError === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
+                      </span>
                     </>
                   ) : (
                     <>
@@ -340,7 +342,9 @@ export default function PassengerCollegeFields({
                   {backError ? (
                     <>
                       <span className="text-white text-[10px] font-semibold leading-tight">{backError}</span>
-                      <span className="text-[9px] text-gray-400 mt-1 underline">Upload original photo</span>
+                      <span className="text-[9px] text-gray-400 mt-1 underline">
+                        {backError === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
+                      </span>
                     </>
                   ) : (
                     <>

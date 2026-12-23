@@ -8,7 +8,7 @@ import RcPlateBadge from '../../components/common/RcPlateBadge';
 import UpiIdInput from '../../components/common/UpiIdInput';
 import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
-import { verifyDocumentWithOCR } from '../../utils/documentOcr';
+import { verifyDocumentDetailed } from '../../utils/documentOcr';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 import { getDealerProfile } from '../../services/dealerService';
 import { findAreas, findColleges, findInstantCuratedArea, type AreaSuggestion } from '../../services/areaSearch';
@@ -391,18 +391,18 @@ export default function PoolingOnboarding() {
     }, 25000);
     try {
       const collegeTokens = collegeName.split(/\s+/).filter(w => w.length >= 3);
-      const isValid = await verifyDocumentWithOCR(
+      const verification = await verifyDocumentDetailed(
         file,
         side === 'front' ? 'COLLEGE_ID_FRONT' : 'COLLEGE_ID_BACK',
         collegeTokens
       );
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      if (!isValid) {
+      if (!verification.valid) {
         if (side === 'front') {
-          setFrontError('Invalid document — upload original photo');
+          setFrontError(verification.message);
           setCollegeIdFrontUrl('');
         } else {
-          setBackError('Invalid document — upload original photo');
+          setBackError(verification.message);
           setCollegeIdBackUrl('');
         }
         return;
@@ -422,10 +422,10 @@ export default function PoolingOnboarding() {
     } catch {
       if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (side === 'front') {
-        setFrontError('Invalid document — upload original photo');
+        setFrontError('Image is not clear');
         setCollegeIdFrontUrl('');
       } else {
-        setBackError('Invalid document — upload original photo');
+        setBackError('Image is not clear');
         setCollegeIdBackUrl('');
       }
     } finally {
@@ -462,13 +462,13 @@ export default function PoolingOnboarding() {
       }
     }, 25000);
     try {
-      const isValid = await verifyDocumentWithOCR(
+      const verification = await verifyDocumentDetailed(
         file,
         side === 'front' ? 'DRIVING_LICENCE' : 'DRIVING_LICENCE_BACK'
       );
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      if (!isValid) {
-        setErr('Invalid document — upload original photo');
+      if (!verification.valid) {
+        setErr(verification.message);
         setUrl('');
       } else {
         const publicUrl = await uploadMediaToSupabase(file, 'documents');
@@ -478,7 +478,7 @@ export default function PoolingOnboarding() {
       }
     } catch {
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      setErr('Invalid document — upload original photo');
+      setErr('Image is not clear');
       setUrl('');
     } finally {
       clearTimeout(safetyTimer);
@@ -960,7 +960,9 @@ export default function PoolingOnboarding() {
                 ) : frontError ? (
                   <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
                     <span className="text-white text-[11px] font-semibold leading-tight">{frontError}</span>
-                    <span className="text-[10px] text-gray-400 mt-1 underline">Upload original photo</span>
+                    <span className="text-[10px] text-gray-400 mt-1 underline">
+                      {frontError === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
+                    </span>
                     <input
                       type="file"
                       accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
@@ -1013,7 +1015,9 @@ export default function PoolingOnboarding() {
                 ) : backError ? (
                   <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
                     <span className="text-white text-[11px] font-semibold leading-tight">{backError}</span>
-                    <span className="text-[10px] text-gray-400 mt-1 underline">Upload original photo</span>
+                    <span className="text-[10px] text-gray-400 mt-1 underline">
+                      {backError === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
+                    </span>
                     <input
                       type="file"
                       accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
@@ -1102,7 +1106,9 @@ export default function PoolingOnboarding() {
                     return (
                       <label key={side} className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
                         <span className="text-white text-[11px] font-semibold leading-tight">{sideErr}</span>
-                        <span className="text-[10px] text-gray-400 mt-1 underline">Upload original photo</span>
+                        <span className="text-[10px] text-gray-400 mt-1 underline">
+                          {sideErr === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
+                        </span>
                         <input
                           type="file"
                           accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"

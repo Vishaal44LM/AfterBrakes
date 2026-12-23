@@ -5,6 +5,14 @@ export type DocumentVerificationType =
   | 'COLLEGE_ID_FRONT'
   | 'COLLEGE_ID_BACK';
 
+export type DocumentVerificationReason = 'valid' | 'not_original' | 'unclear';
+
+export interface DocumentVerificationResult {
+  valid: boolean;
+  reason: DocumentVerificationReason;
+  message: string;
+}
+
 const IMAGE_DECODE_TIMEOUT_MS = 5000;
 const OCR_TIMEOUT_MS = 12000;
 
@@ -111,21 +119,21 @@ export async function recognizeDocumentText(
  * Checks that an uploaded document image is an original color photograph/image
  * rather than a black-and-white photocopy (xerox), monochrome scan, or tiny thumbnail.
  */
-async function isOriginalColorDocumentImage(file: File): Promise<boolean> {
+async function checkOriginalColorDocumentImage(file: File): Promise<DocumentVerificationReason> {
   const lowerName = file.name.toLowerCase();
   if (/(xerox|photocopy|bw_?scan|greyscale|grayscale)/.test(lowerName)) {
-    return false;
+    return 'not_original';
   }
 
   return withTimeout(
-    new Promise<boolean>((resolve) => {
+    new Promise<DocumentVerificationReason>((resolve) => {
       const img = new Image();
       const url = URL.createObjectURL(file);
 
       img.onload = () => {
         URL.revokeObjectURL(url);
         if (Math.min(img.width, img.height) < 180) {
-          resolve(false);
+          resolve('unclear');
           return;
         }
 
@@ -135,7 +143,7 @@ async function isOriginalColorDocumentImage(file: File): Promise<boolean> {
         canvas.height = sampleSize;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(true);
+          resolve('valid');
           return;
         }
 
@@ -172,23 +180,23 @@ async function isOriginalColorDocumentImage(file: File): Promise<boolean> {
         const coloredRatio = coloredCount / Math.max(1, totalSamples);
 
         // Monochrome/B&W xerox scans consistently show negligible center chroma
-        resolve(!(meanChroma < 5.5 && coloredRatio < 0.03));
+        resolve(meanChroma < 5.5 && coloredRatio < 0.03 ? 'not_original' : 'valid');
       };
 
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        resolve(true);
+        resolve('valid');
       };
 
       img.src = url;
     }),
     IMAGE_DECODE_TIMEOUT_MS,
-    () => true
+    () => 'valid'
   );
 }
 
 /**
- * Prepares an image for rapid verification by downscaling to max 1600px.
+ * Prepares an image for rapid verification by downscaling to max 1800px.
  */
 async function prepareImageForOCR(file: File): Promise<string | File> {
   if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
@@ -202,7 +210,7 @@ async function prepareImageForOCR(file: File): Promise<string | File> {
 
       img.onload = () => {
         URL.revokeObjectURL(url);
-        const maxDim = 1400;
+        const maxDim = 1800;
         let { width, height } = img;
 
         if (width > maxDim || height > maxDim) {
@@ -249,21 +257,44 @@ async function extractTextFromPDF(file: File): Promise<string> {
   }
 }
 
+const VALID_RESULT: DocumentVerificationResult = {
+  valid: true,
+  reason: 'valid',
+  message: '',
+};
+
+const NOT_ORIGINAL_RESULT: DocumentVerificationResult = {
+  valid: false,
+  reason: 'not_original',
+  message: 'Invalid document',
+};
+
+const UNCLEAR_RESULT: DocumentVerificationResult = {
+  valid: false,
+  reason: 'unclear',
+  message: 'Image is not clear',
+};
+
 /**
  * Validates whether the uploaded file is an original photo/document matching the expected type.
+ * Returns a specific reason so the UI shows "Invalid document" only for non-original/wrong documents
+ * and "Image is not clear" when an original photo is too distant, blurry, or low-resolution.
  */
-export async function verifyDocumentWithOCR(
+export async function verifyDocumentDetailed(
   file: File,
   expectedType: DocumentVerificationType,
   extraKeywords: string[] = []
-): Promise<boolean> {
+): Promise<DocumentVerificationResult> {
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
   // For image uploads, enforce original color document check (reject B&W xerox/photocopies)
   if (!isPdf) {
-    const originalOk = await isOriginalColorDocumentImage(file);
-    if (!originalOk) {
-      return false;
+    const originalStatus = await checkOriginalColorDocumentImage(file);
+    if (originalStatus === 'not_original') {
+      return NOT_ORIGINAL_RESULT;
+    }
+    if (originalStatus === 'unclear') {
+      return UNCLEAR_RESULT;
     }
   }
 
@@ -363,31 +394,31 @@ export async function verifyDocumentWithOCR(
     /\b[2-9][0-9]{3}\s?[0-9]{4}\s?[0-9]{4}\b/.test(upper);
 
   if (expectedType === 'DRIVING_LICENCE') {
-    if (hasAadhaarKeywords && !hasDlKeywords) return false;
-    if (ocrEngineFailed && !hasAadhaarKeywords) return true;
-    return hasDlKeywords;
+    if (hasAadhaarKeywords && !hasDlKeywords) return NOT_ORIGINAL_RESULT;
+    if (ocrEngineFailed && !hasAadhaarKeywords) return VALID_RESULT;
+    return hasDlKeywords ? VALID_RESULT : UNCLEAR_RESULT;
   }
 
   if (expectedType === 'DRIVING_LICENCE_BACK') {
-    if (hasAadhaarKeywords && !hasDlBackKeywords) return false;
-    if (ocrEngineFailed && !hasAadhaarKeywords) return true;
+    if (hasAadhaarKeywords && !hasDlBackKeywords) return NOT_ORIGINAL_RESULT;
+    if (ocrEngineFailed && !hasAadhaarKeywords) return VALID_RESULT;
     // Some smart-card DL backs contain mostly a 2D QR code + dense small address/date print
-    return hasDlBackKeywords || (!isPdf && compactText.length >= 10);
+    return hasDlBackKeywords || (!isPdf && compactText.length >= 10) ? VALID_RESULT : UNCLEAR_RESULT;
   }
 
   if (expectedType === 'AADHAAR') {
-    if (hasDlKeywords && !hasAadhaarKeywords) return false;
-    if (ocrEngineFailed && !hasDlKeywords) return true;
-    return hasAadhaarKeywords;
+    if (hasDlKeywords && !hasAadhaarKeywords) return NOT_ORIGINAL_RESULT;
+    if (ocrEngineFailed && !hasDlKeywords) return VALID_RESULT;
+    return hasAadhaarKeywords ? VALID_RESULT : UNCLEAR_RESULT;
   }
 
   // College ID Front & Back must be an original image/photo (not a xerox/wrong ID)
   if (hasDlKeywords || hasAadhaarKeywords) {
-    return false;
+    return NOT_ORIGINAL_RESULT;
   }
 
   if (ocrEngineFailed) {
-    return true;
+    return VALID_RESULT;
   }
 
   const extraMatches = extraKeywords
@@ -440,9 +471,18 @@ export async function verifyDocumentWithOCR(
     /\b20\d{2}\s?[-/]\s?20\d{2}\b/.test(upper);
 
   if (expectedType === 'COLLEGE_ID_FRONT') {
-    return hasCollegeKw || compactText.length >= 24;
+    return hasCollegeKw || compactText.length >= 24 ? VALID_RESULT : UNCLEAR_RESULT;
   }
 
   // COLLEGE_ID_BACK
-  return hasCollegeKw || compactText.length >= 12;
+  return hasCollegeKw || compactText.length >= 12 ? VALID_RESULT : UNCLEAR_RESULT;
+}
+
+export async function verifyDocumentWithOCR(
+  file: File,
+  expectedType: DocumentVerificationType,
+  extraKeywords: string[] = []
+): Promise<boolean> {
+  const result = await verifyDocumentDetailed(file, expectedType, extraKeywords);
+  return result.valid;
 }

@@ -13,7 +13,7 @@ import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { uploadMediaToSupabase } from '../../utils/storageService';
-import { verifyDocumentWithOCR } from '../../utils/documentOcr';
+import { verifyDocumentDetailed } from '../../utils/documentOcr';
 
 function parseTimeToMinutes(t?: string): number {
   if (!t) return 0;
@@ -195,7 +195,6 @@ export default function BookingModal({
       docType: 'DRIVING_LICENCE' | 'DRIVING_LICENCE_BACK' | 'AADHAAR';
       storageKey: string;
       invalidField: string;
-      invalidMsg: string;
       setVerifying: (v: boolean) => void;
       setErr: (v: string) => void;
       setUrl: (v: string) => void;
@@ -223,10 +222,10 @@ export default function BookingModal({
     }, 25000);
 
     try {
-      const isValid = await verifyDocumentWithOCR(file, config.docType);
+      const verification = await verifyDocumentDetailed(file, config.docType);
       if (docUploadSeqRef.current[config.seqKey] !== seq) return;
-      if (!isValid) {
-        config.setErr(config.invalidMsg);
+      if (!verification.valid) {
+        config.setErr(verification.message);
         config.setUrl('');
         config.setFile(null);
         return;
@@ -238,7 +237,7 @@ export default function BookingModal({
       try { localStorage.setItem(config.storageKey, publicUrl); } catch {}
     } catch {
       if (docUploadSeqRef.current[config.seqKey] !== seq) return;
-      config.setErr('Could not upload document. Please upload original photo again.');
+      config.setErr('Could not upload document. Please try again.');
       config.setUrl('');
       config.setFile(null);
     } finally {
@@ -256,7 +255,6 @@ export default function BookingModal({
           docType: 'DRIVING_LICENCE',
           storageKey: 'ab_user_dl_doc',
           invalidField: 'dlFile',
-          invalidMsg: 'Invalid Driving Licence Front — upload original photo.',
           setVerifying: setIsDlVerifying,
           setErr: setDlError,
           setUrl: setDlUrl,
@@ -267,7 +265,6 @@ export default function BookingModal({
           docType: 'DRIVING_LICENCE_BACK',
           storageKey: 'ab_user_dl_back_doc',
           invalidField: 'dlBackFile',
-          invalidMsg: 'Invalid Driving Licence Back — upload original photo.',
           setVerifying: setIsDlBackVerifying,
           setErr: setDlBackError,
           setUrl: setDlBackUrl,
@@ -280,7 +277,6 @@ export default function BookingModal({
       docType: 'AADHAAR',
       storageKey: 'ab_user_aadhaar_doc',
       invalidField: 'aadhaarFile',
-      invalidMsg: 'This does not appear to be an Aadhaar Card. Please upload the correct document.',
       setVerifying: setIsAadhaarVerifying,
       setErr: setAadhaarError,
       setUrl: setAadhaarUrl,
