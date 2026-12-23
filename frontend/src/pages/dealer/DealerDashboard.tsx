@@ -1927,7 +1927,7 @@ export default function DealerDashboard() {
 
                   {/* Contact Us */}
                   <a
-                    href="mailto:afterbrakes@gmail.com"
+                    href="mailto:contact@afterbrakes.in"
                     className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors"
                   >
                     <span className="text-sm font-semibold text-white">Contact Us</span>

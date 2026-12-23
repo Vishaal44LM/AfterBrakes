@@ -633,7 +633,7 @@ export default function Profile() {
 
         {/* Contact Us */}
         <a
-          href="mailto:afterbrakes@gmail.com"
+          href="mailto:contact@afterbrakes.in"
           onClick={(e) => {
             (e.currentTarget as HTMLAnchorElement).blur();
           }}
