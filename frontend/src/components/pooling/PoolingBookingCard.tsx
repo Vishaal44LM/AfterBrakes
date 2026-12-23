@@ -239,7 +239,7 @@ export default function PoolingBookingCard({
             <button
               type="button"
               onClick={onPay}
-              className="h-10 px-5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-95 text-sm font-extrabold tracking-wide text-white inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer whitespace-nowrap"
+              className="h-10 px-5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-sm font-extrabold tracking-wide text-white inline-flex items-center justify-center shrink-0 transition-all cursor-pointer whitespace-nowrap shadow-md shadow-black/40 border-b-[3px] border-[#18389A] active:border-b-0 active:translate-y-[2px]"
             >
               PAY ₹{booking.totalAmount}
             </button>
