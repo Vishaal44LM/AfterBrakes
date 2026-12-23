@@ -1,0 +1,210 @@
+import { useMemo, useRef, useState } from 'react';
+
+interface UpiHandleOption {
+  handle: string;
+  label: string;
+}
+
+const INDIAN_UPI_HANDLES: UpiHandleOption[] = [
+  { handle: 'okaxis', label: 'Google Pay (Axis)' },
+  { handle: 'okhdfcbank', label: 'Google Pay (HDFC)' },
+  { handle: 'okicici', label: 'Google Pay (ICICI)' },
+  { handle: 'oksbi', label: 'Google Pay (SBI)' },
+  { handle: 'ybl', label: 'PhonePe (Yes Bank)' },
+  { handle: 'ibl', label: 'PhonePe (ICICI)' },
+  { handle: 'axl', label: 'PhonePe (Axis)' },
+  { handle: 'paytm', label: 'Paytm' },
+  { handle: 'ptyes', label: 'Paytm (Yes Bank)' },
+  { handle: 'ptsbi', label: 'Paytm (SBI)' },
+  { handle: 'pthdfc', label: 'Paytm (HDFC)' },
+  { handle: 'ptaxis', label: 'Paytm (Axis)' },
+  { handle: 'upi', label: 'BHIM' },
+  { handle: 'apl', label: 'Amazon Pay (Axis)' },
+  { handle: 'yapl', label: 'Amazon Pay (Yes Bank)' },
+  { handle: 'rapl', label: 'Amazon Pay (RBL)' },
+  { handle: 'waaxis', label: 'WhatsApp (Axis)' },
+  { handle: 'wahdfcbank', label: 'WhatsApp (HDFC)' },
+  { handle: 'waicici', label: 'WhatsApp (ICICI)' },
+  { handle: 'wasbi', label: 'WhatsApp (SBI)' },
+  { handle: 'superyes', label: 'super.money' },
+  { handle: 'naviaxis', label: 'Navi' },
+  { handle: 'jupiteraxis', label: 'Jupiter' },
+  { handle: 'fam', label: 'FamApp' },
+  { handle: 'icici', label: 'ICICI Bank' },
+  { handle: 'hdfc', label: 'HDFC Bank' },
+  { handle: 'sbi', label: 'SBI' },
+  { handle: 'axisbank', label: 'Axis Bank' },
+  { handle: 'kotak', label: 'Kotak Bank' },
+  { handle: 'indus', label: 'IndusInd Bank' },
+  { handle: 'federal', label: 'Federal Bank' },
+  { handle: 'barodampay', label: 'Bank of Baroda' },
+  { handle: 'pnb', label: 'PNB' },
+  { handle: 'cnrb', label: 'Canara Bank' },
+  { handle: 'unionbank', label: 'Union Bank' },
+  { handle: 'idbi', label: 'IDBI Bank' },
+  { handle: 'boi', label: 'Bank of India' },
+  { handle: 'yesbank', label: 'Yes Bank' },
+  { handle: 'rbl', label: 'RBL Bank' },
+  { handle: 'dbs', label: 'DBS Bank' },
+  { handle: 'hsbc', label: 'HSBC' },
+  { handle: 'citi', label: 'Citibank' },
+  { handle: 'fbl', label: 'Federal Bank' },
+  { handle: 'postbank', label: 'India Post' },
+  { handle: 'airtel', label: 'Airtel Payments Bank' },
+  { handle: 'jio', label: 'JioPay' },
+  { handle: 'freecharge', label: 'Freecharge' },
+  { handle: 'ikwik', label: 'MobiKwik' },
+];
+
+interface UpiIdInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+  hasError?: boolean;
+  disabled?: boolean;
+  id?: string;
+  name?: string;
+}
+
+export default function UpiIdInput({
+  value,
+  onChange,
+  placeholder = 'yourname@okaxis',
+  className = '',
+  hasError = false,
+  disabled = false,
+  id,
+  name,
+}: UpiIdInputProps) {
+  const [isFocused, setIsFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const parsed = useMemo(() => {
+    const trimmed = value.trim();
+    const atIndex = trimmed.indexOf('@');
+    if (atIndex <= 0) return null;
+    if (trimmed.indexOf('@', atIndex + 1) !== -1) return null;
+    const prefix = trimmed.slice(0, atIndex);
+    const query = trimmed.slice(atIndex + 1).toLowerCase();
+    return { prefix, query };
+  }, [value]);
+
+  const suggestions = useMemo(() => {
+    if (!parsed) return [];
+    const { query } = parsed;
+    if (!query) return INDIAN_UPI_HANDLES;
+
+    const startsWith: UpiHandleOption[] = [];
+    const contains: UpiHandleOption[] = [];
+    for (const option of INDIAN_UPI_HANDLES) {
+      if (option.handle.startsWith(query)) {
+        startsWith.push(option);
+      } else if (
+        option.handle.includes(query) ||
+        option.label.toLowerCase().includes(query)
+      ) {
+        contains.push(option);
+      }
+    }
+    return [...startsWith, ...contains];
+  }, [parsed]);
+
+  const showDropdown = isFocused && !dismissed && Boolean(parsed) && suggestions.length > 0;
+  const safeActiveIndex = activeIndex >= suggestions.length ? 0 : activeIndex;
+
+  const handleSelect = (handle: string) => {
+    if (!parsed) return;
+    onChange(`${parsed.prefix}@${handle}`);
+    setDismissed(true);
+    setActiveIndex(0);
+    inputRef.current?.focus();
+  };
+
+  return (
+    <div className="relative w-full">
+      <input
+        ref={inputRef}
+        id={id}
+        name={name}
+        type="text"
+        inputMode="email"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        autoComplete="off"
+        disabled={disabled}
+        aria-invalid={hasError}
+        aria-expanded={showDropdown}
+        aria-autocomplete="list"
+        value={value}
+        onFocus={() => {
+          setIsFocused(true);
+          setDismissed(false);
+        }}
+        onBlur={() => {
+          setIsFocused(false);
+        }}
+        onChange={(e) => {
+          setDismissed(false);
+          setActiveIndex(0);
+          onChange(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (!showDropdown) return;
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setActiveIndex((prev) => (prev + 1) % suggestions.length);
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActiveIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length);
+          } else if (e.key === 'Enter' && suggestions[safeActiveIndex]) {
+            e.preventDefault();
+            handleSelect(suggestions[safeActiveIndex].handle);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            setDismissed(true);
+          }
+        }}
+        placeholder={placeholder}
+        className={className}
+      />
+
+      {showDropdown && parsed && (
+        <ul
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-50 mt-1.5 max-h-52 overflow-y-auto overscroll-contain rounded-xl border border-gray-700/90 bg-[#1A1A1A] py-1 shadow-2xl"
+        >
+          {suggestions.map((option, idx) => {
+            const isActive = idx === safeActiveIndex;
+            return (
+              <li key={option.handle} role="option" aria-selected={isActive}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => handleSelect(option.handle)}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors ${
+                    isActive
+                      ? 'bg-[#2B5CE0]/20 text-white'
+                      : 'text-gray-200 hover:bg-[#252529]'
+                  }`}
+                >
+                  <span className="truncate font-mono text-xs font-semibold text-white">
+                    <span className="text-gray-400">{parsed.prefix}</span>
+                    <span className="text-[#6B93FF]">@{option.handle}</span>
+                  </span>
+                  <span className="shrink-0 text-[10px] font-medium text-gray-400">
+                    {option.label}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

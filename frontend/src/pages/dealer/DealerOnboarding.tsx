@@ -22,6 +22,7 @@ import { verifyDocumentWithOCR } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { uploadMediaToSupabase } from '../../utils/storageService';
 import PhoneInput from '../../components/common/PhoneInput';
+import UpiIdInput from '../../components/common/UpiIdInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { getPoolingProfile } from '../../services/poolingService';
 import {
@@ -1513,15 +1514,15 @@ export default function DealerOnboarding() {
 
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">UPI ID *</label>
-                <input
-                  type="text"
+                <UpiIdInput
                   value={identityData.upiId}
-                  onChange={(e) => {
-                    setIdentityData({ ...identityData, upiId: e.target.value.trim() });
+                  onChange={(val) => {
+                    setIdentityData({ ...identityData, upiId: val.trim() });
                     clearInvalidField('upiId');
                   }}
                   placeholder="yourname@okaxis"
-                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${invalidFields.has('upiId') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
+                  hasError={invalidFields.has('upiId')}
+                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 font-mono focus:outline-none focus:border-[#2B5CE0] transition-colors ${invalidFields.has('upiId') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
                     }`}
                 />
               </div>

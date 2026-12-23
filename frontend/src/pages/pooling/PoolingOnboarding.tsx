@@ -5,6 +5,7 @@ import { Navigation } from 'lucide-react';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import PhoneInput from '../../components/common/PhoneInput';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
+import UpiIdInput from '../../components/common/UpiIdInput';
 import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { verifyDocumentWithOCR } from '../../utils/documentOcr';
@@ -199,6 +200,17 @@ export default function PoolingOnboarding() {
   const slideProgressRef = useRef<number>(0);
   const [slideProgress, setSlideProgress] = useState(0); // 0 to 1
   const [isDraggingSlide, setIsDraggingSlide] = useState(false);
+  const [rideCreated, setRideCreated] = useState(false);
+  const [isExitingToDashboard, setIsExitingToDashboard] = useState(false);
+  const redirectTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  useEffect(() => {
+    const timers = redirectTimersRef.current;
+    return () => {
+      timers.forEach((timerId) => clearTimeout(timerId));
+      timers.length = 0;
+    };
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
@@ -581,7 +593,7 @@ export default function PoolingOnboarding() {
   };
 
   const handleSubmitRide = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || rideCreated) return;
     if (!fromLocation.trim() || !toLocation.trim()) {
       slideProgressRef.current = 0;
       setSlideProgress(0);
@@ -659,15 +671,24 @@ export default function PoolingOnboarding() {
       rcNumber: cleanedRc,
       totalSeats: isTwoWheeler ? 1 : Math.max(1, Math.min(6, seats)),
     });
-    // Blur any focused input (e.g. RC plate/mileage) and let pointer-capture release complete
-    // before unmounting so iOS Safari resets visualViewport & renders the dashboard bottom nav cleanly.
+    // Blur any focused input (e.g. RC plate/mileage) and play a brief confirmation
+    // + smooth fade transition before unmounting so iOS Safari resets visualViewport
+    // and renders the dashboard bottom nav cleanly.
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
-    requestAnimationFrame(() => {
+    slideProgressRef.current = 1;
+    setSlideProgress(1);
+    setRideCreated(true);
+
+    const fadeTimer = setTimeout(() => {
+      setIsExitingToDashboard(true);
+    }, 380);
+    const navTimer = setTimeout(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
       navigate('/pooling/dashboard?tab=listings', { replace: true });
-    });
+    }, 700);
+    redirectTimersRef.current.push(fadeTimer, navTimer);
   };
 
   const updateSlideFromClientX = (clientX: number) => {
@@ -683,7 +704,7 @@ export default function PoolingOnboarding() {
   };
 
   const handleSliderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isSubmitting) return;
+    if (isSubmitting || rideCreated) return;
     e.preventDefault();
     activePointerIdRef.current = e.pointerId;
     try {
@@ -725,7 +746,9 @@ export default function PoolingOnboarding() {
 
   return (
     <div
-      className="min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full font-sans relative"
+      className={`min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full font-sans relative transition-all duration-300 ease-out ${
+        isExitingToDashboard ? 'opacity-0 translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
+      }`}
       style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 7rem)' }}
     >
       {/* Top Header */}
@@ -1118,14 +1141,14 @@ export default function PoolingOnboarding() {
               <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
                 UPI ID *
               </label>
-              <input
-                type="text"
+              <UpiIdInput
                 value={upiId}
-                onChange={(e) => {
-                  setUpiId(e.target.value);
+                onChange={(val) => {
+                  setUpiId(val);
                   clearInvalid('upiId');
                 }}
                 placeholder="e.g. yourname@okicici"
+                hasError={invalidFields.has('upiId')}
                 className="w-full bg-[#1A1A1A] border border-gray-700/80 focus:border-[#2B5CE0] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 font-mono focus:outline-none"
               />
             </div>
@@ -1592,11 +1615,15 @@ export default function PoolingOnboarding() {
                 onPointerUp={handleSliderPointerEnd}
                 onPointerCancel={handleSliderPointerEnd}
                 style={{ touchAction: 'none' }}
-                className="relative h-14 bg-[#111111] border border-gray-700 rounded-2xl p-1.5 flex items-center select-none overflow-hidden cursor-grab active:cursor-grabbing"
+                className={`relative h-14 bg-[#111111] border rounded-2xl p-1.5 flex items-center select-none overflow-hidden transition-colors duration-200 ${
+                  rideCreated
+                    ? 'border-[#2B5CE0] cursor-default'
+                    : 'border-gray-700 cursor-grab active:cursor-grabbing'
+                }`}
               >
                 <div
                   className={`absolute inset-y-0 left-0 bg-[#2B5CE0] ${
-                    isDraggingSlide ? 'transition-none' : 'transition-all duration-200 ease-out'
+                    isDraggingSlide ? 'transition-none' : 'transition-all duration-300 ease-out'
                   }`}
                   style={{ width: `${Math.round(slideProgress * 100)}%` }}
                 />
@@ -1605,7 +1632,7 @@ export default function PoolingOnboarding() {
                   className={`relative z-10 w-12 h-11 rounded-xl bg-[#2B5CE0] text-white flex items-center justify-center shadow-md shrink-0 pointer-events-none ${
                     slideProgress > 0 ? 'border border-white/25' : ''
                   } ${
-                    isDraggingSlide ? 'transition-none' : 'transition-transform duration-200 ease-out'
+                    isDraggingSlide ? 'transition-none' : 'transition-transform duration-300 ease-out'
                   }`}
                   style={{
                     transform: sliderTrackRef.current
@@ -1615,6 +1642,10 @@ export default function PoolingOnboarding() {
                 >
                   {isSubmitting ? (
                     <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  ) : rideCreated ? (
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
                   ) : (
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
                       <line x1="5" y1="12" x2="19" y2="12" />
@@ -1624,10 +1655,12 @@ export default function PoolingOnboarding() {
                 </div>
 
                 <span
-                  className="flex-1 text-center text-sm font-bold text-white pr-6 pointer-events-none transition-opacity duration-75"
-                  style={{ opacity: isSubmitting ? 1 : Math.max(0, 1 - slideProgress * 1.45) }}
+                  className={`${
+                    rideCreated ? 'absolute inset-0 flex items-center justify-center pr-8' : 'flex-1 text-center pr-6'
+                  } z-10 text-sm font-bold text-white pointer-events-none transition-opacity duration-200`}
+                  style={{ opacity: isSubmitting || rideCreated ? 1 : Math.max(0, 1 - slideProgress * 1.45) }}
                 >
-                  {isSubmitting ? 'Creating Ride...' : 'Slide to create ride'}
+                  {rideCreated ? 'Ride Created!' : isSubmitting ? 'Creating Ride...' : 'Slide to create ride'}
                 </span>
               </div>
             </div>
