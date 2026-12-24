@@ -48,9 +48,23 @@ interface AdminCustomer {
   id: string;
   email: string;
   name: string;
+  phone?: string;
+  provider: string;
+  bookingCount: number;
+  totalSpent?: number;
+  lastBookingDate?: string;
+  createdAt: string;
+}
+
+interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  phone?: string;
   provider: string;
   bookingCount: number;
   createdAt: string;
+  updatedAt?: string;
 }
 
 interface AdminInvoice {
@@ -103,6 +117,7 @@ interface AdminStats {
   approvedDealers: number;
   rejectedDealers: number;
   totalCustomers: number;
+  totalUsers?: number;
   totalInvoices: number;
   totalRevenue: number;
 }
@@ -165,9 +180,10 @@ export default function AdminPortal() {
 
   const isAuthorized = userEmail === ADMIN_EMAIL;
 
-  const [activeSection, setActiveSection] = useState<'rentals' | 'pooling'>('rentals');
+  const [activeSection, setActiveSection] = useState<'rentals' | 'pooling' | 'users'>('rentals');
   const [rentalsTab, setRentalsTab] = useState<'dealers' | 'customers' | 'vehicles' | 'invoices'>('dealers');
   const [poolingTab, setPoolingTab] = useState<'poolers' | 'hailers'>('poolers');
+  const [usersSearch, setUsersSearch] = useState('');
   const [dealerFilter, setDealerFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
   const [vehicleFilter, setVehicleFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
   const [rejectModal, setRejectModal] = useState<{ kind: 'dealer' | 'vehicle'; id: string; title: string } | null>(null);
@@ -177,6 +193,7 @@ export default function AdminPortal() {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [dealers, setDealers] = useState<AdminDealer[]>([]);
   const [customers, setCustomers] = useState<AdminCustomer[]>([]);
+  const [allUsers, setAllUsers] = useState<AdminUser[]>([]);
   const [invoices, setInvoices] = useState<AdminInvoice[]>([]);
   const [vehicles, setVehicles] = useState<AdminVehicle[]>([]);
   const [poolingMembers, setPoolingMembers] = useState<AdminPoolingMember[]>([]);
@@ -233,10 +250,11 @@ export default function AdminPortal() {
         timeout: 3500
       };
 
-      const [statsRes, dealersRes, customersRes, invoicesRes, vehiclesRes, poolingRes] = await Promise.all([
+      const [statsRes, dealersRes, customersRes, usersRes, invoicesRes, vehiclesRes, poolingRes] = await Promise.all([
         axios.get(`${apiBase}/admin/stats`, config),
         axios.get(`${apiBase}/admin/dealers`, config),
         axios.get(`${apiBase}/admin/customers`, config),
+        axios.get(`${apiBase}/admin/users`, config).catch(() => ({ data: { users: [] } })),
         axios.get(`${apiBase}/admin/invoices`, config),
         axios.get(`${apiBase}/admin/vehicles`, config),
         axios.get(`${apiBase}/admin/pooling`, config)
@@ -245,6 +263,7 @@ export default function AdminPortal() {
       if (statsRes.data?.stats) setStats(statsRes.data.stats);
       if (dealersRes.data?.dealers) setDealers(dealersRes.data.dealers);
       if (customersRes.data?.customers) setCustomers(customersRes.data.customers);
+      if (Array.isArray(usersRes.data?.users)) setAllUsers(usersRes.data.users);
       if (invoicesRes.data?.invoices) setInvoices(invoicesRes.data.invoices);
       if (vehiclesRes.data?.vehicles) setVehicles(vehiclesRes.data.vehicles);
       if (poolingRes.data?.members) setPoolingMembers(poolingRes.data.members || []);
@@ -483,6 +502,16 @@ export default function AdminPortal() {
     return v.listingStatus === vehicleFilter;
   });
 
+  const normalizedUsersSearch = usersSearch.trim().toLowerCase();
+  const filteredUsers = allUsers.filter(u => {
+    if (!normalizedUsersSearch) return true;
+    return (
+      String(u.name || '').toLowerCase().includes(normalizedUsersSearch) ||
+      String(u.email || '').toLowerCase().includes(normalizedUsersSearch) ||
+      String(u.phone || '').toLowerCase().includes(normalizedUsersSearch)
+    );
+  });
+
   return (
     <PullToRefresh
       onRefresh={() => loadData(true)}
@@ -567,11 +596,11 @@ export default function AdminPortal() {
           <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
             <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Customers</span>
             <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
-              {stats?.totalCustomers ?? 0}
+              {customers.length}
             </span>
           </div>
         </div>
-      ) : (
+      ) : activeSection === 'pooling' ? (
         <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-4 mb-5">
           <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
             <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Poolers</span>
@@ -598,21 +627,53 @@ export default function AdminPortal() {
             </span>
           </div>
         </div>
+      ) : (
+        <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-4 mb-5">
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Total Users</span>
+            <span className="text-2xl font-bold mt-1 block text-white tabular-nums">
+              {allUsers.length || stats?.totalUsers || 0}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Google Logins</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {allUsers.filter(u => u.provider === 'google').length}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Email Logins</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {allUsers.filter(u => u.provider !== 'google').length}
+            </span>
+          </div>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Rental Customers</span>
+            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
+              {customers.length}
+            </span>
+          </div>
+        </div>
       )}
 
-      {/* Minimalistic 2-Tier Navigation: Rentals & Pooling first, then role tabs inside each */}
+      {/* Minimalistic 2-Tier Navigation: Rentals, Pooling & separate Users button */}
       <div className="w-full flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 mb-5">
-        {/* Level 1: Primary Switch (Rentals | Pooling) with seamless sliding pill */}
-        <div className="relative bg-[#111111] border border-gray-800/90 rounded-2xl p-1 grid grid-cols-2 w-full md:w-[290px] shrink-0 shadow-sm">
+        {/* Level 1: Primary Switch (Rentals | Pooling | Users) with seamless sliding pill */}
+        <div className="relative bg-[#111111] border border-gray-800/90 rounded-2xl p-1 grid grid-cols-3 w-full md:w-[390px] shrink-0 shadow-sm">
           <div
             aria-hidden="true"
-            className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-[#2B5CE0] shadow-md transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              activeSection === 'pooling' ? 'translate-x-full' : 'translate-x-0'
+            className={`absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-xl bg-[#2B5CE0] shadow-md transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              activeSection === 'users'
+                ? 'translate-x-[200%]'
+                : activeSection === 'pooling'
+                ? 'translate-x-full'
+                : 'translate-x-0'
             }`}
           />
           {[
             { id: 'rentals' as const, label: 'Rentals' },
             { id: 'pooling' as const, label: 'Pooling' },
+            { id: 'users' as const, label: 'Users' },
           ].map(({ id, label }) => {
             const active = activeSection === id;
             return (
@@ -663,7 +724,7 @@ export default function AdminPortal() {
               );
             })}
           </div>
-        ) : (
+        ) : activeSection === 'pooling' ? (
           <div className="relative bg-[#111111] border border-gray-800/90 rounded-2xl p-1 grid grid-cols-2 w-full md:w-[340px] shadow-sm">
             <div
               aria-hidden="true"
@@ -697,6 +758,16 @@ export default function AdminPortal() {
               );
             })}
           </div>
+        ) : (
+          <div className="w-full md:w-[340px]">
+            <input
+              type="text"
+              value={usersSearch}
+              onChange={(e) => setUsersSearch(e.target.value)}
+              placeholder="Search users by name, email or phone..."
+              className="w-full bg-[#111111] border border-gray-800/90 focus:border-[#2B5CE0] rounded-2xl px-4 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none transition-colors shadow-sm"
+            />
+          </div>
         )}
       </div>
 
@@ -708,7 +779,7 @@ export default function AdminPortal() {
         </div>
       ) : (
         <div
-          key={`${activeSection}-${activeSection === 'rentals' ? rentalsTab : poolingTab}`}
+          key={`${activeSection}-${activeSection === 'rentals' ? rentalsTab : activeSection === 'pooling' ? poolingTab : 'users'}`}
           className="w-full admin-panel-reveal"
         >
           {/* RENTALS -> DEALERS MANAGEMENT */}
@@ -1317,34 +1388,83 @@ export default function AdminPortal() {
             </div>
           )}
 
-          {/* RENTALS -> CUSTOMERS */}
+          {/* RENTALS -> CUSTOMERS (only users who booked on rentals) */}
           {activeSection === 'rentals' && rentalsTab === 'customers' && (
             <div className="w-full space-y-3">
               {customers.length === 0 ? (
                 <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
-                  No registered customers found.
+                  No rental customers with bookings yet.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
                 {customers.map(cust => (
                   <div
                     key={cust.id}
-                    className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm flex items-center justify-between text-xs"
+                    className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm flex items-start justify-between gap-3 text-xs"
                   >
-                    <div>
-                      <h4 className="font-bold text-white">{cust.name}</h4>
-                      <p className="text-[11px] text-white mt-0.5">{cust.email}</p>
-                      <span className="text-[10px] text-white/80 uppercase tracking-wider block mt-1">
-                        Joined: {new Date(cust.createdAt).toLocaleDateString()}
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-white truncate">{cust.name}</h4>
+                      <p className="text-[11px] text-gray-300 mt-0.5 break-all">{cust.email}</p>
+                      {cust.phone && (
+                        <p className="text-[11px] text-gray-400 font-mono mt-0.5">{cust.phone}</p>
+                      )}
+                      <span className="text-[10px] text-gray-400 uppercase tracking-wider block mt-1.5">
+                        Last booked: {new Date(cust.lastBookingDate || cust.createdAt).toLocaleDateString('en-IN')}
                       </span>
                     </div>
-                    <div className="text-right">
-                      <span className="px-2.5 py-1 rounded-full bg-[#18181C] text-white border border-gray-800 text-[11px] font-bold">
-                        {cust.bookingCount} booking(s)
+                    <div className="text-right shrink-0 space-y-1.5">
+                      <span className="inline-block px-2.5 py-1 rounded-full bg-[#18181C] text-white border border-gray-800 text-[11px] font-bold">
+                        {cust.bookingCount} {cust.bookingCount === 1 ? 'booking' : 'bookings'}
                       </span>
+                      {typeof cust.totalSpent === 'number' && cust.totalSpent > 0 && (
+                        <span className="block text-[11px] font-bold text-white tabular-nums">
+                          ₹{Math.round(cust.totalSpent).toLocaleString('en-IN')}
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* USERS (all logged-in After Brakes accounts till date) */}
+          {activeSection === 'users' && (
+            <div className="w-full space-y-3">
+              {filteredUsers.length === 0 ? (
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
+                  {normalizedUsersSearch ? 'No users matched your search.' : 'No logged-in users found yet.'}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
+                  {filteredUsers.map(user => (
+                    <div
+                      key={user.id || user.email}
+                      className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm flex items-start justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-white truncate">{user.name || 'User'}</h4>
+                        <p className="text-[11px] text-gray-300 mt-0.5 break-all">{user.email}</p>
+                        {user.phone && (
+                          <p className="text-[11px] text-gray-400 font-mono mt-0.5">{user.phone}</p>
+                        )}
+                        <span className="text-[10px] text-gray-400 uppercase tracking-wider block mt-1.5">
+                          Joined: {new Date(user.createdAt).toLocaleDateString('en-IN')}
+                        </span>
+                      </div>
+                      <div className="text-right shrink-0 space-y-1.5">
+                        <span className="inline-block px-2.5 py-1 rounded-full bg-[#18181C] text-gray-200 border border-gray-700 text-[10px] font-bold uppercase tracking-wider">
+                          {user.provider === 'google' ? 'Google' : 'Email'}
+                        </span>
+                        <span className="block text-[10px] text-gray-400 tabular-nums">
+                          {user.bookingCount > 0
+                            ? `${user.bookingCount} rental ${user.bookingCount === 1 ? 'booking' : 'bookings'}`
+                            : 'No rental bookings'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

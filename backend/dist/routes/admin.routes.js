@@ -77,18 +77,31 @@ router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* (
         let approvedDealers = 0;
         let rejectedDealers = 0;
         let totalCustomers = 0;
+        let totalUsers = 0;
         let totalInvoices = 0;
         let totalRevenue = 0;
         // 1. Prisma DB Stats with rapid timeout protection
         let dbDealerIds = new Set();
         let dbBookingIds = new Set();
+        const customerKeys = new Set();
+        const userKeys = new Set();
         try {
-            const [dbDealers, tCust, dbBookings,] = yield dbTimeout(Promise.all([
+            const [dbDealers, dbUsers, dbBookings,] = yield dbTimeout(Promise.all([
                 ((_a = prisma_1.prisma.dealer) === null || _a === void 0 ? void 0 : _a.findMany({ select: { id: true, applicationStatus: true } })) || [],
-                ((_b = prisma_1.prisma.user) === null || _b === void 0 ? void 0 : _b.count()) || 0,
-                ((_c = prisma_1.prisma.booking) === null || _c === void 0 ? void 0 : _c.findMany({ select: { id: true, status: true, estimatedTotal: true } })) || [],
-            ]), [[], 0, []], 1500);
-            totalCustomers = tCust || 0;
+                ((_b = prisma_1.prisma.user) === null || _b === void 0 ? void 0 : _b.findMany({ select: { id: true, email: true } })) || [],
+                ((_c = prisma_1.prisma.booking) === null || _c === void 0 ? void 0 : _c.findMany({ select: { id: true, status: true, estimatedTotal: true, customerEmail: true, userId: true } })) || [],
+            ]), [[], [], []], 1500);
+            for (const u of (Array.isArray(dbUsers) ? dbUsers : [])) {
+                const key = String((u === null || u === void 0 ? void 0 : u.email) || (u === null || u === void 0 ? void 0 : u.id) || '').trim().toLowerCase();
+                if (key)
+                    userKeys.add(key);
+            }
+            for (const u of auth_controller_1.memoryUsers.values()) {
+                const key = String((u === null || u === void 0 ? void 0 : u.email) || (u === null || u === void 0 ? void 0 : u.id) || '').trim().toLowerCase();
+                if (key)
+                    userKeys.add(key);
+            }
+            totalUsers = userKeys.size;
             const mergedDealers = new Map();
             for (const d of (Array.isArray(dbDealers) ? dbDealers : [])) {
                 if (d === null || d === void 0 ? void 0 : d.id) {
@@ -112,20 +125,33 @@ router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* (
             for (const b of (Array.isArray(dbBookings) ? dbBookings : [])) {
                 if (b === null || b === void 0 ? void 0 : b.id) {
                     dbBookingIds.add(b.id);
-                    mergedBookings.set(b.id, { status: b.status || 'UPCOMING', total: Number(b.estimatedTotal) || 0 });
+                    const customerKey = String(b.customerEmail || b.userId || b.id).trim().toLowerCase();
+                    mergedBookings.set(b.id, { status: b.status || 'UPCOMING', total: Number(b.estimatedTotal) || 0, customerKey });
                 }
             }
             for (const b of dealer_routes_1.memoryBookings.values()) {
-                mergedBookings.set(b.id, { status: b.status || 'UPCOMING', total: Number(b.estimatedTotal) || 0 });
+                const customerKey = String(b.customerEmail || b.userId || b.id).trim().toLowerCase();
+                mergedBookings.set(b.id, { status: b.status || 'UPCOMING', total: Number(b.estimatedTotal) || 0, customerKey });
             }
             totalInvoices = mergedBookings.size;
             for (const b of mergedBookings.values()) {
+                if (b.customerKey)
+                    customerKeys.add(b.customerKey);
                 if (b.status !== 'CANCELLED')
                     totalRevenue += b.total;
             }
+            totalCustomers = customerKeys.size;
         }
         catch (_d) { }
         // 2. Fallback / Merge with Memory Store if DB call failed
+        if (totalUsers === 0 && auth_controller_1.memoryUsers.size > 0) {
+            for (const u of auth_controller_1.memoryUsers.values()) {
+                const key = String((u === null || u === void 0 ? void 0 : u.email) || (u === null || u === void 0 ? void 0 : u.id) || '').trim().toLowerCase();
+                if (key)
+                    userKeys.add(key);
+            }
+            totalUsers = userKeys.size;
+        }
         if (totalDealers === 0 && dealer_routes_1.memoryDealers.size > 0) {
             totalDealers = dealer_routes_1.memoryDealers.size;
             pendingDealers = Array.from(dealer_routes_1.memoryDealers.values()).filter(d => d.applicationStatus === 'PENDING_REVIEW').length;
@@ -135,10 +161,14 @@ router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* (
         if (totalInvoices === 0 && dealer_routes_1.memoryBookings.size > 0) {
             totalInvoices = dealer_routes_1.memoryBookings.size;
             for (const b of dealer_routes_1.memoryBookings.values()) {
+                const customerKey = String(b.customerEmail || b.userId || b.id).trim().toLowerCase();
+                if (customerKey)
+                    customerKeys.add(customerKey);
                 if (b.status !== 'CANCELLED') {
                     totalRevenue += (b.estimatedTotal || 0);
                 }
             }
+            totalCustomers = customerKeys.size;
         }
         return res.json({
             success: true,
@@ -148,6 +178,7 @@ router.get('/stats', (req, res) => __awaiter(void 0, void 0, void 0, function* (
                 approvedDealers,
                 rejectedDealers,
                 totalCustomers,
+                totalUsers,
                 totalInvoices,
                 totalRevenue
             }
@@ -432,32 +463,34 @@ router.post('/dealers/:dealerId/reject', (req, res) => __awaiter(void 0, void 0,
     }
 }));
 /**
- * GET /api/admin/customers
- * List registered customers/users
+ * GET /api/admin/users
+ * List ALL registered / logged-in users across After Brakes
  */
-router.get('/customers', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+router.get('/users', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b;
     try {
         yield (0, dealer_routes_1.refreshMarketplace)();
-        const customersMap = new Map();
+        const usersMap = new Map();
         // 1. Prisma DB Users with rapid timeout protection
         try {
-            const users = yield dbTimeout((_a = prisma_1.prisma.user) === null || _a === void 0 ? void 0 : _a.findMany({
+            const dbUsers = yield dbTimeout((_a = prisma_1.prisma.user) === null || _a === void 0 ? void 0 : _a.findMany({
                 include: {
                     bookings: { select: { id: true } }
                 },
                 orderBy: { createdAt: 'desc' }
             }), [], 1500);
-            if (Array.isArray(users)) {
-                for (const u of users) {
+            if (Array.isArray(dbUsers)) {
+                for (const u of dbUsers) {
                     const emailKey = String(u.email || '').trim().toLowerCase() || u.id;
-                    customersMap.set(emailKey, {
+                    usersMap.set(emailKey, {
                         id: u.id,
                         email: u.email,
                         name: u.name || 'User',
+                        phone: '',
                         provider: u.provider || 'email',
                         bookingCount: ((_b = u.bookings) === null || _b === void 0 ? void 0 : _b.length) || 0,
-                        createdAt: u.createdAt
+                        createdAt: u.createdAt,
+                        updatedAt: u.updatedAt || u.createdAt,
                     });
                 }
             }
@@ -465,21 +498,124 @@ router.get('/customers', (req, res) => __awaiter(void 0, void 0, void 0, functio
         catch (e) {
             console.warn('Prisma users fetch error in admin:', e);
         }
-        // 2. Fallback to unique customer names/emails found in memoryBookings
-        for (const b of dealer_routes_1.memoryBookings.values()) {
-            const emailKey = String(b.customerEmail || '').trim().toLowerCase();
-            if (emailKey && !customersMap.has(emailKey)) {
-                customersMap.set(emailKey, {
-                    id: b.userId || `cust-${emailKey}`,
-                    email: b.customerEmail,
-                    name: b.customerName || 'Customer',
+        // 2. Overlay / Merge file-backed memoryUsers (adds phone or fallback-only logins)
+        for (const u of auth_controller_1.memoryUsers.values()) {
+            const emailKey = String((u === null || u === void 0 ? void 0 : u.email) || '').trim().toLowerCase();
+            if (!emailKey)
+                continue;
+            const existing = usersMap.get(emailKey);
+            if (existing) {
+                if (!existing.phone && u.phone)
+                    existing.phone = u.phone;
+                if ((!existing.name || existing.name === 'User') && u.name)
+                    existing.name = u.name;
+            }
+            else {
+                usersMap.set(emailKey, {
+                    id: u.id,
+                    email: u.email,
+                    name: u.name || 'User',
+                    phone: u.phone || '',
                     provider: 'email',
-                    bookingCount: Array.from(dealer_routes_1.memoryBookings.values()).filter(x => String(x.customerEmail || '').trim().toLowerCase() === emailKey).length,
-                    createdAt: b.createdAt || new Date().toISOString()
+                    bookingCount: 0,
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
                 });
             }
         }
-        const customers = Array.from(customersMap.values());
+        // 3. Reconcile rental booking counts from memoryBookings as well
+        const memBookingCounts = new Map();
+        for (const b of dealer_routes_1.memoryBookings.values()) {
+            const emailKey = String(b.customerEmail || '').trim().toLowerCase();
+            if (!emailKey)
+                continue;
+            if (!memBookingCounts.has(emailKey))
+                memBookingCounts.set(emailKey, new Set());
+            memBookingCounts.get(emailKey).add(b.id);
+        }
+        for (const [emailKey, bookingIds] of memBookingCounts.entries()) {
+            const entry = usersMap.get(emailKey);
+            if (entry && bookingIds.size > entry.bookingCount) {
+                entry.bookingCount = bookingIds.size;
+            }
+        }
+        const users = Array.from(usersMap.values()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        return res.json({ success: true, users });
+    }
+    catch (err) {
+        return res.status(500).json({ success: false, message: err.message || 'Error fetching users' });
+    }
+}));
+/**
+ * GET /api/admin/customers
+ * List ONLY customers who have made at least one rental booking
+ */
+router.get('/customers', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
+    try {
+        yield (0, dealer_routes_1.refreshMarketplace)();
+        const userByEmail = new Map();
+        const mergedBookings = new Map();
+        try {
+            const [dbUsers, dbBookings] = yield dbTimeout(Promise.all([
+                ((_a = prisma_1.prisma.user) === null || _a === void 0 ? void 0 : _a.findMany({ select: { id: true, email: true, name: true, provider: true, createdAt: true } })) || [],
+                ((_b = prisma_1.prisma.booking) === null || _b === void 0 ? void 0 : _b.findMany({ orderBy: { createdAt: 'desc' } })) || [],
+            ]), [[], []], 1500);
+            for (const u of (Array.isArray(dbUsers) ? dbUsers : [])) {
+                const emailKey = String((u === null || u === void 0 ? void 0 : u.email) || '').trim().toLowerCase();
+                if (emailKey)
+                    userByEmail.set(emailKey, u);
+            }
+            for (const b of (Array.isArray(dbBookings) ? dbBookings : [])) {
+                if (b === null || b === void 0 ? void 0 : b.id)
+                    mergedBookings.set(b.id, b);
+            }
+        }
+        catch (e) {
+            console.warn('Prisma rental customers fetch error in admin:', e);
+        }
+        for (const b of dealer_routes_1.memoryBookings.values()) {
+            if (b === null || b === void 0 ? void 0 : b.id)
+                mergedBookings.set(b.id, b);
+        }
+        const customersMap = new Map();
+        for (const b of mergedBookings.values()) {
+            const email = String(b.customerEmail || '').trim();
+            const emailKey = email.toLowerCase();
+            const groupKey = emailKey || String(b.userId || b.id).trim().toLowerCase();
+            if (!groupKey)
+                continue;
+            const user = emailKey ? userByEmail.get(emailKey) : undefined;
+            const bookingDate = b.createdAt || b.startDate || new Date().toISOString();
+            const amount = b.status !== 'CANCELLED' ? (Number(b.estimatedTotal) || 0) : 0;
+            const existing = customersMap.get(groupKey);
+            if (existing) {
+                existing.bookingCount += 1;
+                existing.totalSpent += amount;
+                if (!existing.phone && b.customerPhone)
+                    existing.phone = b.customerPhone;
+                if (new Date(bookingDate).getTime() > new Date(existing.lastBookingDate).getTime()) {
+                    existing.lastBookingDate = bookingDate;
+                }
+                if (new Date(bookingDate).getTime() < new Date(existing.createdAt).getTime()) {
+                    existing.createdAt = bookingDate;
+                }
+            }
+            else {
+                customersMap.set(groupKey, {
+                    id: (user === null || user === void 0 ? void 0 : user.id) || b.userId || `cust-${groupKey}`,
+                    email: email || (user === null || user === void 0 ? void 0 : user.email) || '',
+                    name: b.customerName || (user === null || user === void 0 ? void 0 : user.name) || 'Customer',
+                    phone: b.customerPhone || '',
+                    provider: (user === null || user === void 0 ? void 0 : user.provider) || 'email',
+                    bookingCount: 1,
+                    totalSpent: amount,
+                    lastBookingDate: bookingDate,
+                    createdAt: (user === null || user === void 0 ? void 0 : user.createdAt) || bookingDate,
+                });
+            }
+        }
+        const customers = Array.from(customersMap.values()).sort((a, b) => new Date(b.lastBookingDate || b.createdAt).getTime() - new Date(a.lastBookingDate || a.createdAt).getTime());
         return res.json({ success: true, customers });
     }
     catch (err) {
