@@ -720,7 +720,7 @@ export default function PoolingOnboarding() {
     if (cleanedRc.length < 5 || /[^A-Za-z0-9]/.test(rcNumber)) {
       slideProgressRef.current = 0;
       setSlideProgress(0);
-      setErrorMessage('RC plate number must contain only letters and numbers (no spaces or special characters).');
+      setErrorMessage('Number plate must contain only letters and numbers (no spaces or special characters).');
       return;
     }
 
@@ -1422,7 +1422,7 @@ export default function PoolingOnboarding() {
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[22px]">
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
-                    RC Plate Number *
+                    Number Plate *
                   </label>
                   {rcNumber.trim().length > 0 && (
                     <RcPlateBadge plateNumber={rcNumber} size="sm" />
