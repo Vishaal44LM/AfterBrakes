@@ -48,9 +48,53 @@ const DEFAULT_TIME_OPTIONS = [
   '09:00 PM', '09:30 PM', '10:00 PM',
 ];
 
-function getLocalTodayIso(): string {
+function getLocalDateIsoOffset(offsetDays = 0): string {
   const now = new Date();
+  now.setDate(now.getDate() + offsetDays);
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function getLocalTodayIso(): string {
+  return getLocalDateIsoOffset(0);
+}
+
+function parseTimeOptionMinutes(label: string): number {
+  const match = label.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return -1;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const period = match[3].toUpperCase();
+  if (period === 'PM' && hours !== 12) hours += 12;
+  if (period === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+}
+
+function getAvailableTimeOptionsForDate(isoDate: string, now: Date = new Date()): string[] {
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (!isoDate || isoDate > todayIso) {
+    return DEFAULT_TIME_OPTIONS;
+  }
+  if (isoDate < todayIso) {
+    return [];
+  }
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  return DEFAULT_TIME_OPTIONS.filter((t) => parseTimeOptionMinutes(t) > currentMinutes);
+}
+
+function getInitialRideSchedule(): { date: string; time: string } {
+  const now = new Date();
+  const todayIso = getLocalDateIsoOffset(0);
+  const todayOptions = getAvailableTimeOptionsForDate(todayIso, now);
+  if (todayOptions.length > 0) {
+    return {
+      date: todayIso,
+      time: todayOptions.includes('11:00 AM') ? '11:00 AM' : todayOptions[0],
+    };
+  }
+  return {
+    date: getLocalDateIsoOffset(1),
+    time: DEFAULT_TIME_OPTIONS[0],
+  };
 }
 
 function formatRideDateLabel(isoDate: string): string {
@@ -130,8 +174,20 @@ export default function PoolingOnboarding() {
   const [vehicleModel, setVehicleModel] = useState('');
   const [mileageInput, setMileageInput] = useState<string>('');
   const [rcNumber, setRcNumber] = useState(() => (readSavedPoolingRcNumber() || readCachedMyRides()[0]?.rcNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
-  const [rideDate, setRideDate] = useState(() => getLocalTodayIso());
-  const [rideTime, setRideTime] = useState('11:00 AM');
+  const [initialSchedule] = useState(() => getInitialRideSchedule());
+  const [rideDate, setRideDate] = useState(initialSchedule.date);
+  const [rideTime, setRideTime] = useState(initialSchedule.time);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const availableTimeOptions = getAvailableTimeOptionsForDate(rideDate, new Date(nowTick));
+  const effectiveRideTime = availableTimeOptions.includes(rideTime)
+    ? rideTime
+    : (availableTimeOptions[0] || '');
+
+  useEffect(() => {
+    if (step !== 2) return;
+    const interval = setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => clearInterval(interval);
+  }, [step]);
   const [fuelInfo, setFuelInfo] = useState<CityFuelInfo>(() =>
     resolveIndianCityFuelInstant({ fromText: '' })
   );
@@ -600,18 +656,36 @@ export default function PoolingOnboarding() {
       setErrorMessage('Please enter both From and To locations.');
       return;
     }
-    if (!rideDate || !rideTime) {
+    if (!rideDate || !effectiveRideTime) {
       slideProgressRef.current = 0;
       setSlideProgress(0);
-      setErrorMessage('Please select departure date and time.');
+      setErrorMessage(
+        availableTimeOptions.length === 0
+          ? 'No times left today. Please select tomorrow or a later date.'
+          : 'Please select departure date and time.'
+      );
       return;
     }
+    const now = new Date();
     const todayLocal = getLocalTodayIso();
     if (rideDate < todayLocal) {
       slideProgressRef.current = 0;
       setSlideProgress(0);
       setRideDate(todayLocal);
       setErrorMessage('Past dates cannot be selected.');
+      return;
+    }
+    const freshAvailableTimes = getAvailableTimeOptionsForDate(rideDate, now);
+    if (!freshAvailableTimes.includes(effectiveRideTime)) {
+      setNowTick(now.getTime());
+      setRideTime(freshAvailableTimes[0] || '');
+      slideProgressRef.current = 0;
+      setSlideProgress(0);
+      setErrorMessage(
+        freshAvailableTimes.length === 0
+          ? 'No times left today. Please select tomorrow or a later date.'
+          : 'Selected time has already passed. Please choose an upcoming time.'
+      );
       return;
     }
     if (!vehicleType) {
@@ -662,7 +736,7 @@ export default function PoolingOnboarding() {
       toLat: resolvedToCoords?.lat,
       toLng: resolvedToCoords?.lng,
       date: rideDate,
-      time: rideTime,
+      time: effectiveRideTime,
       vehicleType,
       vehicleManufacturer,
       vehicleModel,
@@ -1525,7 +1599,10 @@ export default function PoolingOnboarding() {
                           return;
                         }
                         setErrorMessage('');
+                        setNowTick(Date.now());
                         setRideDate(val);
+                        const nextTimes = getAvailableTimeOptionsForDate(val, new Date());
+                        setRideTime((prev) => (nextTimes.includes(prev) ? prev : (nextTimes[0] || '')));
                       }}
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer [color-scheme:dark]"
                       aria-label="Select departure date"
@@ -1535,13 +1612,21 @@ export default function PoolingOnboarding() {
 
                 <div className="relative shrink-0">
                   <select
-                    value={rideTime}
-                    onChange={(e) => setRideTime(e.target.value)}
-                    className="h-10 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-1.5 leading-normal font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
+                    value={effectiveRideTime}
+                    disabled={availableTimeOptions.length === 0}
+                    onChange={(e) => {
+                      setRideTime(e.target.value);
+                      if (errorMessage) setErrorMessage('');
+                    }}
+                    className="h-10 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-1.5 leading-normal font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {DEFAULT_TIME_OPTIONS.map((t) => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
+                    {availableTimeOptions.length === 0 ? (
+                      <option value="">No times left</option>
+                    ) : (
+                      availableTimeOptions.map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))
+                    )}
                   </select>
                   <svg
                     className="w-3.5 h-3.5 text-white pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
