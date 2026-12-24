@@ -25,6 +25,8 @@ export default function Auth() {
 
   const google = useRef<GoogleOAuthClient | null>(null);
   const googleAttempt = useRef<AbortController | null>(null);
+  const submittingOtpRef = useRef(false);
+  const lastAutoSubmittedOtpRef = useRef('');
   const [googleLoading, setGoogleLoading] = useState(true);
   const [googleProgress, setGoogleProgress] = useState<'' | 'choosing' | 'connecting'>('');
 
@@ -57,6 +59,7 @@ export default function Auth() {
   // Instantly focus the first OTP digit on step transition for frictionless input
   useEffect(() => {
     if (step === 'OTP') {
+      lastAutoSubmittedOtpRef.current = '';
       const focusTimer = setTimeout(() => {
         document.getElementById('otp-0')?.focus();
       }, 50);
@@ -217,16 +220,20 @@ export default function Auth() {
 
   
   const submitVerification = async (codeToVerify: string) => {
-    if (!codeToVerify || codeToVerify.length < 6) {
+    const cleanCode = codeToVerify.replace(/\D/g, '').slice(0, 6);
+    if (!cleanCode || cleanCode.length < 6) {
       setHasOtpError(true);
       setError('Please enter all 6 digits of your code.');
       return;
     }
+    if (submittingOtpRef.current) return;
+    submittingOtpRef.current = true;
+    lastAutoSubmittedOtpRef.current = cleanCode;
     setHasOtpError(false);
     setError('');
     setLoading(true);
     try {
-      const res = await axios.post(`${API_URL}/auth/verify-otp`, { email: email.trim(), otp: codeToVerify });
+      const res = await axios.post(`${API_URL}/auth/verify-otp`, { email: email.trim(), otp: cleanCode });
       const token = res.data.token;
       const verifiedEmail = res.data.user?.email || email.trim();
       const verifiedName = res.data.user?.name || sessionStorage.getItem('pending_auth_name');
@@ -290,6 +297,7 @@ export default function Auth() {
       setError(err.response?.data?.message || 'Invalid or expired OTP.');
       setHasOtpError(true);
     } finally {
+      submittingOtpRef.current = false;
       setLoading(false);
     }
   };
@@ -321,6 +329,7 @@ export default function Auth() {
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to send verification code. Please try again.');
     } finally {
+      submittingOtpRef.current = false;
       setLoading(false);
     }
   };
@@ -344,6 +353,9 @@ export default function Auth() {
 
     try {
       await axios.post(`${API_URL}/auth/send-otp`, { email: targetEmail });
+      lastAutoSubmittedOtpRef.current = '';
+      setOtp('');
+      setHasOtpError(false);
       setResendCooldown(60);
       setSuccessMessage('A new 6-digit code has been sent to your email.');
       setTimeout(() => setSuccessMessage(''), 5000);
@@ -435,17 +447,37 @@ export default function Auth() {
     }
   };
 
+  const triggerAutoVerify = (code: string) => {
+    if (code.length !== 6) return;
+    if (submittingOtpRef.current || loading) return;
+    if (lastAutoSubmittedOtpRef.current === code) return;
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    void submitVerification(code);
+  };
+
+  const extractOtpCode = (text: string): string => {
+    const exactMatch = text.match(/\b(\d{6})\b/);
+    if (exactMatch) return exactMatch[1];
+    return text.replace(/\D/g, '').slice(0, 6);
+  };
+
   const handleOtpChange = (index: number, value: string) => {
     const rawDigits = value.replace(/\D/g, '');
     if (!rawDigits && value !== '') return;
 
     if (rawDigits.length > 1) {
-      // Full OTP pasted or entered via keyboard suggestion / clipboard
-      const pasted = rawDigits.slice(0, 6);
+      // Full OTP pasted or entered via OS / keyboard one-time-code autofill
+      const pasted = extractOtpCode(value);
       setOtp(pasted);
       if (hasOtpError) setHasOtpError(false);
       if (error) setError('');
-      const targetIndex = Math.min(pasted.length - 1, 5);
+      if (pasted.length === 6) {
+        triggerAutoVerify(pasted);
+        return;
+      }
+      const targetIndex = Math.min(Math.max(pasted.length - 1, 0), 5);
       setTimeout(() => {
         document.getElementById(`otp-${targetIndex}`)?.focus();
       }, 10);
@@ -454,11 +486,19 @@ export default function Auth() {
 
     // Single digit input
     const digit = rawDigits.slice(-1);
-    let newOtp = otp.split('');
-    while (newOtp.length < 6) newOtp.push('');
+    const newOtp = Array.from({ length: 6 }, (_, i) => otp[i] || '');
     newOtp[index] = digit;
     const finalOtp = newOtp.join('').slice(0, 6);
     setOtp(finalOtp);
+    if (finalOtp.length < 6) {
+      lastAutoSubmittedOtpRef.current = '';
+    }
+
+    // Auto-verify once all 6 digits are filled
+    if (digit && finalOtp.length === 6 && !newOtp.includes('')) {
+      triggerAutoVerify(finalOtp);
+      return;
+    }
 
     // Auto-advance focus to next digit
     if (digit && index < 5) {
@@ -469,12 +509,17 @@ export default function Auth() {
 
   const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pastedData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    const pastedData = extractOtpCode(e.clipboardData.getData('text'));
     if (!pastedData) return;
 
     setOtp(pastedData);
     if (hasOtpError) setHasOtpError(false);
     if (error) setError('');
+
+    if (pastedData.length === 6) {
+      triggerAutoVerify(pastedData);
+      return;
+    }
 
     const targetIndex = Math.min(pastedData.length - 1, 5);
     setTimeout(() => {
@@ -642,7 +687,7 @@ export default function Auth() {
                           ? 'border-red-500/80'
                           : 'border-gray-700 hover:border-gray-500 focus:border-white'
                       }`}
-                      autoComplete="one-time-code"
+                      autoComplete={index === 0 ? 'one-time-code' : 'off'}
                     />
                   ))}
                 </div>
