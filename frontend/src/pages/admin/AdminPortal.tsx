@@ -1457,11 +1457,11 @@ export default function AdminPortal() {
                         <span className="inline-block px-2.5 py-1 rounded-full bg-[#18181C] text-gray-200 border border-gray-700 text-[10px] font-bold uppercase tracking-wider">
                           {user.provider === 'google' ? 'Google' : 'Email'}
                         </span>
-                        <span className="block text-[10px] text-gray-400 tabular-nums">
-                          {user.bookingCount > 0
-                            ? `${user.bookingCount} rental ${user.bookingCount === 1 ? 'booking' : 'bookings'}`
-                            : 'No rental bookings'}
-                        </span>
+                        {user.bookingCount > 0 && (
+                          <span className="block text-[10px] text-gray-400 tabular-nums">
+                            {`${user.bookingCount} rental ${user.bookingCount === 1 ? 'booking' : 'bookings'}`}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}
