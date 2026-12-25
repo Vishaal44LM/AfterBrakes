@@ -203,6 +203,7 @@ export default function AdminPortal() {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const loadInFlightRef = useRef<boolean>(false);
 
   // Document modal viewer state
   const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string; isPdf: boolean } | null>(null);
@@ -240,38 +241,95 @@ export default function AdminPortal() {
 
   const loadData = async (isManualRefresh = false) => {
     if (!token || !isAuthorized) return;
+    if (loadInFlightRef.current && !isManualRefresh) return;
+    loadInFlightRef.current = true;
+    setActionError('');
     if (!isManualRefresh) {
       setLoading(true);
     }
 
-    try {
-      const config = {
-        headers: { Authorization: `Bearer ${token}` },
-        timeout: 3500
-      };
+    const config = {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 15000
+    };
 
-      const [statsRes, dealersRes, customersRes, usersRes, invoicesRes, vehiclesRes, poolingRes] = await Promise.all([
-        axios.get(`${apiBase}/admin/stats`, config),
-        axios.get(`${apiBase}/admin/dealers`, config),
-        axios.get(`${apiBase}/admin/customers`, config),
-        axios.get(`${apiBase}/admin/users`, config).catch(() => ({ data: { users: [] } })),
-        axios.get(`${apiBase}/admin/invoices`, config),
-        axios.get(`${apiBase}/admin/vehicles`, config),
-        axios.get(`${apiBase}/admin/pooling`, config)
+    const fetchWithRetry = async (url: string, retries = 1) => {
+      try {
+        return await axios.get(url, config);
+      } catch (err: any) {
+        const status = err?.response?.status;
+        if (retries > 0 && status !== 401 && status !== 403) {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          return await axios.get(url, config);
+        }
+        throw err;
+      }
+    };
+
+    try {
+      const results = await Promise.allSettled([
+        fetchWithRetry(`${apiBase}/admin/stats`),
+        fetchWithRetry(`${apiBase}/admin/dealers`),
+        fetchWithRetry(`${apiBase}/admin/customers`),
+        fetchWithRetry(`${apiBase}/admin/users`),
+        fetchWithRetry(`${apiBase}/admin/invoices`),
+        fetchWithRetry(`${apiBase}/admin/vehicles`),
+        fetchWithRetry(`${apiBase}/admin/pooling`)
       ]);
 
-      if (statsRes.data?.stats) setStats(statsRes.data.stats);
-      if (dealersRes.data?.dealers) setDealers(dealersRes.data.dealers);
-      if (customersRes.data?.customers) setCustomers(customersRes.data.customers);
-      if (Array.isArray(usersRes.data?.users)) setAllUsers(usersRes.data.users);
-      if (invoicesRes.data?.invoices) setInvoices(invoicesRes.data.invoices);
-      if (vehiclesRes.data?.vehicles) setVehicles(vehiclesRes.data.vehicles);
-      if (poolingRes.data?.members) setPoolingMembers(poolingRes.data.members || []);
-      if (Array.isArray(poolingRes.data?.hailers)) setPoolingHailers(poolingRes.data.hailers);
-    } catch (err: any) {
-      console.warn('Admin portal data load error:', err);
-      setActionError(err?.response?.data?.message || 'Could not load the latest admin data. Pull down to retry.');
+      const [statsRes, dealersRes, customersRes, usersRes, invoicesRes, vehiclesRes, poolingRes] = results;
+
+      let successCount = 0;
+      let authError = false;
+      let firstErrorMessage = '';
+
+      const recordFailure = (res: PromiseSettledResult<any>) => {
+        if (res.status === 'fulfilled') {
+          successCount++;
+          return;
+        }
+        const status = res.reason?.response?.status;
+        if (status === 401 || status === 403) authError = true;
+        if (!firstErrorMessage && res.reason?.response?.data?.message) {
+          firstErrorMessage = res.reason.response.data.message;
+        }
+      };
+
+      results.forEach(recordFailure);
+
+      if (statsRes.status === 'fulfilled' && statsRes.value.data?.stats) {
+        setStats(statsRes.value.data.stats);
+      }
+      if (dealersRes.status === 'fulfilled' && dealersRes.value.data?.dealers) {
+        setDealers(dealersRes.value.data.dealers);
+      }
+      if (customersRes.status === 'fulfilled' && customersRes.value.data?.customers) {
+        setCustomers(customersRes.value.data.customers);
+      }
+      if (usersRes.status === 'fulfilled' && Array.isArray(usersRes.value.data?.users)) {
+        setAllUsers(usersRes.value.data.users);
+      }
+      if (invoicesRes.status === 'fulfilled' && invoicesRes.value.data?.invoices) {
+        setInvoices(invoicesRes.value.data.invoices);
+      }
+      if (vehiclesRes.status === 'fulfilled' && vehiclesRes.value.data?.vehicles) {
+        setVehicles(vehiclesRes.value.data.vehicles);
+      }
+      if (poolingRes.status === 'fulfilled') {
+        if (Array.isArray(poolingRes.value.data?.members)) setPoolingMembers(poolingRes.value.data.members);
+        if (Array.isArray(poolingRes.value.data?.hailers)) setPoolingHailers(poolingRes.value.data.hailers);
+      }
+
+      if (authError) {
+        setActionError('Admin session expired. Please log out and sign in again.');
+      } else if (successCount === 0) {
+        console.warn('Admin portal data load error: all endpoints failed');
+        setActionError(firstErrorMessage || 'Could not load the latest admin data. Pull down to retry.');
+      } else if (successCount < results.length) {
+        console.warn(`Admin portal partial load: ${successCount}/${results.length} endpoints succeeded`);
+      }
     } finally {
+      loadInFlightRef.current = false;
       setLoading(false);
     }
   };
