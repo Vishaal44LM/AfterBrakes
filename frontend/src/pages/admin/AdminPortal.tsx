@@ -686,29 +686,23 @@ export default function AdminPortal() {
           </div>
         </div>
       ) : (
-        <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-4 mb-5">
-          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
-            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Total Users</span>
+        <div className="w-full grid grid-cols-3 gap-2.5 md:gap-4 mb-5">
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 md:p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[10px] md:text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Total Users</span>
             <span className="text-2xl font-bold mt-1 block text-white tabular-nums">
               {allUsers.length || stats?.totalUsers || 0}
             </span>
           </div>
-          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
-            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Google Logins</span>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 md:p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[10px] md:text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Google Logins</span>
             <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
               {allUsers.filter(u => u.provider === 'google').length}
             </span>
           </div>
-          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
-            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Email Logins</span>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 md:p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
+            <span className="text-[10px] md:text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Email Logins</span>
             <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
               {allUsers.filter(u => u.provider !== 'google').length}
-            </span>
-          </div>
-          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm transition-colors duration-200 hover:border-gray-700">
-            <span className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold block">Rental Customers</span>
-            <span className="text-2xl font-bold text-white mt-1 block tabular-nums">
-              {customers.length}
             </span>
           </div>
         </div>
