@@ -917,25 +917,6 @@ function calculateRoadDistanceKm(lat1: number, lng1: number, lat2: number, lng2:
   return Math.max(1, Math.round(straightKm * 1.24 * 10) / 10);
 }
 
-/** One person's share of the trip's fuel: the host and every seat on offer pay the same. */
-function fuelSharePerSeat(distanceKm: number, mileageKmpl: number, fuelPricePerLitre: number, totalSeats: number): number {
-  const seats = Math.max(1, Math.min(6, Math.round(totalSeats) || 1));
-  const tripFuelCost = (distanceKm / mileageKmpl) * fuelPricePerLitre;
-  return Math.min(1000, Math.max(1, Math.round(tripFuelCost / (seats + 1))));
-}
-
-/** What anyone may see before booking. Phone, email, account id and number plate stay private until then. */
-function toPublicRide(ride: PoolingRide) {
-  const { hostPhone: _phone, hostEmail: _email, hostUserId: _userId, rcNumber: _plate, ...publicRide } = ride;
-  return publicRide;
-}
-
-/** Hosts see who is coming and how to reach them, not the photos of their ID card. */
-function toHostBooking(booking: PoolingBooking) {
-  const { passengerCollegeIdFrontUrl: _front, passengerCollegeIdBackUrl: _back, ...hostBooking } = booking;
-  return hostBooking;
-}
-
 function calculateHailerTripFare(params: {
   ride: PoolingRide;
   pickupLat?: number;
@@ -978,7 +959,8 @@ function calculateHailerTripFare(params: {
   }
 
   if (distanceKm !== undefined) {
-    const pricePerSeat = fuelSharePerSeat(distanceKm, mileageKmpl, fuelPricePerLitre, ride.totalSeats);
+    const cost = Math.round((distanceKm / mileageKmpl) * fuelPricePerLitre);
+    const pricePerSeat = Math.min(1000, Math.max(10, cost));
     return { pricePerSeat, distanceKm, mileageKmpl, fuelPricePerLitre };
   }
 
@@ -1521,8 +1503,7 @@ router.get('/my-rides', authenticateDealerUser, (req: Request, res: Response) =>
   pruneExpiredUnbookedRides();
   const rides = Array.from(poolingRides.values())
     .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail) && !isPoolingRideExpired(r))
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .map(ride => ({ ...ride, pricePerSeat: calculateHailerTripFare({ ride }).pricePerSeat }));
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return res.json({ success: true, rides });
 });
@@ -1622,7 +1603,7 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
 
   const initialComputedFare =
     resolvedFromLat !== undefined && resolvedFromLng !== undefined && resolvedToLat !== undefined && resolvedToLng !== undefined
-      ? fuelSharePerSeat(calculateRoadDistanceKm(resolvedFromLat, resolvedFromLng, resolvedToLat, resolvedToLng), mileageNum, resolvedFuelPrice, resolvedSeats)
+      ? Math.min(1000, Math.max(10, Math.round((calculateRoadDistanceKm(resolvedFromLat, resolvedFromLng, resolvedToLat, resolvedToLng) / mileageNum) * resolvedFuelPrice)))
       : resolvedFallbackFare;
 
   const ride: PoolingRide = {
@@ -1900,8 +1881,16 @@ router.get('/rides/search', async (req: Request, res: Response) => {
         dropLat: parsedToLat,
         dropLng: parsedToLng,
       });
+      const resolvedPhone =
+        r.hostPhone?.trim() ||
+        findPoolingProfile(r.hostUserId, r.hostEmail || '')?.phone?.trim() ||
+        getUserProfileForUser(r.hostUserId, r.hostEmail || '')?.phone?.trim() ||
+        (r.hostEmail ? accountPhones.get(`email:${r.hostEmail.trim().toLowerCase()}`)?.trim() : '') ||
+        accountPhones.get(`id:${r.hostUserId}`)?.trim() ||
+        '';
       return {
-        ...toPublicRide(r),
+        ...r,
+        ...(resolvedPhone ? { hostPhone: resolvedPhone } : {}),
         pricePerSeat: fareCalc.pricePerSeat,
         mileageKmpl: fareCalc.mileageKmpl,
         fuelPricePerLitre: fareCalc.fuelPricePerLitre,
@@ -1926,9 +1915,10 @@ router.get('/rides/:id', async (req: Request, res: Response) => {
   if (!ride || ride.status !== 'ACTIVE' || isPoolingRideExpired(ride)) {
     return res.status(404).json({ success: false, message: 'Pooling ride not found or has departed.' });
   }
+  const latestHostPhone = ride.hostPhone?.trim() || (await resolveUserPhone(ride.hostUserId, ride.hostEmail, ride.hostPhone));
   return res.json({
     success: true,
-    ride: { ...toPublicRide(ride), pricePerSeat: calculateHailerTripFare({ ride }).pricePerSeat },
+    ride: latestHostPhone ? { ...ride, hostPhone: latestHostPhone } : ride,
   });
 });
 
@@ -2099,7 +2089,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       void savePoolingStore().catch(() => {});
     });
 
-    return res.json({ success: true, booking: result.booking, ride: toPublicRide(result.ride) });
+    return res.json({ success: true, booking: result.booking, ride: result.ride });
   } catch (err: any) {
     return res.status(503).json({ success: false, message: err?.message || 'Could not reserve seat. Please try again.' });
   }
@@ -2165,7 +2155,7 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
       const ride = poolingRides.get(b.rideId);
       const passengerPhone = await resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone, b.passengerName);
       return {
-        ...toHostBooking(b),
+        ...b,
         ...(passengerPhone ? { passengerPhone } : {}),
         ...(!b.rcNumber && ride?.rcNumber ? { rcNumber: ride.rcNumber } : {}),
         ...(!b.vehicleManufacturer && ride?.vehicleManufacturer ? { vehicleManufacturer: ride.vehicleManufacturer } : {}),
@@ -2299,7 +2289,7 @@ router.post('/bookings/:id/cancel', authenticateDealerUser, async (req: Request,
     return res.json({
       success: true,
       booking: result.booking,
-      ...(result.ride ? { ride: toPublicRide(result.ride) } : {}),
+      ...(result.ride ? { ride: result.ride } : {}),
     });
   } catch (err: any) {
     return res.status(503).json({

@@ -4,7 +4,6 @@ import { requestOTP, verifyOTP, getVerifiedEmailForUser, getUserProfileForUser, 
 import passport, { exchangeGooglePopupCode } from '../utils/passport';
 import { generateToken } from '../utils/jwt';
 import { prisma } from '../utils/prisma';
-import { deletePrivateDocumentsFor } from '../utils/privateDocuments';
 import { clearCustomerWishlist, findDealerForUser, purgeDealerAndUserData } from './dealer.routes';
 import { ensureTerminatedEmailsLoaded, hasVerifiedPoolingProfileForUser, isAccountTerminated, purgePoolingUser, refreshPoolingStore, resolveUserPhone, resolveUserStudentDetails, resolveUserUniversityEmail, syncUserPhoneAcrossPooling, syncUserUniversityEmail } from './pooling.routes';
 
@@ -323,7 +322,6 @@ router.delete('/me', async (req, res) => {
     if (cleanEmail) {
       await prisma.user.deleteMany({ where: { email: cleanEmail } }).catch(() => null);
       await clearCustomerWishlist(cleanEmail);
-      await deletePrivateDocumentsFor(cleanEmail);
     }
     await purgeDealerAndUserData(userId, cleanEmail, true);
     await purgePoolingUser(userId, cleanEmail);

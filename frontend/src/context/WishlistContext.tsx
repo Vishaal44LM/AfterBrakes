@@ -1,4 +1,3 @@
-import { rememberPostAuthPath } from '../utils/authRedirect';
 import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { Car } from '../components/explore/CarCard';
 import type { Dealer } from '../services/exploreService';
@@ -127,11 +126,7 @@ function AccountWishlistProvider({ storageKey, children }: { storageKey: string;
   }, [storageKey]);
 
   function toggle(change: Change) {
-    if (!storageKey) {
-      rememberPostAuthPath(window.location.pathname);
-      window.location.assign('/auth');
-      return;
-    }
+    if (!storageKey) return;
     pending.current.push(change);
     save(applyChange(current.current, change));
     void sync();

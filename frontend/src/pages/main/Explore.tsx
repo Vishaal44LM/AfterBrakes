@@ -31,10 +31,9 @@ import {
 import PhoneInput from '../../components/common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
-import { isSignedIn, rememberPostAuthPath } from '../../utils/authRedirect';
 import {
   DEFAULT_MILEAGE_KMPL,
-  calculateFuelShareInr,
+  calculateOneWayFuelCostInr,
   calculateRoadAdjustedHaversineKm,
   resolveIndianCityFuelInstant,
 } from '../../utils/fuelPricing';
@@ -371,16 +370,7 @@ export default function Explore() {
   const [isUploadingPassengerId, setIsUploadingPassengerId] = useState(false);
   const [bookingSeatError, setBookingSeatError] = useState('');
 
-  const signInThen = (path: string) => {
-    rememberPostAuthPath(path);
-    navigate('/auth');
-  };
-
   const openRideModal = (ride: PoolingRide) => {
-    if (!isSignedIn()) {
-      signInThen(`/pooling/ride/${encodeURIComponent(ride.id)}`);
-      return;
-    }
     hasTouchedPickupRef.current = false;
     hasTouchedDropRef.current = false;
     setBookingRide(ride);
@@ -870,11 +860,10 @@ export default function Explore() {
         : resolveIndianCityFuelInstant({ fromText: bookingRide.from }).pricePerLitre;
     const liveFarePerSeat =
       resolvedPickup && resolvedDrop
-        ? calculateFuelShareInr(
+        ? calculateOneWayFuelCostInr(
             calculateRoadAdjustedHaversineKm(resolvedPickup.lat, resolvedPickup.lng, resolvedDrop.lat, resolvedDrop.lng),
             activeMileage,
-            activeFuelPrice,
-            bookingRide.totalSeats
+            activeFuelPrice
           )
         : bookingRide.pricePerSeat;
     const { updatedRide } = bookPoolingRideOptimistic(
@@ -1220,16 +1209,6 @@ export default function Explore() {
                 Search
               </span>
             </button>
-
-            {!isSignedIn() && (
-              <button
-                type="button"
-                onClick={() => signInThen('/pooling/onboard')}
-                className="mt-3 bg-[#242424] hover:bg-[#2C2C2C] border border-white/10 rounded-full px-8 py-3.5 min-w-[210px] text-white font-medium text-base tracking-wide active:scale-[0.985] transition-all duration-150 cursor-pointer"
-              >
-                Host a ride
-              </button>
-            )}
           </div>
         ) : searchMode === 'pooling' ? (
           <div className="space-y-4">
@@ -1642,11 +1621,10 @@ export default function Explore() {
                       typeof bookingRide.fuelPricePerLitre === 'number' && bookingRide.fuelPricePerLitre > 0
                         ? bookingRide.fuelPricePerLitre
                         : resolveIndianCityFuelInstant({ fromText: bookingRide.from }).pricePerLitre;
-                    return calculateFuelShareInr(
+                    return calculateOneWayFuelCostInr(
                       calculateRoadAdjustedHaversineKm(p.lat, p.lng, d.lat, d.lng),
                       mileage,
-                      fuelPrice,
-                      bookingRide.totalSeats
+                      fuelPrice
                     );
                   }
                   return bookingRide.pricePerSeat;
@@ -1691,10 +1669,6 @@ export default function Explore() {
           car={detailCar}
           onClose={() => setDetailCar(null)}
           onBook={() => {
-            if (!isSignedIn()) {
-              signInThen('/explore');
-              return;
-            }
             setBookingCar(detailCar);
           }}
         />

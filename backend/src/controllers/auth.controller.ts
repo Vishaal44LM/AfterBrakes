@@ -122,27 +122,7 @@ export const getUserProfileForUser = (userId?: string, email?: string): { id: st
 loadUsersFromStore();
 
 // IN-MEMORY FALLBACK for testing if Postgres is not running.
-const memoryOTP = new Map<string, { code: string; expiresAt: number; failures: number }>();
-const otpSends = new Map<string, number[]>();
-const MAX_OTP_FAILURES = 5;
-const MAX_OTP_SENDS_PER_HOUR = 6;
-
-/** Throws when this address asked for a code in the last minute, or too often in the last hour. */
-function checkOtpSendLimit(email: string) {
-  const now = Date.now();
-  const recent = (otpSends.get(email) || []).filter(at => now - at < 60 * 60 * 1000);
-  const wait = recent.length ? recent[recent.length - 1] + OTP_COOLDOWN_MS - now : 0;
-  if (wait > 0) throw Object.assign(new Error('COOLDOWN'), { retryAfter: Math.ceil(wait / 1000) });
-  if (recent.length >= MAX_OTP_SENDS_PER_HOUR) throw new Error('HOURLY_LIMIT');
-}
-
-function recordOtpSend(email: string) {
-  const now = Date.now();
-  if (otpSends.size > 2000) {
-    for (const [key, sends] of otpSends) if (now - sends[sends.length - 1] > 60 * 60 * 1000) otpSends.delete(key);
-  }
-  otpSends.set(email, [...(otpSends.get(email) || []).filter(at => now - at < 60 * 60 * 1000), now]);
-}
+const memoryOTP = new Map<string, { code: string; expiresAt: number }>();
 
 export const generateAndSendOTP = async (
   email: string, 
@@ -151,9 +131,7 @@ export const generateAndSendOTP = async (
   asyncDelivery = false
 ) => {
   const cleanEmail = email.trim().toLowerCase();
-  if (!ignoreCooldown) checkOtpSendLimit(cleanEmail);
-  recordOtpSend(cleanEmail);
-  const code = crypto.randomInt(100000, 1000000).toString(); // 6 digits
+  const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits
   const expiresAt = Date.now() + OTP_EXPIRY_MS;
 
   if (memoryOTP.size > 500) {
@@ -164,7 +142,7 @@ export const generateAndSendOTP = async (
   }
 
   // Immediate in-memory registration ensures OTP is instantly verifiable
-  memoryOTP.set(cleanEmail, { code, expiresAt, failures: 0 });
+  memoryOTP.set(cleanEmail, { code, expiresAt });
 
   // Asynchronously persist to Postgres in background
   (async () => {
@@ -174,8 +152,6 @@ export const generateAndSendOTP = async (
         user = await prisma.user.create({ data: { email: cleanEmail, provider: 'email' } }).catch(() => null);
       }
       if (user) {
-        // Only the newest code may work, so older ones are removed first.
-        await prisma.oTP.deleteMany({ where: { email: cleanEmail } }).catch(() => {});
         await prisma.oTP.create({
           data: {
             email: cleanEmail,
@@ -240,22 +216,14 @@ export const requestOTP = async (req: Request, res: Response): Promise<void> => 
     }
 
     try {
-      const { previewUrl } = await generateAndSendOTP(cleanEmail);
+      const { previewUrl } = await generateAndSendOTP(cleanEmail, undefined, true);
       res.status(200).json({ 
         message: 'OTP sent successfully',
         previewUrl 
       });
     } catch (e: any) {
       if (e.message === 'COOLDOWN') {
-        res.status(429).json({
-          code: 'OTP_COOLDOWN',
-          retryAfter: e.retryAfter,
-          message: `Please wait ${e.retryAfter} seconds before requesting a new code.`,
-        });
-        return;
-      }
-      if (e.message === 'HOURLY_LIMIT') {
-        res.status(429).json({ message: 'Too many codes requested. Please try again in an hour.' });
+        res.status(429).json({ message: 'Please wait before requesting a new OTP' });
         return;
       }
       console.warn('[Auth Controller] Handled OTP request notice:', e?.message || e);
@@ -287,26 +255,28 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
     let isValid = false;
     let userId = `user-${crypto.createHash('sha1').update(cleanEmail).digest('hex').slice(0, 16)}`;
 
-    // The memory record counts wrong attempts. After a restart it is rebuilt from the newest stored code.
-    let record = memoryOTP.get(cleanEmail);
-    if (!record || record.expiresAt < Date.now()) {
-      const stored = await prisma.oTP
-        .findFirst({ where: { email: cleanEmail }, orderBy: { createdAt: 'desc' } })
-        .catch(() => null);
-      const usable = stored && stored.expiresAt.getTime() >= Date.now() ? stored : null;
-      record = {
-        code: usable?.code || '',
-        expiresAt: usable ? usable.expiresAt.getTime() : Date.now() + OTP_EXPIRY_MS,
-        failures: 0,
-      };
-      memoryOTP.set(cleanEmail, record);
-    }
-    if (record.failures >= MAX_OTP_FAILURES) {
-      res.status(429).json({ message: 'Too many wrong codes. Please request a new code.' });
-      return;
-    }
-    if (record.code && record.code === cleanOtp) {
+    // Check in-memory OTP first for instantaneous zero-latency verification (<1ms)
+    const memRecord = memoryOTP.get(cleanEmail);
+    if (memRecord && memRecord.code === cleanOtp && memRecord.expiresAt >= Date.now()) {
       isValid = true;
+      memoryOTP.delete(cleanEmail);
+    }
+
+    // Secondary check in database if memory didn't match (e.g., multi-instance or server restart)
+    if (!isValid) {
+      try {
+        const record = await prisma.oTP.findFirst({
+          where: { email: cleanEmail, code: cleanOtp },
+          orderBy: { createdAt: 'desc' }
+        });
+
+        if (record && record.expiresAt >= new Date()) {
+          isValid = true;
+          await prisma.oTP.deleteMany({ where: { email: cleanEmail } }).catch(() => {});
+        }
+      } catch (dbError) {
+        console.warn('[Database] Prisma query failed in verifyOTP, memory check was used', dbError);
+      }
     }
 
     // Development / explicit override OTP fallback only (disabled in production)
@@ -321,17 +291,9 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
     }
 
     if (!isValid) {
-      record.failures += 1;
-      if (record.failures >= MAX_OTP_FAILURES) {
-        await prisma.oTP.deleteMany({ where: { email: cleanEmail } }).catch(() => {});
-        res.status(429).json({ message: 'Too many wrong codes. Please request a new code.' });
-        return;
-      }
       res.status(400).json({ message: 'Invalid or expired OTP' });
       return;
     }
-    memoryOTP.delete(cleanEmail);
-    await prisma.oTP.deleteMany({ where: { email: cleanEmail } }).catch(() => {});
 
     // Fetch/ensure DB user & profile name in a single lowercased lookup
     let name: string | undefined;

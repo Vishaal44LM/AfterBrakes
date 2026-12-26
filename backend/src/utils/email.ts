@@ -217,7 +217,7 @@ export function getMailTransporter(): Transporter | null {
 getMailTransporter();
 
 export const sendOTP = async (email: string, otp: string) => {
-  console.log(`[Email Service] Sending a sign-in code to ${email}`);
+  console.log(`[Email Service] Attempting to deliver OTP ${otp} to ${email}`);
 
   const htmlContent = renderEmailDocument(`
     <h2 style="font-size: 20px; font-weight: 700; color: #ffffff; margin: 0 0 8px 0; letter-spacing: -0.3px;">Verification Code</h2>

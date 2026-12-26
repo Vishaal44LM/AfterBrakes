@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { findColleges } from '../../services/areaSearch';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
-import { DocumentUploadError, uploadPrivateDocument } from '../../utils/storageService';
+import { uploadMediaToSupabase } from '../../utils/storageService';
 import { isValidUniversityEmail } from '../../services/poolingService';
 
 interface PassengerCollegeFieldsProps {
@@ -131,7 +131,7 @@ export default function PassengerCollegeFields({
         return;
       }
 
-      const url = await uploadPrivateDocument(file);
+      const url = await uploadMediaToSupabase(file, 'documents');
       if (uploadSeqRef.current[side] !== seq) return;
       if (side === 'front') {
         onChangeCollegeIdFrontUrl(url);
@@ -141,13 +141,13 @@ export default function PassengerCollegeFields({
         setBackError('');
       }
       onClearError?.();
-    } catch (err) {
+    } catch {
       if (uploadSeqRef.current[side] !== seq) return;
       if (side === 'front') {
-        setFrontError(err instanceof DocumentUploadError ? err.message : 'Image is not clear');
+        setFrontError('Image is not clear');
         onChangeCollegeIdFrontUrl('');
       } else {
-        setBackError(err instanceof DocumentUploadError ? err.message : 'Image is not clear');
+        setBackError('Image is not clear');
         onChangeCollegeIdBackUrl('');
       }
     } finally {

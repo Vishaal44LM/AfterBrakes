@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Auth from './pages/Auth';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -13,12 +13,10 @@ import { RouteSeo } from './utils/seo';
 import {
   getSavedAccountPhone,
   getSavedUniversityEmail,
-  seedExploreMode,
   syncSavedAccountPhone,
   syncSavedUniversityEmail,
 } from './services/poolingService';
 import { warmLiveFuelPrices } from './utils/fuelPricing';
-import { rememberPostAuthPath } from './utils/authRedirect';
 
 const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
 const DealerOnboarding = lazy(() => import('./pages/dealer/DealerOnboarding'));
@@ -63,12 +61,6 @@ function getAuthToken() {
 // Route guard: only allow authenticated users; strictly isolates admin account to /admin
 function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode; adminOnly?: boolean }) {
   const token = useSyncExternalStore(subscribeToAccountChanges, getAuthToken);
-  const { pathname, search } = useLocation();
-  const startedAsGuest = useRef(!token);
-  // Bring guests back here after sign-in, but not someone who has just signed out of this page.
-  useState(() => {
-    if (startedAsGuest.current && !adminOnly) rememberPostAuthPath(pathname + search);
-  });
   if (!token) {
     return <Navigate to="/auth" replace />;
   }
@@ -133,12 +125,6 @@ function DealerLaunchRoute({ children }: { children: React.ReactNode }) {
 function CustomerMarketplaceRoute() {
   const isOnboardedDealer = useSyncExternalStore(subscribeToAccountChanges, hasOnboardedDealership);
   return isOnboardedDealer ? <Navigate to={dealerListings} replace /> : <Outlet />;
-}
-
-// Public entry pages open Explore in the matching mode; signing in is only needed to book or host.
-function ExploreEntry({ mode }: { mode: 'rentals' | 'pooling' }) {
-  useState(() => seedExploreMode(mode));
-  return <Explore />;
 }
 
 // OAuth callbacks must finish before redirecting to the account home.
@@ -317,6 +303,8 @@ export default function App() {
               <Route element={<NonAdminRoute><MarketplaceLayout /></NonAdminRoute>}>
                 <Route path="/shop/:dealerId" element={<SharedDealerShop />} />
               </Route>
+              <Route path="/car-bike-rentals" element={<Navigate to="/explore" replace />} />
+              <Route path="/student-pooling" element={<Navigate to="/explore" replace />} />
               <Route path="/privacy-policy" element={<Navigate to="/legal" replace />} />
               <Route path="/terms-and-conditions" element={<Navigate to="/legal" replace />} />
               <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
@@ -327,18 +315,16 @@ export default function App() {
               <Route element={<NonAdminRoute><CustomerMarketplaceRoute /></NonAdminRoute>}>
                 <Route element={<MarketplaceLayout />}>
                   <Route path="/payment" element={<PaymentPlaceholder />} />
-                  <Route element={<MainLayout />}>
+                  <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
                     <Route path="/explore" element={<Explore />} />
-                    <Route path="/student-pooling" element={<ExploreEntry key="pooling" mode="pooling" />} />
-                    <Route path="/car-bike-rentals" element={<ExploreEntry key="rentals" mode="rentals" />} />
-                    <Route path="/bookings" element={<ProtectedRoute><Bookings /></ProtectedRoute>} />
-                    <Route path="/wishlists" element={<ProtectedRoute><Wishlists /></ProtectedRoute>} />
-                    <Route path="/chat" element={<ProtectedRoute><Chat /></ProtectedRoute>} />
-                    <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+                    <Route path="/bookings" element={<Bookings />} />
+                    <Route path="/wishlists" element={<Wishlists />} />
+                    <Route path="/chat" element={<Chat />} />
+                    <Route path="/profile" element={<Profile />} />
                   </Route>
                 </Route>
               </Route>
-              <Route path="/" element={<Navigate to={accountHome()} replace />} />
+              <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : accountHome()} replace />} />
               <Route path="/404" element={<NotFound />} />
               <Route path="*" element={<NotFound />} />
             </Routes>

@@ -12,7 +12,7 @@ import { formatDateDDMMYYYY, rentalDatesOverlap, unavailableForRental } from '..
 import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
-import { uploadPrivateDocument } from '../../utils/storageService';
+import { uploadMediaToSupabase } from '../../utils/storageService';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
 
 function parseTimeToMinutes(t?: string): number {
@@ -230,7 +230,7 @@ export default function BookingModal({
         config.setFile(null);
         return;
       }
-      const publicUrl = await uploadPrivateDocument(file);
+      const publicUrl = await uploadMediaToSupabase(file, 'documents');
       if (docUploadSeqRef.current[config.seqKey] !== seq) return;
       config.setUrl(publicUrl);
       config.setFile(file);

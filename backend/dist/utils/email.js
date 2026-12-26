@@ -192,7 +192,7 @@ function getMailTransporter() {
 // Pre-initialize transporter on startup
 getMailTransporter();
 const sendOTP = (email, otp) => __awaiter(void 0, void 0, void 0, function* () {
-    console.log(`[Email Service] Sending a sign-in code to ${email}`);
+    console.log(`[Email Service] Attempting to deliver OTP ${otp} to ${email}`);
     const htmlContent = renderEmailDocument(`
     <h2 style="font-size: 20px; font-weight: 700; color: #ffffff; margin: 0 0 8px 0; letter-spacing: -0.3px;">Verification Code</h2>
     <p style="font-size: 14px; color: #a1a1aa; margin: 0 0 24px 0; line-height: 1.5;">

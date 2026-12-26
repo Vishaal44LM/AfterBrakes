@@ -43,11 +43,10 @@ export interface PoolingProfile {
 
 export interface PoolingRide {
   id: string;
-  /** Host id, email, phone and plate are only sent to the host; riders get them with their booking. */
-  hostUserId?: string;
+  hostUserId: string;
   hostEmail?: string;
   hostName: string;
-  hostPhone?: string;
+  hostPhone: string;
   collegeName: string;
   vehicleType: 'car' | 'bike' | 'scooty';
   vehicleManufacturer?: string;
@@ -1014,7 +1013,7 @@ export function bookPoolingRideOptimistic(
     id: tempId,
     bookingReference: `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
     rideId: ride.id,
-    hostUserId: ride.hostUserId || '',
+    hostUserId: ride.hostUserId,
     hostName: ride.hostName,
     hostPhone: ride.hostPhone,
     passengerUserId: passengerUserId || passengerEmail,
@@ -1279,14 +1278,6 @@ export function getExploreMode(): 'rentals' | 'pooling' {
   } catch {
     return 'pooling';
   }
-}
-
-/** Sets the mode without notifying, for use while a page is first rendering. */
-export function seedExploreMode(mode: 'rentals' | 'pooling') {
-  try {
-    sessionStorage.setItem(EXPLORE_MODE_KEY, mode);
-    localStorage.setItem(EXPLORE_MODE_KEY, mode);
-  } catch { }
 }
 
 export function setExploreMode(mode: 'rentals' | 'pooling') {

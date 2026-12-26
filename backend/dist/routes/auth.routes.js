@@ -50,7 +50,6 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importStar(require("../utils/passport"));
 const prisma_1 = require("../utils/prisma");
-const privateDocuments_1 = require("../utils/privateDocuments");
 const dealer_routes_1 = require("./dealer.routes");
 const pooling_routes_1 = require("./pooling.routes");
 const router = (0, express_1.Router)();
@@ -344,7 +343,6 @@ router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* (
         if (cleanEmail) {
             yield prisma_1.prisma.user.deleteMany({ where: { email: cleanEmail } }).catch(() => null);
             yield (0, dealer_routes_1.clearCustomerWishlist)(cleanEmail);
-            yield (0, privateDocuments_1.deletePrivateDocumentsFor)(cleanEmail);
         }
         yield (0, dealer_routes_1.purgeDealerAndUserData)(userId, cleanEmail, true);
         yield (0, pooling_routes_1.purgePoolingUser)(userId, cleanEmail);

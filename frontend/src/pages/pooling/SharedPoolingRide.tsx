@@ -26,7 +26,7 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { SeoHead } from '../../utils/seo';
 import {
   DEFAULT_MILEAGE_KMPL,
-  calculateFuelShareInr,
+  calculateOneWayFuelCostInr,
   calculateRoadAdjustedHaversineKm,
   resolveIndianCityFuelInstant,
 } from '../../utils/fuelPricing';
@@ -278,11 +278,10 @@ export default function SharedPoolingRide() {
         : resolveIndianCityFuelInstant({ fromText: ride.from }).pricePerLitre;
     const liveFarePerSeat =
       resolvedPickup && resolvedDrop
-        ? calculateFuelShareInr(
+        ? calculateOneWayFuelCostInr(
             calculateRoadAdjustedHaversineKm(resolvedPickup.lat, resolvedPickup.lng, resolvedDrop.lat, resolvedDrop.lng),
             activeMileage,
-            activeFuelPrice,
-            ride.totalSeats
+            activeFuelPrice
           )
         : ride.pricePerSeat;
     const { updatedRide } = bookPoolingRideOptimistic(ride, seatCount, {
@@ -338,7 +337,7 @@ export default function SharedPoolingRide() {
       >
         <button
           type="button"
-          onClick={() => navigate('/explore')}
+          onClick={() => navigate(localStorage.getItem('token') ? '/explore' : '/auth')}
           className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-white transition-colors"
         >
           ← Back
@@ -358,7 +357,7 @@ export default function SharedPoolingRide() {
             <p className="text-xs text-gray-400">{error || 'This ride link has expired or been removed.'}</p>
             <button
               type="button"
-              onClick={() => navigate('/explore')}
+              onClick={() => navigate(localStorage.getItem('token') ? '/explore' : '/auth')}
               className="px-5 py-2.5 rounded-xl bg-[#2B5CE0] text-white text-xs font-bold"
             >
               Explore Rides
@@ -419,15 +418,15 @@ export default function SharedPoolingRide() {
             </div>
 
             {(() => {
-              const myBooking = readCachedCustomerPoolingBookings().find(
+              const hasBookedRide = readCachedCustomerPoolingBookings().some(
                 b => b.rideId === ride.id && b.status === 'CONFIRMED'
               );
-              return myBooking ? (
+              return hasBookedRide ? (
                 <div className="space-y-2.5 pt-1">
                   <div className="flex gap-2.5 pb-0.5">
-                    {myBooking.hostPhone && (
+                    {ride.hostPhone && (
                       <a
-                        href={`tel:${myBooking.hostPhone.replace(/\s+/g, '')}`}
+                        href={`tel:${ride.hostPhone.replace(/\s+/g, '')}`}
                         className="flex-1 py-3 rounded-xl bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 active:scale-95 text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Phone size={14} className="shrink-0 text-white" />
@@ -638,11 +637,10 @@ export default function SharedPoolingRide() {
                       typeof ride.fuelPricePerLitre === 'number' && ride.fuelPricePerLitre > 0
                         ? ride.fuelPricePerLitre
                         : resolveIndianCityFuelInstant({ fromText: ride.from }).pricePerLitre;
-                    return calculateFuelShareInr(
+                    return calculateOneWayFuelCostInr(
                       calculateRoadAdjustedHaversineKm(p.lat, p.lng, d.lat, d.lng),
                       mileage,
-                      fuelPrice,
-                      ride.totalSeats
+                      fuelPrice
                     );
                   }
                   return ride.pricePerSeat;

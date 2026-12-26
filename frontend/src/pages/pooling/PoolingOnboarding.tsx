@@ -9,7 +9,7 @@ import UpiIdInput from '../../components/common/UpiIdInput';
 import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
-import { DocumentUploadError, uploadPrivateDocument } from '../../utils/storageService';
+import { uploadMediaToSupabase } from '../../utils/storageService';
 import { getDealerProfile } from '../../services/dealerService';
 import { findAreas, findColleges, findInstantCuratedArea, type AreaSuggestion } from '../../services/areaSearch';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
@@ -464,7 +464,7 @@ export default function PoolingOnboarding() {
         return;
       }
 
-      const url = await uploadPrivateDocument(file);
+      const url = await uploadMediaToSupabase(file, 'documents');
       if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (side === 'front') {
         setCollegeIdFrontUrl(url);
@@ -475,13 +475,13 @@ export default function PoolingOnboarding() {
         setBackError('');
         clearInvalid('collegeIdBackUrl');
       }
-    } catch (err) {
+    } catch {
       if (docUploadSeqRef.current[seqKey] !== seq) return;
       if (side === 'front') {
-        setFrontError(err instanceof DocumentUploadError ? err.message : 'Image is not clear');
+        setFrontError('Image is not clear');
         setCollegeIdFrontUrl('');
       } else {
-        setBackError(err instanceof DocumentUploadError ? err.message : 'Image is not clear');
+        setBackError('Image is not clear');
         setCollegeIdBackUrl('');
       }
     } finally {
@@ -527,14 +527,14 @@ export default function PoolingOnboarding() {
         setErr(verification.message);
         setUrl('');
       } else {
-        const publicUrl = await uploadPrivateDocument(file);
+        const publicUrl = await uploadMediaToSupabase(file, 'documents');
         if (docUploadSeqRef.current[seqKey] !== seq) return;
         setUrl(publicUrl);
         clearInvalid(fieldKey);
       }
-    } catch (err) {
+    } catch {
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      setErr(err instanceof DocumentUploadError ? err.message : 'Image is not clear');
+      setErr('Image is not clear');
       setUrl('');
     } finally {
       clearTimeout(safetyTimer);
