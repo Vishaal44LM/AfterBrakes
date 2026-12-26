@@ -45,6 +45,7 @@ const dealer_routes_1 = require("./dealer.routes");
 const prisma_1 = require("../utils/prisma");
 const auth_controller_1 = require("../controllers/auth.controller");
 const hostRoleGuard_1 = require("../utils/hostRoleGuard");
+const poolingFare_1 = require("../utils/poolingFare");
 const liveFuelPrices_1 = require("../utils/liveFuelPrices");
 const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const router = (0, express_1.Router)();
@@ -776,22 +777,12 @@ function resolveFuelPriceForLocation(params) {
         updatedDate: snap.updatedDate,
     };
 }
-const DEFAULT_POOL_MILEAGE_BY_TYPE = {
-    car: 16,
-    bike: 45,
-    scooty: 42,
-};
 function calculateRoadDistanceKm(lat1, lng1, lat2, lng2) {
-    const straightKm = (0, dealer_routes_1.calculateHaversineKm)(lat1, lng1, lat2, lng2);
-    if (straightKm < 0.1)
-        return 1;
-    return Math.max(1, Math.round(straightKm * 1.24 * 10) / 10);
+    return (0, poolingFare_1.roadDistanceKm)((0, dealer_routes_1.calculateHaversineKm)(lat1, lng1, lat2, lng2));
 }
 function calculateHailerTripFare(params) {
     const { ride } = params;
-    const mileageKmpl = typeof ride.mileageKmpl === 'number' && Number.isFinite(ride.mileageKmpl) && ride.mileageKmpl >= 4 && ride.mileageKmpl <= 120
-        ? ride.mileageKmpl
-        : DEFAULT_POOL_MILEAGE_BY_TYPE[ride.vehicleType] || 16;
+    const mileageKmpl = (0, poolingFare_1.resolveMileage)(ride.mileageKmpl, ride.vehicleType);
     const fuelPricePerLitre = typeof ride.fuelPricePerLitre === 'number' && Number.isFinite(ride.fuelPricePerLitre) && ride.fuelPricePerLitre > 0
         ? ride.fuelPricePerLitre
         : resolveFuelPriceForLocation({
@@ -815,8 +806,7 @@ function calculateHailerTripFare(params) {
         distanceKm = calculateRoadDistanceKm(ride.fromLat, ride.fromLng, ride.toLat, ride.toLng);
     }
     if (distanceKm !== undefined) {
-        const cost = Math.round((distanceKm / mileageKmpl) * fuelPricePerLitre);
-        const pricePerSeat = Math.min(1000, Math.max(10, cost));
+        const pricePerSeat = (0, poolingFare_1.fuelSharePerSeat)({ distanceKm, mileageKmpl, fuelPricePerLitre, seatsOffered: ride.totalSeats });
         return { pricePerSeat, distanceKm, mileageKmpl, fuelPricePerLitre };
     }
     const fallbackFare = typeof ride.pricePerSeat === 'number' && Number.isFinite(ride.pricePerSeat) && ride.pricePerSeat > 0
@@ -1305,7 +1295,8 @@ router.get('/my-rides', dealer_routes_1.authenticateDealerUser, (req, res) => {
     pruneExpiredUnbookedRides();
     const rides = Array.from(exports.poolingRides.values())
         .filter(r => ownsUser(r.hostUserId, r.hostEmail, userId, userEmail) && !isPoolingRideExpired(r))
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .map(ride => (Object.assign(Object.assign({}, ride), { pricePerSeat: calculateHailerTripFare({ ride }).pricePerSeat })));
     return res.json({ success: true, rides });
 });
 // POST /api/pooling/rides
@@ -1319,7 +1310,7 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     if (!profile) {
         return res.status(403).json({ success: false, message: 'Complete student pooling verification first.' });
     }
-    const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, pricePerSeat, vehicleType, vehicleManufacturer, vehicleModel, mileageKmpl, fuelPricePerLitre, rcNumber } = req.body || {};
+    const { from, to, fromLat, fromLng, toLat, toLng, date, time, totalSeats, vehicleType, vehicleManufacturer, vehicleModel, mileageKmpl, rcNumber } = req.body || {};
     if (!String(from || '').trim() || !String(to || '').trim() || !String(date || '').trim() || !String(time || '').trim()) {
         return res.status(400).json({ success: false, message: 'From, To, Date, and Time are required.' });
     }
@@ -1360,44 +1351,49 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
         return res.status(400).json({ success: false, message: 'Seats offered must be between 1 and 6.' });
     }
     const resolvedSeats = isTwoWheeler ? 1 : Math.round(seatsNum);
-    const rawFareNum = Number(pricePerSeat);
-    const resolvedFallbackFare = Number.isFinite(rawFareNum) && rawFareNum > 0
-        ? Math.min(1000, Math.round(rawFareNum))
-        : 0;
-    let resolvedFromLat = Number.isFinite(Number(fromLat)) ? Number(fromLat) : undefined;
-    let resolvedFromLng = Number.isFinite(Number(fromLng)) ? Number(fromLng) : undefined;
-    let resolvedToLat = Number.isFinite(Number(toLat)) ? Number(toLat) : undefined;
-    let resolvedToLng = Number.isFinite(Number(toLng)) ? Number(toLng) : undefined;
+    let resolvedFromLat = (0, poolingFare_1.parseCoordinate)(fromLat, 90);
+    let resolvedFromLng = (0, poolingFare_1.parseCoordinate)(fromLng, 180);
+    let resolvedToLat = (0, poolingFare_1.parseCoordinate)(toLat, 90);
+    let resolvedToLng = (0, poolingFare_1.parseCoordinate)(toLng, 180);
+    // The fare depends on the distance, so a ride is only published once both ends are located.
     if (resolvedFromLat === undefined || resolvedFromLng === undefined || resolvedToLat === undefined || resolvedToLng === undefined) {
-        const cachedFrom = resolvedFromLat === undefined || resolvedFromLng === undefined ? geocodeCache.get(String(from).trim().toLowerCase()) : null;
-        const cachedTo = resolvedToLat === undefined || resolvedToLng === undefined ? geocodeCache.get(String(to).trim().toLowerCase()) : null;
-        if (cachedFrom) {
-            resolvedFromLat = cachedFrom.lat;
-            resolvedFromLng = cachedFrom.lng;
+        // A lookup that failed earlier may only have been a timeout, so try those again.
+        for (const place of [String(from), String(to)]) {
+            const key = place.trim().toLowerCase();
+            if (geocodeCache.get(key) === null)
+                geocodeCache.delete(key);
         }
-        if (cachedTo) {
-            resolvedToLat = cachedTo.lat;
-            resolvedToLng = cachedTo.lng;
+        const [foundFrom, foundTo] = yield Promise.all([
+            resolvedFromLat === undefined || resolvedFromLng === undefined ? resolvePlaceCoords(String(from)) : null,
+            resolvedToLat === undefined || resolvedToLng === undefined ? resolvePlaceCoords(String(to)) : null,
+        ]);
+        if (foundFrom) {
+            resolvedFromLat = foundFrom.lat;
+            resolvedFromLng = foundFrom.lng;
         }
+        if (foundTo) {
+            resolvedToLat = foundTo.lat;
+            resolvedToLng = foundTo.lng;
+        }
+    }
+    if (resolvedFromLat === undefined || resolvedFromLng === undefined || resolvedToLat === undefined || resolvedToLng === undefined) {
+        return res.status(400).json({ success: false, message: 'We could not find your From or To location. Choose it from the list and try again.' });
     }
     const now = new Date().toISOString();
     const rawClientId = String(((_a = req.body) === null || _a === void 0 ? void 0 : _a.id) || '').trim();
     const id = /^ride-\d+-\d{1,6}$/.test(rawClientId) && !exports.poolingRides.has(rawClientId)
         ? rawClientId
         : `ride-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const resolvedFuelPrice = Number.isFinite(Number(fuelPricePerLitre)) && Number(fuelPricePerLitre) > 50 && Number(fuelPricePerLitre) < 200
-        ? Number(fuelPricePerLitre)
-        : resolveFuelPriceForLocation({
-            location: String(from).trim(),
-            lat: resolvedFromLat,
-            lng: resolvedFromLng,
-        }).pricePerLitre;
+    // Always our own price for the starting city. The host's phone has no say in it.
+    const resolvedFuelPrice = resolveFuelPriceForLocation({
+        location: String(from).trim(),
+        lat: resolvedFromLat,
+        lng: resolvedFromLng,
+    }).pricePerLitre;
     const cleanVehicleManufacturer = String(vehicleManufacturer || '').trim().slice(0, 60);
     const cleanVehicleModel = String(vehicleModel || '').trim().slice(0, 80);
-    const initialComputedFare = resolvedFromLat !== undefined && resolvedFromLng !== undefined && resolvedToLat !== undefined && resolvedToLng !== undefined
-        ? Math.min(1000, Math.max(10, Math.round((calculateRoadDistanceKm(resolvedFromLat, resolvedFromLng, resolvedToLat, resolvedToLng) / mileageNum) * resolvedFuelPrice)))
-        : resolvedFallbackFare;
-    const ride = Object.assign(Object.assign(Object.assign({ id, hostUserId: profile.userId || userId, hostEmail: profile.email || userEmail, hostName: profile.name || ((_b = (0, auth_controller_1.getUserProfileForUser)(userId, userEmail)) === null || _b === void 0 ? void 0 : _b.name) || profile.collegeName || 'Student Host', hostPhone: profile.phone, collegeName: profile.collegeName, vehicleType: normalizedVehicleType }, (cleanVehicleManufacturer ? { vehicleManufacturer: cleanVehicleManufacturer } : {})), (cleanVehicleModel ? { vehicleModel: cleanVehicleModel } : {})), { mileageKmpl: Math.round(mileageNum * 10) / 10, fuelPricePerLitre: resolvedFuelPrice, rcNumber: cleanRcNumber, from: String(from).trim(), to: String(to).trim(), fromLat: resolvedFromLat, fromLng: resolvedFromLng, toLat: resolvedToLat, toLng: resolvedToLng, date: String(date).slice(0, 10), time: String(time).trim(), totalSeats: resolvedSeats, availableSeats: resolvedSeats, pricePerSeat: initialComputedFare, status: 'ACTIVE', createdAt: now, updatedAt: now });
+    const ride = Object.assign(Object.assign(Object.assign({ id, hostUserId: profile.userId || userId, hostEmail: profile.email || userEmail, hostName: profile.name || ((_b = (0, auth_controller_1.getUserProfileForUser)(userId, userEmail)) === null || _b === void 0 ? void 0 : _b.name) || profile.collegeName || 'Student Host', hostPhone: profile.phone, collegeName: profile.collegeName, vehicleType: normalizedVehicleType }, (cleanVehicleManufacturer ? { vehicleManufacturer: cleanVehicleManufacturer } : {})), (cleanVehicleModel ? { vehicleModel: cleanVehicleModel } : {})), { mileageKmpl: Math.round(mileageNum * 10) / 10, fuelPricePerLitre: resolvedFuelPrice, rcNumber: cleanRcNumber, from: String(from).trim(), to: String(to).trim(), fromLat: resolvedFromLat, fromLng: resolvedFromLng, toLat: resolvedToLat, toLng: resolvedToLng, date: String(date).slice(0, 10), time: String(time).trim(), totalSeats: resolvedSeats, availableSeats: resolvedSeats, pricePerSeat: 0, status: 'ACTIVE', createdAt: now, updatedAt: now });
+    ride.pricePerSeat = calculateHailerTripFare({ ride }).pricePerSeat;
     exports.poolingRides.set(id, ride);
     version++;
     const nowTs = Date.now();
@@ -1416,30 +1412,6 @@ router.post('/rides', dealer_routes_1.authenticateDealerUser, (req, res) => __aw
     }
     else {
         writeLocalStore();
-    }
-    // Never block ride publish waiting on remote geocoding; backfill missing coordinates asynchronously.
-    if (ride.fromLat === undefined ||
-        ride.fromLng === undefined ||
-        ride.toLat === undefined ||
-        ride.toLng === undefined) {
-        setImmediate(() => {
-            void (() => __awaiter(void 0, void 0, void 0, function* () {
-                const [gf, gt] = yield Promise.all([
-                    ride.fromLat === undefined || ride.fromLng === undefined ? resolvePlaceCoords(ride.from) : Promise.resolve(null),
-                    ride.toLat === undefined || ride.toLng === undefined ? resolvePlaceCoords(ride.to) : Promise.resolve(null),
-                ]);
-                const current = exports.poolingRides.get(id);
-                if (!current || (!gf && !gt))
-                    return;
-                const patched = Object.assign(Object.assign(Object.assign({}, current), (gf ? { fromLat: gf.lat, fromLng: gf.lng } : {})), (gt ? { toLat: gt.lat, toLng: gt.lng } : {}));
-                exports.poolingRides.set(id, patched);
-                if (marketplaceRecords_1.usesMarketplaceDatabase) {
-                    const rec = { scope: 'pooling_ride', id, data: patched };
-                    persisted.set(recordKey(rec), { record: rec, json: JSON.stringify(patched) });
-                    yield (0, marketplaceRecords_1.upsertSingleMarketplaceRecord)('pooling_ride', id, patched).catch(() => { });
-                }
-            }))();
-        });
     }
     return res.json({ success: true, ride });
 }));
@@ -1617,12 +1589,12 @@ router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, functio
     const latestHostPhone = ((_a = ride.hostPhone) === null || _a === void 0 ? void 0 : _a.trim()) || (yield resolveUserPhone(ride.hostUserId, ride.hostEmail, ride.hostPhone));
     return res.json({
         success: true,
-        ride: latestHostPhone ? Object.assign(Object.assign({}, ride), { hostPhone: latestHostPhone }) : ride,
+        ride: Object.assign(Object.assign(Object.assign({}, ride), (latestHostPhone ? { hostPhone: latestHostPhone } : {})), { pricePerSeat: calculateHailerTripFare({ ride }).pricePerSeat }),
     });
 }));
 // POST /api/pooling/rides/:id/book
 router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o;
     const { userId, userEmail } = getUserContext(req);
     if (!userId && !userEmail) {
         return res.status(401).json({ success: false, message: 'Sign in to book a pooling seat.' });
@@ -1657,11 +1629,11 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
         });
     }
     const pickupLocation = String(((_h = req.body) === null || _h === void 0 ? void 0 : _h.pickupLocation) || '').trim();
-    const pickupLat = Number.isFinite(Number((_j = req.body) === null || _j === void 0 ? void 0 : _j.pickupLat)) ? Number((_k = req.body) === null || _k === void 0 ? void 0 : _k.pickupLat) : undefined;
-    const pickupLng = Number.isFinite(Number((_l = req.body) === null || _l === void 0 ? void 0 : _l.pickupLng)) ? Number((_m = req.body) === null || _m === void 0 ? void 0 : _m.pickupLng) : undefined;
-    const dropLocation = String(((_o = req.body) === null || _o === void 0 ? void 0 : _o.dropLocation) || '').trim();
-    const dropLat = Number.isFinite(Number((_p = req.body) === null || _p === void 0 ? void 0 : _p.dropLat)) ? Number((_q = req.body) === null || _q === void 0 ? void 0 : _q.dropLat) : undefined;
-    const dropLng = Number.isFinite(Number((_r = req.body) === null || _r === void 0 ? void 0 : _r.dropLng)) ? Number((_s = req.body) === null || _s === void 0 ? void 0 : _s.dropLng) : undefined;
+    const pickupLat = (0, poolingFare_1.parseCoordinate)((_j = req.body) === null || _j === void 0 ? void 0 : _j.pickupLat, 90);
+    const pickupLng = (0, poolingFare_1.parseCoordinate)((_k = req.body) === null || _k === void 0 ? void 0 : _k.pickupLng, 180);
+    const dropLocation = String(((_l = req.body) === null || _l === void 0 ? void 0 : _l.dropLocation) || '').trim();
+    const dropLat = (0, poolingFare_1.parseCoordinate)((_m = req.body) === null || _m === void 0 ? void 0 : _m.dropLat, 90);
+    const dropLng = (0, poolingFare_1.parseCoordinate)((_o = req.body) === null || _o === void 0 ? void 0 : _o.dropLng, 180);
     const bookingId = `pbook-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const bookingReference = `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     const decide = (currentRide) => {
@@ -1677,7 +1649,7 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
         if (currentRide.availableSeats < seatsRequested) {
             return { error: `Only ${currentRide.availableSeats} seat(s) left on this ride.` };
         }
-        const updatedRide = Object.assign(Object.assign({}, currentRide), { availableSeats: currentRide.availableSeats - seatsRequested, updatedAt: new Date().toISOString() });
+        const updatedRide = Object.assign(Object.assign({}, currentRide), { availableSeats: currentRide.availableSeats - seatsRequested, pricePerSeat: calculateHailerTripFare({ ride: currentRide }).pricePerSeat, updatedAt: new Date().toISOString() });
         const fareCalc = calculateHailerTripFare({
             ride: currentRide,
             pickupLat,
@@ -1685,6 +1657,9 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
             dropLat,
             dropLng,
         });
+        if (fareCalc.distanceKm === undefined) {
+            return { error: 'We could not measure this trip. Set your pickup and drop on the map and try again.' };
+        }
         const hostProfile = findPoolingProfile(currentRide.hostUserId, currentRide.hostEmail || '');
         const booking = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ id: bookingId, bookingReference, rideId: currentRide.id, hostUserId: currentRide.hostUserId, hostName: currentRide.hostName, hostPhone: (hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.phone) || currentRide.hostPhone }, ((hostProfile === null || hostProfile === void 0 ? void 0 : hostProfile.upiId) ? { hostUpiId: hostProfile.upiId } : {})), { passengerUserId: userId || userEmail, passengerName, passengerEmail: userEmail }), (passengerUniversityEmail ? { passengerUniversityEmail } : {})), (passengerCollegeName ? { passengerCollegeName } : {})), (passengerCollegeIdFrontUrl ? { passengerCollegeIdFrontUrl } : {})), (passengerCollegeIdBackUrl ? { passengerCollegeIdBackUrl } : {})), { passengerPhone, seatsBooked: seatsRequested, pricePerSeat: fareCalc.pricePerSeat, totalAmount: seatsRequested * fareCalc.pricePerSeat }), (fareCalc.distanceKm !== undefined ? { distanceKm: fareCalc.distanceKm } : {})), { from: currentRide.from, to: currentRide.to, date: currentRide.date, time: currentRide.time, collegeName: currentRide.collegeName, vehicleType: currentRide.vehicleType }), (currentRide.vehicleManufacturer ? { vehicleManufacturer: currentRide.vehicleManufacturer } : {})), (currentRide.vehicleModel ? { vehicleModel: currentRide.vehicleModel } : {})), (currentRide.rcNumber ? { rcNumber: currentRide.rcNumber } : {})), (currentRide.fromLat !== undefined ? { fromLat: currentRide.fromLat } : {})), (currentRide.fromLng !== undefined ? { fromLng: currentRide.fromLng } : {})), (currentRide.toLat !== undefined ? { toLat: currentRide.toLat } : {})), (currentRide.toLng !== undefined ? { toLng: currentRide.toLng } : {})), (pickupLocation ? { pickupLocation } : {})), (pickupLat !== undefined ? { pickupLat } : {})), (pickupLng !== undefined ? { pickupLng } : {})), (dropLocation ? { dropLocation } : {})), (dropLat !== undefined ? { dropLat } : {})), (dropLng !== undefined ? { dropLng } : {})), { status: 'CONFIRMED', createdAt: new Date().toISOString() });
         return { ride: updatedRide, booking };

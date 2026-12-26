@@ -26,7 +26,7 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { SeoHead } from '../../utils/seo';
 import {
   DEFAULT_MILEAGE_KMPL,
-  calculateOneWayFuelCostInr,
+  calculateFuelShareInr,
   calculateRoadAdjustedHaversineKm,
   resolveIndianCityFuelInstant,
 } from '../../utils/fuelPricing';
@@ -278,10 +278,11 @@ export default function SharedPoolingRide() {
         : resolveIndianCityFuelInstant({ fromText: ride.from }).pricePerLitre;
     const liveFarePerSeat =
       resolvedPickup && resolvedDrop
-        ? calculateOneWayFuelCostInr(
+        ? calculateFuelShareInr(
             calculateRoadAdjustedHaversineKm(resolvedPickup.lat, resolvedPickup.lng, resolvedDrop.lat, resolvedDrop.lng),
             activeMileage,
-            activeFuelPrice
+            activeFuelPrice,
+            ride.totalSeats
           )
         : ride.pricePerSeat;
     const { updatedRide } = bookPoolingRideOptimistic(ride, seatCount, {
@@ -637,10 +638,11 @@ export default function SharedPoolingRide() {
                       typeof ride.fuelPricePerLitre === 'number' && ride.fuelPricePerLitre > 0
                         ? ride.fuelPricePerLitre
                         : resolveIndianCityFuelInstant({ fromText: ride.from }).pricePerLitre;
-                    return calculateOneWayFuelCostInr(
+                    return calculateFuelShareInr(
                       calculateRoadAdjustedHaversineKm(p.lat, p.lng, d.lat, d.lng),
                       mileage,
-                      fuelPrice
+                      fuelPrice,
+                      ride.totalSeats
                     );
                   }
                   return ride.pricePerSeat;

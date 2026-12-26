@@ -33,7 +33,7 @@ import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import {
   DEFAULT_MILEAGE_KMPL,
-  calculateOneWayFuelCostInr,
+  calculateFuelShareInr,
   calculateRoadAdjustedHaversineKm,
   resolveIndianCityFuelInstant,
 } from '../../utils/fuelPricing';
@@ -860,10 +860,11 @@ export default function Explore() {
         : resolveIndianCityFuelInstant({ fromText: bookingRide.from }).pricePerLitre;
     const liveFarePerSeat =
       resolvedPickup && resolvedDrop
-        ? calculateOneWayFuelCostInr(
+        ? calculateFuelShareInr(
             calculateRoadAdjustedHaversineKm(resolvedPickup.lat, resolvedPickup.lng, resolvedDrop.lat, resolvedDrop.lng),
             activeMileage,
-            activeFuelPrice
+            activeFuelPrice,
+            bookingRide.totalSeats
           )
         : bookingRide.pricePerSeat;
     const { updatedRide } = bookPoolingRideOptimistic(
@@ -1621,10 +1622,11 @@ export default function Explore() {
                       typeof bookingRide.fuelPricePerLitre === 'number' && bookingRide.fuelPricePerLitre > 0
                         ? bookingRide.fuelPricePerLitre
                         : resolveIndianCityFuelInstant({ fromText: bookingRide.from }).pricePerLitre;
-                    return calculateOneWayFuelCostInr(
+                    return calculateFuelShareInr(
                       calculateRoadAdjustedHaversineKm(p.lat, p.lng, d.lat, d.lng),
                       mileage,
-                      fuelPrice
+                      fuelPrice,
+                      bookingRide.totalSeats
                     );
                   }
                   return bookingRide.pricePerSeat;
