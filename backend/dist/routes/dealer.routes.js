@@ -39,6 +39,7 @@ const marketplaceRecords_1 = require("../utils/marketplaceRecords");
 const handover_1 = require("../utils/handover");
 const rentalDates_1 = require("../utils/rentalDates");
 const hostRoleGuard_1 = require("../utils/hostRoleGuard");
+const rentalPricing_1 = require("../utils/rentalPricing");
 const router = (0, express_1.Router)();
 exports.memoryDealers = new Map();
 exports.memoryVehicles = new Map();
@@ -280,6 +281,15 @@ const getDealerId = (req) => {
     return 'dealer-guest';
 };
 exports.getDealerId = getDealerId;
+/** True only when this shop belongs to the signed-in account. */
+function ownsDealer(dealer, req) {
+    var _a;
+    if (!dealer)
+        return false;
+    const userId = req.userId;
+    const email = String(req.userEmail || '').trim().toLowerCase();
+    return Boolean((userId && dealer.userId === userId) || (email && ((_a = dealer.email) === null || _a === void 0 ? void 0 : _a.trim().toLowerCase()) === email));
+}
 // Auth Middleware
 const authenticateDealerUser = (req, res, next) => {
     const authHeader = req.headers.authorization;
@@ -1841,7 +1851,7 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
     const { userId, userEmail } = req;
     if (!userId || !userEmail)
         return res.status(401).json({ message: 'Sign in to make a booking.' });
-    const { vehicleId, dealerId, customerName, customerPhone, startDate, endDate, startTime, endTime, durationDays, rentalPrice, hasDelivery, deliveryAddress, pickupAddress, deliveryLat, deliveryLng, pickupLat, pickupLng, sameAsDelivery } = req.body;
+    const { vehicleId, dealerId, customerName, customerPhone, startDate, endDate, startTime, endTime, rentalPrice, hasDelivery, deliveryAddress, pickupAddress, deliveryLat, deliveryLng, pickupLat, pickupLng, sameAsDelivery } = req.body;
     const id = typeof req.body.id === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(req.body.id) ? req.body.id : (0, node_crypto_1.randomUUID)();
     const bookingReference = `AB-${new Date().getFullYear()}-${id.replace(/-/g, '').slice(-8).toUpperCase()}`;
     if (typeof vehicleId !== 'string' || typeof startDate !== 'string' || typeof endDate !== 'string'
@@ -1849,24 +1859,14 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
         || !((0, rentalDates_1.rentalBoundary)(startDate, startTime) < (0, rentalDates_1.rentalBoundary)(endDate, endTime, true))) {
         return res.status(400).json({ message: 'Select a valid rental date and time.' });
     }
-    const days = Number(durationDays);
-    const price = Number(rentalPrice);
-    if (!Number.isInteger(days) || days < 1 || !Number.isFinite(price) || price < 0) {
+    const quotedPrice = Number(rentalPrice);
+    if (!Number.isFinite(quotedPrice) || quotedPrice < 0) {
         return res.status(400).json({ message: 'This rental quote is invalid. Reopen the booking to refresh it.' });
     }
     const dates = { startDate, endDate, startTime, endTime };
     const email = userEmail.trim().toLowerCase();
     const dealer = exports.memoryDealers.get(dealerId);
     const vehicle = exports.memoryVehicles.get(vehicleId);
-    const effectiveDailyRate = vehicle
-        ? (vehicle.discountedPrice && vehicle.discountedPrice > 0 && vehicle.discountedPrice < vehicle.pricePerDay
-            ? vehicle.discountedPrice
-            : vehicle.pricePerDay)
-        : undefined;
-    const computedPrice = (!req.body.isHourly && effectiveDailyRate && effectiveDailyRate > 0)
-        ? effectiveDailyRate * days
-        : price;
-    const serverDeposit = vehicle ? Number(vehicle.depositAmount || 0) : (req.body.depositAmount ? Number(req.body.depositAmount) : 0);
     const newBooking = {
         id,
         vehicleId,
@@ -1880,9 +1880,9 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
         endDate: endDate || new Date().toISOString().split('T')[0],
         startTime,
         endTime,
-        durationDays: days,
-        rentalPrice: computedPrice,
-        depositAmount: serverDeposit,
+        durationDays: 1, // days, hours and price are filled in from the live listing in decide()
+        rentalPrice: 0,
+        depositAmount: 0,
         hasDelivery: Boolean(hasDelivery),
         deliveryFee: 0,
         deliveryAddress,
@@ -1892,7 +1892,7 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
         pickupLat: pickupLat ? Number(pickupLat) : undefined,
         pickupLng: pickupLng ? Number(pickupLng) : undefined,
         sameAsDelivery: Boolean(sameAsDelivery),
-        estimatedTotal: computedPrice,
+        estimatedTotal: 0,
         status: 'UPCOMING',
         createdAt: new Date().toISOString(),
         dlDocUrl: req.body.dlDocUrl || undefined,
@@ -1907,8 +1907,7 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
         dealerUpiId: dealer === null || dealer === void 0 ? void 0 : dealer.upiId,
         paymentMethod: 'AT_HANDOVER',
         paymentStatus: 'PENDING',
-        isHourly: Boolean(req.body.isHourly),
-        hoursCount: req.body.isHourly ? Number(req.body.hoursCount) || 1 : undefined,
+        isHourly: false,
         vehicleSnapshot: vehicle ? {
             id: vehicle.id,
             manufacturer: vehicle.manufacturer,
@@ -1940,12 +1939,21 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
         if (!currentVehicle || currentVehicle.dealerId !== dealerId || (dealer === null || dealer === void 0 ? void 0 : dealer.applicationStatus) !== 'APPROVED' || !canListVehicle(currentVehicle, dates)) {
             return { error: 'This vehicle is unavailable for the selected dates.' };
         }
+        // The bill comes only from the dealer's listing and the chosen dates, never from the browser.
+        const quote = (0, rentalPricing_1.quoteRental)(currentVehicle, dates);
+        if (Math.abs(quote.rentalPrice - quotedPrice) > 1) {
+            return { error: `The price for these dates is ₹${quote.rentalPrice}. Go back and reopen the vehicle to see the latest price.` };
+        }
+        Object.assign(newBooking, quote, {
+            depositAmount: Number(currentVehicle.depositAmount || 0),
+            estimatedTotal: quote.rentalPrice,
+        });
         if (hasDelivery) {
             const bike = currentVehicle.vehicleType === 'bike';
             if (currentVehicle.deliveryOption === 'self_pickup' || (bike && !currentVehicle.bikeDeliveryEnabled)) {
                 return { error: 'This vehicle is available for self-pickup only.' };
             }
-            if (bike && !(0, handover_1.fullDayBikeRental)(dates, req.body.isHourly)) {
+            if (bike && !(0, handover_1.fullDayBikeRental)(dates, quote.isHourly)) {
                 return { error: 'Bike delivery requires a rental of at least 24 hours.' };
             }
             const { radiusKm, fee } = (0, handover_1.deliveryTerms)(currentVehicle.vehicleType);
@@ -1960,7 +1968,7 @@ router.post('/bookings', exports.authenticateDealerUser, (req, res) => __awaiter
             newBooking.pickupLat = sameAsDelivery === true ? deliveryLat : pickupLat;
             newBooking.pickupLng = sameAsDelivery === true ? deliveryLng : pickupLng;
             newBooking.deliveryFee = fee;
-            newBooking.estimatedTotal = price + fee;
+            newBooking.estimatedTotal = quote.rentalPrice + fee;
         }
         const closedDates = (_a = dealer === null || dealer === void 0 ? void 0 : dealer.closedDates) !== null && _a !== void 0 ? _a : [];
         if (closedDates.some(day => day.slice(0, 10) >= startDate.slice(0, 10) && day.slice(0, 10) <= endDate.slice(0, 10))) {
@@ -2153,11 +2161,9 @@ router.post('/admin/verify', exports.authenticateDealerUser, (req, res) => __awa
  * Allows customer to rate a dealer (1-5 stars) after a drive
  */
 const handleRateDealer = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a;
     if (!req.userId)
         return res.status(401).json({ success: false, message: 'Sign in required to rate.' });
     yield refreshMarketplace(true);
-    const targetId = req.params.id || req.body.dealerId;
     const { rating, bookingId, feedback } = req.body;
     const numRating = Number(rating);
     if (isNaN(numRating) || numRating < 1 || numRating > 5) {
@@ -2166,28 +2172,20 @@ const handleRateDealer = (req, res) => __awaiter(void 0, void 0, void 0, functio
             message: 'Rating must be a number between 1 and 5 stars'
         });
     }
-    // Find dealer in memory store
-    let dealer;
-    if (targetId) {
-        dealer = exports.memoryDealers.get(targetId);
-        if (!dealer) {
-            for (const d of exports.memoryDealers.values()) {
-                if (d.id === targetId || d.userId === targetId || ((_a = d.businessName) === null || _a === void 0 ? void 0 : _a.toLowerCase()) === (targetId === null || targetId === void 0 ? void 0 : targetId.toLowerCase())) {
-                    dealer = d;
-                    break;
-                }
-            }
-        }
+    // Only the customer of a finished trip can rate it, and only once.
+    const booking = exports.memoryBookings.get(String(bookingId || ''));
+    if (!booking || booking.status === 'CANCELLED' || !isCustomerBooking(booking, req.userId, String(req.userEmail || ''))) {
+        return res.status(403).json({ success: false, message: 'You can rate a dealer only after booking with them.' });
     }
-    // Fallback to single dealer in store if only one exists
-    if (!dealer && exports.memoryDealers.size > 0) {
-        dealer = Array.from(exports.memoryDealers.values())[0];
+    if (booking.rated) {
+        return res.status(409).json({ success: false, message: 'You have already rated this trip.' });
     }
+    if (!((0, rentalDates_1.rentalBoundary)(booking.endDate, booking.endTime, true) <= Date.now())) {
+        return res.status(409).json({ success: false, message: 'You can rate this trip once it ends.' });
+    }
+    const dealer = exports.memoryDealers.get(booking.dealerId);
     if (!dealer) {
-        return res.status(404).json({
-            success: false,
-            message: 'Dealer not found'
-        });
+        return res.status(404).json({ success: false, message: 'Dealer not found' });
     }
     const curRating = typeof dealer.rating === 'number' ? dealer.rating : 0;
     const curCount = typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0;
@@ -2199,16 +2197,7 @@ const handleRateDealer = (req, res) => __awaiter(void 0, void 0, void 0, functio
     dealer.ratingCount = newCount;
     dealer.updatedAt = new Date().toISOString();
     exports.memoryDealers.set(dealer.id, dealer);
-    // If bookingId was passed, also mark booking as rated in memory store
-    if (bookingId) {
-        const booking = exports.memoryBookings.get(bookingId);
-        if (booking) {
-            booking.rated = true;
-            booking.rating = numRating;
-            booking.ratingFeedback = feedback;
-            exports.memoryBookings.set(bookingId, booking);
-        }
-    }
+    exports.memoryBookings.set(booking.id, Object.assign(Object.assign({}, booking), { rated: true, rating: numRating, ratingFeedback: String(feedback || '').slice(0, 1000) }));
     yield saveStoreToDisk();
     return res.json({
         success: true,
@@ -2454,7 +2443,7 @@ router.get(['/filter-options', '/public/filter-options'], (req, res) => __awaite
  */
 router.post('/sync', exports.authenticateDealerUser, (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b;
-    var _c, _d, _e, _f, _g, _h, _j;
+    var _c, _d, _e, _f, _g, _h, _j, _k, _l;
     const userId = req.userId;
     if (!userId)
         return res.status(401).json({ success: false, message: 'Sign in required.' });
@@ -2465,41 +2454,15 @@ router.post('/sync', exports.authenticateDealerUser, (req, res) => __awaiter(voi
     const cleanEmail = (req.userEmail || (profile === null || profile === void 0 ? void 0 : profile.email) || '').trim().toLowerCase();
     if (profile) {
         const existing = exports.memoryDealers.get(dealerId);
-        exports.memoryDealers.set(dealerId, {
-            id: dealerId,
-            userId: req.userId || (existing === null || existing === void 0 ? void 0 : existing.userId) || 'current-user',
-            email: cleanEmail || (existing === null || existing === void 0 ? void 0 : existing.email),
-            businessName: profile.businessName || (existing === null || existing === void 0 ? void 0 : existing.businessName) || 'After Brakes Partner',
-            country: profile.country || (existing === null || existing === void 0 ? void 0 : existing.country) || 'India',
-            timingFrom: profile.timingFrom || (existing === null || existing === void 0 ? void 0 : existing.timingFrom),
-            timingTo: profile.timingTo || (existing === null || existing === void 0 ? void 0 : existing.timingTo),
-            shopTimings: profile.shopTimings || (existing === null || existing === void 0 ? void 0 : existing.shopTimings),
-            closedDates: Array.isArray(profile.closedDates) ? profile.closedDates : ((existing === null || existing === void 0 ? void 0 : existing.closedDates) || []),
-            locality: profile.locality || (existing === null || existing === void 0 ? void 0 : existing.locality),
-            street: profile.street || (existing === null || existing === void 0 ? void 0 : existing.street),
-            city: profile.city || (existing === null || existing === void 0 ? void 0 : existing.city) || '',
-            state: profile.state || (existing === null || existing === void 0 ? void 0 : existing.state),
-            pincode: profile.pincode || (existing === null || existing === void 0 ? void 0 : existing.pincode),
-            addressConfirmed: (_c = existing === null || existing === void 0 ? void 0 : existing.addressConfirmed) !== null && _c !== void 0 ? _c : (profile.addressConfirmed === true),
-            latitude: Number(profile.latitude) || (existing === null || existing === void 0 ? void 0 : existing.latitude) || 12.8534106,
-            longitude: Number(profile.longitude) || (existing === null || existing === void 0 ? void 0 : existing.longitude) || 80.0680474,
-            fullAddress: profile.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
-            shopPhoto: profile.shopPhoto || (existing === null || existing === void 0 ? void 0 : existing.shopPhoto),
-            rating: (profile.rating === 4.3 || (existing === null || existing === void 0 ? void 0 : existing.rating) === 4.3) ? 0 : (typeof (existing === null || existing === void 0 ? void 0 : existing.rating) === 'number' ? existing.rating : (typeof profile.rating === 'number' ? profile.rating : 0)),
-            ratingCount: (profile.rating === 4.3 || (existing === null || existing === void 0 ? void 0 : existing.rating) === 4.3) ? 0 : (typeof (existing === null || existing === void 0 ? void 0 : existing.ratingCount) === 'number' ? existing.ratingCount : (typeof profile.ratingCount === 'number' ? profile.ratingCount : 0)),
-            applicationStatus: (existing === null || existing === void 0 ? void 0 : existing.applicationStatus) || (profile.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (profile.applicationStatus || 'PENDING_REVIEW')),
-            identityStatus: (existing === null || existing === void 0 ? void 0 : existing.identityStatus) || 'PROCESSING',
-            locationStatus: 'APPROVED',
-            createdAt: (existing === null || existing === void 0 ? void 0 : existing.createdAt) || new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-        });
+        exports.memoryDealers.set(dealerId, Object.assign(Object.assign({}, existing), { id: dealerId, userId: req.userId || (existing === null || existing === void 0 ? void 0 : existing.userId) || 'current-user', email: cleanEmail || (existing === null || existing === void 0 ? void 0 : existing.email), businessName: profile.businessName || (existing === null || existing === void 0 ? void 0 : existing.businessName) || 'After Brakes Partner', country: profile.country || (existing === null || existing === void 0 ? void 0 : existing.country) || 'India', timingFrom: profile.timingFrom || (existing === null || existing === void 0 ? void 0 : existing.timingFrom), timingTo: profile.timingTo || (existing === null || existing === void 0 ? void 0 : existing.timingTo), shopTimings: profile.shopTimings || (existing === null || existing === void 0 ? void 0 : existing.shopTimings), closedDates: Array.isArray(profile.closedDates) ? profile.closedDates : ((existing === null || existing === void 0 ? void 0 : existing.closedDates) || []), locality: profile.locality || (existing === null || existing === void 0 ? void 0 : existing.locality), street: profile.street || (existing === null || existing === void 0 ? void 0 : existing.street), city: profile.city || (existing === null || existing === void 0 ? void 0 : existing.city) || '', state: profile.state || (existing === null || existing === void 0 ? void 0 : existing.state), pincode: profile.pincode || (existing === null || existing === void 0 ? void 0 : existing.pincode), addressConfirmed: (_c = existing === null || existing === void 0 ? void 0 : existing.addressConfirmed) !== null && _c !== void 0 ? _c : (profile.addressConfirmed === true), latitude: Number(profile.latitude) || (existing === null || existing === void 0 ? void 0 : existing.latitude) || 12.8534106, longitude: Number(profile.longitude) || (existing === null || existing === void 0 ? void 0 : existing.longitude) || 80.0680474, fullAddress: profile.fullAddress || (existing === null || existing === void 0 ? void 0 : existing.fullAddress) || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202', shopPhoto: profile.shopPhoto || (existing === null || existing === void 0 ? void 0 : existing.shopPhoto), rating: (_d = existing === null || existing === void 0 ? void 0 : existing.rating) !== null && _d !== void 0 ? _d : 0, ratingCount: (_e = existing === null || existing === void 0 ? void 0 : existing.ratingCount) !== null && _e !== void 0 ? _e : 0, applicationStatus: (existing === null || existing === void 0 ? void 0 : existing.applicationStatus) || (profile.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (profile.applicationStatus || 'PENDING_REVIEW')), identityStatus: (existing === null || existing === void 0 ? void 0 : existing.identityStatus) || 'PROCESSING', locationStatus: 'APPROVED', createdAt: (existing === null || existing === void 0 ? void 0 : existing.createdAt) || new Date().toISOString(), updatedAt: new Date().toISOString() }));
     }
     if (Array.isArray(branches)) {
         for (const b of branches) {
             if (b && b.id && b.applicationStatus !== 'DRAFT') {
                 const existingB = exports.memoryDealers.get(b.id);
-                const isDemoBranchRating = b.rating === 4.3 && (b.ratingCount === 3 || !b.ratingCount);
-                exports.memoryDealers.set(b.id, Object.assign(Object.assign(Object.assign({}, existingB), b), { email: cleanEmail || b.email || (existingB === null || existingB === void 0 ? void 0 : existingB.email), rating: isDemoBranchRating ? 0 : (typeof b.rating === 'number' ? b.rating : ((_d = existingB === null || existingB === void 0 ? void 0 : existingB.rating) !== null && _d !== void 0 ? _d : 0)), ratingCount: isDemoBranchRating ? 0 : (typeof b.ratingCount === 'number' ? b.ratingCount : ((_e = existingB === null || existingB === void 0 ? void 0 : existingB.ratingCount) !== null && _e !== void 0 ? _e : 0)), userId: req.userId || b.userId || 'current-user', applicationStatus: (existingB === null || existingB === void 0 ? void 0 : existingB.applicationStatus) || (b.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (b.applicationStatus || 'PENDING_REVIEW')), identityStatus: (existingB === null || existingB === void 0 ? void 0 : existingB.identityStatus) || 'PROCESSING', locationStatus: 'APPROVED', updatedAt: new Date().toISOString() }));
+                if (existingB && !ownsDealer(existingB, req))
+                    continue;
+                exports.memoryDealers.set(b.id, Object.assign(Object.assign(Object.assign({}, existingB), b), { email: cleanEmail || b.email || (existingB === null || existingB === void 0 ? void 0 : existingB.email), rating: (_f = existingB === null || existingB === void 0 ? void 0 : existingB.rating) !== null && _f !== void 0 ? _f : 0, ratingCount: (_g = existingB === null || existingB === void 0 ? void 0 : existingB.ratingCount) !== null && _g !== void 0 ? _g : 0, userId: req.userId || b.userId || 'current-user', applicationStatus: (existingB === null || existingB === void 0 ? void 0 : existingB.applicationStatus) || (b.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (b.applicationStatus || 'PENDING_REVIEW')), identityStatus: (existingB === null || existingB === void 0 ? void 0 : existingB.identityStatus) || 'PROCESSING', locationStatus: 'APPROVED', updatedAt: new Date().toISOString() }));
             }
         }
     }
@@ -2507,7 +2470,10 @@ router.post('/sync', exports.authenticateDealerUser, (req, res) => __awaiter(voi
         for (const v of vehicles) {
             if (v && v.id && !DEMO_VEHICLE_IDS.has(v.id)) {
                 const existingVehicle = exports.memoryVehicles.get(v.id);
-                exports.memoryVehicles.set(v.id, Object.assign(Object.assign({}, v), { dealerId: v.dealerId || dealerId, bikeDeliveryEnabled: (_f = existingVehicle === null || existingVehicle === void 0 ? void 0 : existingVehicle.bikeDeliveryEnabled) !== null && _f !== void 0 ? _f : (v.bikeDeliveryEnabled === true), deliveryOption: (_g = existingVehicle === null || existingVehicle === void 0 ? void 0 : existingVehicle.deliveryOption) !== null && _g !== void 0 ? _g : v.deliveryOption, listingStatus: (existingVehicle === null || existingVehicle === void 0 ? void 0 : existingVehicle.listingStatus) || (v.listingStatus === 'APPROVED' ? 'PENDING_REVIEW' : (v.listingStatus || 'PENDING_REVIEW')), availabilityStatus: (_j = (_h = (_a = exports.memoryVehicles.get(v.id)) === null || _a === void 0 ? void 0 : _a.availabilityStatus) !== null && _h !== void 0 ? _h : v.availabilityStatus) !== null && _j !== void 0 ? _j : 'AVAILABLE', unavailableDates: exports.memoryVehicles.has(v.id) ? (_b = exports.memoryVehicles.get(v.id)) === null || _b === void 0 ? void 0 : _b.unavailableDates
+                if (existingVehicle && !ownsDealer(exports.memoryDealers.get(existingVehicle.dealerId), req))
+                    continue;
+                exports.memoryVehicles.set(v.id, Object.assign(Object.assign({}, v), { dealerId: (existingVehicle === null || existingVehicle === void 0 ? void 0 : existingVehicle.dealerId)
+                        || (ownsDealer(exports.memoryDealers.get(v.dealerId), req) ? v.dealerId : dealerId), bikeDeliveryEnabled: (_h = existingVehicle === null || existingVehicle === void 0 ? void 0 : existingVehicle.bikeDeliveryEnabled) !== null && _h !== void 0 ? _h : (v.bikeDeliveryEnabled === true), deliveryOption: (_j = existingVehicle === null || existingVehicle === void 0 ? void 0 : existingVehicle.deliveryOption) !== null && _j !== void 0 ? _j : v.deliveryOption, listingStatus: (existingVehicle === null || existingVehicle === void 0 ? void 0 : existingVehicle.listingStatus) || (v.listingStatus === 'APPROVED' ? 'PENDING_REVIEW' : (v.listingStatus || 'PENDING_REVIEW')), availabilityStatus: (_l = (_k = (_a = exports.memoryVehicles.get(v.id)) === null || _a === void 0 ? void 0 : _a.availabilityStatus) !== null && _k !== void 0 ? _k : v.availabilityStatus) !== null && _l !== void 0 ? _l : 'AVAILABLE', unavailableDates: exports.memoryVehicles.has(v.id) ? (_b = exports.memoryVehicles.get(v.id)) === null || _b === void 0 ? void 0 : _b.unavailableDates
                         : isRestricted(v.availabilityStatus) && validUnavailableDates(v.unavailableDates)
                             ? { startDate: v.unavailableDates.startDate, endDate: v.unavailableDates.endDate } : null, pricePerDay: Number(v.pricePerDay) || 2500, discountedPrice: v.discountedPrice !== undefined && Number(v.discountedPrice) > 0 ? Number(v.discountedPrice) : undefined, depositAmount: v.depositAmount !== undefined ? Number(v.depositAmount) : 0, hourlyRates: v.hourlyRates || undefined, updatedAt: new Date().toISOString() }));
             }

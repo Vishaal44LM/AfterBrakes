@@ -419,15 +419,15 @@ export default function SharedPoolingRide() {
             </div>
 
             {(() => {
-              const hasBookedRide = readCachedCustomerPoolingBookings().some(
+              const myBooking = readCachedCustomerPoolingBookings().find(
                 b => b.rideId === ride.id && b.status === 'CONFIRMED'
               );
-              return hasBookedRide ? (
+              return myBooking ? (
                 <div className="space-y-2.5 pt-1">
                   <div className="flex gap-2.5 pb-0.5">
-                    {ride.hostPhone && (
+                    {myBooking.hostPhone && (
                       <a
-                        href={`tel:${ride.hostPhone.replace(/\s+/g, '')}`}
+                        href={`tel:${myBooking.hostPhone.replace(/\s+/g, '')}`}
                         className="flex-1 py-3 rounded-xl bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 active:scale-95 text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Phone size={14} className="shrink-0 text-white" />

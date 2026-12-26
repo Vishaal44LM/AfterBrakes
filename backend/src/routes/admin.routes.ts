@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../utils/prisma';
 import { sendVehicleLiveEmail } from '../utils/email';
+import { deletePrivateDocumentsFor } from '../utils/privateDocuments';
 import { 
   memoryDealers, 
   memoryVehicles, 
@@ -901,6 +902,7 @@ router.post('/pooling/terminate', async (req: Request, res: Response) => {
     deleteUserFromStore(userId, email);
     await purgeDealerAndUserData(userId || '', email, true);
     await clearCustomerWishlist(email);
+    await deletePrivateDocumentsFor(email);
 
     return res.json({ success: true, message: `Account (${email}) terminated permanently.` });
   } catch (err: any) {

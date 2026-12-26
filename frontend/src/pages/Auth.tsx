@@ -327,6 +327,13 @@ export default function Auth() {
       setStep('OTP');
       setResendCooldown(60);
     } catch (err: any) {
+      if (err.response?.data?.code === 'OTP_COOLDOWN') {
+        // A code was sent less than a minute ago and still works, so go on to enter it.
+        setOtp('');
+        setStep('OTP');
+        setResendCooldown(Number(err.response.data.retryAfter) || 60);
+        return;
+      }
       setError(err.response?.data?.message || 'Failed to send verification code. Please try again.');
     } finally {
       submittingOtpRef.current = false;
@@ -360,7 +367,7 @@ export default function Auth() {
       setSuccessMessage('A new 6-digit code has been sent to your email.');
       setTimeout(() => setSuccessMessage(''), 5000);
     } catch (err: any) {
-      setResendCooldown(0);
+      setResendCooldown(Number(err.response?.data?.retryAfter) || 0);
       setError(err.response?.data?.message || 'Failed to resend OTP. Please try again.');
     } finally {
       setResendLoading(false);

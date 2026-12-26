@@ -780,6 +780,16 @@ function resolveFuelPriceForLocation(params) {
 function calculateRoadDistanceKm(lat1, lng1, lat2, lng2) {
     return (0, poolingFare_1.roadDistanceKm)((0, dealer_routes_1.calculateHaversineKm)(lat1, lng1, lat2, lng2));
 }
+/** What anyone may see before booking. The host's phone, email and account id stay private until then. */
+function toPublicRide(ride) {
+    const { hostPhone: _phone, hostEmail: _email, hostUserId: _userId } = ride, publicRide = __rest(ride, ["hostPhone", "hostEmail", "hostUserId"]);
+    return publicRide;
+}
+/** Hosts see who is coming and how to reach them, not the photos of their ID card. */
+function toHostBooking(booking) {
+    const { passengerCollegeIdFrontUrl: _front, passengerCollegeIdBackUrl: _back } = booking, hostBooking = __rest(booking, ["passengerCollegeIdFrontUrl", "passengerCollegeIdBackUrl"]);
+    return hostBooking;
+}
 function calculateHailerTripFare(params) {
     const { ride } = params;
     const mileageKmpl = (0, poolingFare_1.resolveMileage)(ride.mileageKmpl, ride.vehicleType);
@@ -1551,7 +1561,6 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
         a.ride.date.localeCompare(b.ride.date) ||
         new Date(b.ride.createdAt).getTime() - new Date(a.ride.createdAt).getTime())
         .map(entry => {
-        var _a, _b, _c, _d, _e, _f, _g;
         const r = entry.ride;
         const fareCalc = calculateHailerTripFare({
             ride: r,
@@ -1560,19 +1569,12 @@ router.get('/rides/search', (req, res) => __awaiter(void 0, void 0, void 0, func
             dropLat: parsedToLat,
             dropLng: parsedToLng,
         });
-        const resolvedPhone = ((_a = r.hostPhone) === null || _a === void 0 ? void 0 : _a.trim()) ||
-            ((_c = (_b = findPoolingProfile(r.hostUserId, r.hostEmail || '')) === null || _b === void 0 ? void 0 : _b.phone) === null || _c === void 0 ? void 0 : _c.trim()) ||
-            ((_e = (_d = (0, auth_controller_1.getUserProfileForUser)(r.hostUserId, r.hostEmail || '')) === null || _d === void 0 ? void 0 : _d.phone) === null || _e === void 0 ? void 0 : _e.trim()) ||
-            (r.hostEmail ? (_f = accountPhones.get(`email:${r.hostEmail.trim().toLowerCase()}`)) === null || _f === void 0 ? void 0 : _f.trim() : '') ||
-            ((_g = accountPhones.get(`id:${r.hostUserId}`)) === null || _g === void 0 ? void 0 : _g.trim()) ||
-            '';
-        return Object.assign(Object.assign(Object.assign({}, r), (resolvedPhone ? { hostPhone: resolvedPhone } : {})), { pricePerSeat: fareCalc.pricePerSeat, mileageKmpl: fareCalc.mileageKmpl, fuelPricePerLitre: fareCalc.fuelPricePerLitre });
+        return Object.assign(Object.assign({}, toPublicRide(r)), { pricePerSeat: fareCalc.pricePerSeat, mileageKmpl: fareCalc.mileageKmpl, fuelPricePerLitre: fareCalc.fuelPricePerLitre });
     });
     return res.json({ success: true, rides });
 }));
 // GET /api/pooling/rides/:id (Public share lookup by QR / link)
 router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a;
     const rideId = String(req.params.id || '').trim();
     if (!rideId) {
         return res.status(400).json({ success: false, message: 'Ride ID is required.' });
@@ -1586,10 +1588,9 @@ router.get('/rides/:id', (req, res) => __awaiter(void 0, void 0, void 0, functio
     if (!ride || ride.status !== 'ACTIVE' || isPoolingRideExpired(ride)) {
         return res.status(404).json({ success: false, message: 'Pooling ride not found or has departed.' });
     }
-    const latestHostPhone = ((_a = ride.hostPhone) === null || _a === void 0 ? void 0 : _a.trim()) || (yield resolveUserPhone(ride.hostUserId, ride.hostEmail, ride.hostPhone));
     return res.json({
         success: true,
-        ride: Object.assign(Object.assign(Object.assign({}, ride), (latestHostPhone ? { hostPhone: latestHostPhone } : {})), { pricePerSeat: calculateHailerTripFare({ ride }).pricePerSeat }),
+        ride: Object.assign(Object.assign({}, toPublicRide(ride)), { pricePerSeat: calculateHailerTripFare({ ride }).pricePerSeat }),
     });
 }));
 // POST /api/pooling/rides/:id/book
@@ -1702,7 +1703,7 @@ router.post('/rides/:id/book', dealer_routes_1.authenticateDealerUser, (req, res
             }
             void savePoolingStore().catch(() => { });
         });
-        return res.json({ success: true, booking: result.booking, ride: result.ride });
+        return res.json({ success: true, booking: result.booking, ride: toPublicRide(result.ride) });
     }
     catch (err) {
         return res.status(503).json({ success: false, message: (err === null || err === void 0 ? void 0 : err.message) || 'Could not reserve seat. Please try again.' });
@@ -1737,7 +1738,7 @@ router.get('/bookings', dealer_routes_1.authenticateDealerUser, (req, res) => __
     const bookings = yield Promise.all(filtered.map((b) => __awaiter(void 0, void 0, void 0, function* () {
         const ride = exports.poolingRides.get(b.rideId);
         const passengerPhone = yield resolveUserPhone(b.passengerUserId, b.passengerEmail, b.passengerPhone, b.passengerName);
-        return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, b), (passengerPhone ? { passengerPhone } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {})), (!b.vehicleManufacturer && (ride === null || ride === void 0 ? void 0 : ride.vehicleManufacturer) ? { vehicleManufacturer: ride.vehicleManufacturer } : {})), (!b.vehicleModel && (ride === null || ride === void 0 ? void 0 : ride.vehicleModel) ? { vehicleModel: ride.vehicleModel } : {}));
+        return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, toHostBooking(b)), (passengerPhone ? { passengerPhone } : {})), (!b.rcNumber && (ride === null || ride === void 0 ? void 0 : ride.rcNumber) ? { rcNumber: ride.rcNumber } : {})), (!b.vehicleManufacturer && (ride === null || ride === void 0 ? void 0 : ride.vehicleManufacturer) ? { vehicleManufacturer: ride.vehicleManufacturer } : {})), (!b.vehicleModel && (ride === null || ride === void 0 ? void 0 : ride.vehicleModel) ? { vehicleModel: ride.vehicleModel } : {}));
     })));
     return res.json({ success: true, bookings });
 }));
@@ -1827,7 +1828,7 @@ router.post('/bookings/:id/cancel', dealer_routes_1.authenticateDealerUser, (req
         else {
             writeLocalStore();
         }
-        return res.json(Object.assign({ success: true, booking: result.booking }, (result.ride ? { ride: result.ride } : {})));
+        return res.json(Object.assign({ success: true, booking: result.booking }, (result.ride ? { ride: toPublicRide(result.ride) } : {})));
     }
     catch (err) {
         return res.status(503).json({

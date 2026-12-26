@@ -12,6 +12,7 @@ import { calculateDistanceKm, deliveryTerms, fullDayBikeRental } from '../utils/
 import { rentalBoundary, rentalDatesOverlap } from '../utils/rentalDates';
 import type { RentalDates } from '../utils/rentalDates';
 import { hasVerifiedPoolingProfile } from '../utils/hostRoleGuard';
+import { quoteRental } from '../utils/rentalPricing';
 
 const router = Router();
 
@@ -395,6 +396,14 @@ export const getDealerId = (req: Request): string => {
 
   return 'dealer-guest';
 };
+
+/** True only when this shop belongs to the signed-in account. */
+function ownsDealer(dealer: InMemoryDealer | undefined, req: Request): boolean {
+  if (!dealer) return false;
+  const userId = (req as any).userId;
+  const email = String((req as any).userEmail || '').trim().toLowerCase();
+  return Boolean((userId && dealer.userId === userId) || (email && dealer.email?.trim().toLowerCase() === email));
+}
 
 // Auth Middleware
 export const authenticateDealerUser = (req: Request, res: Response, next: Function) => {
@@ -2184,7 +2193,6 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     endDate,
     startTime,
     endTime,
-    durationDays,
     rentalPrice,
     hasDelivery,
     deliveryAddress,
@@ -2203,24 +2211,14 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
       || !(rentalBoundary(startDate, startTime) < rentalBoundary(endDate, endTime, true))) {
     return res.status(400).json({ message: 'Select a valid rental date and time.' });
   }
-  const days = Number(durationDays);
-  const price = Number(rentalPrice);
-  if (!Number.isInteger(days) || days < 1 || !Number.isFinite(price) || price < 0) {
+  const quotedPrice = Number(rentalPrice);
+  if (!Number.isFinite(quotedPrice) || quotedPrice < 0) {
     return res.status(400).json({ message: 'This rental quote is invalid. Reopen the booking to refresh it.' });
   }
   const dates = { startDate, endDate, startTime, endTime };
   const email = userEmail.trim().toLowerCase();
   const dealer = memoryDealers.get(dealerId);
   const vehicle = memoryVehicles.get(vehicleId);
-  const effectiveDailyRate = vehicle
-    ? (vehicle.discountedPrice && vehicle.discountedPrice > 0 && vehicle.discountedPrice < vehicle.pricePerDay
-        ? vehicle.discountedPrice
-        : vehicle.pricePerDay)
-    : undefined;
-  const computedPrice = (!req.body.isHourly && effectiveDailyRate && effectiveDailyRate > 0)
-    ? effectiveDailyRate * days
-    : price;
-  const serverDeposit = vehicle ? Number(vehicle.depositAmount || 0) : (req.body.depositAmount ? Number(req.body.depositAmount) : 0);
 
   const newBooking: InMemoryBooking = {
     id,
@@ -2235,9 +2233,9 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     endDate: endDate || new Date().toISOString().split('T')[0],
     startTime,
     endTime,
-    durationDays: days,
-    rentalPrice: computedPrice,
-    depositAmount: serverDeposit,
+    durationDays: 1, // days, hours and price are filled in from the live listing in decide()
+    rentalPrice: 0,
+    depositAmount: 0,
     hasDelivery: Boolean(hasDelivery),
     deliveryFee: 0,
     deliveryAddress,
@@ -2247,7 +2245,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     pickupLat: pickupLat ? Number(pickupLat) : undefined,
     pickupLng: pickupLng ? Number(pickupLng) : undefined,
     sameAsDelivery: Boolean(sameAsDelivery),
-    estimatedTotal: computedPrice,
+    estimatedTotal: 0,
     status: 'UPCOMING',
     createdAt: new Date().toISOString(),
     dlDocUrl: req.body.dlDocUrl || undefined,
@@ -2262,8 +2260,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     dealerUpiId: dealer?.upiId,
     paymentMethod: 'AT_HANDOVER',
     paymentStatus: 'PENDING',
-    isHourly: Boolean(req.body.isHourly),
-    hoursCount: req.body.isHourly ? Number(req.body.hoursCount) || 1 : undefined,
+    isHourly: false,
     vehicleSnapshot: vehicle ? {
       id: vehicle.id,
       manufacturer: vehicle.manufacturer,
@@ -2294,12 +2291,21 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     if (!currentVehicle || currentVehicle.dealerId !== dealerId || dealer?.applicationStatus !== 'APPROVED' || !canListVehicle(currentVehicle, dates)) {
       return { error: 'This vehicle is unavailable for the selected dates.' };
     }
+    // The bill comes only from the dealer's listing and the chosen dates, never from the browser.
+    const quote = quoteRental(currentVehicle, dates);
+    if (Math.abs(quote.rentalPrice - quotedPrice) > 1) {
+      return { error: `The price for these dates is ₹${quote.rentalPrice}. Go back and reopen the vehicle to see the latest price.` };
+    }
+    Object.assign(newBooking, quote, {
+      depositAmount: Number(currentVehicle.depositAmount || 0),
+      estimatedTotal: quote.rentalPrice,
+    });
     if (hasDelivery) {
       const bike = currentVehicle.vehicleType === 'bike';
       if (currentVehicle.deliveryOption === 'self_pickup' || (bike && !currentVehicle.bikeDeliveryEnabled)) {
         return { error: 'This vehicle is available for self-pickup only.' };
       }
-      if (bike && !fullDayBikeRental(dates, req.body.isHourly)) {
+      if (bike && !fullDayBikeRental(dates, quote.isHourly)) {
         return { error: 'Bike delivery requires a rental of at least 24 hours.' };
       }
       const { radiusKm, fee } = deliveryTerms(currentVehicle.vehicleType);
@@ -2315,7 +2321,7 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
       newBooking.pickupLat = sameAsDelivery === true ? deliveryLat : pickupLat;
       newBooking.pickupLng = sameAsDelivery === true ? deliveryLng : pickupLng;
       newBooking.deliveryFee = fee;
-      newBooking.estimatedTotal = price + fee;
+      newBooking.estimatedTotal = quote.rentalPrice + fee;
     }
     const closedDates = dealer?.closedDates ?? [];
     if (closedDates.some(day => day.slice(0, 10) >= startDate.slice(0, 10) && day.slice(0, 10) <= endDate.slice(0, 10))) {
@@ -2510,7 +2516,6 @@ router.post('/admin/verify', authenticateDealerUser, async (req: Request, res: R
 const handleRateDealer = async (req: Request, res: Response) => {
   if (!(req as any).userId) return res.status(401).json({ success: false, message: 'Sign in required to rate.' });
   await refreshMarketplace(true);
-  const targetId = req.params.id || req.body.dealerId;
   const { rating, bookingId, feedback } = req.body;
   const numRating = Number(rating);
 
@@ -2521,30 +2526,20 @@ const handleRateDealer = async (req: Request, res: Response) => {
     });
   }
 
-  // Find dealer in memory store
-  let dealer: InMemoryDealer | undefined;
-  if (targetId) {
-    dealer = memoryDealers.get(targetId);
-    if (!dealer) {
-      for (const d of memoryDealers.values()) {
-        if (d.id === targetId || d.userId === targetId || d.businessName?.toLowerCase() === targetId?.toLowerCase()) {
-          dealer = d;
-          break;
-        }
-      }
-    }
+  // Only the customer of a finished trip can rate it, and only once.
+  const booking = memoryBookings.get(String(bookingId || ''));
+  if (!booking || booking.status === 'CANCELLED' || !isCustomerBooking(booking, (req as any).userId, String((req as any).userEmail || ''))) {
+    return res.status(403).json({ success: false, message: 'You can rate a dealer only after booking with them.' });
   }
-
-  // Fallback to single dealer in store if only one exists
-  if (!dealer && memoryDealers.size > 0) {
-    dealer = Array.from(memoryDealers.values())[0];
+  if ((booking as any).rated) {
+    return res.status(409).json({ success: false, message: 'You have already rated this trip.' });
   }
-
+  if (!(rentalBoundary(booking.endDate, booking.endTime, true) <= Date.now())) {
+    return res.status(409).json({ success: false, message: 'You can rate this trip once it ends.' });
+  }
+  const dealer = memoryDealers.get(booking.dealerId);
   if (!dealer) {
-    return res.status(404).json({
-      success: false,
-      message: 'Dealer not found'
-    });
+    return res.status(404).json({ success: false, message: 'Dealer not found' });
   }
 
   const curRating = typeof dealer.rating === 'number' ? dealer.rating : 0;
@@ -2559,16 +2554,12 @@ const handleRateDealer = async (req: Request, res: Response) => {
   dealer.updatedAt = new Date().toISOString();
   memoryDealers.set(dealer.id, dealer);
 
-  // If bookingId was passed, also mark booking as rated in memory store
-  if (bookingId) {
-    const booking = memoryBookings.get(bookingId);
-    if (booking) {
-      (booking as any).rated = true;
-      (booking as any).rating = numRating;
-      (booking as any).ratingFeedback = feedback;
-      memoryBookings.set(bookingId, booking);
-    }
-  }
+  memoryBookings.set(booking.id, {
+    ...booking,
+    rated: true,
+    rating: numRating,
+    ratingFeedback: String(feedback || '').slice(0, 1000),
+  } as InMemoryBooking);
 
   await saveStoreToDisk();
 
@@ -2890,6 +2881,7 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
   if (profile) {
     const existing = memoryDealers.get(dealerId);
     memoryDealers.set(dealerId, {
+      ...existing, // keep the owner, UPI, bank and ID details that this form does not send
       id: dealerId,
       userId: (req as any).userId || existing?.userId || 'current-user',
       email: cleanEmail || existing?.email,
@@ -2909,8 +2901,8 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
       longitude: Number(profile.longitude) || existing?.longitude || 80.0680474,
       fullAddress: profile.fullAddress || existing?.fullAddress || 'Nandhivaram, Guduvancheri, Chennai, Tamil Nadu 603202',
       shopPhoto: profile.shopPhoto || existing?.shopPhoto,
-      rating: (profile.rating === 4.3 || existing?.rating === 4.3) ? 0 : (typeof existing?.rating === 'number' ? existing.rating : (typeof profile.rating === 'number' ? profile.rating : 0)),
-      ratingCount: (profile.rating === 4.3 || existing?.rating === 4.3) ? 0 : (typeof existing?.ratingCount === 'number' ? existing.ratingCount : (typeof profile.ratingCount === 'number' ? profile.ratingCount : 0)),
+      rating: existing?.rating ?? 0,
+      ratingCount: existing?.ratingCount ?? 0,
       applicationStatus: existing?.applicationStatus || (profile.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (profile.applicationStatus || 'PENDING_REVIEW')),
       identityStatus: existing?.identityStatus || 'PROCESSING',
       locationStatus: 'APPROVED',
@@ -2923,13 +2915,13 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
     for (const b of branches) {
       if (b && b.id && b.applicationStatus !== 'DRAFT') {
         const existingB = memoryDealers.get(b.id);
-        const isDemoBranchRating = b.rating === 4.3 && (b.ratingCount === 3 || !b.ratingCount);
+        if (existingB && !ownsDealer(existingB, req)) continue;
         memoryDealers.set(b.id, {
           ...existingB,
           ...b,
           email: cleanEmail || b.email || existingB?.email,
-          rating: isDemoBranchRating ? 0 : (typeof b.rating === 'number' ? b.rating : (existingB?.rating ?? 0)),
-          ratingCount: isDemoBranchRating ? 0 : (typeof b.ratingCount === 'number' ? b.ratingCount : (existingB?.ratingCount ?? 0)),
+          rating: existingB?.rating ?? 0,
+          ratingCount: existingB?.ratingCount ?? 0,
           userId: (req as any).userId || b.userId || 'current-user',
           applicationStatus: existingB?.applicationStatus || (b.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (b.applicationStatus || 'PENDING_REVIEW')),
           identityStatus: existingB?.identityStatus || 'PROCESSING',
@@ -2944,9 +2936,11 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
     for (const v of vehicles) {
       if (v && v.id && !DEMO_VEHICLE_IDS.has(v.id)) {
         const existingVehicle = memoryVehicles.get(v.id);
+        if (existingVehicle && !ownsDealer(memoryDealers.get(existingVehicle.dealerId), req)) continue;
         memoryVehicles.set(v.id, {
           ...v,
-          dealerId: v.dealerId || dealerId,
+          dealerId: existingVehicle?.dealerId
+            || (ownsDealer(memoryDealers.get(v.dealerId), req) ? v.dealerId : dealerId),
           bikeDeliveryEnabled: existingVehicle?.bikeDeliveryEnabled ?? (v.bikeDeliveryEnabled === true),
           deliveryOption: existingVehicle?.deliveryOption ?? v.deliveryOption,
           listingStatus: existingVehicle?.listingStatus || (v.listingStatus === 'APPROVED' ? 'PENDING_REVIEW' : (v.listingStatus || 'PENDING_REVIEW')),

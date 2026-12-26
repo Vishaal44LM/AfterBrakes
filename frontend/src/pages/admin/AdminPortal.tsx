@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
+import { openDocumentUrl } from '../../utils/storageService';
 import { downloadInvoicePdf } from '../../utils/invoicePdf';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
 import PullToRefresh from '../../components/common/PullToRefresh';
@@ -466,10 +467,13 @@ export default function AdminPortal() {
     }
   };
 
-  const openDocument = (url?: string, title = 'Document') => {
+  const openDocument = async (url?: string, title = 'Document') => {
     if (!url) return;
-    const isPdf = url.toLowerCase().endsWith('.pdf') || url.includes('application/pdf') || url.startsWith('data:application/pdf');
-    setPreviewDoc({ url, title, isPdf });
+    try {
+      setPreviewDoc({ ...(await openDocumentUrl(url)), title });
+    } catch {
+      window.alert('Could not open this document. Please try again.');
+    }
   };
 
   const handleDownloadInvoice = async () => {

@@ -53,6 +53,7 @@ const delivery_routes_1 = __importDefault(require("./routes/delivery.routes"));
 const dealer_routes_1 = __importStar(require("./routes/dealer.routes"));
 const pooling_routes_1 = __importStar(require("./routes/pooling.routes"));
 const admin_routes_1 = __importDefault(require("./routes/admin.routes"));
+const documents_routes_1 = __importDefault(require("./routes/documents.routes"));
 const passport_1 = __importDefault(require("./utils/passport"));
 const rateLimiter_1 = __importDefault(require("./rateLimiter"));
 const liveFuelPrices_1 = require("./utils/liveFuelPrices");
@@ -208,6 +209,7 @@ app.use('/api/dealers', dealer_routes_1.default);
 app.use('/api/pooling', pooling_routes_1.default);
 app.use('/api/bookings', dealer_routes_1.default);
 app.use('/api/admin', admin_routes_1.default);
+app.use('/api/documents', documents_routes_1.default);
 app.use((req, res) => {
     res.status(404).json({ success: false, message: 'Resource not found' });
 });

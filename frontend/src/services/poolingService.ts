@@ -43,10 +43,11 @@ export interface PoolingProfile {
 
 export interface PoolingRide {
   id: string;
-  hostUserId: string;
+  /** Host id, email and phone are only sent to the host; riders get the phone with their booking. */
+  hostUserId?: string;
   hostEmail?: string;
   hostName: string;
-  hostPhone: string;
+  hostPhone?: string;
   collegeName: string;
   vehicleType: 'car' | 'bike' | 'scooty';
   vehicleManufacturer?: string;
@@ -1013,7 +1014,7 @@ export function bookPoolingRideOptimistic(
     id: tempId,
     bookingReference: `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
     rideId: ride.id,
-    hostUserId: ride.hostUserId,
+    hostUserId: ride.hostUserId || '',
     hostName: ride.hostName,
     hostPhone: ride.hostPhone,
     passengerUserId: passengerUserId || passengerEmail,
