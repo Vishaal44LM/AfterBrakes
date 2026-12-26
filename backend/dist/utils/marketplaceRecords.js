@@ -53,7 +53,7 @@ function readMarketplaceRecords() {
 function readPoolingRecords() {
     return __awaiter(this, void 0, void 0, function* () {
         yield ensureTable();
-        return prisma_1.prisma.$queryRaw `SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope IN ('pooling_profile', 'pooling_ride', 'pooling_booking', 'pooling_chat', 'pooling_blocked', 'account_phone', 'account_university_email', 'account_student_profile')`;
+        return prisma_1.prisma.$queryRaw `SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope IN ('pooling_profile', 'pooling_ride', 'pooling_booking', 'pooling_chat', 'pooling_blocked', 'pooling_alert', 'account_phone', 'account_university_email', 'account_student_profile')`;
     });
 }
 function readPoolingRidesOnly() {

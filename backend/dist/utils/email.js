@@ -12,7 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendInvoiceEmail = exports.sendVehicleLiveEmail = exports.sendOTP = exports.EMAIL_BACKEND_COVER_URL = exports.EMAIL_LOGO_URL = exports.EMAIL_COVER_URL = void 0;
+exports.sendRideAlertEmail = exports.sendHostBookingEmail = exports.sendInvoiceEmail = exports.sendVehicleLiveEmail = exports.sendOTP = exports.EMAIL_BACKEND_COVER_URL = exports.EMAIL_LOGO_URL = exports.EMAIL_COVER_URL = void 0;
 exports.getMailTransporter = getMailTransporter;
 const crypto_1 = __importDefault(require("crypto"));
 const nodemailer_1 = __importDefault(require("nodemailer"));
@@ -380,3 +380,102 @@ const sendInvoiceEmail = (params) => __awaiter(void 0, void 0, void 0, function*
     return { success: true, mock: true };
 });
 exports.sendInvoiceEmail = sendInvoiceEmail;
+const SITE_URL = (process.env.FRONTEND_URL || 'https://afterbrakes.in').trim().replace(/\/$/, '');
+/** Names and places are typed by users, so they are cleaned before going into an email. */
+const plain = (value) => String(value !== null && value !== void 0 ? value : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 160);
+const safeHtml = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function formatTripTime(date, time) {
+    const day = new Date(`${date}T00:00:00Z`);
+    const label = Number.isNaN(day.getTime())
+        ? date
+        : day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    return `${label}, ${time}`;
+}
+function sendPoolingEmail(params) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const rows = params.rows.map(([name, value]) => [plain(name), plain(value)]).filter(([, value]) => value);
+        const url = `${SITE_URL}${params.button.path}`;
+        const html = renderEmailDocument(`
+    <h2 style="font-size: 20px; font-weight: 700; color: #ffffff; margin: 0 0 8px 0; letter-spacing: -0.3px;">${safeHtml(plain(params.heading))}</h2>
+    <p style="font-size: 14px; color: #a1a1aa; margin: 0 0 20px 0; line-height: 1.5;">${safeHtml(plain(params.intro))}</p>
+    <div style="background-color: #1c1c1e; border: 1px solid #2e2e32; border-radius: 14px; padding: 14px 20px; margin-bottom: 20px;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+        ${rows.map(([name, value]) => `
+        <tr>
+          <td style="padding: 6px 12px 6px 0; color: #888888; vertical-align: top; white-space: nowrap;">${safeHtml(name)}</td>
+          <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${safeHtml(value)}</td>
+        </tr>`).join('')}
+      </table>
+    </div>
+    <a href="${safeHtml(url)}" style="display: block; background-color: #2B5CE0; color: #ffffff; text-decoration: none; text-align: center; font-size: 14px; font-weight: 700; padding: 13px 20px; border-radius: 12px; margin-bottom: 24px;">${safeHtml(params.button.label)}</a>
+    ${params.note ? `<p style="font-size: 12px; color: #888888; margin: 0 0 20px 0; line-height: 1.5;">${safeHtml(params.note)}</p>` : ''}
+  `);
+        const text = [
+            params.heading,
+            '',
+            plain(params.intro),
+            '',
+            ...rows.map(([name, value]) => `${name}: ${value}`),
+            '',
+            `${params.button.label}: ${url}`,
+            ...(params.note ? ['', params.note] : []),
+            '',
+            'After Brakes - Student Pooling and Self-Drive Rentals',
+        ].join('\n');
+        const message = { to: params.to, subject: plain(params.subject), text, html, label: params.label };
+        if (yield dispatchEmail(message))
+            return true;
+        // Mail services have short hiccups. Try once more before giving up.
+        yield new Promise(resolve => setTimeout(resolve, 20000));
+        if (yield dispatchEmail(message))
+            return true;
+        console.error(`[Email Service] ${params.label} could not be delivered to ${params.to}`);
+        return false;
+    });
+}
+const sendHostBookingEmail = (params) => {
+    const booked = params.event === 'booked';
+    const name = plain(params.passengerName) || 'A student';
+    const seats = `${params.seats} ${params.seats === 1 ? 'seat' : 'seats'}`;
+    return sendPoolingEmail({
+        to: params.toEmail,
+        subject: booked ? `${name} booked ${seats} on your ride` : `${name} cancelled their booking`,
+        heading: booked ? 'New booking on your ride' : 'Booking cancelled',
+        intro: booked
+            ? `${name} booked ${seats} on your ride.`
+            : `${name} cancelled ${seats} on your ride. The ${params.seats === 1 ? 'seat is' : 'seats are'} open for others again.`,
+        rows: [
+            ['Pickup', params.pickup],
+            ['Drop', params.drop],
+            ['When', formatTripTime(params.date, params.time)],
+            ['Phone', booked ? params.passengerPhone || '' : ''],
+            ['Fare', booked ? `₹${params.amount}` : ''],
+            ['Seats left', String(params.seatsLeft)],
+        ],
+        button: { label: 'View bookings', path: '/pooling/dashboard?tab=bookings' },
+        label: booked ? 'Host booking alert' : 'Host cancellation alert',
+    });
+};
+exports.sendHostBookingEmail = sendHostBookingEmail;
+const sendRideAlertEmail = (params) => {
+    const from = plain(params.from).split(',')[0];
+    const to = plain(params.to).split(',')[0];
+    return sendPoolingEmail({
+        to: params.toEmail,
+        subject: `A ride is available: ${from} to ${to}`,
+        heading: 'A ride for your trip is here',
+        intro: 'A student host just posted a ride that matches the trip you asked about. Seats go quickly.',
+        rows: [
+            ['From', params.from],
+            ['To', params.to],
+            ['When', formatTripTime(params.date, params.time)],
+            ['Host', params.hostName],
+            ['Your fare', `₹${params.farePerSeat} per seat`],
+            ['Seats left', String(params.seatsLeft)],
+        ],
+        button: { label: 'View ride', path: `/pooling/ride/${encodeURIComponent(params.rideId)}` },
+        note: 'You asked After Brakes to notify you about this trip. You will get up to 3 emails for it, and none after you book or the date passes.',
+        label: 'Ride alert',
+    });
+};
+exports.sendRideAlertEmail = sendRideAlertEmail;

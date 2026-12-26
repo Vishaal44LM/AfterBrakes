@@ -9,6 +9,7 @@ import CarDetailModal from '../../components/explore/CarDetailModal';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PoolingRouteMap, { clampPointOnWay, resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import PassengerCollegeFields from '../../components/pooling/PassengerCollegeFields';
+import RideAlertButton from '../../components/pooling/RideAlertButton';
 import { findAreas, findInstantCuratedArea } from '../../services/areaSearch';
 import type { Car } from '../../components/explore/CarCard';
 import type { Dealer } from '../../services/exploreService';
@@ -1221,6 +1222,16 @@ export default function Explore() {
                 <p className="text-sm text-gray-400 leading-relaxed">
                   Try another route or travel date to find verified student rides.
                 </p>
+                {poolFrom && poolTo && poolDate && (
+                  <RideAlertButton
+                    key={buildPoolKey(poolFrom, poolTo, poolDate)}
+                    from={poolFrom}
+                    to={poolTo}
+                    date={poolDate}
+                    fromCoords={poolFromCoords}
+                    toCoords={poolToCoords}
+                  />
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3.5">

@@ -833,6 +833,35 @@ export const searchPoolingRides = async (
   return rides;
 };
 
+export interface PoolingRideAlert {
+  id: string;
+  from: string;
+  to: string;
+  date: string;
+}
+
+export const getRideAlerts = async (signal?: AbortSignal): Promise<PoolingRideAlert[]> => {
+  const { data } = await axios.get(`${API_URL}/pooling/alerts`, { headers: getAuthHeaders(), signal, timeout: 8000 });
+  return Array.isArray(data?.alerts) ? data.alerts : [];
+};
+
+export const createRideAlert = async (trip: {
+  from: string;
+  to: string;
+  date: string;
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
+}): Promise<PoolingRideAlert> => {
+  const { data } = await axios.post(`${API_URL}/pooling/alerts`, trip, { headers: getAuthHeaders(), timeout: 12000 });
+  return data.alert;
+};
+
+export const deleteRideAlert = async (id: string): Promise<void> => {
+  await axios.delete(`${API_URL}/pooling/alerts/${encodeURIComponent(id)}`, { headers: getAuthHeaders(), timeout: 8000 });
+};
+
 export const getPoolingRideById = async (rideId: string): Promise<PoolingRide | null> => {
   const { data } = await axios.get(`${API_URL}/pooling/rides/${encodeURIComponent(rideId)}`, {
     timeout: 10000,

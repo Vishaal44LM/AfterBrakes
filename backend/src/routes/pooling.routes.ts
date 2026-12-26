@@ -1,10 +1,12 @@
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { randomUUID } from 'node:crypto';
 import { authenticateDealerUser, calculateHaversineKm, findDealerForUser, memoryDealers } from './dealer.routes';
 import { prisma } from '../utils/prisma';
 import { getUserProfileForUser, memoryUsers, saveUserToStore } from '../controllers/auth.controller';
 import { registerPoolingProfileChecker } from '../utils/hostRoleGuard';
+import { sendHostBookingEmail, sendRideAlertEmail } from '../utils/email';
 import { fuelSharePerSeat, parseCoordinate, resolveMileage, roadDistanceKm } from '../utils/poolingFare';
 import {
   ensureLiveFuelPricesFresh,
@@ -153,6 +155,22 @@ export interface PoolingChatThread {
   updatedAt: string;
 }
 
+/** A student waiting for a ride on one route and date. */
+export interface PoolingRideAlert {
+  id: string;
+  userId: string;
+  email: string;
+  from: string;
+  to: string;
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
+  date: string;
+  notifiedRideIds: string[];
+  createdAt: string;
+}
+
 export interface StudentCollegeDetails {
   collegeName?: string;
   collegeIdFrontUrl?: string;
@@ -165,6 +183,7 @@ const poolingProfiles = new Map<string, PoolingProfile>();
 export const poolingRides = new Map<string, PoolingRide>();
 const poolingBookings = new Map<string, PoolingBooking>();
 const poolingChats = new Map<string, PoolingChatThread>();
+const poolingAlerts = new Map<string, PoolingRideAlert>();
 const terminatedEmails = new Set<string>();
 const accountPhones = new Map<string, string>();
 const accountUniversityEmails = new Map<string, string>();
@@ -223,6 +242,7 @@ function loadLocalStore() {
       if (Array.isArray(raw.rides)) raw.rides.forEach(([k, v]: [string, PoolingRide]) => poolingRides.set(k, v));
       if (Array.isArray(raw.bookings)) raw.bookings.forEach(([k, v]: [string, PoolingBooking]) => poolingBookings.set(k, v));
       if (Array.isArray(raw.chats)) raw.chats.forEach(([k, v]: [string, PoolingChatThread]) => poolingChats.set(k, v));
+      if (Array.isArray(raw.alerts)) raw.alerts.forEach(([k, v]: [string, PoolingRideAlert]) => poolingAlerts.set(k, v));
       if (Array.isArray(raw.terminatedEmails)) raw.terminatedEmails.forEach((em: string) => {
         if (typeof em === 'string' && em.trim()) terminatedEmails.add(em.trim().toLowerCase());
       });
@@ -251,6 +271,7 @@ function writeLocalStore() {
       rides: Array.from(poolingRides.entries()),
       bookings: Array.from(poolingBookings.entries()),
       chats: Array.from(poolingChats.entries()),
+      alerts: Array.from(poolingAlerts.entries()),
       terminatedEmails: Array.from(terminatedEmails.values()),
       accountPhones: Array.from(accountPhones.entries()),
       accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
@@ -274,6 +295,7 @@ function currentPoolingRecords(): MarketplaceRecord[] {
     ...Array.from(poolingRides, ([id, data]) => ({ scope: 'pooling_ride' as const, id, data })),
     ...Array.from(poolingBookings, ([id, data]) => ({ scope: 'pooling_booking' as const, id, data })),
     ...Array.from(poolingChats, ([id, data]) => ({ scope: 'pooling_chat' as const, id, data })),
+    ...Array.from(poolingAlerts, ([id, data]) => ({ scope: 'pooling_alert' as const, id, data })),
     ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked' as const, id: email, data: { email } })),
     ...Array.from(accountPhones, ([id, phone]) => ({ scope: 'account_phone' as const, id, data: { phone } })),
     ...Array.from(accountUniversityEmails, ([id, universityEmail]) => ({ scope: 'account_university_email' as const, id, data: { universityEmail } })),
@@ -351,6 +373,7 @@ export async function refreshPoolingStore(force = false) {
     poolingRides.clear();
     poolingBookings.clear();
     poolingChats.clear();
+    poolingAlerts.clear();
     terminatedEmails.clear();
     accountPhones.clear();
     accountUniversityEmails.clear();
@@ -360,6 +383,7 @@ export async function refreshPoolingStore(force = false) {
       if (scope === 'pooling_ride') poolingRides.set(id, data as PoolingRide);
       if (scope === 'pooling_booking') poolingBookings.set(id, data as PoolingBooking);
       if (scope === 'pooling_chat') poolingChats.set(id, data as PoolingChatThread);
+      if (scope === 'pooling_alert') poolingAlerts.set(id, data as PoolingRideAlert);
       if (scope === 'pooling_blocked') terminatedEmails.add(String((data as any)?.email || id).trim().toLowerCase());
       if (scope === 'account_phone') {
         const ph = String((data as any)?.phone || '').trim();
@@ -711,6 +735,19 @@ function matchRideAlongRouteCorridor(
   }
 
   return { matched: false, totalDistanceKm: Number.POSITIVE_INFINITY };
+}
+
+type TripQuery = Pick<PoolingRide, 'from' | 'to' | 'fromLat' | 'fromLng' | 'toLat' | 'toLng'>;
+
+/** Used by both search and ride alerts, so an alert finds exactly the rides a search would. null means no match. */
+function matchRideToTrip(ride: PoolingRide, trip: TripQuery, radiusKm = DEFAULT_POOL_RADIUS_KM): number | null {
+  const fromMatch = getLocationDistanceKm(trip.from, ride.from, trip.fromLat, trip.fromLng, ride.fromLat, ride.fromLng, radiusKm);
+  const toMatch = getLocationDistanceKm(trip.to, ride.to, trip.toLat, trip.toLng, ride.toLat, ride.toLng, radiusKm);
+  if (fromMatch.matched && toMatch.matched) return fromMatch.distanceKm + toMatch.distanceKm;
+  const corridor = matchRideAlongRouteCorridor(
+    trip.from, trip.to, ride, trip.fromLat, trip.fromLng, trip.toLat, trip.toLng, radiusKm
+  );
+  return corridor.matched ? corridor.totalDistanceKm : null;
 }
 
 // GET /api/pooling/fuel-price — Resolve Indian city/state retail petrol price cleanly
@@ -1657,6 +1694,9 @@ router.post('/rides', authenticateDealerUser, async (req: Request, res: Response
     writeLocalStore();
   }
 
+  setImmediate(() => {
+    void notifyRideAlerts(ride).catch(err => console.error('[Pooling] Ride alerts failed:', err?.message || err));
+  });
   return res.json({ success: true, ride });
 });
 
@@ -1701,6 +1741,184 @@ router.delete('/rides/:id', authenticateDealerUser, async (req: Request, res: Re
     writeLocalStore();
   }
   return res.json({ success: true, message: 'Ride deleted successfully.' });
+});
+
+const MAX_ALERTS_PER_USER = 10;
+const MAX_EMAILS_PER_ALERT = 3;
+const MAX_HOST_EMAILS_PER_RIDER = 6;
+const hostEmailCounts = new Map<string, number>();
+
+const todayInIndia = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+
+/** Emails the host in the background. Booking and cancelling never wait for it or fail because of it. */
+function alertHost(event: 'booked' | 'cancelled', booking: PoolingBooking, ride?: PoolingRide) {
+  const hostEmail = (ride?.hostEmail || findPoolingProfile(booking.hostUserId, '')?.email || '').trim();
+  if (!hostEmail) {
+    console.warn(`[Pooling] No email address for the host of ${booking.rideId}`);
+    return;
+  }
+  // Booking and cancelling over and over must not flood the host's inbox.
+  const key = `${booking.rideId}:${booking.passengerUserId}`;
+  const sent = hostEmailCounts.get(key) || 0;
+  if (sent >= MAX_HOST_EMAILS_PER_RIDER) return;
+  if (hostEmailCounts.size > 5000) hostEmailCounts.clear();
+  hostEmailCounts.set(key, sent + 1);
+
+  void sendHostBookingEmail({
+    toEmail: hostEmail,
+    event,
+    passengerName: booking.passengerName,
+    passengerPhone: booking.passengerPhone,
+    seats: booking.seatsBooked,
+    pickup: booking.pickupLocation || booking.from,
+    drop: booking.dropLocation || booking.to,
+    date: booking.date,
+    time: booking.time,
+    amount: booking.totalAmount,
+    seatsLeft: ride?.availableSeats ?? 0,
+  }).catch(err => console.error('[Pooling] Host alert failed:', err?.message || err));
+}
+
+/** Emails every student waiting for a trip that this new ride covers. */
+async function notifyRideAlerts(ride: PoolingRide) {
+  await refreshPoolingStore();
+  const today = todayInIndia();
+  const matches: PoolingRideAlert[] = [];
+  let changed = false;
+  for (const [id, alert] of poolingAlerts) {
+    if (alert.date < today) {
+      poolingAlerts.delete(id);
+      changed = true;
+      continue;
+    }
+    if (
+      alert.date !== ride.date ||
+      alert.notifiedRideIds.includes(ride.id) ||
+      ownsUser(ride.hostUserId, ride.hostEmail, alert.userId, alert.email) ||
+      isAccountTerminated(alert.email) ||
+      matchRideToTrip(ride, alert) === null
+    ) continue;
+    const notifiedRideIds = [...alert.notifiedRideIds, ride.id];
+    if (notifiedRideIds.length >= MAX_EMAILS_PER_ALERT) poolingAlerts.delete(id);
+    else poolingAlerts.set(id, { ...alert, notifiedRideIds });
+    changed = true;
+    matches.push(alert);
+  }
+  // Saved before sending, so a restart can never email the same student twice about one ride.
+  if (changed) {
+    lastRefresh = Date.now();
+    await savePoolingStore();
+  }
+  for (const alert of matches) {
+    const current = poolingRides.get(ride.id);
+    if (!current || current.availableSeats <= 0) return;
+    const fare = calculateHailerTripFare({
+      ride: current,
+      pickupLat: alert.fromLat,
+      pickupLng: alert.fromLng,
+      dropLat: alert.toLat,
+      dropLng: alert.toLng,
+    });
+    await Promise.race([
+      sendRideAlertEmail({
+        toEmail: alert.email,
+        rideId: ride.id,
+        hostName: ride.hostName,
+        from: alert.from,
+        to: alert.to,
+        date: ride.date,
+        time: ride.time,
+        farePerSeat: fare.pricePerSeat,
+        seatsLeft: current.availableSeats,
+      }).catch(err => console.error('[Pooling] Ride alert failed:', err?.message || err)),
+      new Promise(resolve => setTimeout(resolve, 6000)), // one slow delivery must not hold up the others
+    ]);
+    await new Promise(resolve => setTimeout(resolve, 600)); // stay under the mail service's rate limit
+  }
+}
+
+const toOwnAlert = ({ id, from, to, date }: PoolingRideAlert) => ({ id, from, to, date });
+
+// GET /api/pooling/alerts
+router.get('/alerts', authenticateDealerUser, (req: Request, res: Response) => {
+  const { userId, userEmail } = getUserContext(req);
+  if (!userEmail) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  const today = todayInIndia();
+  const alerts = Array.from(poolingAlerts.values())
+    .filter(alert => alert.date >= today && ownsUser(alert.userId, alert.email, userId, userEmail))
+    .map(toOwnAlert);
+  return res.json({ success: true, alerts });
+});
+
+// POST /api/pooling/alerts: email me when someone posts a ride for this trip
+router.post('/alerts', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = getUserContext(req);
+  if (!userEmail) return res.status(401).json({ success: false, message: 'Sign in to get ride alerts.' });
+  const from = String(req.body?.from || '').trim().slice(0, 200);
+  const to = String(req.body?.to || '').trim().slice(0, 200);
+  const date = String(req.body?.date || '').slice(0, 10);
+  if (!from || !to || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date < todayInIndia()) {
+    return res.status(400).json({ success: false, message: 'Choose where from, where to and a date from today.' });
+  }
+  const mine = Array.from(poolingAlerts.values())
+    .filter(alert => alert.date >= todayInIndia() && ownsUser(alert.userId, alert.email, userId, userEmail));
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const existing = mine.find(alert => alert.date === date && same(alert.from, from) && same(alert.to, to));
+  if (existing) return res.json({ success: true, alert: toOwnAlert(existing) });
+  if (mine.length >= MAX_ALERTS_PER_USER) {
+    return res.status(409).json({ success: false, message: `You can have up to ${MAX_ALERTS_PER_USER} ride alerts. Turn one off first.` });
+  }
+
+  let fromLat = parseCoordinate(req.body?.fromLat, 90);
+  let fromLng = parseCoordinate(req.body?.fromLng, 180);
+  let toLat = parseCoordinate(req.body?.toLat, 90);
+  let toLng = parseCoordinate(req.body?.toLng, 180);
+  const [foundFrom, foundTo] = await Promise.all([
+    fromLat === undefined || fromLng === undefined ? resolvePlaceCoords(from) : null,
+    toLat === undefined || toLng === undefined ? resolvePlaceCoords(to) : null,
+  ]);
+  if (foundFrom) ({ lat: fromLat, lng: fromLng } = foundFrom);
+  if (foundTo) ({ lat: toLat, lng: toLng } = foundTo);
+
+  const alert: PoolingRideAlert = {
+    id: `alert-${randomUUID()}`,
+    userId: userId || userEmail,
+    email: userEmail,
+    from,
+    to,
+    ...(fromLat !== undefined && fromLng !== undefined ? { fromLat, fromLng } : {}),
+    ...(toLat !== undefined && toLng !== undefined ? { toLat, toLng } : {}),
+    date,
+    notifiedRideIds: [],
+    createdAt: new Date().toISOString(),
+  };
+  poolingAlerts.set(alert.id, alert);
+  lastRefresh = Date.now();
+  try {
+    await savePoolingStore();
+  } catch {
+    poolingAlerts.delete(alert.id);
+    return res.status(503).json({ success: false, message: 'Could not save your alert. Please try again.' });
+  }
+  return res.json({ success: true, alert: toOwnAlert(alert) });
+});
+
+// DELETE /api/pooling/alerts/:id
+router.delete('/alerts/:id', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = getUserContext(req);
+  const alert = poolingAlerts.get(String(req.params.id));
+  if (!alert || !ownsUser(alert.userId, alert.email, userId, userEmail)) {
+    return res.status(404).json({ success: false, message: 'Alert not found.' });
+  }
+  poolingAlerts.delete(alert.id);
+  lastRefresh = Date.now();
+  try {
+    await savePoolingStore();
+  } catch {
+    poolingAlerts.set(alert.id, alert);
+    return res.status(503).json({ success: false, message: 'Could not turn off your alert. Please try again.' });
+  }
+  return res.json({ success: true });
 });
 
 // GET /api/pooling/rides/search
@@ -1796,45 +2014,16 @@ router.get('/rides/search', async (req: Request, res: Response) => {
 
   const rides = candidates
     .map(ride => {
-      const fromMatch = getLocationDistanceKm(
-        qFrom,
-        ride.from,
-        parsedFromLat,
-        parsedFromLng,
-        ride.fromLat,
-        ride.fromLng,
-        radiusKm
-      );
-      const toMatch = getLocationDistanceKm(
-        qTo,
-        ride.to,
-        parsedToLat,
-        parsedToLng,
-        ride.toLat,
-        ride.toLng,
-        radiusKm
-      );
-      if (fromMatch.matched && toMatch.matched) {
-        return {
-          ride,
-          totalDistanceKm: fromMatch.distanceKm + toMatch.distanceKm,
-        };
-      }
-      const corridorMatch = matchRideAlongRouteCorridor(
-        qFrom,
-        qTo,
-        ride,
-        parsedFromLat,
-        parsedFromLng,
-        parsedToLat,
-        parsedToLng,
-        radiusKm
-      );
-      if (corridorMatch.matched) {
-        return {
-          ride,
-          totalDistanceKm: corridorMatch.totalDistanceKm,
-        };
+      const totalDistanceKm = matchRideToTrip(ride, {
+        from: qFrom,
+        to: qTo,
+        fromLat: parsedFromLat,
+        fromLng: parsedFromLng,
+        toLat: parsedToLat,
+        toLng: parsedToLng,
+      }, radiusKm);
+      if (totalDistanceKm !== null) {
+        return { ride, totalDistanceKm };
       }
       return null;
     })
@@ -2032,8 +2221,14 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
       persisted.set(recordKey(rideRec), { record: rideRec, json: JSON.stringify(result.ride) });
       persisted.set(recordKey(bookRec), { record: bookRec, json: JSON.stringify(result.booking) });
     }
+    const { booking: newBooking, ride: bookedRide } = result;
     // Return immediately after atomic seat lock + DB commit; run profile/cache sync asynchronously
     setImmediate(() => {
+      alertHost('booked', newBooking, bookedRide);
+      // This student has a ride now, so stop waiting for others on that day.
+      for (const [id, alert] of poolingAlerts) {
+        if (alert.date === newBooking.date && ownsUser(alert.userId, alert.email, userId, userEmail)) poolingAlerts.delete(id);
+      }
       if (bodyPassengerPhone) {
         void syncUserPhoneAcrossPooling(userId, userEmail, bodyPassengerPhone).catch(() => {});
       }
@@ -2257,6 +2452,7 @@ router.post('/bookings/:id/cancel', authenticateDealerUser, async (req: Request,
       writeLocalStore();
     }
 
+    alertHost('cancelled', result.booking, result.ride);
     return res.json({
       success: true,
       booking: result.booking,
@@ -2642,6 +2838,10 @@ async function purgePoolingUserInternal(userId?: string, email?: string, profile
     ) {
       poolingChats.delete(k);
     }
+  }
+
+  for (const [k, a] of poolingAlerts) {
+    if ((cleanEmail && a.email === cleanEmail) || (userId && a.userId === userId)) poolingAlerts.delete(k);
   }
 
   for (const [k, b] of poolingBookings.entries()) {

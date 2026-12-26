@@ -1,7 +1,7 @@
 import { prisma } from './prisma';
 
 export const usesMarketplaceDatabase = Boolean(process.env.DATABASE_URL);
-type RecordScope = 'dealer' | 'vehicle' | 'booking' | 'pooling_profile' | 'pooling_ride' | 'pooling_booking' | 'pooling_chat' | 'pooling_blocked' | 'account_phone' | 'account_university_email' | 'account_student_profile' | `wishlist:${string}`;
+type RecordScope = 'dealer' | 'vehicle' | 'booking' | 'pooling_profile' | 'pooling_ride' | 'pooling_booking' | 'pooling_chat' | 'pooling_blocked' | 'pooling_alert' | 'account_phone' | 'account_university_email' | 'account_student_profile' | `wishlist:${string}`;
 export type MarketplaceRecord = { scope: RecordScope; id: string; data: object };
 export type MarketplaceChange = { scope: RecordScope; id: string; data: object | null };
 
@@ -32,7 +32,7 @@ export async function readMarketplaceRecords() {
 
 export async function readPoolingRecords() {
   await ensureTable();
-  return prisma.$queryRaw<MarketplaceRecord[]>`SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope IN ('pooling_profile', 'pooling_ride', 'pooling_booking', 'pooling_chat', 'pooling_blocked', 'account_phone', 'account_university_email', 'account_student_profile')`;
+  return prisma.$queryRaw<MarketplaceRecord[]>`SELECT scope, id, data FROM "MarketplaceRecord" WHERE scope IN ('pooling_profile', 'pooling_ride', 'pooling_booking', 'pooling_chat', 'pooling_blocked', 'pooling_alert', 'account_phone', 'account_university_email', 'account_student_profile')`;
 }
 
 export async function readPoolingRidesOnly() {
