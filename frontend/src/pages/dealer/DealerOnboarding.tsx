@@ -20,7 +20,7 @@ import {
 } from '../../services/dealerService';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
 import ImageCropperModal from '../../components/common/ImageCropperModal';
-import { uploadMediaToSupabase } from '../../utils/storageService';
+import { DocumentUploadError, uploadPrivateDocument, uploadMediaToSupabase } from '../../utils/storageService';
 import PhoneInput from '../../components/common/PhoneInput';
 import UpiIdInput from '../../components/common/UpiIdInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
@@ -658,7 +658,7 @@ export default function DealerOnboarding() {
         setErr(verification.message);
         setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
       } else {
-        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        const publicUrl = await uploadPrivateDocument(file);
         if (docUploadSeqRef.current[seqKey] !== seq) return;
         setIdentityData(prev => {
           const updated = { ...prev, [fieldKey]: publicUrl };
@@ -671,7 +671,7 @@ export default function DealerOnboarding() {
     } catch (err) {
       console.warn('DL OCR error:', err);
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      setErr('Image is not clear');
+      setErr(err instanceof DocumentUploadError ? err.message : 'Image is not clear');
       setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
     } finally {
       clearTimeout(safetyTimer);
@@ -712,7 +712,7 @@ export default function DealerOnboarding() {
         setAadhaarError(verification.message);
         setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
       } else {
-        const publicUrl = await uploadMediaToSupabase(file, 'documents');
+        const publicUrl = await uploadPrivateDocument(file);
         if (docUploadSeqRef.current[seqKey] !== seq) return;
         setIdentityData(prev => {
           const updated = { ...prev, aadhaarFrontUrl: publicUrl };
@@ -724,7 +724,7 @@ export default function DealerOnboarding() {
     } catch (err) {
       console.warn('Aadhaar OCR error:', err);
       if (docUploadSeqRef.current[seqKey] !== seq) return;
-      setAadhaarError('Image is not clear');
+      setAadhaarError(err instanceof DocumentUploadError ? err.message : 'Image is not clear');
       setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
     } finally {
       clearTimeout(safetyTimer);

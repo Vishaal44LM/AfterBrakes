@@ -10,15 +10,18 @@ console.log(`[BOOT] Backend starting up on Node ${process.version} (PID: ${proce
 
 import express from 'express';
 import cors from 'cors';
+import { ensureJwtSecret } from './utils/jwtSecret';
 import authRoutes from './routes/auth.routes';
 import deliveryRoutes from './routes/delivery.routes';
 import dealerRoutes, { memoryDealers, refreshMarketplace } from './routes/dealer.routes';
 import poolingRoutes, { poolingRides, refreshPoolingStore } from './routes/pooling.routes';
 import adminRoutes from './routes/admin.routes';
+import documentRoutes from './routes/documents.routes';
 import passport from './utils/passport';
 import rateLimiter from './rateLimiter';
 import { startLiveFuelPriceSync } from './utils/liveFuelPrices';
 
+ensureJwtSecret();
 const app = express();
 startLiveFuelPriceSync();
 
@@ -194,6 +197,7 @@ app.use('/api/dealers', dealerRoutes);
 app.use('/api/pooling', poolingRoutes);
 app.use('/api/bookings', dealerRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/documents', documentRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: 'Resource not found' });

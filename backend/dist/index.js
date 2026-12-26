@@ -47,14 +47,17 @@ if ((_b = process.stderr._handle) === null || _b === void 0 ? void 0 : _b.setBlo
 console.log(`[BOOT] Backend starting up on Node ${process.version} (PID: ${process.pid}, PORT: ${process.env.PORT || 5001})`);
 const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
+const jwtSecret_1 = require("./utils/jwtSecret");
 const auth_routes_1 = __importDefault(require("./routes/auth.routes"));
 const delivery_routes_1 = __importDefault(require("./routes/delivery.routes"));
 const dealer_routes_1 = __importStar(require("./routes/dealer.routes"));
 const pooling_routes_1 = __importStar(require("./routes/pooling.routes"));
 const admin_routes_1 = __importDefault(require("./routes/admin.routes"));
+const documents_routes_1 = __importDefault(require("./routes/documents.routes"));
 const passport_1 = __importDefault(require("./utils/passport"));
 const rateLimiter_1 = __importDefault(require("./rateLimiter"));
 const liveFuelPrices_1 = require("./utils/liveFuelPrices");
+(0, jwtSecret_1.ensureJwtSecret)();
 const app = (0, express_1.default)();
 (0, liveFuelPrices_1.startLiveFuelPriceSync)();
 // --- CORS Configuration ---
@@ -206,6 +209,7 @@ app.use('/api/dealers', dealer_routes_1.default);
 app.use('/api/pooling', pooling_routes_1.default);
 app.use('/api/bookings', dealer_routes_1.default);
 app.use('/api/admin', admin_routes_1.default);
+app.use('/api/documents', documents_routes_1.default);
 app.use((req, res) => {
     res.status(404).json({ success: false, message: 'Resource not found' });
 });

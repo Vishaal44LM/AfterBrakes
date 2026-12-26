@@ -17,6 +17,7 @@ const express_1 = require("express");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const prisma_1 = require("../utils/prisma");
 const email_1 = require("../utils/email");
+const privateDocuments_1 = require("../utils/privateDocuments");
 const dealer_routes_1 = require("./dealer.routes");
 const auth_controller_1 = require("../controllers/auth.controller");
 const pooling_routes_1 = require("./pooling.routes");
@@ -37,7 +38,7 @@ const authenticateAdmin = (req, res, next) => {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET);
         const email = (decoded.email || '').trim().toLowerCase();
         if (email !== ADMIN_EMAIL) {
             return res.status(403).json({ success: false, message: 'Access denied: Admin credentials required.' });
@@ -872,6 +873,7 @@ router.post('/pooling/terminate', (req, res) => __awaiter(void 0, void 0, void 0
         (0, auth_controller_1.deleteUserFromStore)(userId, email);
         yield (0, dealer_routes_1.purgeDealerAndUserData)(userId || '', email, true);
         yield (0, dealer_routes_1.clearCustomerWishlist)(email);
+        yield (0, privateDocuments_1.deletePrivateDocumentsFor)(email);
         return res.json({ success: true, message: `Account (${email}) terminated permanently.` });
     }
     catch (err) {

@@ -203,7 +203,7 @@ const POOLING_TERMS_SECTIONS: Section[] = [
   },
   {
     title: 'Automated White-Board Non-Profit Fuel-Cost Sharing',
-    content: `In strict compliance with Indian Motor Vehicles Act rules governing private white-board (non-transport) vehicles and MoRTH carpooling cost-sharing guidelines, poolers are strictly prohibited from charging fares for profit, markup, or commercial hire. Total one-way fuel cost is calculated automatically by the platform using exact route distance, declared vehicle mileage (km/l), and local city petrol price (within capped fair limits), and split equally across seats—hosts cannot manually inflate or edit the calculated fuel cost. After Brakes charges 0% commission; passengers pay their exact shared fuel split directly via UPI apps or QR code.`,
+    content: `In strict compliance with Indian Motor Vehicles Act rules governing private white-board (non-transport) vehicles and MoRTH carpooling cost-sharing guidelines, poolers are strictly prohibited from charging fares for profit, markup, or commercial hire. Total one-way fuel cost is calculated automatically by the platform using exact route distance, declared vehicle mileage (km/l), and local city petrol price (within capped fair limits), and split equally between the host and every seat offered—hosts cannot manually inflate or edit the calculated fuel cost. After Brakes charges 0% commission; passengers pay their exact shared fuel split directly via UPI apps or QR code.`,
   },
   {
     title: 'Route Radius, Expired Rides & Booking Commitments',

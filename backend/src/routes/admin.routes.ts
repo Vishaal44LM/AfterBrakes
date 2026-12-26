@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../utils/prisma';
 import { sendVehicleLiveEmail } from '../utils/email';
+import { deletePrivateDocumentsFor } from '../utils/privateDocuments';
 import { 
   memoryDealers, 
   memoryVehicles, 
@@ -37,7 +38,7 @@ export const authenticateAdmin = (req: Request, res: Response, next: NextFunctio
 
   const token = authHeader.split(' ')[1];
   try {
-    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
     const email = (decoded.email || '').trim().toLowerCase();
     if (email !== ADMIN_EMAIL) {
       return res.status(403).json({ success: false, message: 'Access denied: Admin credentials required.' });
@@ -901,6 +902,7 @@ router.post('/pooling/terminate', async (req: Request, res: Response) => {
     deleteUserFromStore(userId, email);
     await purgeDealerAndUserData(userId || '', email, true);
     await clearCustomerWishlist(email);
+    await deletePrivateDocumentsFor(email);
 
     return res.json({ success: true, message: `Account (${email}) terminated permanently.` });
   } catch (err: any) {

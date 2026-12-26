@@ -64,11 +64,7 @@ export default function SharedDealerShop() {
   }, [dealerId]);
 
   const handleBack = () => {
-    if (localStorage.getItem('token')) {
-      navigate('/explore');
-    } else {
-      navigate('/auth');
-    }
+    navigate('/explore');
   };
 
   const handleBookVehicle = (car: Car) => {

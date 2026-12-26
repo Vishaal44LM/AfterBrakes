@@ -482,14 +482,17 @@ export async function estimateDrivingDistanceKm(
   return fallbackKm;
 }
 
-export function calculateOneWayFuelCostInr(
+/** One person's share of the trip's fuel: the host and every seat on offer pay the same. Mirrors the server. */
+export function calculateFuelShareInr(
   distanceKm: number,
   mileageKmpl: number,
-  fuelPricePerLitre: number
+  fuelPricePerLitre: number,
+  totalSeats: number
 ): number {
   const safeDistance = Math.max(0.5, distanceKm);
   const safeMileage = Math.max(4, Math.min(120, mileageKmpl));
   const litresUsed = safeDistance / safeMileage;
-  const cost = Math.round(litresUsed * fuelPricePerLitre);
-  return Math.min(1000, Math.max(10, cost));
+  const seats = Math.max(1, Math.min(6, Math.round(totalSeats) || 1));
+  const share = Math.round((litresUsed * fuelPricePerLitre) / (seats + 1));
+  return Math.min(1000, Math.max(1, share));
 }

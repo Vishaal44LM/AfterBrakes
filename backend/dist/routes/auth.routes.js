@@ -50,6 +50,7 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const auth_controller_1 = require("../controllers/auth.controller");
 const passport_1 = __importStar(require("../utils/passport"));
 const prisma_1 = require("../utils/prisma");
+const privateDocuments_1 = require("../utils/privateDocuments");
 const dealer_routes_1 = require("./dealer.routes");
 const pooling_routes_1 = require("./pooling.routes");
 const router = (0, express_1.Router)();
@@ -189,7 +190,7 @@ router.get('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET);
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
         const cleanEmail = (email || '').trim().toLowerCase();
         yield (0, pooling_routes_1.ensureTerminatedEmailsLoaded)().catch(() => { });
@@ -260,7 +261,7 @@ router.put('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     }
     const token = authHeader.split(' ')[1];
     try {
-        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+        const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET);
         const { name, phone, universityEmail } = req.body || {};
         const email = decoded.email || (0, auth_controller_1.getVerifiedEmailForUser)(decoded.id);
         const cleanEmail = String(email || '').trim().toLowerCase();
@@ -331,7 +332,7 @@ router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* (
     const token = authHeader.split(' ')[1];
     let decoded;
     try {
-        decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+        decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET);
     }
     catch (_b) {
         return res.status(401).json({ message: 'Invalid token' });
@@ -343,6 +344,7 @@ router.delete('/me', (req, res) => __awaiter(void 0, void 0, void 0, function* (
         if (cleanEmail) {
             yield prisma_1.prisma.user.deleteMany({ where: { email: cleanEmail } }).catch(() => null);
             yield (0, dealer_routes_1.clearCustomerWishlist)(cleanEmail);
+            yield (0, privateDocuments_1.deletePrivateDocumentsFor)(cleanEmail);
         }
         yield (0, dealer_routes_1.purgeDealerAndUserData)(userId, cleanEmail, true);
         yield (0, pooling_routes_1.purgePoolingUser)(userId, cleanEmail);

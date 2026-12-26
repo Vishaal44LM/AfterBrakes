@@ -3,11 +3,13 @@
  * 
  * Compresses customer & dealer uploaded photos to lightweight, high-fidelity WebP
  * (max 1920px at 85% quality) and uploads directly to Supabase Storage.
+ * ID proofs ('documents') never go there: they are stored privately by the After Brakes API.
  */
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || 'https://xbgrwwkidxttsarmsbuw.supabase.co').replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_J2dzEZM7vQImrOcTRZnReg_P-G6VBvs';
 const BUCKET_NAME = 'afterbrakes-media';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 export interface CompressionOptions {
   maxDimension?: number;
@@ -134,13 +136,48 @@ export async function compressImageToWebP(
   });
 }
 
+export class DocumentUploadError extends Error {}
+
+/** Stores an ID proof privately and returns its address, which only its owner and the admin can open. */
+export async function uploadPrivateDocument(input: File | Blob): Promise<string> {
+  const body = isPdfDocument(input) ? input : await compressImageToWebP(input);
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/documents`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': body.type || 'application/octet-stream',
+        Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
+      },
+      body,
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new DocumentUploadError('Upload failed. Check your connection and try again.');
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.id) {
+    throw new DocumentUploadError(result?.message || 'Upload failed. Please try again.');
+  }
+  return `${API_URL}/documents/${result.id}`;
+}
+
+/** Turns a private document address into a temporary local one for viewing. Other addresses are returned as they are. */
+export async function openDocumentUrl(url: string): Promise<{ url: string; isPdf: boolean }> {
+  if (!url.startsWith(`${API_URL}/documents/`)) return { url, isPdf: isPdfDocument(url) };
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` } });
+  if (!response.ok) throw new Error('Could not open the document.');
+  const blob = await response.blob();
+  return { url: URL.createObjectURL(blob), isPdf: isPdfDocument(blob) };
+}
+
 /**
  * Uploads media (compressed WebP or native PDF) directly to Supabase Storage.
  * Returns the permanent, public Supabase CDN URL.
  */
 export async function uploadMediaToSupabase(
   input: File | Blob | string,
-  folder: 'vehicles' | 'shops' | 'documents' = 'vehicles',
+  folder: 'vehicles' | 'shops' = 'vehicles',
   options: CompressionOptions = {}
 ): Promise<string> {
   try {
@@ -183,7 +220,7 @@ export async function uploadMediaToSupabase(
           'apikey': SUPABASE_ANON_KEY,
           'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
           'Content-Type': contentType,
-          ...(folder !== 'documents' && { 'Cache-Control': 'max-age=604800' }),
+          'Cache-Control': 'max-age=604800',
           'x-upsert': 'true',
         },
         body: uploadBlob,
