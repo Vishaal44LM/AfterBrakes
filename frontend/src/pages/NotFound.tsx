@@ -36,7 +36,7 @@ function BackToHomeButton({ onClick }: { onClick: () => void }) {
       type="button"
       onClick={onClick}
       aria-label="Back to Home"
-      className="w-full sm:w-auto sm:min-w-[210px] inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.98] text-white text-sm sm:text-base font-bold tracking-wide shadow-lg shadow-[#2B5CE0]/25 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#2B5CE0] focus:ring-offset-2 focus:ring-offset-[#222325] cursor-pointer"
+      className="h-12 min-w-[160px] inline-flex items-center justify-center px-7 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.98] text-white text-[15px] leading-none font-semibold transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#222325] cursor-pointer"
     >
       <span>Back to Home</span>
     </button>
@@ -69,7 +69,7 @@ export default function NotFound({ onReset }: NotFoundProps) {
 
   return (
     <main
-      className="min-h-screen min-h-[100dvh] w-full bg-[#222325] text-white flex flex-col justify-between overflow-x-hidden select-none"
+      className="min-h-screen min-h-[100dvh] w-full bg-[#222325] text-white relative flex flex-col overflow-x-hidden select-none antialiased"
       style={{
         backgroundColor: '#222325',
         paddingTop: 'env(safe-area-inset-top, 0px)',
@@ -77,27 +77,23 @@ export default function NotFound({ onReset }: NotFoundProps) {
       }}
     >
       {/* Top Bar */}
-      <header className="w-full max-w-5xl mx-auto px-5 sm:px-8 lg:px-10 pt-5 sm:pt-7 flex items-center justify-end">
+      <header className="absolute inset-x-0 top-0 w-full max-w-5xl mx-auto px-5 sm:px-8 lg:px-10 pt-5 sm:pt-7 flex items-center justify-end">
         {inRouter && (
           <RouterBackSecondaryButton />
         )}
       </header>
 
       {/* Main Responsive Content */}
-      <section className="flex-1 flex flex-col items-center justify-center text-center px-5 sm:px-8 pt-6 pb-4 sm:py-8 max-w-2xl mx-auto w-full z-10">
-        <h1 className="text-6xl sm:text-7xl md:text-8xl font-black tracking-tight text-white leading-none">
+      <section className="flex-1 flex flex-col items-center justify-center text-center px-5 py-6 w-full">
+        <h1 className="text-[40px] sm:text-[52px] font-bold tracking-[-0.02em] text-white leading-[1.1]">
           404
         </h1>
 
-        <h2 className="mt-3 sm:mt-4 text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-white">
+        <p className="mt-3 sm:mt-3.5 text-[15px] sm:text-base leading-6 sm:leading-6 text-gray-400">
           Looks like you&apos;ve taken a wrong turn.
-        </h2>
-
-        <p className="mt-2.5 sm:mt-3 text-sm sm:text-base text-gray-300/90 max-w-md leading-relaxed">
-          The page you&apos;re looking for doesn&apos;t exist or has been moved. Let&apos;s get you back on track.
         </p>
 
-        <div className="mt-6 sm:mt-8 w-full flex flex-col sm:flex-row items-center justify-center gap-3">
+        <div className="mt-7 sm:mt-8">
           {inRouter ? (
             <RouterBackButton onReset={onReset} />
           ) : (
@@ -106,28 +102,30 @@ export default function NotFound({ onReset }: NotFoundProps) {
         </div>
       </section>
 
-      {/* Bottom Atmospheric Road Artwork — seamlessly blended on both mobile & desktop */}
-      <div className="relative w-full max-w-[min(100%,calc(38dvh*2.28))] md:max-w-[min(50rem,calc(40dvh*2.28))] aspect-[960/420] mx-auto overflow-hidden pointer-events-none shrink-0">
-        <img
-          src="/404-art.webp"
-          alt="Vehicle driving along a winding highway"
-          className="w-full h-full object-cover object-bottom brightness-110"
-          decoding="async"
-          fetchPriority="high"
-          draggable={false}
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-14 sm:h-20 bg-gradient-to-b from-[#222325] via-[#222325]/65 to-transparent"
-        />
-        <div
-          aria-hidden="true"
-          className="hidden md:block absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-[#222325] to-transparent"
-        />
-        <div
-          aria-hidden="true"
-          className="hidden md:block absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#222325] to-transparent"
-        />
+      {/* Road artwork, framed the same way as the offline screen in public/sw.js */}
+      <div className="w-full shrink-0 flex justify-center overflow-hidden pointer-events-none [@media(max-height:560px)]:hidden">
+        <div className="relative shrink-0 w-[150vw] sm:w-[min(100%,800px)] aspect-[960/434] overflow-hidden">
+          <img
+            src="/404-art.webp"
+            alt="Vehicle driving along a winding highway"
+            className="w-full h-full object-cover object-bottom"
+            decoding="async"
+            fetchPriority="high"
+            draggable={false}
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-[22%] bg-gradient-to-b from-[#222325] to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="hidden sm:block absolute inset-y-0 left-0 w-[14%] bg-gradient-to-r from-[#222325] to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="hidden sm:block absolute inset-y-0 right-0 w-[14%] bg-gradient-to-l from-[#222325] to-transparent"
+          />
+        </div>
       </div>
     </main>
   );

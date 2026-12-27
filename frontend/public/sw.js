@@ -16,11 +16,11 @@ const OFFLINE_PAGE = `<!doctype html>
 <style>
 @font-face{font-family:Manrope;font-weight:200 800;src:url(${MANROPE}) format('woff2')}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden;background:#222325;color:#fff;font-family:Manrope,system-ui,sans-serif;padding-top:env(safe-area-inset-top,0px);-webkit-user-select:none;user-select:none}
-main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 20px 16px}
-h1{margin:0;font-size:clamp(48px,14.5vw,84px);font-weight:800;line-height:1;letter-spacing:-.045em}
-p{margin:18px 0 0;max-width:310px;text-wrap:balance;font-size:15px;line-height:1.6;color:#c9ccd1}
-button{margin-top:30px;width:100%;max-width:350px;padding:14px 28px;border:0;border-radius:12px;background:#2B5CE0;color:#fff;font:700 15px/1.4 Manrope,system-ui,sans-serif;cursor:pointer;transition:background .15s,transform .15s}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden;background:#222325;color:#fff;font-family:Manrope,system-ui,sans-serif;padding-top:env(safe-area-inset-top,0px);-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 20px}
+h1{margin:0;font-size:40px;font-weight:700;line-height:1.1;letter-spacing:-.02em}
+p{margin:12px 0 0;font-size:15px;line-height:24px;color:#9ca3af}
+button{margin-top:28px;height:48px;min-width:160px;padding:0 28px;border:0;border-radius:12px;background:#2B5CE0;color:#fff;font:600 15px/1 Manrope,system-ui,sans-serif;cursor:pointer;transition:background .15s,transform .15s}
 button:active{background:#2550C0;transform:scale(.98)}
 button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 button[aria-disabled=true]{background:#2550C0}
@@ -35,7 +35,7 @@ radial-gradient(21% 17% at 34% 66%,rgba(255,40,28,.2),transparent)}
 @keyframes brake{0%,100%{opacity:.35}50%{opacity:1}}
 .go .lights{animation:none;opacity:0}
 @media(min-width:640px){
-p{font-size:16px;max-width:360px}button{width:auto;min-width:210px}
+h1{font-size:52px}p{margin-top:14px;font-size:16px}button{margin-top:32px}
 .road{width:min(100%,800px);-webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
 }
 @media(max-height:560px){.road{display:none}}
@@ -45,7 +45,7 @@ p{font-size:16px;max-width:360px}button{width:auto;min-width:210px}
 <body>
 <main>
 <h1>No signal</h1>
-<p id="msg" role="status">We've pulled over until your internet is back. We'll get moving again on our own.</p>
+<p id="msg" role="status">We've pulled over until you're back online.</p>
 <button type="button" id="retry">Try again</button>
 </main>
 <div class="view" aria-hidden="true"><div class="road"><div class="lights"></div></div></div>
@@ -60,7 +60,7 @@ p{font-size:16px;max-width:360px}button{width:auto;min-width:210px}
     if(leaving)return;
     leaving=true;
     document.body.className='go';
-    msg.textContent="You're back online. Let's go.";
+    msg.textContent="You're back online.";
     setTimeout(function(){location.reload()},450);
   }
   function auto(){if(!leaving&&!busy&&!document.hidden)check().then(function(ok){if(ok)go()})}
@@ -69,7 +69,7 @@ p{font-size:16px;max-width:360px}button{width:auto;min-width:210px}
     busy=true;button.setAttribute('aria-disabled','true');button.textContent='Checking';
     Promise.all([check(),new Promise(function(done){setTimeout(done,500)})]).then(function(r){
       busy=false;button.removeAttribute('aria-disabled');button.textContent='Try again';
-      if(r[0])go();else msg.textContent="Still no signal. Check your Wi-Fi or mobile data.";
+      if(r[0])go();else msg.textContent="Still nothing. Check your Wi-Fi or data.";
     });
   };
   addEventListener('online',auto);
