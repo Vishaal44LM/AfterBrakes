@@ -15,7 +15,13 @@ import {
   InMemoryBooking
 } from './dealer.routes';
 import { deleteUserFromStore, memoryUsers } from '../controllers/auth.controller';
-import { getAdminPoolingHailers, getAdminPoolingMembers, terminatePoolingAccountByEmail } from './pooling.routes';
+import {
+  getAdminPoolingHailers,
+  getAdminPoolingMembers,
+  getAdminPoolingReports,
+  resolvePoolingReport,
+  terminatePoolingAccountByEmail,
+} from './pooling.routes';
 
 const router = Router();
 const ADMIN_EMAIL = 'afterbrakes@gmail.com';
@@ -871,13 +877,28 @@ router.get('/vehicles', async (req: Request, res: Response) => {
  */
 router.get('/pooling', async (_req: Request, res: Response) => {
   try {
-    const [members, hailers] = await Promise.all([
+    const [members, hailers, reports] = await Promise.all([
       getAdminPoolingMembers(),
       getAdminPoolingHailers(),
+      getAdminPoolingReports(),
     ]);
-    return res.json({ success: true, members, hailers });
+    return res.json({ success: true, members, hailers, reports });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Error fetching pooling accounts' });
+  }
+});
+
+/**
+ * POST /api/admin/pooling/reports/:id/resolve
+ * Marks a chat report as dealt with
+ */
+router.post('/pooling/reports/:id/resolve', async (req: Request, res: Response) => {
+  try {
+    const report = await resolvePoolingReport(String(req.params.id));
+    if (!report) return res.status(404).json({ success: false, message: 'Report not found.' });
+    return res.json({ success: true, report });
+  } catch {
+    return res.status(503).json({ success: false, message: 'Could not update this report. Please try again.' });
   }
 });
 

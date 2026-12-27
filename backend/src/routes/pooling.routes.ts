@@ -6,7 +6,7 @@ import { authenticateDealerUser, calculateHaversineKm, findDealerForUser, memory
 import { prisma } from '../utils/prisma';
 import { getUserProfileForUser, memoryUsers, saveUserToStore } from '../controllers/auth.controller';
 import { registerPoolingProfileChecker } from '../utils/hostRoleGuard';
-import { sendHostBookingEmail, sendRideAlertEmail } from '../utils/email';
+import { sendChatReportEmail, sendHostBookingEmail, sendRideAlertEmail } from '../utils/email';
 import { fuelSharePerSeat, parseCoordinate, resolveMileage, roadDistanceKm } from '../utils/poolingFare';
 import {
   ensureLiveFuelPricesFresh,
@@ -171,6 +171,46 @@ export interface PoolingRideAlert {
   createdAt: string;
 }
 
+/** One person has blocked another. Neither can message the other or book the other's rides. */
+export interface PoolingBlock {
+  id: string;
+  blockerUserId: string;
+  blockerEmail?: string;
+  blockedUserId: string;
+  blockedEmail?: string;
+  createdAt: string;
+}
+
+const REPORT_REASONS = {
+  harassment: 'Harassment or rude messages',
+  unsafe: 'Unsafe behaviour',
+  fake: 'Fake profile or wrong details',
+  money: 'Asking for extra money',
+  other: 'Something else',
+} as const;
+
+export interface PoolingReport {
+  id: string;
+  rideId: string;
+  reason: keyof typeof REPORT_REASONS;
+  note?: string;
+  reporterUserId: string;
+  reporterEmail?: string;
+  reporterName: string;
+  reportedUserId: string;
+  reportedEmail?: string;
+  reportedName: string;
+  reportedRole: 'host' | 'passenger';
+  from: string;
+  to: string;
+  date: string;
+  time: string;
+  messages: Array<Pick<PoolingChatMessage, 'senderName' | 'senderRole' | 'text' | 'createdAt'>>;
+  status: 'OPEN' | 'RESOLVED';
+  createdAt: string;
+  resolvedAt?: string;
+}
+
 export interface StudentCollegeDetails {
   collegeName?: string;
   collegeIdFrontUrl?: string;
@@ -184,6 +224,8 @@ export const poolingRides = new Map<string, PoolingRide>();
 const poolingBookings = new Map<string, PoolingBooking>();
 const poolingChats = new Map<string, PoolingChatThread>();
 const poolingAlerts = new Map<string, PoolingRideAlert>();
+const poolingBlocks = new Map<string, PoolingBlock>();
+const poolingReports = new Map<string, PoolingReport>();
 const terminatedEmails = new Set<string>();
 const accountPhones = new Map<string, string>();
 const accountUniversityEmails = new Map<string, string>();
@@ -243,6 +285,8 @@ function loadLocalStore() {
       if (Array.isArray(raw.bookings)) raw.bookings.forEach(([k, v]: [string, PoolingBooking]) => poolingBookings.set(k, v));
       if (Array.isArray(raw.chats)) raw.chats.forEach(([k, v]: [string, PoolingChatThread]) => poolingChats.set(k, v));
       if (Array.isArray(raw.alerts)) raw.alerts.forEach(([k, v]: [string, PoolingRideAlert]) => poolingAlerts.set(k, v));
+      if (Array.isArray(raw.blocks)) raw.blocks.forEach(([k, v]: [string, PoolingBlock]) => poolingBlocks.set(k, v));
+      if (Array.isArray(raw.reports)) raw.reports.forEach(([k, v]: [string, PoolingReport]) => poolingReports.set(k, v));
       if (Array.isArray(raw.terminatedEmails)) raw.terminatedEmails.forEach((em: string) => {
         if (typeof em === 'string' && em.trim()) terminatedEmails.add(em.trim().toLowerCase());
       });
@@ -272,6 +316,8 @@ function writeLocalStore() {
       bookings: Array.from(poolingBookings.entries()),
       chats: Array.from(poolingChats.entries()),
       alerts: Array.from(poolingAlerts.entries()),
+      blocks: Array.from(poolingBlocks.entries()),
+      reports: Array.from(poolingReports.entries()),
       terminatedEmails: Array.from(terminatedEmails.values()),
       accountPhones: Array.from(accountPhones.entries()),
       accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
@@ -296,6 +342,8 @@ function currentPoolingRecords(): MarketplaceRecord[] {
     ...Array.from(poolingBookings, ([id, data]) => ({ scope: 'pooling_booking' as const, id, data })),
     ...Array.from(poolingChats, ([id, data]) => ({ scope: 'pooling_chat' as const, id, data })),
     ...Array.from(poolingAlerts, ([id, data]) => ({ scope: 'pooling_alert' as const, id, data })),
+    ...Array.from(poolingBlocks, ([id, data]) => ({ scope: 'pooling_block' as const, id, data })),
+    ...Array.from(poolingReports, ([id, data]) => ({ scope: 'pooling_report' as const, id, data })),
     ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked' as const, id: email, data: { email } })),
     ...Array.from(accountPhones, ([id, phone]) => ({ scope: 'account_phone' as const, id, data: { phone } })),
     ...Array.from(accountUniversityEmails, ([id, universityEmail]) => ({ scope: 'account_university_email' as const, id, data: { universityEmail } })),
@@ -374,6 +422,8 @@ export async function refreshPoolingStore(force = false) {
     poolingBookings.clear();
     poolingChats.clear();
     poolingAlerts.clear();
+    poolingBlocks.clear();
+    poolingReports.clear();
     terminatedEmails.clear();
     accountPhones.clear();
     accountUniversityEmails.clear();
@@ -384,6 +434,8 @@ export async function refreshPoolingStore(force = false) {
       if (scope === 'pooling_booking') poolingBookings.set(id, data as PoolingBooking);
       if (scope === 'pooling_chat') poolingChats.set(id, data as PoolingChatThread);
       if (scope === 'pooling_alert') poolingAlerts.set(id, data as PoolingRideAlert);
+      if (scope === 'pooling_block') poolingBlocks.set(id, data as PoolingBlock);
+      if (scope === 'pooling_report') poolingReports.set(id, data as PoolingReport);
       if (scope === 'pooling_blocked') terminatedEmails.add(String((data as any)?.email || id).trim().toLowerCase());
       if (scope === 'account_phone') {
         const ph = String((data as any)?.phone || '').trim();
@@ -492,6 +544,17 @@ function ownsUser(targetUserId: string, targetEmail: string | undefined, userId:
       (userEmail && targetEmail && targetEmail.trim().toLowerCase() === userEmail)
   );
 }
+
+interface PoolingPerson { userId: string; email?: string }
+
+const hasBlocked = (block: PoolingBlock, blocker: PoolingPerson, blocked: PoolingPerson) =>
+  ownsUser(block.blockerUserId, block.blockerEmail, blocker.userId, (blocker.email || '').trim().toLowerCase()) &&
+  ownsUser(block.blockedUserId, block.blockedEmail, blocked.userId, (blocked.email || '').trim().toLowerCase());
+
+const findBlock = (blocker: PoolingPerson, blocked: PoolingPerson) =>
+  Array.from(poolingBlocks.values()).find(block => hasBlocked(block, blocker, blocked));
+
+const isBlockedBetween = (a: PoolingPerson, b: PoolingPerson) => Boolean(findBlock(a, b) || findBlock(b, a));
 
 function getPoolingRideDepartureMs(date: string, time: string): number | null {
   const cleanDate = String(date || '').slice(0, 10);
@@ -1796,6 +1859,7 @@ async function notifyRideAlerts(ride: PoolingRide) {
       alert.notifiedRideIds.includes(ride.id) ||
       ownsUser(ride.hostUserId, ride.hostEmail, alert.userId, alert.email) ||
       isAccountTerminated(alert.email) ||
+      isBlockedBetween({ userId: ride.hostUserId, email: ride.hostEmail }, alert) ||
       matchRideToTrip(ride, alert) === null
     ) continue;
     const notifiedRideIds = [...alert.notifiedRideIds, ride.id];
@@ -2090,6 +2154,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
     return res.status(400).json({ success: false, message: 'Seats requested must be a whole number between 1 and 6.' });
   }
   const seatsRequested = rawSeats;
+  if (lastRefresh === 0) await refreshPoolingStore(true); // blocks must be loaded before a seat is given
   const passengerName = String(req.body?.passengerName || userEmail?.split('@')[0] || 'Student').trim();
   const bodyPassengerPhone = String(req.body?.passengerPhone || '').trim();
   const passengerPhone = bodyPassengerPhone || (await resolveUserPhone(userId, userEmail, ''));
@@ -2136,6 +2201,9 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
     }
     if (ownsUser(currentRide.hostUserId, currentRide.hostEmail, userId, userEmail)) {
       return { error: 'You cannot book a seat on your own ride.' };
+    }
+    if (isBlockedBetween({ userId, email: userEmail }, { userId: currentRide.hostUserId, email: currentRide.hostEmail })) {
+      return { error: 'You cannot book this ride. Please choose another one.' };
     }
     if (currentRide.availableSeats < seatsRequested) {
       return { error: `Only ${currentRide.availableSeats} seat(s) left on this ride.` };
@@ -2486,6 +2554,12 @@ router.get('/chats', authenticateDealerUser, async (req: Request, res: Response)
       const ride = poolingRides.get(t.rideId);
       return ride?.rcNumber ? { ...t, rcNumber: ride.rcNumber } : t;
     })
+    .map(t => {
+      const ride = poolingRides.get(t.rideId);
+      if (!ride) return t;
+      const isHost = ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail);
+      return findBlock({ userId, email: userEmail }, chatPeer(t, ride, isHost)) ? { ...t, blockedByMe: true } : t;
+    })
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
   return res.json({ success: true, threads });
@@ -2565,31 +2639,18 @@ router.get('/chats/:rideId', authenticateDealerUser, async (req: Request, res: R
   return res.json({ success: true, thread: thread || null });
 });
 
-// POST /api/pooling/chats/:rideId/messages
-router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Request, res: Response) => {
-  const { userId, userEmail } = getUserContext(req);
-  if (!userId && !userEmail) {
-    return res.status(401).json({ success: false, message: 'Sign in required.' });
-  }
-  const rideId = String(req.params.rideId);
-  let ride = poolingRides.get(rideId);
-  if (!ride) {
-    await refreshPoolingStore();
-    ride = poolingRides.get(rideId);
-  }
-  if (!ride) {
-    return res.status(404).json({ success: false, message: 'Ride not found.' });
-  }
-
-  const text = String(req.body?.text || '').trim().slice(0, 1000);
-  if (!text) {
-    return res.status(400).json({ success: false, message: 'Message cannot be empty.' });
-  }
-
+/** Finds the chat for a booked ride, or starts it. Only the host and riders with a confirmed booking get one. */
+function openChatFor(
+  ride: PoolingRide,
+  userId: string,
+  userEmail: string,
+  body: any
+): { error: string } | { thread: PoolingChatThread; isHost: boolean; senderName: string } {
+  const rideId = ride.id;
   const isHost = ownsUser(ride.hostUserId, ride.hostEmail, userId, userEmail);
-  const participantId = String(req.body?.participantId || '').trim();
-  const threadIdQuery = String(req.body?.threadId || '').trim();
-  const senderName = String(req.body?.senderName || (isHost ? ride.hostName : (userEmail?.split('@')[0] || 'Student'))).trim();
+  const participantId = String(body?.participantId || '').trim();
+  const threadIdQuery = String(body?.threadId || '').trim();
+  const senderName = String(body?.senderName || (isHost ? ride.hostName : (userEmail?.split('@')[0] || 'Student'))).trim();
 
   let thread: PoolingChatThread | undefined;
   if (isHost) {
@@ -2608,7 +2669,7 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
         ? findConfirmedBookingForChat(rideId, participantId, participantId)
         : findConfirmedBookingForChat(rideId);
       if (!bookingMatch) {
-        return res.status(403).json({ success: false, message: 'Chat is only available for booked rides.' });
+        return { error: 'Chat is only available for booked rides.' };
       }
       const targetPassengerId = bookingMatch.passengerUserId || participantId;
       thread = Array.from(poolingChats.values()).find(
@@ -2629,7 +2690,7 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
   } else {
     const bookingMatch = findConfirmedBookingForChat(rideId, userId, userEmail);
     if (!bookingMatch) {
-      return res.status(403).json({ success: false, message: 'Book a seat on this ride to chat with the rider.' });
+      return { error: 'Book a seat on this ride to chat with the rider.' };
     }
     const passengerKey = bookingMatch.passengerUserId || userId || userEmail;
     const id = `chat:${rideId}:${passengerKey}`;
@@ -2655,8 +2716,40 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
     }
   }
 
-  if (!thread) {
-    return res.status(404).json({ success: false, message: 'Chat conversation not found.' });
+  return { thread, isHost, senderName };
+}
+
+const chatPeer = (thread: PoolingChatThread, ride: PoolingRide, isHost: boolean) =>
+  isHost
+    ? { userId: thread.passengerUserId, email: thread.passengerEmail, name: thread.passengerName }
+    : { userId: ride.hostUserId, email: ride.hostEmail, name: ride.hostName };
+
+// POST /api/pooling/chats/:rideId/messages
+router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = getUserContext(req);
+  if (!userId && !userEmail) {
+    return res.status(401).json({ success: false, message: 'Sign in required.' });
+  }
+  const rideId = String(req.params.rideId);
+  let ride = poolingRides.get(rideId);
+  if (!ride) {
+    await refreshPoolingStore();
+    ride = poolingRides.get(rideId);
+  }
+  if (!ride) {
+    return res.status(404).json({ success: false, message: 'Ride not found.' });
+  }
+
+  const text = String(req.body?.text || '').trim().slice(0, 1000);
+  if (!text) {
+    return res.status(400).json({ success: false, message: 'Message cannot be empty.' });
+  }
+
+  const opened = openChatFor(ride, userId, userEmail, req.body);
+  if ('error' in opened) return res.status(403).json({ success: false, message: opened.error });
+  const { thread, isHost, senderName } = opened;
+  if (isBlockedBetween({ userId, email: userEmail }, chatPeer(thread, ride, isHost))) {
+    return res.status(403).json({ success: false, message: 'You can no longer message this person.' });
   }
 
   const msg: PoolingChatMessage = {
@@ -2677,6 +2770,142 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
 
   return res.json({ success: true, message: msg, thread });
 });
+
+async function blockPeer(me: PoolingPerson, peer: PoolingPerson) {
+  if (findBlock(me, peer)) return;
+  const block: PoolingBlock = {
+    id: `block-${randomUUID()}`,
+    blockerUserId: me.userId,
+    ...(me.email ? { blockerEmail: me.email } : {}),
+    blockedUserId: peer.userId,
+    ...(peer.email ? { blockedEmail: peer.email } : {}),
+    createdAt: new Date().toISOString(),
+  };
+  poolingBlocks.set(block.id, block);
+}
+
+/** Loads the chat that a report or a block is about. */
+async function chatForSafetyAction(req: Request, res: Response) {
+  const { userId, userEmail } = getUserContext(req);
+  if (!userId && !userEmail) {
+    res.status(401).json({ success: false, message: 'Sign in required.' });
+    return null;
+  }
+  const ride = poolingRides.get(String(req.params.rideId));
+  if (!ride) {
+    res.status(404).json({ success: false, message: 'Ride not found.' });
+    return null;
+  }
+  const opened = openChatFor(ride, userId, userEmail, req.body);
+  if ('error' in opened) {
+    res.status(403).json({ success: false, message: opened.error });
+    return null;
+  }
+  poolingChats.set(opened.thread.id, opened.thread);
+  return { ...opened, ride, me: { userId: userId || userEmail, email: userEmail }, peer: chatPeer(opened.thread, ride, opened.isHost) };
+}
+
+async function saveSafetyChange(res: Response) {
+  lastRefresh = Date.now();
+  try {
+    await savePoolingStore();
+    return true;
+  } catch {
+    void refreshPoolingStore(true);
+    res.status(503).json({ success: false, message: 'Could not save this. Please try again.' });
+    return false;
+  }
+}
+
+// POST /api/pooling/chats/:rideId/block
+router.post('/chats/:rideId/block', authenticateDealerUser, async (req: Request, res: Response) => {
+  const chat = await chatForSafetyAction(req, res);
+  if (!chat) return;
+  await blockPeer(chat.me, chat.peer);
+  if (await saveSafetyChange(res)) res.json({ success: true, thread: { ...chat.thread, blockedByMe: true } });
+});
+
+// POST /api/pooling/chats/:rideId/unblock
+router.post('/chats/:rideId/unblock', authenticateDealerUser, async (req: Request, res: Response) => {
+  const chat = await chatForSafetyAction(req, res);
+  if (!chat) return;
+  for (const [id, block] of poolingBlocks) if (hasBlocked(block, chat.me, chat.peer)) poolingBlocks.delete(id);
+  if (await saveSafetyChange(res)) res.json({ success: true, thread: chat.thread });
+});
+
+// POST /api/pooling/chats/:rideId/report
+router.post('/chats/:rideId/report', authenticateDealerUser, async (req: Request, res: Response) => {
+  const chat = await chatForSafetyAction(req, res);
+  if (!chat) return;
+  const reason = String(req.body?.reason || '') as PoolingReport['reason'];
+  if (!Object.prototype.hasOwnProperty.call(REPORT_REASONS, reason)) {
+    return res.status(400).json({ success: false, message: 'Choose what went wrong.' });
+  }
+  const { me, peer, ride, thread, isHost } = chat;
+  const mine = Array.from(poolingReports.values()).filter(r => ownsUser(r.reporterUserId, r.reporterEmail, me.userId, me.email));
+  const existing = mine.find(
+    r => r.status === 'OPEN' && r.rideId === ride.id && ownsUser(r.reportedUserId, r.reportedEmail, peer.userId, (peer.email || '').toLowerCase())
+  );
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  if (!existing && mine.filter(r => Date.parse(r.createdAt) > dayAgo).length >= 10) {
+    return res.status(429).json({ success: false, message: 'You have sent many reports today. Please email contact@afterbrakes.in.' });
+  }
+  const note = String(req.body?.note || '').trim().slice(0, 500);
+  const riderName = findConfirmedBookingForChat(ride.id, thread.passengerUserId, thread.passengerEmail)?.passengerName || thread.passengerName;
+  const report: PoolingReport = {
+    id: existing?.id || `report-${randomUUID()}`,
+    rideId: ride.id,
+    reason,
+    ...(note || existing?.note ? { note: note || existing?.note } : {}),
+    reporterUserId: me.userId,
+    ...(me.email ? { reporterEmail: me.email } : {}),
+    reporterName: isHost ? ride.hostName : riderName,
+    reportedUserId: peer.userId,
+    ...(peer.email ? { reportedEmail: peer.email } : {}),
+    reportedName: isHost ? riderName : ride.hostName,
+    reportedRole: isHost ? 'passenger' : 'host',
+    from: ride.from,
+    to: ride.to,
+    date: ride.date,
+    time: ride.time,
+    messages: thread.messages.slice(-30).map(({ senderName, senderRole, text, createdAt }) => ({ senderName, senderRole, text, createdAt })),
+    status: 'OPEN',
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+  poolingReports.set(report.id, report);
+  if (req.body?.block === true) await blockPeer(me, peer);
+  if (!(await saveSafetyChange(res))) return;
+  if (!existing) {
+    void sendChatReportEmail({ reason: REPORT_REASONS[reason], date: ride.date, time: ride.time })
+      .catch(err => console.error('[Pooling] Report email failed:', err?.message || err));
+  }
+  const blockedByMe = Boolean(findBlock(me, peer));
+  return res.json({ success: true, thread: { ...thread, ...(blockedByMe ? { blockedByMe } : {}) } });
+});
+
+export async function getAdminPoolingReports() {
+  await refreshPoolingStore();
+  return Array.from(poolingReports.values())
+    .map(report => ({
+      ...report,
+      reasonLabel: REPORT_REASONS[report.reason] || report.reason,
+      reportsAgainst: Array.from(poolingReports.values()).filter(
+        other => ownsUser(other.reportedUserId, other.reportedEmail, report.reportedUserId, (report.reportedEmail || '').toLowerCase())
+      ).length,
+    }))
+    .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN') || b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function resolvePoolingReport(id: string) {
+  await refreshPoolingStore();
+  const report = poolingReports.get(id);
+  if (!report) return null;
+  const resolved: PoolingReport = { ...report, status: 'RESOLVED', resolvedAt: new Date().toISOString() };
+  poolingReports.set(id, resolved);
+  lastRefresh = Date.now();
+  await savePoolingStore();
+  return resolved;
+}
 
 export function isAccountTerminated(email?: string): boolean {
   const clean = String(email || '').trim().toLowerCase();
@@ -2851,6 +3080,21 @@ async function purgePoolingUserInternal(userId?: string, email?: string, profile
       (userId && (b.hostUserId === userId || b.passengerUserId === userId))
     ) {
       poolingBookings.delete(k);
+    }
+  }
+
+  const isThem = (id: string, mail?: string) =>
+    Boolean((cleanEmail && mail?.trim().toLowerCase() === cleanEmail) || (userId && id === userId));
+  for (const [k, block] of poolingBlocks) {
+    if (isThem(block.blockerUserId, block.blockerEmail)) poolingBlocks.delete(k);
+  }
+  for (const [k, report] of poolingReports) {
+    if (blockEmail && isThem(report.reportedUserId, report.reportedEmail) && report.status === 'OPEN') {
+      poolingReports.set(k, { ...report, status: 'RESOLVED', resolvedAt: new Date().toISOString() });
+    } else if (!blockEmail && isThem(report.reporterUserId, report.reporterEmail)) {
+      // Someone who deletes their account leaves no contact details behind in a report they made.
+      const { reporterEmail: _email, ...rest } = report;
+      poolingReports.set(k, { ...rest, reporterUserId: '', reporterName: 'Deleted account' });
     }
   }
 

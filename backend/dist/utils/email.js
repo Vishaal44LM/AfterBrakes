@@ -12,7 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendRideAlertEmail = exports.sendHostBookingEmail = exports.sendInvoiceEmail = exports.sendVehicleLiveEmail = exports.sendOTP = exports.EMAIL_BACKEND_COVER_URL = exports.EMAIL_LOGO_URL = exports.EMAIL_COVER_URL = void 0;
+exports.sendRideAlertEmail = exports.sendChatReportEmail = exports.sendHostBookingEmail = exports.sendInvoiceEmail = exports.sendVehicleLiveEmail = exports.sendOTP = exports.EMAIL_BACKEND_COVER_URL = exports.EMAIL_LOGO_URL = exports.EMAIL_COVER_URL = void 0;
 exports.getMailTransporter = getMailTransporter;
 const crypto_1 = __importDefault(require("crypto"));
 const nodemailer_1 = __importDefault(require("nodemailer"));
@@ -457,6 +457,20 @@ const sendHostBookingEmail = (params) => {
     });
 };
 exports.sendHostBookingEmail = sendHostBookingEmail;
+/** Tells the After Brakes team to look at a report. Names and chat text stay in the Admin Portal. */
+const sendChatReportEmail = (params) => sendPoolingEmail({
+    to: (process.env.REPORTS_EMAIL || 'contact@afterbrakes.in').trim(),
+    subject: `New chat report: ${params.reason}`,
+    heading: 'New chat report',
+    intro: 'Someone reported a person on a pool ride. Open the Admin Portal to read it and act on it.',
+    rows: [
+        ['Reason', params.reason],
+        ['Ride', formatTripTime(params.date, params.time)],
+    ],
+    button: { label: 'Open Admin Portal', path: '/admin' },
+    label: 'Chat report',
+});
+exports.sendChatReportEmail = sendChatReportEmail;
 const sendRideAlertEmail = (params) => {
     const from = plain(params.from).split(',')[0];
     const to = plain(params.to).split(',')[0];

@@ -202,6 +202,8 @@ export interface PoolingChatThread {
   passengerEmail?: string;
   passengerName: string;
   messages: PoolingChatMessage[];
+  /** Set when the signed-in person has blocked the other one. */
+  blockedByMe?: boolean;
   updatedAt: string;
 }
 
@@ -1276,6 +1278,22 @@ export const openPoolingChatThread = async (rideId: string, participantId?: stri
   });
   return data?.thread || null;
 };
+
+export type PoolingReportReason = 'harassment' | 'unsafe' | 'fake' | 'money' | 'other';
+
+const chatSafetyAction = async (thread: PoolingChatThread, action: string, body: object = {}): Promise<PoolingChatThread> => {
+  const { data } = await axios.post(
+    `${API_URL}/pooling/chats/${encodeURIComponent(thread.rideId)}/${action}`,
+    { ...body, threadId: thread.id, participantId: thread.passengerUserId },
+    { headers: getAuthHeaders(), timeout: 10000 }
+  );
+  return data.thread as PoolingChatThread;
+};
+
+export const blockPoolingPeer = (thread: PoolingChatThread) => chatSafetyAction(thread, 'block');
+export const unblockPoolingPeer = (thread: PoolingChatThread) => chatSafetyAction(thread, 'unblock');
+export const reportPoolingPeer = (thread: PoolingChatThread, reason: PoolingReportReason, note: string) =>
+  chatSafetyAction(thread, 'report', { reason, note });
 
 export const sendPoolingChatMessage = async (
   rideId: string,

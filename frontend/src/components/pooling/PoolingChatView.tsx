@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
+import ChatSafetyDialog from './ChatSafetyDialog';
 import {
   getCustomerPoolingBookings,
   getHostPoolingBookings,
@@ -8,6 +9,7 @@ import {
   readCachedCustomerPoolingBookings,
   readCachedHostBookings,
   sendPoolingChatMessage,
+  unblockPoolingPeer,
   type PoolingBooking,
   type PoolingChatThread,
 } from '../../services/poolingService';
@@ -122,6 +124,7 @@ export default function PoolingChatView({
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [showSafety, setShowSafety] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const consumedInitialKeyRef = useRef<string>('');
 
@@ -165,6 +168,7 @@ export default function PoolingChatView({
   const handleCloseThread = () => {
     setSelectedKey('');
     setError('');
+    setShowSafety(false);
     if (initialRideId) {
       consumedInitialKeyRef.current = `${initialRideId}:${initialParticipantId || ''}`;
       onCloseInitialTarget?.();
@@ -258,6 +262,24 @@ export default function PoolingChatView({
     }
   };
 
+  const applyThread = (updated: PoolingChatThread) => {
+    setThreads(prev => [updated, ...prev.filter(t => t.id !== updated.id)]);
+    setSelectedKey(threadStableKey(updated));
+  };
+
+  const handleUnblock = async () => {
+    if (!activeThread || sending) return;
+    setSending(true);
+    setError('');
+    try {
+      applyThread(await unblockPoolingPeer(activeThread));
+    } catch (err: any) {
+      setError(err?.response?.data?.message || 'Could not unblock. Please try again.');
+    } finally {
+      setSending(false);
+    }
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeThread || !messageText.trim() || sending) return;
@@ -310,7 +332,7 @@ export default function PoolingChatView({
                     {formatDateDDMMYYYY(t.rideDate)} &bull; {t.rideTime}
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-gray-400 shrink-0">Chat →</span>
+                <span className="text-xs font-semibold text-gray-400 shrink-0">{t.blockedByMe ? 'Blocked' : 'Chat →'}</span>
               </button>
             );
           })}
@@ -351,6 +373,14 @@ export default function PoolingChatView({
                   {formatDateDDMMYYYY(activeThread.rideDate)} &bull; {activeThread.rideTime}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowSafety(true)}
+                className="px-2.5 py-1 rounded-xl bg-[#1C1C22] hover:bg-[#26262E] text-xs font-bold text-white shrink-0"
+                aria-label={`Report or block ${peerName}`}
+              >
+                Report
+              </button>
             </div>
 
             {/* Messages Area */}
@@ -391,43 +421,68 @@ export default function PoolingChatView({
 
             {error && <p className="text-xs text-red-400 mt-2 text-center shrink-0">{error}</p>}
 
-            {/* Compact 1-tap Preset Messages */}
-            <div className="mt-2 flex flex-wrap gap-1.5 shrink-0">
-              {(mode === 'host'
-                ? [...COMMON_PRESET_CHAT_MESSAGES, ...HOST_ONLY_PRESET_CHAT_MESSAGES]
-                : COMMON_PRESET_CHAT_MESSAGES
-              ).map((preset) => (
+            {activeThread.blockedByMe ? (
+              <div className="mt-2.5 bg-[#111111] border border-gray-800 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shrink-0">
+                <p className="text-xs text-gray-300 min-w-0 truncate">You blocked {peerName}.</p>
                 <button
-                  key={preset}
                   type="button"
                   disabled={sending}
-                  onClick={() => void sendDirectMessage(preset)}
-                  className="px-2.5 py-1 rounded-lg bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-medium text-gray-200 hover:text-white active:scale-[0.98] transition-all disabled:opacity-50"
+                  onClick={() => void handleUnblock()}
+                  className="px-3 py-1.5 rounded-xl bg-[#1C1C22] hover:bg-[#26262E] text-xs font-bold text-white shrink-0 disabled:opacity-50"
                 >
-                  {preset}
+                  Unblock
                 </button>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <>
+              {/* Compact 1-tap Preset Messages */}
+              <div className="mt-2 flex flex-wrap gap-1.5 shrink-0">
+                {(mode === 'host'
+                  ? [...COMMON_PRESET_CHAT_MESSAGES, ...HOST_ONLY_PRESET_CHAT_MESSAGES]
+                  : COMMON_PRESET_CHAT_MESSAGES
+                ).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => void sendDirectMessage(preset)}
+                    className="px-2.5 py-1 rounded-lg bg-[#111111] hover:bg-[#1E1E24] border border-gray-800 text-[11px] font-medium text-gray-200 hover:text-white active:scale-[0.98] transition-all disabled:opacity-50"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
 
-            {/* Message Input */}
-            <form onSubmit={handleSend} className="mt-2.5 flex gap-2 shrink-0">
-              <input
-                type="text"
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
-                placeholder="Message..."
-                className="flex-1 bg-[#111111] border border-gray-800 rounded-2xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
-              />
-              <button
-                type="submit"
-                disabled={!messageText.trim() || sending}
-                className="px-5 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-2xl transition-colors disabled:opacity-40 shrink-0"
-              >
-                {sending ? '…' : 'Send'}
-              </button>
-            </form>
+              {/* Message Input */}
+              <form onSubmit={handleSend} className="mt-2.5 flex gap-2 shrink-0">
+                <input
+                  type="text"
+                  value={messageText}
+                  onChange={(e) => setMessageText(e.target.value)}
+                  placeholder="Message..."
+                  className="flex-1 bg-[#111111] border border-gray-800 rounded-2xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                />
+                <button
+                  type="submit"
+                  disabled={!messageText.trim() || sending}
+                  className="px-5 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-2xl transition-colors disabled:opacity-40 shrink-0"
+                >
+                  {sending ? '…' : 'Send'}
+                </button>
+              </form>
+              </>
+            )}
           </div>
         </div>
+      )}
+
+      {activeThread && showSafety && (
+        <ChatSafetyDialog
+          thread={activeThread}
+          peerName={peerName}
+          onThreadChange={applyThread}
+          onClose={() => setShowSafety(false)}
+        />
       )}
     </>
   );

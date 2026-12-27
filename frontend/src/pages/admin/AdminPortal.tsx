@@ -157,6 +157,26 @@ interface AdminPoolingHailer {
   createdAt?: string;
 }
 
+interface AdminPoolingReport {
+  id: string;
+  reasonLabel: string;
+  note?: string;
+  reporterName: string;
+  reporterEmail?: string;
+  reportedUserId: string;
+  reportedEmail?: string;
+  reportedName: string;
+  reportedRole: 'host' | 'passenger';
+  reportsAgainst: number;
+  from: string;
+  to: string;
+  date: string;
+  time: string;
+  messages: Array<{ senderName: string; senderRole: 'host' | 'passenger'; text: string; createdAt: string }>;
+  status: 'OPEN' | 'RESOLVED';
+  createdAt: string;
+}
+
 interface TerminatePoolingTarget {
   id: string;
   userId?: string;
@@ -183,7 +203,7 @@ export default function AdminPortal() {
 
   const [activeSection, setActiveSection] = useState<'rentals' | 'pooling' | 'users'>('rentals');
   const [rentalsTab, setRentalsTab] = useState<'dealers' | 'customers' | 'vehicles' | 'invoices'>('dealers');
-  const [poolingTab, setPoolingTab] = useState<'poolers' | 'hailers'>('poolers');
+  const [poolingTab, setPoolingTab] = useState<'poolers' | 'hailers' | 'reports'>('poolers');
   const [usersSearch, setUsersSearch] = useState('');
   const [dealerFilter, setDealerFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
   const [vehicleFilter, setVehicleFilter] = useState<'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('ALL');
@@ -199,7 +219,8 @@ export default function AdminPortal() {
   const [vehicles, setVehicles] = useState<AdminVehicle[]>([]);
   const [poolingMembers, setPoolingMembers] = useState<AdminPoolingMember[]>([]);
   const [poolingHailers, setPoolingHailers] = useState<AdminPoolingHailer[]>([]);
-  const [terminateTarget, setTerminateTarget] = useState<TerminatePoolingTarget | null>(null);
+  const [poolingReports, setPoolingReports] = useState<AdminPoolingReport[]>([]);
+  const [terminateTarget, setTerminateTarget] =useState<TerminatePoolingTarget | null>(null);
   const [terminating, setTerminating] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -319,6 +340,7 @@ export default function AdminPortal() {
       if (poolingRes.status === 'fulfilled') {
         if (Array.isArray(poolingRes.value.data?.members)) setPoolingMembers(poolingRes.value.data.members);
         if (Array.isArray(poolingRes.value.data?.hailers)) setPoolingHailers(poolingRes.value.data.hailers);
+        if (Array.isArray(poolingRes.value.data?.reports)) setPoolingReports(poolingRes.value.data.reports);
       }
 
       if (authError) {
@@ -458,12 +480,29 @@ export default function AdminPortal() {
           prev.filter(h => h.id !== terminateTarget.id && h.email?.trim().toLowerCase() !== targetEmail)
         );
         setCustomers(prev => prev.filter(c => c.email.trim().toLowerCase() !== targetEmail));
+        setPoolingReports(prev =>
+          prev.map(r => (r.reportedEmail?.trim().toLowerCase() === targetEmail ? { ...r, status: 'RESOLVED' as const } : r))
+        );
         setTerminateTarget(null);
       }
     } catch (err: any) {
       setActionError(err?.response?.data?.message || 'Failed to terminate account.');
     } finally {
       setTerminating(false);
+    }
+  };
+
+  const handleResolveReport = async (reportId: string) => {
+    if (actionLoadingId) return;
+    setActionError('');
+    setActionLoadingId(reportId);
+    try {
+      await axios.post(`${apiBase}/admin/pooling/reports/${encodeURIComponent(reportId)}/resolve`, {}, { ...getHeaders(), timeout: 8000 });
+      setPoolingReports(prev => prev.map(r => (r.id === reportId ? { ...r, status: 'RESOLVED' as const } : r)));
+    } catch (err: any) {
+      setActionError(err?.response?.data?.message || 'Could not update this report.');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
@@ -781,16 +820,17 @@ export default function AdminPortal() {
             })}
           </div>
         ) : activeSection === 'pooling' ? (
-          <div className="relative bg-[#111111] border border-gray-800/90 rounded-2xl p-1 grid grid-cols-2 w-full md:w-[340px] shadow-sm">
+          <div className="relative bg-[#111111] border border-gray-800/90 rounded-2xl p-1 grid grid-cols-3 w-full md:w-[440px] shadow-sm">
             <div
               aria-hidden="true"
-              className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                poolingTab === 'hailers' ? 'translate-x-full' : 'translate-x-0'
+              className={`absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-xl bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                poolingTab === 'reports' ? 'translate-x-[200%]' : poolingTab === 'hailers' ? 'translate-x-full' : 'translate-x-0'
               }`}
             />
             {[
               { id: 'poolers' as const, label: 'Poolers', count: poolingMembers.length },
-              { id: 'hailers' as const, label: 'Pool Hailers', count: poolingHailers.length },
+              { id: 'hailers' as const, label: 'Hailers', count: poolingHailers.length },
+              { id: 'reports' as const, label: 'Reports', count: poolingReports.filter(r => r.status === 'OPEN').length },
             ].map(({ id, label, count }) => {
               const active = poolingTab === id;
               return (
@@ -1439,6 +1479,93 @@ export default function AdminPortal() {
                       )}
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* POOLING -> CHAT REPORTS */}
+          {activeSection === 'pooling' && poolingTab === 'reports' && (
+            <div className="w-full space-y-3.5">
+              {poolingReports.length === 0 ? (
+                <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl p-8 text-center text-white text-xs">
+                  No reports yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 md:gap-4 items-start">
+                  {poolingReports.map((report) => {
+                    const isOpen = report.status === 'OPEN';
+                    return (
+                      <div
+                        key={report.id}
+                        className={`w-full bg-[#111111] border rounded-2xl p-4 shadow-sm space-y-3.5 ${isOpen ? 'border-[#2B5CE0]' : 'border-gray-800'}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="text-base font-bold text-white tracking-tight">{report.reasonLabel}</h3>
+                            <p className="text-[11px] text-gray-400 mt-1">
+                              {new Date(report.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                            </p>
+                          </div>
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${isOpen ? 'bg-[#2B5CE0] text-white' : 'bg-[#1C1C22] text-gray-300 border border-gray-700'}`}>
+                            {isOpen ? 'Open' : 'Resolved'}
+                          </span>
+                        </div>
+
+                        <div className="bg-[#16161B] rounded-xl p-3 border border-gray-800/80 space-y-1.5 text-xs text-gray-300">
+                          <p className="break-words">
+                            Reported: <span className="text-white font-semibold">{report.reportedName}</span> ({report.reportedRole === 'host' ? 'host' : 'rider'})
+                            {report.reportsAgainst > 1 && <span className="text-red-300"> &bull; {report.reportsAgainst} reports in total</span>}
+                          </p>
+                          {report.reportedEmail && <p className="text-[11px] text-gray-400 font-mono break-all">{report.reportedEmail}</p>}
+                          <p className="break-words pt-1 border-t border-gray-800/70">
+                            Reported by: <span className="text-white font-semibold">{report.reporterName}</span>
+                          </p>
+                          {report.reporterEmail && <p className="text-[11px] text-gray-400 font-mono break-all">{report.reporterEmail}</p>}
+                          <p className="text-[11px] text-gray-400 pt-1 border-t border-gray-800/70 break-words">
+                            {report.from} → {report.to} &bull; {report.date} &bull; {report.time}
+                          </p>
+                        </div>
+
+                        {report.note && <p className="text-xs text-white leading-relaxed break-words whitespace-pre-wrap">{report.note}</p>}
+
+                        <div className="bg-[#16161B] rounded-xl p-3 border border-gray-800/80 max-h-44 overflow-y-auto overscroll-contain space-y-1.5 text-xs">
+                          {report.messages.length === 0 ? (
+                            <p className="text-gray-400">No messages in this chat.</p>
+                          ) : (
+                            report.messages.map((m, i) => (
+                              <p key={i} className="text-gray-300 break-words">
+                                <span className="text-white font-semibold">
+                                  {m.senderRole === report.reportedRole ? report.reportedName : report.reporterName}:
+                                </span>{' '}
+                                {m.text}
+                              </p>
+                            ))
+                          )}
+                        </div>
+
+                        {isOpen && (
+                          <button
+                            type="button"
+                            disabled={actionLoadingId === report.id}
+                            onClick={() => void handleResolveReport(report.id)}
+                            className="w-full py-2.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                          >
+                            {actionLoadingId === report.id ? 'Saving...' : 'Mark as resolved'}
+                          </button>
+                        )}
+                        {isOpen && report.reportedEmail && (
+                          <button
+                            type="button"
+                            onClick={() => setTerminateTarget({ id: '', userId: report.reportedUserId, email: report.reportedEmail, name: report.reportedName })}
+                            className="w-full py-2.5 rounded-xl bg-red-600/15 hover:bg-red-600 border border-red-500/40 text-red-200 hover:text-white text-xs font-bold transition-all duration-150 active:scale-[0.98] cursor-pointer break-all"
+                          >
+                            Terminate Account ({report.reportedEmail})
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

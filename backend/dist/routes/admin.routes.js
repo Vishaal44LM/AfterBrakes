@@ -843,14 +843,30 @@ router.get('/vehicles', (req, res) => __awaiter(void 0, void 0, void 0, function
  */
 router.get('/pooling', (_req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        const [members, hailers] = yield Promise.all([
+        const [members, hailers, reports] = yield Promise.all([
             (0, pooling_routes_1.getAdminPoolingMembers)(),
             (0, pooling_routes_1.getAdminPoolingHailers)(),
+            (0, pooling_routes_1.getAdminPoolingReports)(),
         ]);
-        return res.json({ success: true, members, hailers });
+        return res.json({ success: true, members, hailers, reports });
     }
     catch (err) {
         return res.status(500).json({ success: false, message: err.message || 'Error fetching pooling accounts' });
+    }
+}));
+/**
+ * POST /api/admin/pooling/reports/:id/resolve
+ * Marks a chat report as dealt with
+ */
+router.post('/pooling/reports/:id/resolve', (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const report = yield (0, pooling_routes_1.resolvePoolingReport)(String(req.params.id));
+        if (!report)
+            return res.status(404).json({ success: false, message: 'Report not found.' });
+        return res.json({ success: true, report });
+    }
+    catch (_a) {
+        return res.status(503).json({ success: false, message: 'Could not update this report. Please try again.' });
     }
 }));
 /**

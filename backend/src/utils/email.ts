@@ -538,6 +538,21 @@ export const sendHostBookingEmail = (params: {
   });
 };
 
+/** Tells the After Brakes team to look at a report. Names and chat text stay in the Admin Portal. */
+export const sendChatReportEmail = (params: { reason: string; date: string; time: string }) =>
+  sendPoolingEmail({
+    to: (process.env.REPORTS_EMAIL || 'contact@afterbrakes.in').trim(),
+    subject: `New chat report: ${params.reason}`,
+    heading: 'New chat report',
+    intro: 'Someone reported a person on a pool ride. Open the Admin Portal to read it and act on it.',
+    rows: [
+      ['Reason', params.reason],
+      ['Ride', formatTripTime(params.date, params.time)],
+    ],
+    button: { label: 'Open Admin Portal', path: '/admin' },
+    label: 'Chat report',
+  });
+
 export const sendRideAlertEmail = (params: {
   toEmail: string;
   rideId: string;
