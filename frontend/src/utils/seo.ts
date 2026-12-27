@@ -66,7 +66,7 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
     return {
       title: 'After Brakes | Student Pooling & Self-Drive Rentals',
       description:
-        'Split commute fuel costs with verified student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
+        'Split commute fuel costs with student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
       canonicalPath: '/',
       ogType: 'website',
       robots: 'index, follow',
@@ -78,7 +78,7 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
     return {
       title: 'Explore Student Pool & Rentals | After Brakes',
       description:
-        'Search verified campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
+        'Search campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
       canonicalPath: '/explore',
       ogType: 'website',
       robots: 'noindex, nofollow',
@@ -119,7 +119,7 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
     return {
       title: 'Student Commute Pooling | After Brakes',
       description:
-        'Share campus commute fuel costs transparently using verified student car, bike, and scooty pooling on After Brakes.',
+        'Share campus commute fuel costs transparently using student car, bike, and scooty pooling on After Brakes.',
       canonicalPath: '/student-pooling',
       ogType: 'website',
       robots: 'index, follow',

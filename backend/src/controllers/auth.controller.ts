@@ -176,6 +176,22 @@ function clearUnusedCodes(email: string) {
   }
 }
 
+/**
+ * Google Play reviewers can't open our inbox, so one test account may use a fixed code.
+ * It is set only through REVIEW_LOGIN_EMAIL and REVIEW_LOGIN_CODE on the server, works for that one address,
+ * keeps every normal limit on wrong tries, and can never be the admin account.
+ */
+function reviewLoginCode(email: string): string | null {
+  const reviewEmail = (process.env.REVIEW_LOGIN_EMAIL || '').trim().toLowerCase();
+  const code = (process.env.REVIEW_LOGIN_CODE || '').trim();
+  if (!reviewEmail || email !== reviewEmail || email === 'afterbrakes@gmail.com') return null;
+  if (!/^\d{6}$/.test(code) || /^(\d)\1+$/.test(code) || code === '123456') {
+    console.warn('[Auth] REVIEW_LOGIN_CODE must be 6 digits that are hard to guess. The review login is off.');
+    return null;
+  }
+  return code;
+}
+
 export const generateAndSendOTP = async (
   email: string, 
   userId?: string, 
@@ -185,7 +201,8 @@ export const generateAndSendOTP = async (
   const cleanEmail = email.trim().toLowerCase();
   if (!ignoreCooldown) checkOtpSendLimit(cleanEmail);
   recordOtpSend(cleanEmail);
-  const code = crypto.randomInt(100000, 1000000).toString(); // 6 digits
+  const reviewCode = reviewLoginCode(cleanEmail);
+  const code = reviewCode || crypto.randomInt(100000, 1000000).toString(); // 6 digits
   const expiresAt = Date.now() + OTP_EXPIRY_MS;
 
   if (memoryOTP.size > 500) {
@@ -221,6 +238,8 @@ export const generateAndSendOTP = async (
       console.warn('[Database] Background OTP write notice:', e?.message || e);
     }
   })();
+
+  if (reviewCode) return { code, previewUrl: null }; // the reviewer already has it, so nothing is emailed
 
   if (asyncDelivery) {
     // Non-blocking email dispatch: fire email in background without delaying HTTP redirect!

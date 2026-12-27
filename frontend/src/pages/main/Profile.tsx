@@ -430,7 +430,7 @@ export default function Profile() {
       {/* Name card — clean typographic focus, instant zero-latency render */}
       <div className="w-full bg-[#111111] rounded-[2rem] py-8 px-6 flex flex-col items-center justify-center border border-gray-800 shadow-lg mb-5">
         <h2 className="text-2xl font-bold text-white tracking-tight">{userName || 'Your Profile'}</h2>
-        <span className="text-xs text-gray-500 mt-1.5">Verified Member</span>
+        <span className="text-xs text-gray-500 mt-1.5">After Brakes Member</span>
       </div>
 
       {/* Unified action list — single card, column rows with dividers */}

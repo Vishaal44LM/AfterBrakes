@@ -410,7 +410,7 @@ export default function SharedPoolingRide() {
                 </div>
                 <div className="col-span-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-gray-400 block">Verified Student Host</span>
+                    <span className="text-gray-400 block">Student Host</span>
                     <span className="text-white font-semibold truncate block">{ride.hostName} • {ride.collegeName}</span>
                   </div>
                   {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}

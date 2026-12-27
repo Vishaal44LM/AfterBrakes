@@ -36,13 +36,13 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
     canonicalPath: '/',
     title: 'After Brakes | Student Pool and Car & Bike Rentals',
     description:
-      'Split commute fuel costs with verified student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
+      'Split commute fuel costs with student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
     ogType: 'website',
     robots: 'index, follow',
     h1: 'After Brakes — Student Pooling and Self-Drive Car & Bike Rentals',
     h2: 'Campus fuel-split commuting and doorstep rentals across India',
     summary:
-      'Match with verified student pooling commutes or discover KYC-verified partner dealerships offering doorstep self-drive car and two-wheeler rentals.',
+      'Match with student pooling commutes or discover KYC-verified partner dealerships offering doorstep self-drive car and two-wheeler rentals.',
     jsonLd: {
       '@context': 'https://schema.org',
       '@graph': [
@@ -71,13 +71,13 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
     canonicalPath: '/explore',
     title: 'Explore Student Pool & Rentals | After Brakes',
     description:
-      'Search verified campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
+      'Search campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
     ogType: 'website',
     robots: 'noindex, nofollow',
-    h1: 'Explore Verified Student Pool Rides and Car & Bike Rentals',
+    h1: 'Explore Student Pool Rides and Car & Bike Rentals',
     h2: 'Match with student pool commutes or compare vehicles by city and dates',
     summary:
-      'Match with verified student pool commutes or browse local car and bike rental dealerships with transparent daily and hourly rates.',
+      'Match with student pool commutes or browse local car and bike rental dealerships with transparent daily and hourly rates.',
   },
   {
     outFile: 'car-bike-rentals/index.html',
@@ -115,13 +115,13 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
     canonicalPath: '/student-pooling',
     title: 'Student Commute Pooling | After Brakes',
     description:
-      'Share campus commute fuel costs transparently using verified student car, bike, and scooty pooling on After Brakes.',
+      'Share campus commute fuel costs transparently using student car, bike, and scooty pooling on After Brakes.',
     ogType: 'website',
     robots: 'index, follow',
     h1: 'Student Commute Pooling on After Brakes',
     h2: 'Non-profit fuel-cost splitting based on route distance and mileage',
     summary:
-      'Verified college commuters share empty seats on daily university routes with transparent fuel-cost sharing and direct UPI settlement.',
+      'College commuters share empty seats on daily university routes with transparent fuel-cost sharing and direct UPI settlement.',
     jsonLd: {
       '@context': 'https://schema.org',
       '@graph': [
@@ -139,7 +139,7 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
           applicationCategory: 'TravelApplication',
           operatingSystem: 'Web, iOS, Android',
           description:
-            'Verified campus student commute pooling across cars, bikes, and scooties with distance and mileage fuel splitting.',
+            'Campus student commute pooling across cars, bikes, and scooties with distance and mileage fuel splitting.',
         },
       ],
     },

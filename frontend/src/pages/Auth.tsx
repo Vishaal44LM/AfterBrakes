@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
 import type { GoogleOAuthClient } from '../utils/googleSignIn';
@@ -666,6 +666,13 @@ export default function Auth() {
                   <p role="status" className="text-sm text-gray-300">Choose your Google account</p>
                 )}
               </div>
+
+              <p className="pt-2 text-xs text-gray-400 text-center leading-relaxed">
+                By continuing, you agree to our{' '}
+                <Link to="/legal?tab=terms" className="text-gray-200 underline underline-offset-2 hover:text-white">Terms</Link>
+                {' '}and{' '}
+                <Link to="/legal" className="text-gray-200 underline underline-offset-2 hover:text-white">Privacy Policy</Link>.
+              </p>
             </form>
           ) : (
             <form onSubmit={handleVerify} className="space-y-8 mt-4">

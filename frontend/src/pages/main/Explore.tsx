@@ -1220,7 +1220,7 @@ export default function Explore() {
               <div className="text-center bg-[#2A2A2A] rounded-2xl py-8 px-6 border border-gray-700 max-w-md mx-auto">
                 <h3 className="text-xl font-bold mb-2 text-white">No pooling rides found</h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
-                  Try another route or travel date to find verified student rides.
+                  Try another route or travel date to find student rides.
                 </p>
                 {poolFrom && poolTo && poolDate && (
                   <RideAlertButton

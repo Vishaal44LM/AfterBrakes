@@ -8,9 +8,54 @@ interface LegalPageProps {
 }
 
 interface Section {
+  /** Lets a link such as /legal#delete-account open this section. */
+  id?: string;
   title: string;
   content: string | React.ReactNode;
 }
+
+const DELETE_ACCOUNT_SECTION: Section = {
+  id: 'delete-account',
+  title: 'How to Delete Your After Brakes Account',
+  content: `You can delete your After Brakes account yourself at any time:
+1. Sign in and open Profile.
+2. Tap Delete account.
+3. Tap Delete to confirm.
+
+If you can't sign in, email contact@afterbrakes.in from the address you use for After Brakes and ask us to delete your account.
+
+What is deleted: your profile, phone number, ID documents, posted rides, ride bookings, chats, ride alerts and saved items. This happens as soon as you confirm and can't be undone.
+
+What we may keep: records the law requires, such as invoices, and a report made about someone's safety. If you made the report, your name and email are removed from it.`,
+};
+
+const OUTSIDE_SERVICES_SECTION: Section = {
+  title: 'Outside Services We Use',
+  content: `Some parts of After Brakes run on other companies' services. They receive only what they need to do their job:
+• Maps, addresses and routes: Google Maps, OpenStreetMap, Photon (Komoot), ArcGIS, BigDataCloud and OSRM receive map points or the place you search for.
+• Sign-in: Google, if you choose to continue with Google.
+• Emails: Resend or Brevo receive your email address and the message we send you.
+• Storage and hosting: Supabase and Render store photos and app data for us.
+
+We don't sell your data, and After Brakes has no advertising or tracking tools.`,
+};
+
+const REPORTS_PRIVACY_SECTION: Section = {
+  title: 'Chat Reports & Blocking',
+  content: `When you report someone, our team can see your report, the ride details, and up to the last 30 messages in that chat. We use them only to keep people safe. The person you report isn't told. When you block someone, neither of you can message the other or book the other's rides.`,
+};
+
+const COMMUNITY_RULES_SECTION: Section = {
+  title: 'Chat & Community Rules',
+  content: `Treat everyone on After Brakes with respect. You must not post or send:
+• Harassment, threats, bullying or hate
+• Sexual content or unwanted advances
+• Scams, spam, or requests for money beyond the fare shown in the app
+• Fake profiles, false documents or wrong vehicle details
+• Anything illegal, or someone else's private information
+
+You can report or block a person from your chat with them. We review reports and may remove rides, messages or accounts that break these rules. In an emergency, call 112 first.`,
+};
 
 const PRIVACY_SECTIONS: Section[] = [
   {
@@ -31,11 +76,14 @@ const PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'Data Sharing with Dealers, Poolers & In-App Chat',
-    content: `When a rental booking is confirmed, your trip details (name, verified phone number, delivery/pickup location, and booking reference) are shared exclusively with the assigned dealer host for handover coordination. For Student Pooling, in-app chat is restricted solely to users sharing a confirmed seat booking on that ride, and your contact details are never sold to third-party marketers or data brokers.`,
+    content: `When a rental booking is confirmed, your trip details (name, phone number, delivery/pickup location, and booking reference) are shared exclusively with the assigned dealer host for handover coordination. For Student Pooling, in-app chat is restricted solely to users sharing a confirmed seat booking on that ride, and your contact details are never sold to third-party marketers or data brokers.`,
   },
+  OUTSIDE_SERVICES_SECTION,
+  REPORTS_PRIVACY_SECTION,
+  DELETE_ACCOUNT_SECTION,
   {
     title: 'Data Retention & Account Deletion',
-    content: `We retain your profile, verified KYC proofs, and booking records while your account stays active or as required to operate platform services. You may request account closure and erasure of personal data at any time by writing to afterbrakes@gmail.com, subject to clearing active bookings, pending traffic challans, or unresolved damage claims. Statutory tax invoices and payment logs are archived for periods mandated under Indian financial and tax laws.`,
+    content: `We retain your profile, KYC proofs, and booking records while your account stays active or as required to operate platform services. You may delete your account in the app, or request account closure and erasure of personal data at any time by writing to afterbrakes@gmail.com, subject to clearing active bookings, pending traffic challans, or unresolved damage claims. Statutory tax invoices and payment logs are archived for periods mandated under Indian financial and tax laws.`,
   },
   {
     title: 'Cookies, Caching & App Storage',
@@ -52,6 +100,7 @@ const TERMS_SECTIONS: Section[] = [
     title: 'Acceptance of Terms & Platform Scope',
     content: `By accessing or using After Brakes ("Service"), you agree to these Terms and Conditions. After Brakes is a technology marketplace connecting users directly with verified rental dealers offering Cars, Motorcycles (Bikes), and Scooters/Scooties, alongside non-commercial peer-to-peer Student Pooling. These Terms apply to all visitors, customers, poolers, and dealer partners.`,
   },
+  COMMUNITY_RULES_SECTION,
   {
     title: 'Eligibility & Original Driving Licence Requirements',
     content: `Renters must be at least 18 years of age (21 years for select cars or higher-capacity motorcycles) and hold a valid, active Indian Driving Licence covering the booked class: Light Motor Vehicle (LMV) for cars; Motorcycle with Gear (MCWG) for geared motorcycles; and MCWOG or MCWG for scooters/scooties. Learner's Licences (LLR), expired licences, and photocopies are strictly invalid. Original physical licences and Aadhaar proof must be presented at vehicle handover.`,
@@ -164,11 +213,11 @@ const DEALER_TERMS_EXTRA: Section[] = [
 const POOLING_PRIVACY_SECTIONS: Section[] = [
   {
     title: 'Information We Collect in Student Pooling',
-    content: `When you verify a pooling profile, post a ride, or book a seat, we collect your name, college or university name, verified phone number, registered email address, UPI ID (strictly for fuel-cost split payout on confirmed rides), and vehicle details including category (Car, Bike, or Scooty), saved mileage (km/l), and RC plate number. Your UPI ID is never displayed publicly on your Pooling Profile card.`,
+    content: `When you verify a pooling profile, post a ride, or book a seat, we collect your name, college or university name, phone number, registered email address, UPI ID (strictly for fuel-cost split payout on confirmed rides), and vehicle details including category (Car, Bike, or Scooty), saved mileage (km/l), and RC plate number. Your UPI ID is never displayed publicly on your Pooling Profile card.`,
   },
   {
     title: 'Original Student ID & Driving Licence (Front & Back)',
-    content: `To keep Student Pooling restricted to verified campus commuters, hosts must upload clear, uncropped original colour photographs of BOTH the Front and Back of their College/Student ID card and BOTH the Front and Back of their valid Indian Driving Licence (LMV for cars; MCWG/MCWOG for bikes and scooties). B&W photocopies (xerox) or tampered images are rejected. Verification documents are used exclusively for identity vetting and community safety, never for advertising.`,
+    content: `To keep Student Pooling for campus commuters, hosts must upload clear, uncropped original colour photographs of BOTH the Front and Back of their College/Student ID card and BOTH the Front and Back of their valid Indian Driving Licence (LMV for cars; MCWG/MCWOG for bikes and scooties). B&W photocopies (xerox) or tampered images are rejected. Verification documents are used exclusively for identity vetting and community safety, never for advertising.`,
   },
   {
     title: 'Admin Review & Account Termination',
@@ -180,8 +229,11 @@ const POOLING_PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'Direct UPI Payment Options, Compact Chat & Ride Sharing',
-    content: `Confirmed passengers see clean UPI payment app options and QR checkout linked solely to the pooler's verified UPI ID to settle their exact equal fuel split. In-app chat opens strictly per booked ride/participant without exposing private licence plates or internal clutter. When a ride QR code or share URL is shared, only public trip summary details (route, date, time, available seats, host name, college, and vehicle type) are displayed for booking.`,
+    content: `Confirmed passengers see clean UPI payment app options and QR checkout linked solely to the pooler's UPI ID to settle their fuel share. In-app chat opens strictly per booked ride/participant. Search results and shared ride links show the trip details needed to choose a ride: route, date, time, available seats, host name, college, vehicle type, and number plate.`,
   },
+  OUTSIDE_SERVICES_SECTION,
+  REPORTS_PRIVACY_SECTION,
+  DELETE_ACCOUNT_SECTION,
   {
     title: 'Data Retention & DPDP Grievance Redressal',
     content: `Verification files, posted rides, confirmed bookings, and chat threads remain stored while active; unbooked expired rides automatically leave active search after departure time passes, while booked rides move cleanly into completed booking history. You can request account deletion or raise privacy requests under the IT Act, 2000 and DPDP Act, 2023 by emailing afterbrakes@gmail.com (Chennai, Tamil Nadu, India).`,
@@ -191,8 +243,9 @@ const POOLING_PRIVACY_SECTIONS: Section[] = [
 const POOLING_TERMS_SECTIONS: Section[] = [
   {
     title: 'Non-Commercial Student Pooling Scope',
-    content: `After Brakes Student Pooling connects verified college students offering empty seats on personal commutes (Car Pooling: 1 to 6 seats; Bike Pooling: strictly 1 seat; Scooty Pooling: strictly 1 seat) with fellow students traveling along the same route. After Brakes acts strictly as a peer-to-peer campus commute facilitator and does not operate taxis, commercial cabs, or stage carriages.`,
+    content: `After Brakes Student Pooling connects college students offering empty seats on personal commutes (Car Pooling: 1 to 6 seats; Bike Pooling: strictly 1 seat; Scooty Pooling: strictly 1 seat) with fellow students traveling along the same route. After Brakes acts strictly as a peer-to-peer campus commute facilitator and does not operate taxis, commercial cabs, or stage carriages.`,
   },
+  COMMUNITY_RULES_SECTION,
   {
     title: 'Student Verification, Front & Back Proofs & RC Plate',
     content: `Hosts must submit authentic, original photographs of their College/Student ID (Front & Back) and valid Indian Driving Licence (Front & Back) prior to listing rides. Every listing must declare the correct vehicle category (Car, Bike, or Scooty) and accurate vehicle RC plate number (saved securely for convenience on repeat rides). Forged proofs or wrong plates result in immediate suspension.`,
@@ -215,7 +268,7 @@ const POOLING_TERMS_SECTIONS: Section[] = [
   },
   {
     title: 'Limitation of Liability & Governing Law',
-    content: `Student Pooling participation is voluntary between verified student peers. To the fullest extent permitted by law, After Brakes is not liable for trip cancellations, delays, road incidents, or personal disputes between peers. These Terms are governed by the laws of India under the exclusive jurisdiction of courts in Chennai, Tamil Nadu (Support: afterbrakes@gmail.com, 512, A block SIS SAFAA, Guduvanchery, Chennai - 603202).`,
+    content: `Student Pooling participation is voluntary between student peers. To the fullest extent permitted by law, After Brakes is not liable for trip cancellations, delays, road incidents, or personal disputes between peers. These Terms are governed by the laws of India under the exclusive jurisdiction of courts in Chennai, Tamil Nadu (Support: afterbrakes@gmail.com, 512, A block SIS SAFAA, Guduvanchery, Chennai - 603202).`,
   },
 ];
 
@@ -253,8 +306,6 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
     if (tabParam === 'terms') return 'terms';
     return 'privacy';
   });
-  const [openSection, setOpenSection] = useState<number | null>(0);
-
   const privacySections =
     side === 'dealer'
       ? DEALER_PRIVACY_SECTIONS
@@ -274,7 +325,11 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
     { id: 'terms' as const, label: 'Terms' },
   ];
 
-  const sections = activeTab === 'terms' ? termsSections : privacySections;
+  const allSections = activeTab === 'terms' ? termsSections : privacySections;
+  // A link to one section, such as /legal#delete-account, shows that section first and open.
+  const isLinked = (s: Section) => Boolean(s.id) && `#${s.id}` === window.location.hash;
+  const sections = [...allSections.filter(isLinked), ...allSections.filter(s => !isLinked(s))];
+  const [openSection, setOpenSection] = useState<number | null>(0);
 
   return (
     <div 
@@ -352,7 +407,7 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                 {side === 'dealer'
                   ? "After Brakes protects host and dealer partner information under Indian data protection standards. This policy covers fleet documents, front & back Driving Licence and Aadhaar KYC checks, shop coordinates, and partner rights."
                   : side === 'pooling'
-                  ? 'After Brakes Student Pooling protects verified campus commuters. This policy explains how front & back Student IDs and Driving Licences, automated city fuel rates, route pins, direct UPI settlement, and ride chats are handled.'
+                  ? 'After Brakes Student Pooling protects campus commuters. This policy explains how front & back Student IDs and Driving Licences, automated city fuel rates, route pins, direct UPI settlement, and ride chats are handled.'
                   : 'After Brakes is committed to protecting your personal data across self-drive rentals and student pooling. This policy explains what data we collect, front & back KYC checks, location matching, and your DPDP Act rights.'}
               </p>
             </>

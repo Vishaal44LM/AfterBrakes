@@ -421,7 +421,7 @@ export default function PoolingDashboard() {
                 {profile?.collegeName || 'University / College Student'}
               </span>
               <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
-                Verified Student Pooler
+                Student Pooler
               </span>
             </div>
 
