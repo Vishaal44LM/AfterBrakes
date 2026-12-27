@@ -1,9 +1,7 @@
 import { useEffect } from 'react';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import AfterBrakesWordmark from '../components/common/AfterBrakesWordmark';
 import { applySeoMeta } from '../utils/seo';
-import logoCroppedInline from '../../public/logo-cropped.webp?inline';
 
 interface NotFoundProps {
   onReset?: () => void;
@@ -79,17 +77,7 @@ export default function NotFound({ onReset }: NotFoundProps) {
       }}
     >
       {/* Top Bar */}
-      <header className="w-full max-w-5xl mx-auto px-5 sm:px-8 lg:px-10 pt-5 sm:pt-7 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <img
-            src={logoCroppedInline}
-            alt="After Brakes logo"
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-contain"
-            width={32}
-            height={32}
-          />
-          <AfterBrakesWordmark className="text-lg sm:text-xl" />
-        </div>
+      <header className="w-full max-w-5xl mx-auto px-5 sm:px-8 lg:px-10 pt-5 sm:pt-7 flex items-center justify-end">
         {inRouter && (
           <RouterBackSecondaryButton />
         )}
