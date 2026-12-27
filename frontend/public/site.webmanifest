@@ -1,7 +1,12 @@
 {
+  "id": "/",
   "name": "After Brakes",
   "short_name": "After Brakes",
   "description": "After Brakes - Self Drive Rentals and Student Pooling",
+  "lang": "en-IN",
+  "categories": [
+    "travel"
+  ],
   "icons": [
     {
       "src": "/favicon-32x32.png?v=9",
@@ -19,14 +24,15 @@
       "type": "image/png"
     },
     {
-      "src": "/android-chrome-512x512.png?v=9",
+      "src": "/android-chrome-maskable-512x512.png?v=1",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "maskable"
     }
   ],
   "theme_color": "#2B5CE0",
   "background_color": "#2B5CE0",
   "display": "standalone",
-  "start_url": "/"
+  "start_url": "/",
+  "scope": "/"
 }
