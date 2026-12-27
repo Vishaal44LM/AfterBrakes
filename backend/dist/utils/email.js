@@ -12,8 +12,9 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendRideAlertEmail = exports.sendChatReportEmail = exports.sendHostBookingEmail = exports.sendInvoiceEmail = exports.sendVehicleLiveEmail = exports.sendOTP = exports.EMAIL_BACKEND_COVER_URL = exports.EMAIL_LOGO_URL = exports.EMAIL_COVER_URL = void 0;
+exports.sendRideAlertEmail = exports.sendChatReportEmail = exports.sendChatMessageEmail = exports.sendHostBookingEmail = exports.sendInvoiceEmail = exports.sendVehicleLiveEmail = exports.sendOTP = exports.EMAIL_BACKEND_COVER_URL = exports.EMAIL_LOGO_URL = exports.EMAIL_COVER_URL = void 0;
 exports.getMailTransporter = getMailTransporter;
+exports.formatTripTime = formatTripTime;
 const crypto_1 = __importDefault(require("crypto"));
 const nodemailer_1 = __importDefault(require("nodemailer"));
 const emailCoverBase64_1 = require("../assets/emailCoverBase64");
@@ -457,6 +458,25 @@ const sendHostBookingEmail = (params) => {
     });
 };
 exports.sendHostBookingEmail = sendHostBookingEmail;
+/** For people who use the website. The Android app shows a notification instead. */
+const sendChatMessageEmail = (params) => {
+    const name = plain(params.senderName);
+    return sendPoolingEmail({
+        to: params.toEmail,
+        subject: `${name} sent you a message`,
+        heading: `New message from ${name}`,
+        intro: params.text,
+        rows: [
+            ['From', params.from],
+            ['To', params.to],
+            ['When', formatTripTime(params.date, params.time)],
+        ],
+        button: { label: 'Reply', path: params.path },
+        note: 'You will not get an email for every message, so open the chat to see them all.',
+        label: 'Chat message alert',
+    });
+};
+exports.sendChatMessageEmail = sendChatMessageEmail;
 /** Tells the After Brakes team to look at a report. Names and chat text stay in the Admin Portal. */
 const sendChatReportEmail = (params) => sendPoolingEmail({
     to: (process.env.REPORTS_EMAIL || 'contact@afterbrakes.in').trim(),

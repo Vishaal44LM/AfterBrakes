@@ -61,13 +61,19 @@ export default function PoolingDashboard() {
   const [shareRide, setShareRide] = useState<PoolingRide | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [rideSyncError, setRideSyncError] = useState('');
-  const [chatTarget, setChatTarget] = useState<{ rideId?: string; participantId?: string }>({});
+  const [chatTarget, setChatTarget] = useState<{ rideId?: string; participantId?: string }>(() => ({
+    rideId: searchParams.get('rideId') || undefined,
+    participantId: searchParams.get('participantId') || undefined,
+  }));
 
   useEffect(() => {
     const t = searchParams.get('tab');
     if (t === 'listings' || t === 'bookings' || t === 'chat' || t === 'profile') {
       setActiveTab(t);
     }
+    // A chat notification or email opens straight into that chat.
+    const rideId = searchParams.get('rideId');
+    if (t === 'chat' && rideId) setChatTarget({ rideId, participantId: searchParams.get('participantId') || undefined });
   }, [searchParams]);
 
   const loadData = async () => {
@@ -404,7 +410,10 @@ export default function PoolingDashboard() {
             mode="host"
             initialRideId={chatTarget.rideId}
             initialParticipantId={chatTarget.participantId}
-            onCloseInitialTarget={() => setChatTarget({})}
+            onCloseInitialTarget={() => {
+              setChatTarget({});
+              if (searchParams.has('rideId')) setSearchParams({ tab: 'chat' }, { replace: true });
+            }}
           />
         )}
 

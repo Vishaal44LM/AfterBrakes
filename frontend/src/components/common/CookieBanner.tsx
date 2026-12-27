@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { stopNotifications } from '../../services/appNotifications';
 
 // Covers the Terms and Privacy Policy as well as cookies, so people who accepted the older cookie-only banner see it once more.
 const COOKIE_KEY = 'ab_terms_consent';
@@ -7,6 +8,7 @@ const OLD_COOKIE_KEY = 'ab_cookie_consent';
 
 /** Clears auth & session caches across logouts while preserving cookie acceptance preference. */
 export function clearSessionStoragePreservingConsent() {
+  stopNotifications();
   try {
     const consent = localStorage.getItem(COOKIE_KEY);
     localStorage.clear();

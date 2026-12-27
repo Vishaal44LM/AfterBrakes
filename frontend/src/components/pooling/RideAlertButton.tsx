@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRideAlert, deleteRideAlert, getRideAlerts } from '../../services/poolingService';
+import { notificationsOn } from '../../services/appNotifications';
 
 interface RideAlertButtonProps {
   from: string;
@@ -59,7 +60,7 @@ export default function RideAlertButton({ from, to, date, fromCoords, toCoords }
   return (
     <div className="mt-4">
       {alertId && (
-        <p role="status" className="text-xs text-gray-300 mb-2.5">We&apos;ll email you when a ride is posted.</p>
+        <p role="status" className="text-xs text-gray-300 mb-2.5">We&apos;ll {notificationsOn() ? 'notify' : 'email'} you when a ride is posted.</p>
       )}
       <button
         type="button"

@@ -175,6 +175,11 @@ export default function PoolingChatView({
     }
   };
 
+  const openThreadIdRef = useRef('');
+  useEffect(() => {
+    openThreadIdRef.current = activeThread?.id || '';
+  }, [activeThread?.id]);
+
   const syncInFlightRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -186,7 +191,7 @@ export default function PoolingChatView({
         (mode === 'host' ? getHostPoolingBookings() : getCustomerPoolingBookings()).catch(() =>
           mode === 'host' ? readCachedHostBookings() : readCachedCustomerPoolingBookings()
         ),
-        getPoolingChats().catch(() => readCachedChats()),
+        getPoolingChats(document.visibilityState === 'visible' ? openThreadIdRef.current : '').catch(() => readCachedChats()),
       ]);
       if (!mountedRef.current) return;
       setBookings(loadedBookings);

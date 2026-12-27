@@ -6,7 +6,8 @@ import { authenticateDealerUser, calculateHaversineKm, findDealerForUser, memory
 import { prisma } from '../utils/prisma';
 import { getUserProfileForUser, memoryUsers, saveUserToStore } from '../controllers/auth.controller';
 import { registerPoolingProfileChecker } from '../utils/hostRoleGuard';
-import { sendChatReportEmail, sendHostBookingEmail, sendRideAlertEmail } from '../utils/email';
+import { formatTripTime, sendChatMessageEmail, sendChatReportEmail, sendHostBookingEmail, sendRideAlertEmail } from '../utils/email';
+import { getPushPublicKey, pushToUser, removePushSubscription, removePushSubscriptionsFor, savePushSubscription } from '../utils/push';
 import { fuelSharePerSeat, parseCoordinate, resolveMileage, roadDistanceKm } from '../utils/poolingFare';
 import {
   ensureLiveFuelPricesFresh,
@@ -1813,21 +1814,20 @@ const hostEmailCounts = new Map<string, number>();
 
 const todayInIndia = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
-/** Emails the host in the background. Booking and cancelling never wait for it or fail because of it. */
+const shortPlace = (place: string) => String(place || '').split(',')[0].trim();
+
+/** Tells the host in the background: a notification in the Android app, otherwise an email. Booking and cancelling never wait for it. */
 function alertHost(event: 'booked' | 'cancelled', booking: PoolingBooking, ride?: PoolingRide) {
   const hostEmail = (ride?.hostEmail || findPoolingProfile(booking.hostUserId, '')?.email || '').trim();
-  if (!hostEmail) {
-    console.warn(`[Pooling] No email address for the host of ${booking.rideId}`);
-    return;
-  }
-  // Booking and cancelling over and over must not flood the host's inbox.
+  // Booking and cancelling over and over must not flood the host.
   const key = `${booking.rideId}:${booking.passengerUserId}`;
   const sent = hostEmailCounts.get(key) || 0;
   if (sent >= MAX_HOST_EMAILS_PER_RIDER) return;
   if (hostEmailCounts.size > 5000) hostEmailCounts.clear();
   hostEmailCounts.set(key, sent + 1);
 
-  void sendHostBookingEmail({
+  const seats = `${booking.seatsBooked} ${booking.seatsBooked === 1 ? 'seat' : 'seats'}`;
+  const email = () => sendHostBookingEmail({
     toEmail: hostEmail,
     event,
     passengerName: booking.passengerName,
@@ -1839,10 +1839,20 @@ function alertHost(event: 'booked' | 'cancelled', booking: PoolingBooking, ride?
     time: booking.time,
     amount: booking.totalAmount,
     seatsLeft: ride?.availableSeats ?? 0,
+  });
+  void pushToUser({ userId: booking.hostUserId, email: hostEmail }, {
+    title: event === 'booked' ? 'New booking on your ride' : 'Booking cancelled',
+    body: `${booking.passengerName || 'A student'} ${event === 'booked' ? 'booked' : 'cancelled'} ${seats}\n${shortPlace(booking.from)} to ${shortPlace(booking.to)}, ${formatTripTime(booking.date, booking.time)}`,
+    path: '/pooling/dashboard?tab=bookings',
+    tag: `booking-${booking.rideId}-${booking.passengerUserId}`,
+  }).then(async pushed => {
+    if (pushed) return;
+    if (hostEmail) await email();
+    else console.warn(`[Pooling] No way to reach the host of ${booking.rideId}`);
   }).catch(err => console.error('[Pooling] Host alert failed:', err?.message || err));
 }
 
-/** Emails every student waiting for a trip that this new ride covers. */
+/** Tells every student waiting for a trip that this new ride covers: a notification in the Android app, otherwise an email. */
 async function notifyRideAlerts(ride: PoolingRide) {
   await refreshPoolingStore();
   const today = todayInIndia();
@@ -1883,6 +1893,13 @@ async function notifyRideAlerts(ride: PoolingRide) {
       dropLat: alert.toLat,
       dropLng: alert.toLng,
     });
+    const pushed = await pushToUser(alert, {
+      title: 'A ride for your trip is here',
+      body: `${shortPlace(alert.from)} to ${shortPlace(alert.to)}, ${formatTripTime(ride.date, ride.time)}\n₹${fare.pricePerSeat} per seat`,
+      path: `/pooling/ride/${encodeURIComponent(ride.id)}`,
+      tag: `ride-${ride.id}`,
+    });
+    if (pushed) continue;
     await Promise.race([
       sendRideAlertEmail({
         toEmail: alert.email,
@@ -1900,6 +1917,71 @@ async function notifyRideAlerts(ride: PoolingRide) {
     await new Promise(resolve => setTimeout(resolve, 600)); // stay under the mail service's rate limit
   }
 }
+
+/** When each person last had a chat open, and when they were last emailed about it. */
+const chatViewedAt = new Map<string, number>();
+const chatEmailedAt = new Map<string, number>();
+const CHAT_OPEN_MS = 10_000;
+const CHAT_EMAIL_GAP_MS = 30 * 60_000;
+const chatViewKey = (threadId: string, person: { userId: string; email?: string }) =>
+  `${threadId}|${(person.email || person.userId).trim().toLowerCase()}`;
+
+/** Tells the other person about a new message, unless they are reading the chat right now. */
+async function notifyChatPeer(thread: PoolingChatThread, ride: PoolingRide, senderIsHost: boolean, text: string) {
+  const peer = chatPeer(thread, ride, senderIsHost);
+  if (isAccountTerminated(peer.email)) return;
+  const key = chatViewKey(thread.id, peer);
+  const now = Date.now();
+  const viewedAt = chatViewedAt.get(key) || 0;
+  if (now - viewedAt < CHAT_OPEN_MS) return;
+
+  const booking = findConfirmedBookingForChat(ride.id, thread.passengerUserId, thread.passengerEmail);
+  const senderName = (senderIsHost ? ride.hostName : booking?.passengerName || thread.passengerName) || 'Your ride partner';
+  const path = senderIsHost
+    ? `/chat?rideId=${encodeURIComponent(ride.id)}`
+    : `/pooling/dashboard?tab=chat&rideId=${encodeURIComponent(ride.id)}&participantId=${encodeURIComponent(thread.passengerUserId)}`;
+  if (await pushToUser(peer, { title: senderName, body: text.slice(0, 160), path, tag: `chat-${thread.id}` })) return;
+
+  // One email covers a run of messages: the next waits until they open the chat, or half an hour.
+  const emailedAt = chatEmailedAt.get(key) || 0;
+  if (!peer.email || (viewedAt <= emailedAt && now - emailedAt < CHAT_EMAIL_GAP_MS)) return;
+  if (chatEmailedAt.size > 5000) chatEmailedAt.clear();
+  chatEmailedAt.set(key, now);
+  await sendChatMessageEmail({
+    toEmail: peer.email, senderName, text, from: ride.from, to: ride.to, date: ride.date, time: ride.time, path,
+  });
+}
+
+// GET /api/pooling/push/key: the public key the Android app needs to receive notifications
+router.get('/push/key', authenticateDealerUser, async (req: Request, res: Response) => {
+  if (!getUserContext(req).userEmail) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  try {
+    return res.json({ success: true, key: await getPushPublicKey() });
+  } catch {
+    return res.status(503).json({ success: false, message: 'Notifications are not available right now.' });
+  }
+});
+
+// POST /api/pooling/push/subscribe
+router.post('/push/subscribe', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = getUserContext(req);
+  if (!userEmail) return res.status(401).json({ success: false, message: 'Sign in required.' });
+  try {
+    if (!(await savePushSubscription(userId, userEmail, req.body?.subscription))) {
+      return res.status(400).json({ success: false, message: 'This phone cannot receive notifications.' });
+    }
+    return res.json({ success: true });
+  } catch {
+    return res.status(503).json({ success: false, message: 'Could not turn on notifications. Please try again.' });
+  }
+});
+
+// POST /api/pooling/push/unsubscribe: works after signing out, because only that phone knows its own address
+router.post('/push/unsubscribe', async (req: Request, res: Response) => {
+  const endpoint = String(req.body?.endpoint || '').slice(0, 1000);
+  if (endpoint) await removePushSubscription(endpoint).catch(() => {});
+  return res.json({ success: true });
+});
 
 const toOwnAlert = ({ id, from, to, date }: PoolingRideAlert) => ({ id, from, to, date });
 
@@ -2562,6 +2644,12 @@ router.get('/chats', authenticateDealerUser, async (req: Request, res: Response)
     })
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
+  const openThreadId = String(req.query.open || '');
+  if (openThreadId && threads.some(t => t.id === openThreadId)) {
+    if (chatViewedAt.size > 5000) chatViewedAt.clear();
+    chatViewedAt.set(chatViewKey(openThreadId, { userId, email: userEmail }), Date.now());
+  }
+
   return res.json({ success: true, threads });
 });
 
@@ -2767,6 +2855,8 @@ router.post('/chats/:rideId/messages', authenticateDealerUser, async (req: Reque
   poolingChats.set(thread.id, thread);
   lastRefresh = Date.now();
   await savePoolingStore();
+  void notifyChatPeer(thread, ride, isHost, text)
+    .catch(err => console.error('[Pooling] Chat alert failed:', err?.message || err));
 
   return res.json({ success: true, message: msg, thread });
 });
@@ -3100,6 +3190,8 @@ async function purgePoolingUserInternal(userId?: string, email?: string, profile
 
   lastRefresh = Date.now();
   await savePoolingStore();
+  await removePushSubscriptionsFor(userId, cleanEmail)
+    .catch(err => console.error('[Push] Could not remove phones:', err?.message || err));
 }
 
 export default router;

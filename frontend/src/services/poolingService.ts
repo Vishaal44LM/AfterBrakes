@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { askForNotifications } from './appNotifications';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -553,6 +554,7 @@ export function createPoolingRideOptimistic(payload: CreatePoolingRidePayload): 
   } catch { }
   notifyPoolingUpdated('ride_created', optimisticRide);
 
+  void askForNotifications();
   const done = createPoolingRide({ ...payload, id: rideId })
     .then((savedRide) => {
       pendingOptimisticRides.delete(rideId);
@@ -857,6 +859,7 @@ export const createRideAlert = async (trip: {
   toLng?: number;
 }): Promise<PoolingRideAlert> => {
   const { data } = await axios.post(`${API_URL}/pooling/alerts`, trip, { headers: getAuthHeaders(), timeout: 12000 });
+  await askForNotifications();
   return data.alert;
 };
 
@@ -1102,6 +1105,7 @@ export function bookPoolingRideOptimistic(
   } catch { }
   notifyPoolingUpdated('booking_created', booking);
 
+  void askForNotifications();
   const done = bookPoolingRide(ride.id, seats, points)
     .then(({ booking: realBooking }) => {
       pendingOptimisticBookings.delete(tempId);
@@ -1252,8 +1256,10 @@ export const getCustomerPoolingBookings = async (): Promise<PoolingBooking[]> =>
   return bookings;
 };
 
-export const getPoolingChats = async (): Promise<PoolingChatThread[]> => {
+/** Pass the chat that is on screen, so nobody is alerted about messages they are already reading. */
+export const getPoolingChats = async (openThreadId = ''): Promise<PoolingChatThread[]> => {
   const { data } = await axios.get(`${API_URL}/pooling/chats`, {
+    ...(openThreadId ? { params: { open: openThreadId } } : {}),
     headers: getAuthHeaders(),
     timeout: 10000,
   });

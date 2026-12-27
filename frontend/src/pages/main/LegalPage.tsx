@@ -35,6 +35,7 @@ const OUTSIDE_SERVICES_SECTION: Section = {
 • Maps, addresses and routes: Google Maps, OpenStreetMap, Photon (Komoot), ArcGIS, BigDataCloud and OSRM receive map points or the place you search for.
 • Sign-in: Google, if you choose to continue with Google.
 • Emails: Resend or Brevo receive your email address and the message we send you.
+• Phone notifications: in the Android app, if you allow them, your phone's browser service (usually Google's) delivers alerts about your rides, bookings and chats. It cannot read what they say. You can turn them off in your phone's settings, and we will email you instead.
 • Storage and hosting: Supabase and Render store photos and app data for us.
 
 We don't sell your data, and After Brakes has no advertising or tracking tools.`,

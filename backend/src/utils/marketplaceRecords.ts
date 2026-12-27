@@ -1,7 +1,7 @@
 import { prisma } from './prisma';
 
 export const usesMarketplaceDatabase = Boolean(process.env.DATABASE_URL);
-type RecordScope = 'dealer' | 'vehicle' | 'booking' | 'pooling_profile' | 'pooling_ride' | 'pooling_booking' | 'pooling_chat' | 'pooling_blocked' | 'pooling_alert' | 'pooling_block' | 'pooling_report' | 'account_phone' | 'account_university_email' | 'account_student_profile' | `wishlist:${string}`;
+type RecordScope = 'dealer' | 'vehicle' | 'booking' | 'pooling_profile' | 'pooling_ride' | 'pooling_booking' | 'pooling_chat' | 'pooling_blocked' | 'pooling_alert' | 'pooling_block' | 'pooling_report' | 'push_subscription' | 'push_keys' | 'account_phone' | 'account_university_email' | 'account_student_profile' | `wishlist:${string}`;
 export type MarketplaceRecord = { scope: RecordScope; id: string; data: object };
 export type MarketplaceChange = { scope: RecordScope; id: string; data: object | null };
 

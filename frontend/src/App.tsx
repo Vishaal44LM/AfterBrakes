@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'rea
 import Auth from './pages/Auth';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
+import { stopNotifications } from './services/appNotifications';
 import ModalScrollLock from './components/common/ModalScrollLock';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
@@ -175,11 +176,13 @@ function SessionSync() {
       signal: request.signal,
     }).then(response => {
       if (response.status === 401 && !request.signal.aborted) {
+        stopNotifications();
         try { localStorage.removeItem('token'); localStorage.removeItem('user'); sessionStorage.clear(); } catch {}
         window.dispatchEvent(new CustomEvent('ab_auth_sync'));
         return null;
       }
       if (response.status === 403 && !request.signal.aborted) {
+        stopNotifications();
         try { localStorage.clear(); sessionStorage.clear(); } catch {}
         window.dispatchEvent(new CustomEvent('ab_auth_sync'));
         window.location.href = '/auth?error=AccountTerminated';

@@ -445,7 +445,7 @@ const plain = (value: unknown) => String(value ?? '').replace(/[\u0000-\u001f\u0
 const safeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function formatTripTime(date: string, time: string): string {
+export function formatTripTime(date: string, time: string): string {
   const day = new Date(`${date}T00:00:00Z`);
   const label = Number.isNaN(day.getTime())
     ? date
@@ -535,6 +535,34 @@ export const sendHostBookingEmail = (params: {
     ],
     button: { label: 'View bookings', path: '/pooling/dashboard?tab=bookings' },
     label: booked ? 'Host booking alert' : 'Host cancellation alert',
+  });
+};
+
+/** For people who use the website. The Android app shows a notification instead. */
+export const sendChatMessageEmail = (params: {
+  toEmail: string;
+  senderName: string;
+  text: string;
+  from: string;
+  to: string;
+  date: string;
+  time: string;
+  path: string;
+}) => {
+  const name = plain(params.senderName);
+  return sendPoolingEmail({
+    to: params.toEmail,
+    subject: `${name} sent you a message`,
+    heading: `New message from ${name}`,
+    intro: params.text,
+    rows: [
+      ['From', params.from],
+      ['To', params.to],
+      ['When', formatTripTime(params.date, params.time)],
+    ],
+    button: { label: 'Reply', path: params.path },
+    note: 'You will not get an email for every message, so open the chat to see them all.',
+    label: 'Chat message alert',
   });
 };
 

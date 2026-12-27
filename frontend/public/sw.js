@@ -1,5 +1,5 @@
 /**
- * Shows a branded screen when a page is opened without internet.
+ * Shows a branded screen when a page is opened without internet, and shows notifications in the Android app.
  * It never stores or serves any part of the app, so every update reaches users straight away.
  * The picture and font are written into this file because nothing can be downloaded while offline.
  */
@@ -105,6 +105,41 @@ self.addEventListener('fetch', (event) => {
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
         });
       }
+    })()
+  );
+});
+
+// Notifications for the Android app. The website never asks for them.
+self.addEventListener('push', (event) => {
+  let message = {};
+  try { message = event.data.json(); } catch { return; }
+  event.waitUntil(
+    self.registration.showNotification(message.title || 'After Brakes', {
+      body: message.body || '',
+      tag: message.tag,
+      renotify: Boolean(message.tag),
+      icon: '/android-chrome-192x192.png?v=9',
+      badge: '/notification-badge.png',
+      data: { path: message.path },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.path || '/', self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  url.searchParams.set('source', 'android');
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of windows) {
+        try {
+          await client.focus();
+          if (await client.navigate(url.href)) return;
+        } catch {}
+      }
+      await self.clients.openWindow(url.href);
     })()
   );
 });

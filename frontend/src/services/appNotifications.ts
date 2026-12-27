@@ -1,0 +1,113 @@
+/**
+ * Phone notifications for the Android app only.
+ * On the website nothing here runs, and people get the same updates by email.
+ */
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+const APP_KEY = 'ab_android_app';
+const ENDPOINT_KEY = 'ab_push_endpoint';
+const APP_REFERRER = 'android-app://in.afterbrakes.app';
+
+let inAndroidApp = false;
+let subscribing: Promise<boolean> | undefined;
+
+export const isAndroidApp = () => inAndroidApp;
+
+const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+/** True when this phone will show notifications, so the app can say so instead of mentioning email. */
+export const notificationsOn = () => inAndroidApp && supported() && Notification.permission === 'granted';
+
+const authHeaders = () => ({
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
+});
+
+function toKeyBytes(key: string) {
+  const text = atob(key.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(key.length / 4) * 4, '='));
+  return Uint8Array.from(text, char => char.charCodeAt(0));
+}
+
+const sameKey = (current: ArrayBuffer | null | undefined, wanted: Uint8Array) => {
+  if (!current) return false;
+  const bytes = new Uint8Array(current);
+  return bytes.length === wanted.length && bytes.every((byte, i) => byte === wanted[i]);
+};
+
+async function subscribe(): Promise<boolean> {
+  if (!localStorage.getItem('token')) return false;
+  const res = await fetch(`${API_URL}/pooling/push/key`, { headers: authHeaders() });
+  if (!res.ok) return false;
+  const applicationServerKey = toKeyBytes((await res.json()).key);
+  const { pushManager } = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Service worker not ready')), 5000)),
+  ]);
+  let subscription = await pushManager.getSubscription();
+  if (subscription && !sameKey(subscription.options.applicationServerKey, applicationServerKey)) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
+  subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+  const saved = await fetch(`${API_URL}/pooling/push/subscribe`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ subscription }),
+  });
+  if (saved.ok) localStorage.setItem(ENDPOINT_KEY, subscription.endpoint);
+  return saved.ok;
+}
+
+function syncSubscription(): Promise<boolean> {
+  if (!notificationsOn()) return Promise.resolve(false);
+  subscribing ??= subscribe().catch(() => false).finally(() => { subscribing = undefined; });
+  return subscribing;
+}
+
+/**
+ * Call when someone does something they will want to hear back about, such as booking a ride.
+ * The phone asks once. If they say no, they keep getting emails.
+ */
+export async function askForNotifications(): Promise<boolean> {
+  if (!inAndroidApp || !supported() || Notification.permission === 'denied') return false;
+  try {
+    if (Notification.permission === 'default' && (await Notification.requestPermission()) !== 'granted') return false;
+    return await syncSubscription();
+  } catch {
+    return false;
+  }
+}
+
+/** Call before signing out, so the phone stops showing that account's messages. */
+export function stopNotifications() {
+  try {
+    const endpoint = localStorage.getItem(ENDPOINT_KEY);
+    if (!endpoint) return;
+    localStorage.removeItem(ENDPOINT_KEY);
+    void fetch(`${API_URL}/pooling/push/unsubscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {}
+}
+
+/** Runs once when the page opens. */
+export function startAppNotifications() {
+  try {
+    const url = new URL(window.location.href);
+    const fromApp = url.searchParams.get('source') === 'android';
+    if (fromApp) {
+      url.searchParams.delete('source');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+    inAndroidApp = fromApp || document.referrer.startsWith(APP_REFERRER) || sessionStorage.getItem(APP_KEY) === '1';
+    if (!inAndroidApp) return;
+    const remember = () => { try { sessionStorage.setItem(APP_KEY, '1'); } catch {} };
+    remember();
+    // Signing out clears saved data, so this is written again whenever the page is left.
+    window.addEventListener('pagehide', remember);
+    window.addEventListener('ab_auth_sync', () => void syncSubscription());
+    window.addEventListener('load', () => void syncSubscription());
+  } catch {}
+}
