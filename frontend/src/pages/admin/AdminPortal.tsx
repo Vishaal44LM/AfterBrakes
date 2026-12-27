@@ -1386,10 +1386,10 @@ export default function AdminPortal() {
                       <button
                         type="button"
                         onClick={() => setTerminateTarget(member)}
-                        className="w-full py-2.5 rounded-xl bg-red-600/15 hover:bg-red-600 border border-red-500/40 text-red-200 hover:text-white text-xs font-bold transition-colors"
-                      >
-                        Terminate Account ({member.email})
-                      </button>
+                        className="w-full py-2.5 rounded-xl border border-gray-700 hover:bg-red-600 hover:border-red-600 text-red-300 hover:text-white text-xs font-bold transition-colors active:scale-[0.98] cursor-pointer"
+                        >
+                          Terminate
+                        </button>
                     )}
                   </div>
                 ))}
@@ -1453,9 +1453,9 @@ export default function AdminPortal() {
                         <button
                           type="button"
                           onClick={() => setTerminateTarget({ id: hailer.id, userId: hailer.userId, email: hailer.email, name: hailer.name })}
-                          className="w-full py-2.5 rounded-xl bg-red-600/15 hover:bg-red-600 border border-red-500/40 text-red-200 hover:text-white text-xs font-bold transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                          className="w-full py-2.5 rounded-xl border border-gray-700 hover:bg-red-600 hover:border-red-600 text-red-300 hover:text-white text-xs font-bold transition-colors active:scale-[0.98] cursor-pointer"
                         >
-                          Terminate Account ({hailer.email})
+                          Terminate
                         </button>
                       )}
                     </div>

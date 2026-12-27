@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import {
   blockPoolingPeer,
   reportPoolingPeer,
@@ -21,6 +22,8 @@ const REASONS: Array<{ id: PoolingReportReason; label: string }> = [
   { id: 'other', label: 'Something else' },
 ];
 
+const menuRow =
+  'w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#18181C] active:bg-[#1E1E24] transition-colors';
 const quietButton =
   'w-full py-2.5 rounded-xl border border-gray-700 bg-transparent hover:bg-gray-800 text-xs font-semibold text-gray-300 transition-colors disabled:opacity-50';
 const blueButton =
@@ -73,15 +76,40 @@ export default function ChatSafetyDialog({ thread, peerName, onThreadChange, onC
         onTouchMove={(e) => e.stopPropagation()}
         className="bg-[#18181C] border border-gray-800 rounded-2xl p-5 max-w-[340px] w-full max-h-[85dvh] overflow-y-auto space-y-3.5 text-center shadow-2xl"
       >
-        <h3 id="chat-safety-title" className="text-base font-bold text-white break-words">{title}</h3>
+        {step === 'menu' ? (
+          <div className="flex items-center justify-between gap-3">
+            <h3 id="chat-safety-title" className="text-base font-bold text-white text-left truncate">{title}</h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="w-8 h-8 -mr-1 rounded-full bg-[#26262C] hover:bg-[#303038] flex items-center justify-center text-gray-300 hover:text-white shrink-0 transition-colors"
+            >
+              <X size={15} strokeWidth={2.5} />
+            </button>
+          </div>
+        ) : (
+          <h3 id="chat-safety-title" className="text-base font-bold text-white break-words">{title}</h3>
+        )}
 
         {step === 'menu' && (
-          <div className="space-y-2">
-            <button type="button" onClick={() => setStep('report')} className={blueButton}>Report</button>
+          <div className="bg-[#111111] border border-gray-800 rounded-2xl divide-y divide-gray-800 overflow-hidden text-left">
+            <button type="button" onClick={() => setStep('report')} className={menuRow}>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-white">Report</span>
+                <span className="block text-xs text-gray-400 mt-0.5">Tell us what went wrong</span>
+              </span>
+              <span aria-hidden="true" className="text-gray-500 shrink-0">→</span>
+            </button>
             {!thread.blockedByMe && (
-              <button type="button" onClick={() => setStep('block')} className={redButton}>Block</button>
+              <button type="button" onClick={() => setStep('block')} className={menuRow}>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-red-400">Block</span>
+                  <span className="block text-xs text-gray-400 mt-0.5">Stop messages and bookings</span>
+                </span>
+                <span aria-hidden="true" className="text-gray-500 shrink-0">→</span>
+              </button>
             )}
-            <button type="button" onClick={onClose} className={quietButton}>Cancel</button>
           </div>
         )}
 
