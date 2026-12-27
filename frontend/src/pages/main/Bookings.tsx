@@ -221,6 +221,7 @@ export default function Bookings() {
       await axios.post(
         `${API_URL}/dealer/send-invoice`,
         {
+          bookingId: b.id,
           email: customerEmail,
           customerName: b.customerName || b.renterName || 'Valued Customer',
           vehicleName,
@@ -247,7 +248,7 @@ export default function Bookings() {
     } catch (err) {
       console.error('Send invoice error:', err);
       if (active.current) {
-        setToastMessage('Could not email invoice. Please try again.');
+        setToastMessage((axios.isAxiosError(err) && err.response?.data?.error) || 'Could not email invoice. Please try again.');
         setTimeout(() => {
           if (active.current) setToastMessage(null);
         }, 3500);

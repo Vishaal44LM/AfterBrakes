@@ -5,6 +5,7 @@ import path from 'path';
 import { prisma } from '../utils/prisma';
 import { generateToken } from '../utils/jwt';
 import { sendOTP } from '../utils/email';
+import { clientConnection } from '../utils/clientConnection';
 import { findDealerForUser } from '../routes/dealer.routes';
 import { ensureTerminatedEmailsLoaded, isAccountTerminated } from '../routes/pooling.routes';
 
@@ -144,6 +145,37 @@ function recordOtpSend(email: string) {
   otpSends.set(email, [...(otpSends.get(email) || []).filter(at => now - at < 60 * 60 * 1000), now]);
 }
 
+// Codes that were sent but never used, per internet connection. A real sign-in clears its own entries,
+// so many students can share campus Wi-Fi while a script requesting codes for strangers is stopped.
+const unusedCodes = new Map<string, { email: string; at: number }[]>();
+const MAX_UNUSED_CODES_PER_HOUR = 30;
+const MAX_UNUSED_CODES_PER_DAY = 80;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function connectionLimitReached(connection: string): boolean {
+  const now = Date.now();
+  const recent = (unusedCodes.get(connection) || []).filter(entry => now - entry.at < DAY_MS);
+  return recent.length >= MAX_UNUSED_CODES_PER_DAY
+    || recent.filter(entry => now - entry.at < 60 * 60 * 1000).length >= MAX_UNUSED_CODES_PER_HOUR;
+}
+
+function recordUnusedCode(connection: string, email: string) {
+  const now = Date.now();
+  if (unusedCodes.size > 5000) {
+    for (const [key, entries] of unusedCodes) if (now - entries[entries.length - 1].at > DAY_MS) unusedCodes.delete(key);
+  }
+  unusedCodes.set(connection, [...(unusedCodes.get(connection) || []).filter(entry => now - entry.at < DAY_MS), { email, at: now }]);
+}
+
+function clearUnusedCodes(email: string) {
+  for (const [key, entries] of unusedCodes) {
+    const left = entries.filter(entry => entry.email !== email);
+    if (left.length === entries.length) continue;
+    if (left.length) unusedCodes.set(key, left);
+    else unusedCodes.delete(key);
+  }
+}
+
 export const generateAndSendOTP = async (
   email: string, 
   userId?: string, 
@@ -240,6 +272,18 @@ export const requestOTP = async (req: Request, res: Response): Promise<void> => 
     }
 
     try {
+      checkOtpSendLimit(cleanEmail);
+      const connection = clientConnection(req);
+      if (connection) {
+        if (connectionLimitReached(connection)) {
+          console.warn('[Auth Controller] Login code limit reached for one connection');
+          res.status(429).json({
+            message: 'Too many codes were requested from this network. Continue with Google, switch to mobile data, or try again in an hour.',
+          });
+          return;
+        }
+        recordUnusedCode(connection, cleanEmail);
+      }
       const { previewUrl } = await generateAndSendOTP(cleanEmail);
       res.status(200).json({ 
         message: 'OTP sent successfully',
@@ -331,6 +375,7 @@ export const verifyOTP = async (req: Request, res: Response): Promise<void> => {
       return;
     }
     memoryOTP.delete(cleanEmail);
+    clearUnusedCodes(cleanEmail);
     await prisma.oTP.deleteMany({ where: { email: cleanEmail } }).catch(() => {});
 
     // Fetch/ensure DB user & profile name in a single lowercased lookup

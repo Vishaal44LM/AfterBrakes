@@ -354,8 +354,8 @@ export const sendInvoiceEmail = async (params: {
 
   const htmlContent = renderEmailDocument(`
     <p style="font-size: 15px; line-height: 1.6; color: #e4e4e7; margin: 0 0 20px 0;">
-      Hello <strong>${params.customerName}</strong>,<br/>
-      Here is your official vehicle booking invoice for <strong>${params.vehicleName}</strong>.
+      Hello <strong>${safeHtml(plain(params.customerName))}</strong>,<br/>
+      Here is your official vehicle booking invoice for <strong>${safeHtml(plain(params.vehicleName))}</strong>.
     </p>
 
     <div style="background-color: #1c1c1e; border: 1px solid #2e2e32; border-radius: 14px; padding: 20px; margin-bottom: 24px;">
@@ -366,7 +366,7 @@ export const sendInvoiceEmail = async (params: {
         </tr>
         <tr>
           <td style="padding: 6px 0; color: #888888;">Vehicle</td>
-          <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${params.vehicleName}</td>
+          <td style="padding: 6px 0; text-align: right; color: #ffffff; font-weight: 600;">${safeHtml(plain(params.vehicleName))}</td>
         </tr>
         ${params.startDate || params.startTime ? `
         <tr>

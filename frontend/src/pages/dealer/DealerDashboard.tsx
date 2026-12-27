@@ -1104,6 +1104,7 @@ export default function DealerDashboard() {
       await axios.post(
         `${apiUrl}/dealer/send-invoice`,
         {
+          bookingId: b.id,
           email: customerEmail,
           customerName: b.customerName || 'Valued Customer',
           vehicleName,

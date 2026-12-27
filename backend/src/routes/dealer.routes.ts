@@ -2383,54 +2383,73 @@ router.delete('/bookings/:id', authenticateDealerUser, async (req: Request, res:
  * POST /api/dealer/send-invoice
  * Send invoice PDF and summary via email
  */
+const MAX_INVOICES_PER_BOOKING = 5;
+const MAX_INVOICES_PER_USER = 40;
+const MAX_INVOICE_PDF_CHARS = 8 * 1024 * 1024;
+const invoiceSends = new Map<string, number[]>();
+
+const invoicesToday = (key: string) =>
+  (invoiceSends.get(key) || []).filter(at => Date.now() - at < 24 * 60 * 60 * 1000);
+
+/** The short number shown in the app. Same rule as formatBookingId in frontend/src/utils/dateUtils.ts. */
+function shortBookingId(id: string): string {
+  const digits = id.replace(/^bk-?/, '').replace(/\D/g, '');
+  return 'AB' + (digits ? digits.slice(-10).padStart(10, '0') : '0989095909');
+}
+
 router.post('/send-invoice', authenticateDealerUser, async (req: Request, res: Response) => {
-  if (!(req as any).userId) return res.status(401).json({ success: false, error: 'Authentication required' });
+  const userId = String((req as any).userId || '');
+  const userEmail = String((req as any).userEmail || '').trim().toLowerCase();
+  if (!userId) return res.status(401).json({ success: false, error: 'Authentication required' });
   try {
-    const { email, customerName, vehicleName, invoiceNum, totalAmount, depositAmount, pdfBase64, startDate, endDate, startTime, endTime } = req.body;
-    if (!email) {
-      return res.status(400).json({ success: false, error: 'Recipient email address is required' });
-    }
+    const { email, bookingId, invoiceNum, pdfBase64 } = req.body;
+    const reference = String(bookingId || invoiceNum || '');
+    // Only the customer of a booking, or the shop that rented it out, can email its invoice.
+    const booking = Array.from(memoryBookings.values()).find(item =>
+      (item.id === reference || item.bookingReference === reference || shortBookingId(item.id) === reference)
+      && (isCustomerBooking(item, userId, userEmail) || ownsDealer(memoryDealers.get(item.dealerId), req))
+    );
+    if (!booking) return res.status(404).json({ success: false, error: 'Booking not found.' });
 
-    let resolvedVehicleName = vehicleName;
-    if (!resolvedVehicleName || resolvedVehicleName === 'Booked Vehicle' || resolvedVehicleName === 'Vehicle') {
-      if (invoiceNum) {
-        for (const b of memoryBookings.values()) {
-          if (b.id === invoiceNum || b.bookingReference === invoiceNum) {
-            const v = memoryVehicles.get(b.vehicleId);
-            if (v && v.manufacturer && v.model) {
-              resolvedVehicleName = `${v.manufacturer} ${v.model}`;
-              break;
-            }
-          }
-        }
-      }
-      if (!resolvedVehicleName || resolvedVehicleName === 'Booked Vehicle' || resolvedVehicleName === 'Vehicle') {
-        const firstV = memoryVehicles.values().next().value;
-        if (firstV && firstV.manufacturer && firstV.model) {
-          resolvedVehicleName = `${firstV.manufacturer} ${firstV.model}`;
-        } else {
-          resolvedVehicleName = 'Volkswagen Virtus';
-        }
-      }
-    }
+    // It goes to the person asking or to the booking's customer, never to an address of their choice.
+    const requested = String(email || '').trim().toLowerCase();
+    const customerEmail = String(booking.customerEmail || '').trim().toLowerCase();
+    const recipient = requested && requested === userEmail ? userEmail : customerEmail || userEmail;
+    if (!recipient) return res.status(400).json({ success: false, error: 'This booking has no email address.' });
 
+    const userKey = `user:${userEmail || userId}`;
+    const bookingKey = `booking:${booking.id}`;
+    if (invoicesToday(bookingKey).length >= MAX_INVOICES_PER_BOOKING || invoicesToday(userKey).length >= MAX_INVOICES_PER_USER) {
+      return res.status(429).json({ success: false, error: 'This invoice was already sent several times today. Please check your inbox and spam folder.' });
+    }
+    if (invoiceSends.size > 5000) {
+      for (const key of invoiceSends.keys()) if (!invoicesToday(key).length) invoiceSends.delete(key);
+    }
+    invoiceSends.set(bookingKey, [...invoicesToday(bookingKey), Date.now()]);
+    invoiceSends.set(userKey, [...invoicesToday(userKey), Date.now()]);
+
+    // Everything in the email comes from the saved booking, not from the browser.
+    const vehicle = memoryVehicles.get(booking.vehicleId) || (booking as any).vehicleSnapshot;
+    const pdf = typeof pdfBase64 === 'string' && pdfBase64.length <= MAX_INVOICE_PDF_CHARS
+      ? pdfBase64.replace(/^data:[^,]*,/, '')
+      : '';
     const result = await sendInvoiceEmail({
-      toEmail: email,
-      customerName: customerName || 'Valued Customer',
-      vehicleName: resolvedVehicleName,
-      invoiceNum: invoiceNum || 'AB-INV',
-      totalAmount: Number(totalAmount) || 0,
-      depositAmount: depositAmount ? Number(depositAmount) : undefined,
-      startDate,
-      endDate,
-      startTime,
-      endTime,
-      pdfBase64
+      toEmail: recipient,
+      customerName: booking.customerName || 'Valued Customer',
+      vehicleName: vehicle?.manufacturer && vehicle?.model ? `${vehicle.manufacturer} ${vehicle.model}` : 'Rental Vehicle',
+      invoiceNum: invoiceNum === booking.bookingReference ? booking.bookingReference : shortBookingId(booking.id),
+      totalAmount: Number(booking.estimatedTotal) || 0,
+      depositAmount: booking.depositAmount ? Number(booking.depositAmount) : undefined,
+      startDate: booking.startDate,
+      endDate: booking.endDate,
+      startTime: booking.startTime,
+      endTime: booking.endTime,
+      pdfBase64: pdf.startsWith('JVBERi') ? pdf : undefined, // base64 of "%PDF-"
     });
 
     return res.json({
       success: true,
-      message: `Invoice sent successfully to ${email}`,
+      message: `Invoice sent successfully to ${recipient}`,
       result
     });
   } catch (err: any) {

@@ -19,6 +19,7 @@ const path_1 = __importDefault(require("path"));
 const prisma_1 = require("../utils/prisma");
 const jwt_1 = require("../utils/jwt");
 const email_1 = require("../utils/email");
+const clientConnection_1 = require("../utils/clientConnection");
 const dealer_routes_1 = require("../routes/dealer.routes");
 const pooling_routes_1 = require("../routes/pooling.routes");
 const OTP_COOLDOWN_MS = 60 * 1000; // 1 minute
@@ -149,6 +150,38 @@ function recordOtpSend(email) {
     }
     otpSends.set(email, [...(otpSends.get(email) || []).filter(at => now - at < 60 * 60 * 1000), now]);
 }
+// Codes that were sent but never used, per internet connection. A real sign-in clears its own entries,
+// so many students can share campus Wi-Fi while a script requesting codes for strangers is stopped.
+const unusedCodes = new Map();
+const MAX_UNUSED_CODES_PER_HOUR = 30;
+const MAX_UNUSED_CODES_PER_DAY = 80;
+const DAY_MS = 24 * 60 * 60 * 1000;
+function connectionLimitReached(connection) {
+    const now = Date.now();
+    const recent = (unusedCodes.get(connection) || []).filter(entry => now - entry.at < DAY_MS);
+    return recent.length >= MAX_UNUSED_CODES_PER_DAY
+        || recent.filter(entry => now - entry.at < 60 * 60 * 1000).length >= MAX_UNUSED_CODES_PER_HOUR;
+}
+function recordUnusedCode(connection, email) {
+    const now = Date.now();
+    if (unusedCodes.size > 5000) {
+        for (const [key, entries] of unusedCodes)
+            if (now - entries[entries.length - 1].at > DAY_MS)
+                unusedCodes.delete(key);
+    }
+    unusedCodes.set(connection, [...(unusedCodes.get(connection) || []).filter(entry => now - entry.at < DAY_MS), { email, at: now }]);
+}
+function clearUnusedCodes(email) {
+    for (const [key, entries] of unusedCodes) {
+        const left = entries.filter(entry => entry.email !== email);
+        if (left.length === entries.length)
+            continue;
+        if (left.length)
+            unusedCodes.set(key, left);
+        else
+            unusedCodes.delete(key);
+    }
+}
 const generateAndSendOTP = (email_2, userId_1, ...args_1) => __awaiter(void 0, [email_2, userId_1, ...args_1], void 0, function* (email, userId, ignoreCooldown = false, asyncDelivery = false) {
     const cleanEmail = email.trim().toLowerCase();
     if (!ignoreCooldown)
@@ -234,6 +267,18 @@ const requestOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () 
             return;
         }
         try {
+            checkOtpSendLimit(cleanEmail);
+            const connection = (0, clientConnection_1.clientConnection)(req);
+            if (connection) {
+                if (connectionLimitReached(connection)) {
+                    console.warn('[Auth Controller] Login code limit reached for one connection');
+                    res.status(429).json({
+                        message: 'Too many codes were requested from this network. Continue with Google, switch to mobile data, or try again in an hour.',
+                    });
+                    return;
+                }
+                recordUnusedCode(connection, cleanEmail);
+            }
             const { previewUrl } = yield (0, exports.generateAndSendOTP)(cleanEmail);
             res.status(200).json({
                 message: 'OTP sent successfully',
@@ -321,6 +366,7 @@ const verifyOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             return;
         }
         memoryOTP.delete(cleanEmail);
+        clearUnusedCodes(cleanEmail);
         yield prisma_1.prisma.oTP.deleteMany({ where: { email: cleanEmail } }).catch(() => { });
         // Fetch/ensure DB user & profile name in a single lowercased lookup
         let name;
