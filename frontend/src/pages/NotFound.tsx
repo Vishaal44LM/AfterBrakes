@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Home } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import AfterBrakesWordmark from '../components/common/AfterBrakesWordmark';
 import { applySeoMeta } from '../utils/seo';
 import logoCroppedInline from '../../public/logo-cropped.webp?inline';
@@ -40,7 +40,6 @@ function BackToHomeButton({ onClick }: { onClick: () => void }) {
       aria-label="Back to Home"
       className="w-full sm:w-auto sm:min-w-[210px] inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.98] text-white text-sm sm:text-base font-bold tracking-wide shadow-lg shadow-[#2B5CE0]/25 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#2B5CE0] focus:ring-offset-2 focus:ring-offset-[#222325] cursor-pointer"
     >
-      <Home className="w-4 h-4 shrink-0" />
       <span>Back to Home</span>
     </button>
   );
@@ -98,10 +97,6 @@ export default function NotFound({ onReset }: NotFoundProps) {
 
       {/* Main Responsive Content */}
       <section className="flex-1 flex flex-col items-center justify-center text-center px-5 sm:px-8 pt-6 pb-4 sm:py-8 max-w-2xl mx-auto w-full z-10">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[11px] sm:text-xs font-semibold uppercase tracking-widest text-blue-400 mb-3 sm:mb-4">
-          <span>Error 404</span>
-        </div>
-
         <h1 className="text-6xl sm:text-7xl md:text-8xl font-black tracking-tight text-white leading-none">
           404
         </h1>
