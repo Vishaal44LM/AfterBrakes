@@ -69,7 +69,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
         className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-lg p-3 sm:p-3.5 flex items-center gap-3 sm:gap-4`}
       >
         <p className="flex-1 text-[11px] sm:text-xs text-gray-300 leading-relaxed">
-          By continuing, you agree to our{' '}
+          By accepting, you agree to our{' '}
           <Link to="/legal?tab=terms" className="font-semibold text-white">Terms</Link>,{' '}
           <Link to="/legal" className="font-semibold text-white">Privacy Policy</Link>
           {' '}and use of cookies.
