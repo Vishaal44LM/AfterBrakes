@@ -291,7 +291,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
               <span className="text-[#2B5CE0] font-bold">✓</span> {car.sanitizationPolicy ? car.sanitizationPolicy.replace(/Deep cleaned/gi, 'Cleaned') : 'Cleaned & Safety Checked'}
             </li>
             <li className="flex items-center gap-2.5 text-xs sm:text-sm text-gray-300">
-              <span className="text-[#2B5CE0] font-bold">✓</span> Verified RC registration &amp; comprehensive coverage
+              <span className="text-[#2B5CE0] font-bold">✓</span> Check the RC and insurance papers with the dealer at pickup
             </li>
           </ul>
         </div>
