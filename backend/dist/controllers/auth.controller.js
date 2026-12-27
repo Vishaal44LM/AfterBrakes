@@ -273,7 +273,7 @@ const requestOTP = (req, res) => __awaiter(void 0, void 0, void 0, function* () 
                 if (connectionLimitReached(connection)) {
                     console.warn('[Auth Controller] Login code limit reached for one connection');
                     res.status(429).json({
-                        message: 'Too many codes were requested from this network. Continue with Google, switch to mobile data, or try again in an hour.',
+                        message: 'Too many codes were requested from this network. Continue with Google, try another network (Wi-Fi or mobile data), or try again in an hour.',
                     });
                     return;
                 }
