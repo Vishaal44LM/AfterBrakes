@@ -47,6 +47,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
 
   return (
     <div
+      data-cookie-banner={hiding ? undefined : ''}
       className="fixed left-0 right-0 z-40 px-4 flex justify-center pointer-events-none transition-all duration-300"
       style={{
         bottom: bottomPosition,
@@ -70,18 +71,30 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
           We use cookies to enhance your experience, remember your preferences, and keep your sessions secure.
         </p>
 
-        {/* Action row — Privacy Policy link + Accept button */}
+        {/* Action row — Terms and Privacy Policy links + Accept button */}
         <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              handleAccept();
-              navigate('/legal');
-            }}
-            className="text-[11px] sm:text-xs text-gray-400 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            Privacy Policy
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                handleAccept();
+                navigate('/legal?tab=terms');
+              }}
+              className="text-[11px] sm:text-xs text-gray-400 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Terms
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleAccept();
+                navigate('/legal');
+              }}
+              className="text-[11px] sm:text-xs text-gray-400 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+          </div>
 
           <button
             type="button"

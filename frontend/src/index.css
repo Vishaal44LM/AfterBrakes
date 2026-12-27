@@ -332,3 +332,12 @@ a:active {
     opacity: 0.85;
   }
 }
+
+/* Login terms line: sits at the bottom, and moves above the cookie banner while it is showing. */
+.login-terms {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transition: padding-bottom 0.3s ease;
+}
+body:has([data-cookie-banner]) .login-terms {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6rem);
+}
