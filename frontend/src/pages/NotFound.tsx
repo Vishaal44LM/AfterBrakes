@@ -90,7 +90,7 @@ export default function NotFound({ onReset }: NotFoundProps) {
         </h1>
 
         <p className="mt-3 sm:mt-3.5 text-[15px] sm:text-base leading-6 sm:leading-6 text-gray-400">
-          Looks like you&apos;ve taken a wrong turn.
+          Looks like you’ve taken a wrong turn.
         </p>
 
         <div className="mt-7 sm:mt-8">
@@ -106,13 +106,14 @@ export default function NotFound({ onReset }: NotFoundProps) {
       <div className="w-full shrink-0 flex justify-center overflow-hidden pointer-events-none [@media(max-height:560px)]:hidden">
         <div className="relative shrink-0 w-[150vw] sm:w-[min(100%,800px)] aspect-[960/434] overflow-hidden">
           <img
-            src="/404-art.webp"
+            src="/road-art.webp"
             alt="Vehicle driving along a winding highway"
             className="w-full h-full object-cover object-bottom"
             decoding="async"
             fetchPriority="high"
             draggable={false}
           />
+          <div aria-hidden="true" className="brake-lights absolute inset-0" />
           <div
             aria-hidden="true"
             className="absolute inset-x-0 top-0 h-[22%] bg-gradient-to-b from-[#222325] to-transparent"

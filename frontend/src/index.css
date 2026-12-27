@@ -310,5 +310,25 @@ a:active {
   -webkit-tap-highlight-color: transparent !important;
 }
 
+/* Glowing brake lights on the 404 page, the same as the offline screen in public/sw.js */
+.brake-lights {
+  mix-blend-mode: screen;
+  animation: brakeLights 2.8s ease-in-out infinite;
+  background:
+    radial-gradient(5.4% 8% at 25.8% 29.8%,rgba(255,52,40,.85),rgba(255,30,20,.28) 45%,transparent),
+    radial-gradient(5.4% 8% at 42.4% 29.8%,rgba(255,52,40,.85),rgba(255,30,20,.28) 45%,transparent),
+    radial-gradient(3.4% 6% at 64.9% 33%,rgba(255,52,40,.8),rgba(255,30,20,.25) 45%,transparent),
+    radial-gradient(21% 17% at 34% 66%,rgba(255,40,28,.2),transparent);
+}
 
+@keyframes brakeLights {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
 
+@media (prefers-reduced-motion: reduce) {
+  .brake-lights {
+    animation: none;
+    opacity: 0.85;
+  }
+}

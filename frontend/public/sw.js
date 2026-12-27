@@ -12,7 +12,7 @@ const OFFLINE_PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#222325">
-<title>No signal | After Brakes</title>
+<title>You’re Offline | After Brakes</title>
 <style>
 @font-face{font-family:Manrope;font-weight:200 800;src:url(${MANROPE}) format('woff2')}
 *{box-sizing:border-box}
@@ -44,8 +44,8 @@ h1{font-size:52px}p{margin-top:14px;font-size:16px}button{margin-top:32px}
 </head>
 <body>
 <main>
-<h1>No signal</h1>
-<p id="msg" role="status">We've pulled over until you're back online.</p>
+<h1>You’re Offline</h1>
+<p id="msg" role="status">We’ve pulled over until you’re back online.</p>
 <button type="button" id="retry">Try again</button>
 </main>
 <div class="view" aria-hidden="true"><div class="road"><div class="lights"></div></div></div>
@@ -60,7 +60,7 @@ h1{font-size:52px}p{margin-top:14px;font-size:16px}button{margin-top:32px}
     if(leaving)return;
     leaving=true;
     document.body.className='go';
-    msg.textContent="You're back online.";
+    msg.textContent="You’re back online.";
     setTimeout(function(){location.reload()},450);
   }
   function auto(){if(!leaving&&!busy&&!document.hidden)check().then(function(ok){if(ok)go()})}
