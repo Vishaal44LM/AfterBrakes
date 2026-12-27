@@ -18,7 +18,6 @@ import poolingRoutes, { poolingRides, refreshPoolingStore } from './routes/pooli
 import adminRoutes from './routes/admin.routes';
 import documentRoutes from './routes/documents.routes';
 import passport from './utils/passport';
-import rateLimiter from './rateLimiter';
 import { startLiveFuelPriceSync } from './utils/liveFuelPrices';
 
 ensureJwtSecret();
@@ -59,7 +58,6 @@ app.use(
 
 app.use(express.json({ limit: '20mb' }));
 app.use(passport.initialize());
-app.use(rateLimiter);
 
 import { AFTERBRAKES_EMAIL_COVER_BASE64 } from './assets/emailCoverBase64';
 import { AFTERBRAKES_EMAIL_LOGO_BASE64 } from './assets/emailLogoBase64';

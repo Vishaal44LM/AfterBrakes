@@ -55,7 +55,6 @@ const pooling_routes_1 = __importStar(require("./routes/pooling.routes"));
 const admin_routes_1 = __importDefault(require("./routes/admin.routes"));
 const documents_routes_1 = __importDefault(require("./routes/documents.routes"));
 const passport_1 = __importDefault(require("./utils/passport"));
-const rateLimiter_1 = __importDefault(require("./rateLimiter"));
 const liveFuelPrices_1 = require("./utils/liveFuelPrices");
 (0, jwtSecret_1.ensureJwtSecret)();
 const app = (0, express_1.default)();
@@ -92,7 +91,6 @@ app.use((0, cors_1.default)({
 }));
 app.use(express_1.default.json({ limit: '20mb' }));
 app.use(passport_1.default.initialize());
-app.use(rateLimiter_1.default);
 const emailCoverBase64_1 = require("./assets/emailCoverBase64");
 const emailLogoBase64_1 = require("./assets/emailLogoBase64");
 app.get(['/email-logo.png', '/email-cover.png', '/assets/email-logo.png', '/assets/email-cover.png', '/api/email-logo.png', '/api/email-cover.png'], (req, res) => {
