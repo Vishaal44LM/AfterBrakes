@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
-const COOKIE_KEY = 'ab_cookie_consent';
+// Covers the Terms and Privacy Policy as well as cookies, so people who accepted the older cookie-only banner see it once more.
+const COOKIE_KEY = 'ab_terms_consent';
+const OLD_COOKIE_KEY = 'ab_cookie_consent';
 
 /** Clears auth & session caches across logouts while preserving cookie acceptance preference. */
 export function clearSessionStoragePreservingConsent() {
@@ -14,7 +16,6 @@ export function clearSessionStoragePreservingConsent() {
 }
 
 export default function CookieBanner({ inline = false }: { inline?: boolean }) {
-  const navigate = useNavigate();
   const location = useLocation();
   const [visible, setVisible] = useState(false);
   const [hiding, setHiding] = useState(false);
@@ -32,22 +33,23 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
 
   const handleAccept = () => {
     setHiding(true);
-    try { localStorage.setItem(COOKIE_KEY, 'true'); } catch {}
+    try { localStorage.setItem(COOKIE_KEY, 'true'); localStorage.removeItem(OLD_COOKIE_KEY); } catch {}
     setTimeout(() => setVisible(false), 320);
   };
 
-  if (!visible || inline) return null;
+  // Hidden on the legal page so it never covers the text people are being asked to accept.
+  if (!visible || inline || location.pathname.endsWith('/legal')) return null;
 
-  const isMainTab = ['/explore', '/bookings', '/chat', '/wishlists', '/profile', '/pooling/dashboard', '/dealer/dashboard'].some(
+  const hasBottomBar = ['/explore', '/bookings', '/chat', '/wishlists', '/profile', '/pooling/dashboard', '/dealer/dashboard', '/pooling/onboard', '/dealer/onboard'].some(
     (p) => location.pathname === p || location.pathname.startsWith(`${p}/`)
   );
-  const bottomPosition = isMainTab
+  const bottomPosition = hasBottomBar
     ? 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)'
-    : 'calc(env(safe-area-inset-bottom, 0px) + 0.5rem)';
+    : 'calc(env(safe-area-inset-bottom, 0px) + clamp(0.375rem, (100vh - 560px) / 5, 1rem))' // slightly lower on very short phones, clear of the login buttons;
 
   return (
     <div
-      data-cookie-banner={hiding ? undefined : ''}
+      data-cookie-banner
       className="fixed left-0 right-0 z-40 px-4 flex justify-center pointer-events-none transition-all duration-300"
       style={{
         bottom: bottomPosition,
@@ -64,46 +66,22 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
       `}</style>
 
       <div
-        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-lg px-3.5 py-2.5 sm:p-3.5 flex flex-col gap-2`}
+        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-lg p-3 sm:p-3.5 flex items-center gap-3 sm:gap-4`}
       >
-        {/* Message */}
-        <p className="text-[11px] sm:text-xs text-gray-300 leading-snug">
-          We use cookies to enhance your experience, remember your preferences, and keep your sessions secure.
+        <p className="flex-1 text-[11px] sm:text-xs text-gray-300 leading-relaxed">
+          By continuing, you agree to our{' '}
+          <Link to="/legal?tab=terms" className="font-semibold text-white">Terms</Link>,{' '}
+          <Link to="/legal" className="font-semibold text-white">Privacy Policy</Link>
+          {' '}and use of cookies.
         </p>
 
-        {/* Action row — Terms and Privacy Policy links + Accept button */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                handleAccept();
-                navigate('/legal?tab=terms');
-              }}
-              className="text-[11px] sm:text-xs text-gray-400 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Terms
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                handleAccept();
-                navigate('/legal');
-              }}
-              className="text-[11px] sm:text-xs text-gray-400 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Privacy Policy
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleAccept}
-            className="py-1.5 px-3.5 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.98] text-white text-[11px] sm:text-xs font-bold rounded-xl transition-all cursor-pointer shadow-md shadow-black/40 ml-auto"
-          >
-            Accept &amp; Continue
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleAccept}
+          className="shrink-0 py-2 px-4 bg-[#2B5CE0] hover:bg-blue-600 active:scale-[0.98] text-white text-[11px] sm:text-xs font-bold rounded-xl transition-all cursor-pointer shadow-md shadow-black/40"
+        >
+          Accept
+        </button>
       </div>
     </div>
   );

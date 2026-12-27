@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
 import type { GoogleOAuthClient } from '../utils/googleSignIn';
@@ -558,7 +558,7 @@ export default function Auth() {
         </button>
       )}
 
-      <div className="w-full max-w-sm my-auto animate-in fade-in zoom-in-95 duration-300">
+      <div className="w-full max-w-sm animate-in fade-in zoom-in-95 duration-300">
         <div className="px-2">
           
           {step === 'EMAIL' && (
@@ -665,7 +665,8 @@ export default function Auth() {
                 {googleProgress === 'choosing' && (
                   <p role="status" className="text-sm text-gray-300">Choose your Google account</p>
                 )}
-              </div>            </form>
+              </div>
+            </form>
           ) : (
             <form onSubmit={handleVerify} className="space-y-8 mt-4">
               <div className="flex justify-center py-2">
@@ -736,16 +737,6 @@ export default function Auth() {
 
         </div>
       </div>
-
-      {step === 'EMAIL' && (
-        <p className="login-terms shrink-0 pt-6 text-xs text-gray-400 text-center leading-relaxed">
-          By continuing, you agree to our
-          <br />
-          <Link to="/legal?tab=terms" className="font-semibold text-gray-200 hover:text-white transition-colors">Terms</Link>
-          {' '}and{' '}
-          <Link to="/legal" className="font-semibold text-gray-200 hover:text-white transition-colors">Privacy Policy</Link>
-        </p>
-      )}
     </div>
   );
 }
