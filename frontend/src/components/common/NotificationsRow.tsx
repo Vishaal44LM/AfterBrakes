@@ -141,9 +141,9 @@ function InstallGuide({ onDone }: { onDone: () => void }) {
         type="button"
         data-main
         onClick={onDone}
-        className="relative mt-5 flex h-14 w-full items-center justify-center rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.99] transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
+        className="mt-5 flex w-full items-center justify-center gap-2 py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.99] transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
       >
-        <span aria-hidden="true" className="absolute left-1.5 top-1.5 w-11 h-11 rounded-xl bg-white text-[#2B5CE0] flex items-center justify-center shadow-md">{first.icon}</span>
+        <span aria-hidden="true" className="text-white">{first.icon}</span>
         <span className="text-sm font-bold text-white">{elsewhere ? 'Got it, now open Safari' : dots ? 'Got it, now tap the dots' : 'Got it, now tap Share'}</span>
       </button>
     </>
