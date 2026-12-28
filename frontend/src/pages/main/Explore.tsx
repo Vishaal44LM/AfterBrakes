@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { SlidersHorizontal, Search, Calendar } from 'lucide-react';
 import SearchModal from '../../components/explore/SearchModal';
 import FilterModal from '../../components/explore/FilterModal';
+import ExploreHero from '../../components/explore/ExploreHero';
 import DealerCard from '../../components/explore/DealerCard';
 import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
@@ -43,7 +44,6 @@ import {
 } from '../../utils/fuelPricing';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
 import PullToRefresh from '../../components/common/PullToRefresh';
-import heroArtwork from '../../assets/explore-truck-1080p.jpg?inline';
 import poolCarImg from '../../assets/pool-car.jpg?inline';
 import poolBikeImg from '../../assets/pool-bike.jpg?inline';
 import poolScootyImg from '../../assets/pool-scooty.jpg?inline';
@@ -1051,7 +1051,7 @@ export default function Explore() {
       onRefresh={handlePullRefresh}
       disabled={isSearchOpen || isFilterOpen || Boolean(selectedDealer || detailCar || bookingCar || bookingRide)}
     >
-    <div className="min-h-screen bg-[#1E1E1E] text-white">
+    <div className={`min-h-screen bg-[#1E1E1E] text-white ${activeHasSearched ? '' : 'overflow-x-clip'}`}>
       {/* Sticky Header - only shown when searched */}
       {activeHasSearched && (
         <div 
@@ -1156,56 +1156,8 @@ export default function Explore() {
         style={!activeHasSearched ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 2rem)' } : undefined}
       >
         {!activeHasSearched ? (
-          <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4 select-none">
-            {/* 0% Platform Fee 1080p 4x4 Truck Illustration with Ultra-Crisp Vector Overlay */}
-            <div className="relative w-full max-w-[320px] sm:max-w-[356px] aspect-video mb-4 select-none">
-              <img
-                src={heroArtwork}
-                alt="Find your ride"
-                width={1920}
-                height={1080}
-                loading="eager"
-                decoding="sync"
-                className="block w-full h-full object-contain pointer-events-none"
-              />
-              <svg
-                viewBox="0 0 1920 1080"
-                className="absolute inset-0 w-full h-full pointer-events-none"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                {/* Symmetric straight metallic vertical rods anchored cleanly onto bed rail and hood */}
-                <rect x="516" y="232" width="18" height="278" fill="#7C7E84" />
-                <rect x="521" y="232" width="5" height="278" fill="#9FA2A8" />
-                <rect x="1376" y="232" width="18" height="278" fill="#7C7E84" />
-                <rect x="1381" y="232" width="5" height="278" fill="#9FA2A8" />
-
-                {/* Left spark quotes */}
-                <line x1="340" y1="62" x2="412" y2="112" stroke="white" strokeWidth="16" strokeLinecap="round" />
-                <line x1="328" y1="152" x2="412" y2="152" stroke="white" strokeWidth="16" strokeLinecap="round" />
-
-                {/* Right spark quotes */}
-                <line x1="1570" y1="62" x2="1498" y2="112" stroke="white" strokeWidth="16" strokeLinecap="round" />
-                <line x1="1582" y1="152" x2="1498" y2="152" stroke="white" strokeWidth="16" strokeLinecap="round" />
-
-                {/* Vibrant Blue Card with Smooth Rounded Edges */}
-                <rect x="455" y="18" width="1000" height="220" rx="56" fill="#2B5CE0" />
-
-                {/* Razor-Sharp Vector Text */}
-                <text
-                  x="955"
-                  y="158"
-                  fill="white"
-                  fontFamily="Manrope, sans-serif"
-                  fontSize="88"
-                  fontWeight="800"
-                  textAnchor="middle"
-                  letterSpacing="-0.01em"
-                >
-                  ₹0 platform fee
-                </text>
-              </svg>
-            </div>
+          <div className="flex flex-col items-center justify-center min-h-[calc(100svh-11rem)] text-center select-none">
+            <ExploreHero />
 
             {/* Find your ride . Title */}
             <h1 className="text-[32px] sm:text-4xl font-bold mb-7 text-white tracking-tight">
@@ -1222,6 +1174,8 @@ export default function Explore() {
                 Search
               </span>
             </button>
+
+            <p className="mt-6 text-sm font-medium text-gray-400">Student pooling and self-drive rentals</p>
           </div>
         ) : searchMode === 'pooling' ? (
           <div className="space-y-4">
