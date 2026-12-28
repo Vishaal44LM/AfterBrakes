@@ -120,7 +120,7 @@ const TERMS_SECTIONS: Section[] = [
   {
     title: 'Payments, Digital Invoices & Refundable Security Deposit',
     content: `Rental charges are displayed transparently alongside any applicable refundable security deposit listed separately from rental tariff:
-• Payment Options: Renters can pay rental amounts directly via supported UPI/online payment flows or directly with the host dealer at handover as listed on the booking. Digital PDF invoices can be emailed directly from Bookings.
+• Payment: Renters pay the rental amount directly to the host dealer at handover, as shown on the booking. After Brakes does not collect rental payments. Digital PDF invoices can be emailed directly from Bookings.
 • Deposit Custody & Refund: Security deposits are held strictly in fiduciary trust and refunded 100% upon safe vehicle return, subject only to mutual post-trip verification covering physical damage, fuel/charge deficits, late-return excess hours, or documented traffic e-challans.`,
   },
   {
