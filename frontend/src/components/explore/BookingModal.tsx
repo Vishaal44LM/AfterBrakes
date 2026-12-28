@@ -11,7 +11,7 @@ import { formatDateDDMMYYYY, rentalDatesOverlap, unavailableForRental } from '..
 import BookedDates from './BookedDates';
 import PhoneInput from '../common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
-import { uploadPrivateDocument } from '../../utils/storageService';
+import { DocumentUploadError, uploadPrivateDocument } from '../../utils/storageService';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
 import DocumentCard from '../common/DocumentCard';
 
@@ -241,9 +241,9 @@ export default function BookingModal({
       config.setFile(file);
       config.setErr('');
       try { localStorage.setItem(config.storageKey, publicUrl); } catch {}
-    } catch {
+    } catch (err) {
       if (docUploadSeqRef.current[config.seqKey] !== seq) return;
-      config.setErr('Could not upload document. Please try again.');
+      config.setErr(err instanceof DocumentUploadError ? err.message : 'Image is not clear');
       config.setUrl('');
       config.setFile(null);
     } finally {
@@ -776,9 +776,12 @@ export default function BookingModal({
             </div>
 
             <div className="pt-1">
-              <div className="flex items-baseline justify-between mb-2.5">
-                <span className="text-sm font-bold text-white">Driving licence</span>
-                <span className="text-xs font-semibold text-gray-400">{Number(Boolean(dlFile)) + Number(Boolean(dlBackFile))} of 2</span>
+              <div className="flex items-center justify-between gap-3 mb-2.5">
+                <div>
+                  <span className="block text-sm font-bold text-white">Driving licence</span>
+                  <span className="block text-[11px] text-gray-400">Original front &amp; back photos (no xerox)</span>
+                </div>
+                <span className="text-xs font-semibold text-gray-400 shrink-0">{Number(Boolean(dlFile)) + Number(Boolean(dlBackFile))} of 2</span>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <DocumentCard
@@ -795,17 +798,15 @@ export default function BookingModal({
             </div>
 
             <div className="pt-1">
-              <span className="block text-sm font-bold text-white mb-2.5">Aadhaar card</span>
-              <div className="grid grid-cols-2 gap-2.5 items-center">
-                <DocumentCard
-                  label="Aadhaar" name="Aadhaar card" accept={DOC_ACCEPT}
-                  checking={isAadhaarVerifying} done={Boolean(aadhaarFile)} error={aadhaarError} missing={invalidFields.has('aadhaarFile')}
-                  onSelect={(e) => void handleAadhaarChange(e)}
-                />
-                <p className="pl-1 text-xs leading-relaxed text-gray-400">
-                  Use clear photos of the original cards. No screenshots or photocopies.
-                </p>
+              <div className="mb-2.5">
+                <span className="block text-sm font-bold text-white">Aadhaar card</span>
+                <span className="block text-[11px] text-gray-400">Original front photo (no xerox or screenshot)</span>
               </div>
+              <DocumentCard
+                wide label="Front" name="Aadhaar card" accept={DOC_ACCEPT}
+                checking={isAadhaarVerifying} done={Boolean(aadhaarFile)} error={aadhaarError} missing={invalidFields.has('aadhaarFile')}
+                onSelect={(e) => void handleAadhaarChange(e)}
+              />
             </div>
 
             {/* Mandatory Accept Terms Checkbox */}

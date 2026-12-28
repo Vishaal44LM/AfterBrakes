@@ -1568,21 +1568,16 @@ export default function DealerOnboarding() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Aadhaar Card</h3>
-                  <p className="text-[11px] text-gray-400">Front document of your Aadhaar card</p>
+                  <p className="text-[11px] text-gray-400">Original front photo (no xerox or screenshot)</p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 items-center">
-                <DocumentCard
-                  label="Aadhaar" name="Aadhaar card"
-                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                  checking={isAadhaarVerifying} done={Boolean(identityData.aadhaarFrontUrl)} error={aadhaarError} missing={invalidFields.has('aadhaarFrontUrl')}
-                  onSelect={(e) => { void handleAadhaarUpload(e); clearInvalidField('aadhaarFrontUrl'); }}
-                />
-                <p className="pl-1 text-xs leading-relaxed text-gray-400">
-                  Use a clear photo of the original card. No screenshots or photocopies.
-                </p>
-              </div>
+              <DocumentCard
+                wide label="Front" name="Aadhaar card"
+                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                checking={isAadhaarVerifying} done={Boolean(identityData.aadhaarFrontUrl)} error={aadhaarError} missing={invalidFields.has('aadhaarFrontUrl')}
+                onSelect={(e) => { void handleAadhaarUpload(e); clearInvalidField('aadhaarFrontUrl'); }}
+              />
             </div>
 
             {/* Explicit Consent Checkbox */}
