@@ -336,6 +336,7 @@ export const sendInvoiceEmail = async (params: {
   vehicleName: string;
   invoiceNum: string;
   totalAmount: number;
+  payAtHandover: boolean;
   depositAmount?: number;
   startDate?: string;
   endDate?: string;
@@ -344,6 +345,7 @@ export const sendInvoiceEmail = async (params: {
   pdfBase64?: string;
 }) => {
   console.log(`[Email Service] Sending Invoice ${params.invoiceNum} to ${params.toEmail}`);
+  const totalLabel = params.payAtHandover ? 'Total Amount (pay at handover)' : 'Total Amount Paid Online';
 
   const formatDateDDMMYYYY = (dateVal?: string): string => {
     if (!dateVal) return '';
@@ -381,7 +383,7 @@ export const sendInvoiceEmail = async (params: {
         </tr>
         ` : ''}
         <tr style="border-top: 1px solid #2e2e32;">
-          <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #ffffff;">Total Amount Paid Online</td>
+          <td style="padding: 12px 0 6px 0; font-size: 14px; font-weight: bold; color: #ffffff;">${totalLabel}</td>
           <td style="padding: 12px 0 6px 0; text-align: right; font-size: 18px; font-weight: 800; color: #ffffff; font-family: ui-monospace, monospace;">₹${params.totalAmount.toLocaleString('en-IN')}</td>
         </tr>
         ${params.depositAmount && params.depositAmount > 0 ? `
@@ -404,7 +406,7 @@ export const sendInvoiceEmail = async (params: {
     `Vehicle: ${params.vehicleName}`,
     ...(params.startDate ? [`Pickup: ${formatDateDDMMYYYY(params.startDate)}${params.startTime ? ` ${params.startTime}` : ''}`] : []),
     ...(params.endDate ? [`Return: ${formatDateDDMMYYYY(params.endDate)}${params.endTime ? ` ${params.endTime}` : ''}`] : []),
-    `Total Amount Paid Online: INR ${params.totalAmount.toLocaleString('en-IN')}`,
+    `${totalLabel}: INR ${params.totalAmount.toLocaleString('en-IN')}`,
     ...(params.depositAmount && params.depositAmount > 0 ? [`Refundable Security Deposit (to host at delivery): INR ${params.depositAmount.toLocaleString('en-IN')}`] : []),
     '',
     'After Brakes - Student Pooling and Self-Drive Rentals',

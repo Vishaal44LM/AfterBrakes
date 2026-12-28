@@ -2456,6 +2456,7 @@ router.post('/send-invoice', authenticateDealerUser, async (req: Request, res: R
       vehicleName: vehicle?.manufacturer && vehicle?.model ? `${vehicle.manufacturer} ${vehicle.model}` : 'Rental Vehicle',
       invoiceNum: invoiceNum === booking.bookingReference ? booking.bookingReference : shortBookingId(booking.id),
       totalAmount: Number(booking.estimatedTotal) || 0,
+      payAtHandover: booking.paymentStatus === 'PENDING', // the same rule as the PDF
       depositAmount: booking.depositAmount ? Number(booking.depositAmount) : undefined,
       startDate: booking.startDate,
       endDate: booking.endDate,
