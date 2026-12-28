@@ -1,7 +1,15 @@
 const DARK = '#1E1E1E';
 const listeners = new Set<() => void>();
 
-export const getPageThemeColor = () => document.documentElement.dataset.themeColor || '';
+let dimmed = false;
+
+/** The page's own colour, or nothing when it is the usual dark. Behind a pop-up it is darkened like the page is. */
+export function getPageThemeColor() {
+  const color = document.documentElement.dataset.themeColor || '';
+  if (!dimmed) return color;
+  const channels = (color || DARK).slice(1).match(/../g)!;
+  return `#${channels.map((c) => Math.round(parseInt(c, 16) * 0.2).toString(16).padStart(2, '0')).join('')}`;
+}
 
 export function subscribeToThemeColor(listener: () => void) {
   listeners.add(listener);
@@ -24,6 +32,16 @@ export function applyThemeColor() {
 export function setPageThemeColor(color: string | null) {
   if (color) document.documentElement.dataset.themeColor = color;
   else delete document.documentElement.dataset.themeColor;
+  update();
+}
+
+/** Call with true while a pop-up darkens the page. */
+export function setPageDimmed(next: boolean) {
+  dimmed = next;
+  update();
+}
+
+function update() {
   listeners.forEach((listener) => listener());
   // The opening splash sets the colour itself when it fades.
   if (!document.documentElement.classList.contains('startup-active')) applyThemeColor();

@@ -5,6 +5,8 @@ import { Navigation } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { setPageDimmed } from '../../utils/themeColor';
+import { useSlideDownToClose } from '../../utils/useSlideDownToClose';
 import { setExploreMode } from '../../services/poolingService';
 import SquaredSlideSwitch from '../common/SquaredSlideSwitch';
 import carArtwork from '../../../public/assets/car-select.webp?inline';
@@ -278,22 +280,42 @@ export default function SearchModal({
     vehicleType || 'cars'
   );
 
+  const { sheetRef, backdropRef, close, pullHandlers } = useSlideDownToClose(isOpen, onClose);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setPageDimmed(true);
+    return () => setPageDimmed(false);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4">
+    <div
+      ref={backdropRef}
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
+      onClick={(e) => { if (e.target === e.currentTarget) close(); }}
+    >
       <div
-        className="w-full sm:max-w-md bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh] overflow-hidden border border-[#343438]"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search"
+        className="sheet-up w-full sm:max-w-md bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[calc(100dvh-env(safe-area-inset-top,0px)-3.5rem)] sm:max-h-[88dvh] overflow-hidden border border-[#343438]"
+        style={{ paddingBottom: searchMode === null ? 'env(safe-area-inset-bottom, 0px)' : 0 }}
+        {...pullHandlers}
       >
-        <div className="p-4 flex items-center justify-between border-b border-[#343438] bg-[#2A2A2A]">
+        <div className="sm:hidden pt-2.5 shrink-0" aria-hidden="true">
+          <div className="mx-auto h-[5px] w-10 rounded-full bg-[#4A4A4F]" />
+        </div>
+        <div className="px-4 py-3 shrink-0 flex items-center justify-between">
           <button
-            onClick={onClose}
+            onClick={close}
             className="px-4 py-2 text-sm font-bold bg-gray-700 rounded-full hover:bg-gray-600 text-white transition-colors cursor-pointer"
           >
             Close
           </button>
-          <button
+          {searchMode !== null && <button
             onClick={() => {
               if (searchMode === 'pooling') {
                 setFromLocation('');
@@ -316,10 +338,10 @@ export default function SearchModal({
             className="text-sm font-medium text-gray-300 hover:text-white transition-colors cursor-pointer"
           >
             Clear all
-          </button>
+          </button>}
         </div>
 
-        <div className="p-3.5 sm:p-4 overflow-y-auto flex-1 space-y-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        <div className="px-3.5 pt-1 pb-3.5 sm:px-4 sm:pb-4 overflow-y-auto flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {/* What? — Left-top label + Squared 3-position Sliding Switch (Middle by default; Left = Pooling, Right = Rentals) */}
           <div className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]">
             <h2 className="text-lg font-bold text-white mb-2.5">What?</h2>
@@ -334,13 +356,19 @@ export default function SearchModal({
             />
           </div>
 
-          {/* Which? — Hidden in Pooling, dimmed in neutral middle, enabled when Rentals (right) is slid */}
+          {/* Everything else opens once Pooling or Rentals is chosen */}
+          <div
+            className={`grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
+              searchMode === null ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'
+            }`}
+          >
+          <div className="min-h-0 overflow-hidden">
+          {searchMode !== null && (
+          <div className="space-y-3 pt-3">
+          {/* Which? — Rentals only */}
           {searchMode !== 'pooling' && (
           <div
-            aria-disabled={!isRentalsSelected}
-            className={`bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] transition-opacity ${
-              isRentalsSelected ? 'opacity-100' : 'opacity-35 pointer-events-none select-none'
-            }`}
+            className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]"
           >
             <h2 className="text-lg font-bold text-white mb-2.5">Which?</h2>
             <div className="grid grid-cols-2 gap-3">
@@ -529,12 +557,9 @@ export default function SearchModal({
               </div>
             </div>
           ) : (
-            /* Where? (Rentals — Search + Nearby; dimmed until left-slid) */
+            /* Where? (Rentals — Search + Nearby) */
             <div
-              aria-disabled={!isRentalsSelected}
-              className={`bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] transition-opacity ${
-                isRentalsSelected ? 'opacity-100' : 'opacity-35 pointer-events-none select-none'
-              }`}
+              className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]"
             >
               <h2 className="text-lg font-bold text-white mb-2.5">Where?</h2>
               <div className="relative">
@@ -618,10 +643,7 @@ export default function SearchModal({
 
           {/* When? Card */}
           <div
-            aria-disabled={searchMode === null}
-            className={`bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] transition-opacity ${
-              searchMode === null ? 'opacity-35 pointer-events-none select-none' : 'opacity-100'
-            }`}
+            className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]"
           >
             <div className="flex justify-between items-center mb-2.5">
               <h2 className="text-lg font-bold text-white">When?</h2>
@@ -801,13 +823,19 @@ export default function SearchModal({
               })()}
             </div>
           </div>
+          </div>
+          )}
+          </div>
+          </div>
         </div>
 
-        <div className="p-4 bg-[#2A2A2A] border-t border-gray-700 flex items-center justify-between gap-3">
+        {searchMode !== null && (
+        <div
+          className="px-4 pt-4 shrink-0 bg-[#2A2A2A] border-t border-gray-700 flex items-center justify-between gap-3"
+          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
+        >
           <div className="text-xs text-gray-400 truncate flex-1 min-w-0 pr-2">
-            {searchMode === null ? (
-              <span className="text-white font-medium">Slide What? left or right</span>
-            ) : searchMode === 'pooling' ? (
+            {searchMode === 'pooling' ? (
               !isPoolingWhereValid ? (
                 <span className="text-white font-medium">Enter From &amp; To</span>
               ) : !isPoolingWhenValid ? (
@@ -843,13 +871,12 @@ export default function SearchModal({
             }`}
             aria-disabled={!isFormValid}
           >
-            {searchMode === null
-              ? 'Search'
-              : searchMode === 'pooling'
+            {searchMode === 'pooling'
               ? 'Search Rides'
               : `Search ${vehicleType === 'bikes' ? 'Bikes' : vehicleType === 'cars' ? 'Cars' : 'Vehicles'}`}
           </button>
         </div>
+        )}
       </div>
     </div>
   );

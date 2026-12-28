@@ -6,12 +6,11 @@ const FAR_HILLS = 'M-400 216V172l70-28 52 20 66-46 58 34 44-18 66 40 40-14 62-50
 const NEAR_HILLS = 'M-400 216v-14c80-22 150-24 220-8s120 4 190-10 130-8 200 4 120-14 200-10 140 22 200 14 120-16 190-6v30z';
 
 /** The After Brakes truck under a blue sky, carrying the ₹0 sign. Runs edge to edge from the very top of the screen. */
-export default function ExploreHero({ covered }: { covered: boolean }) {
+export default function ExploreHero() {
   useEffect(() => {
-    if (covered) return;
     setPageThemeColor('#2B5CE0');
     return () => setPageThemeColor(null);
-  }, [covered]);
+  }, []);
 
   return (
     <div
