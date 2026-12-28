@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowRight, Bell, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Lock, RotateCw, Search, Settings, Share, SquarePlus, X,
+  ArrowRight, Bookmark, Bell, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Lock, RotateCw, Search, Settings, Share, SquarePlus, X,
 } from 'lucide-react';
 import { isIphoneApp, notificationState, setNotifications } from '../../services/appNotifications';
 
@@ -125,25 +125,45 @@ function ShareRow({ icon, children, on = false }: { icon: React.ReactNode; child
   );
 }
 
+/** One row of the menu that opens from Safari's address bar. */
+function MenuRow({ icon, children, on = false }: { icon: React.ReactNode; children: React.ReactNode; on?: boolean }) {
+  return (
+    <span className={`flex h-11 shrink-0 items-center gap-3.5 px-3.5 text-[15px] ${on ? 'rounded-xl bg-white font-semibold text-[#111111]' : 'font-medium text-gray-400'}`}>
+      <span className={`flex w-6 justify-center ${on ? 'text-[#2B5CE0]' : ''}`}>{icon}</span>
+      {children}
+    </span>
+  );
+}
+
 /** One step at a time, each showing the real thing to tap. Swipe or press Next. */
 function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonElement>; onDone: () => void }) {
   const [step, setStep] = useState(0);
   const [drag, setDrag] = useState<number | null>(null); // how far a finger has pulled the steps, while it is down
   const start = useRef<{ x: number; y: number } | null>(null);
   const spot = shareSpot();
-  const last = step === 2;
+  const inMenu = spot === 'lines' || spot === 'dots'; // Share waits inside a menu there, so it gets a step of its own
 
   const steps = [
     {
       picture: <BrowserBar spot={spot} />,
       text: {
         app: <>Tap the dots, then open in <Strong>Safari</Strong></>,
-        lines: <>Tap the three lines, then <Strong>Share</Strong></>,
-        dots: <>Tap the dots, then <Strong>Share</Strong></>,
+        lines: <>Tap the <Strong>three lines</Strong> in Safari</>,
+        dots: <>Tap the <Strong>three dots</Strong> in Safari</>,
         toolbar: <>Tap <Strong>Share</Strong> in Safari</>,
         beside: <>Tap <Strong>Share</Strong> in your browser</>,
       }[spot],
     },
+    ...(inMenu ? [{
+      picture: (
+        <span className="flex w-full flex-col rounded-2xl bg-[#2C2C2F] p-1">
+          <MenuRow on icon={<Share size={20} />}>Share</MenuRow>
+          <MenuRow icon={<Bookmark size={19} />}>Add to Bookmarks</MenuRow>
+          <MenuRow icon={<BookOpen size={19} />}>Add Bookmark to…</MenuRow>
+        </span>
+      ),
+      text: <>Tap <Strong>Share</Strong> in the menu</>,
+    }] : []),
     {
       picture: (
         <span className="flex w-full flex-col">
@@ -165,13 +185,14 @@ function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonEl
           </span>
           <span className="flex h-11 w-full items-center justify-between rounded-xl bg-[#2C2C2F] pl-4 pr-3 text-[15px] font-medium text-white">
             Notifications
-            <Switch on={last} small />
+            <Switch on={step === (inMenu ? 3 : 2)} small />
           </span>
         </span>
       ),
       text: <>Open the app, then <Strong>switch on</Strong> in Profile</>,
     },
   ];
+  const last = step === steps.length - 1;
 
   const swipe = {
     onTouchStart: (event: React.TouchEvent) => {
@@ -187,7 +208,7 @@ function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonEl
       setDrag(pastTheEnd ? x / 4 : x);
     },
     onTouchEnd: () => {
-      if (drag !== null && Math.abs(drag) > 45) setStep(Math.min(2, Math.max(0, step + (drag < 0 ? 1 : -1))));
+      if (drag !== null && Math.abs(drag) > 45) setStep(Math.min(steps.length - 1, Math.max(0, step + (drag < 0 ? 1 : -1))));
       start.current = null;
       setDrag(null);
     },
@@ -211,7 +232,7 @@ function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonEl
       </div>
 
       <div className="mt-5 flex items-center justify-between">
-        <span role="img" aria-label={`Step ${step + 1} of 3`} className="flex items-center gap-1.5">
+        <span role="img" aria-label={`Step ${step + 1} of ${steps.length}`} className="flex items-center gap-1.5">
           {steps.map((_, index) => (
             <span key={index} className={`h-1.5 rounded-full transition-all duration-500 ${index === step ? 'w-6 bg-white' : 'w-1.5 bg-gray-600'}`} />
           ))}

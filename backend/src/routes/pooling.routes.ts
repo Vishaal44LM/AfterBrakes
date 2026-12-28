@@ -1862,6 +1862,9 @@ router.delete('/rides/:id', authenticateDealerUser, async (req: Request, res: Re
 
 const MAX_ALERTS_PER_USER = 10;
 const MAX_EMAILS_PER_ALERT = 3;
+/** One booking per person per ride, even when Book is tapped twice at the same moment. */
+const seatRequestsInFlight = new Set<string>();
+
 const MAX_HOST_EMAILS_PER_RIDER = 6;
 const hostEmailCounts = new Map<string, number>();
 
@@ -1870,7 +1873,7 @@ const todayInIndia = () => new Date(Date.now() + 330 * 60_000).toISOString().sli
 const shortPlace = (place: string) => String(place || '').split(',')[0].trim();
 
 /** Tells the host in the background: a notification in the Android app, otherwise an email. Booking and cancelling never wait for it. */
-function alertHost(event: 'booked' | 'cancelled', booking: PoolingBooking, ride?: PoolingRide) {
+function alertHost(event: 'booked' | 'cancelled' | 'changed', booking: PoolingBooking, ride?: PoolingRide) {
   const hostEmail = (ride?.hostEmail || findPoolingProfile(booking.hostUserId, '')?.email || '').trim();
   // Booking and cancelling over and over must not flood the host.
   const key = `${booking.rideId}:${booking.passengerUserId}`;
@@ -1894,8 +1897,8 @@ function alertHost(event: 'booked' | 'cancelled', booking: PoolingBooking, ride?
     seatsLeft: ride?.availableSeats ?? 0,
   });
   void pushToUser({ userId: booking.hostUserId, email: hostEmail }, {
-    title: event === 'booked' ? 'New booking on your ride' : 'Booking cancelled',
-    body: `${booking.passengerName || 'A student'} ${event === 'booked' ? 'booked' : 'cancelled'} ${seats}\n${shortPlace(booking.from)} to ${shortPlace(booking.to)}, ${formatTripTime(booking.date, booking.time)}`,
+    title: event === 'booked' ? 'New booking on your ride' : event === 'changed' ? 'Seats changed on your ride' : 'Booking cancelled',
+    body: `${booking.passengerName || 'A student'} ${event === 'booked' ? 'booked' : event === 'changed' ? 'now has' : 'cancelled'} ${seats}\n${shortPlace(booking.from)} to ${shortPlace(booking.to)}, ${formatTripTime(booking.date, booking.time)}`,
     path: '/pooling/dashboard?tab=bookings',
     tag: `booking-${booking.rideId}-${booking.passengerUserId}`,
   }).then(async pushed => {
@@ -2324,6 +2327,10 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
   const dropLocation = String(req.body?.dropLocation || '').trim();
   const dropLat = parseCoordinate(req.body?.dropLat, 90);
   const dropLng = parseCoordinate(req.body?.dropLng, 180);
+  const reserving = `${rideId}:${userId || userEmail}`;
+  if (seatRequestsInFlight.has(reserving)) {
+    return res.status(409).json({ success: false, message: 'Your booking is already going through.' });
+  }
   const bookingId = `pbook-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const bookingReference = `ABP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 
@@ -2339,6 +2346,11 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
     }
     if (isBlockedBetween({ userId, email: userEmail }, { userId: currentRide.hostUserId, email: currentRide.hostEmail })) {
       return { error: 'You cannot book this ride. Please choose another one.' };
+    }
+    for (const other of poolingBookings.values()) {
+      if (other.rideId === rideId && other.status === 'CONFIRMED' && ownsUser(other.passengerUserId, other.passengerEmail, userId, userEmail)) {
+        return { error: 'You already have a seat on this ride. Open the ride to change your seats.' };
+      }
     }
     if (currentRide.availableSeats < seatsRequested) {
       return { error: `Only ${currentRide.availableSeats} seat(s) left on this ride.` };
@@ -2405,6 +2417,7 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
     return { ride: updatedRide, booking };
   };
 
+  seatRequestsInFlight.add(reserving);
   try {
     const result = usesMarketplaceDatabase
       ? await reservePoolingRideSeats<PoolingRide, PoolingBooking>(rideId, bookingId, decide)
@@ -2461,6 +2474,8 @@ router.post('/rides/:id/book', authenticateDealerUser, async (req: Request, res:
     return res.json({ success: true, booking: result.booking, ride: toPublicRide(result.ride) });
   } catch (err: any) {
     return res.status(503).json({ success: false, message: err?.message || 'Could not reserve seat. Please try again.' });
+  } finally {
+    seatRequestsInFlight.delete(reserving);
   }
 });
 
@@ -2671,6 +2686,91 @@ router.post('/bookings/:id/cancel', authenticateDealerUser, async (req: Request,
   }
 });
 
+const MAX_SEATS_PER_BOOKING = 6;
+
+// POST /api/pooling/bookings/:id/seats (Passenger takes more or fewer seats on a ride they already booked)
+router.post('/bookings/:id/seats', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = getUserContext(req);
+  if (!userId && !userEmail) {
+    return res.status(401).json({ success: false, message: 'Sign in to change your seats.' });
+  }
+  const seats = req.body?.seats;
+  if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS_PER_BOOKING) {
+    return res.status(400).json({ success: false, message: `Choose between 1 and ${MAX_SEATS_PER_BOOKING} seats.` });
+  }
+  const bookingId = String(req.params.id || '').trim();
+  if (lastRefresh === 0) await refreshPoolingStore(true); // blocks must be loaded before a seat is given
+  let before = seats;
+
+  const decide = (booking: PoolingBooking | undefined, ride: PoolingRide | undefined): {
+    booking?: PoolingBooking; ride?: PoolingRide; status?: number; error?: string;
+  } => {
+    if (!booking || !ownsUser(booking.passengerUserId, booking.passengerEmail, userId, userEmail)) {
+      return { status: 404, error: 'This booking is no longer available.' };
+    }
+    if (booking.status === 'CANCELLED') return { status: 409, error: 'This booking has been cancelled.' };
+    if (!ride || ride.status !== 'ACTIVE') return { status: 409, error: 'This ride is no longer available.' };
+    if (isPoolingRideExpired(ride)) return { status: 409, error: 'This ride has already departed.' };
+    before = booking.seatsBooked;
+    const extra = seats - booking.seatsBooked;
+    if (extra > 0) {
+      if (isBlockedBetween({ userId, email: userEmail }, { userId: ride.hostUserId, email: ride.hostEmail })) {
+        return { status: 409, error: 'You cannot add seats on this ride.' };
+      }
+      if (ride.availableSeats < extra) {
+        return {
+          status: 409,
+          error: ride.availableSeats > 0
+            ? `Only ${ride.availableSeats} more ${ride.availableSeats === 1 ? 'seat is' : 'seats are'} left on this ride.`
+            : 'No more seats are left on this ride.',
+        };
+      }
+    }
+    // Giving seats back follows the same rule as cancelling.
+    if (extra < 0 && !(Date.now() - Date.parse(booking.createdAt) <= POOLING_CANCEL_WINDOW_MS)) {
+      return { status: 403, error: 'Seats can only be reduced within 1 hour of booking.' };
+    }
+    return {
+      booking: { ...booking, seatsBooked: seats, totalAmount: seats * booking.pricePerSeat },
+      ride: {
+        ...ride,
+        availableSeats: Math.max(0, Math.min(ride.totalSeats, ride.availableSeats - extra)),
+        updatedAt: new Date().toISOString(),
+      },
+    };
+  };
+
+  try {
+    const known = poolingBookings.get(bookingId);
+    const result = usesMarketplaceDatabase
+      ? await cancelPoolingBookingRecord<PoolingBooking, PoolingRide>(bookingId, known?.rideId, decide)
+      : decide(known, known && poolingRides.get(known.rideId));
+    const { booking, ride } = result as ReturnType<typeof decide>;
+    if (!booking || !ride) {
+      return res.status(result.status || 409).json({ success: false, message: result.error || 'Could not change your seats.' });
+    }
+
+    poolingBookings.set(booking.id, booking);
+    poolingRides.set(ride.id, ride);
+    version++;
+    lastRefresh = lastRidesRefresh = Date.now();
+    if (usesMarketplaceDatabase) {
+      const saved: MarketplaceRecord[] = [
+        { scope: 'pooling_booking', id: booking.id, data: booking },
+        { scope: 'pooling_ride', id: ride.id, data: ride },
+      ];
+      for (const record of saved) persisted.set(recordKey(record), { record, json: JSON.stringify(record.data) });
+    }
+    setImmediate(writeLocalStore);
+    if (seats !== before) alertHost('changed', booking, ride);
+    const endsAt = poolingRideEndMs(booking);
+    return res.json({ success: true, booking: { ...booking, ...(endsAt ? { endsAt } : {}) }, ride: toPublicRide(ride) });
+  } catch (err: any) {
+    console.error('[Pooling] Seat change failed:', err?.message || err);
+    return res.status(503).json({ success: false, message: 'Could not change your seats. Please try again.' });
+  }
+});
+
 // POST /api/pooling/bookings/:id/rate (Passenger rates the host once, or says the ride never happened)
 router.post('/bookings/:id/rate', authenticateDealerUser, async (req: Request, res: Response) => {
   const { userId, userEmail } = getUserContext(req);
@@ -2705,6 +2805,13 @@ router.post('/bookings/:id/rate', authenticateDealerUser, async (req: Request, r
     const { ratingSkipped: _skipped, ...rest } = booking;
     const hostEmail = poolingRides.get(booking.rideId)?.hostEmail || findPoolingProfile(booking.hostUserId, '')?.email;
     poolingBookings.set(bookingId, { ...rest, rated: true, rating });
+    // Older versions allowed two bookings on one ride. One passenger still gets one rating.
+    for (const [id, other] of poolingBookings) {
+      if (id !== bookingId && other.rideId === booking.rideId && other.status === 'CONFIRMED' && !other.rated &&
+        ownsUser(other.passengerUserId, other.passengerEmail, userId, userEmail)) {
+        poolingBookings.set(id, { ...other, rated: true, rating });
+      }
+    }
     poolingRatings.set(bookingId, {
       id: bookingId,
       hostUserId: booking.hostUserId,

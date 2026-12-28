@@ -787,7 +787,7 @@ export default function BookingModal({
                   onSelect={(e) => void handleDlSideChange('front', e)}
                 />
                 <DocumentCard
-                  label="Back" name="Driving licence back" accept={DOC_ACCEPT}
+                  label="Back" side="back" name="Driving licence back" accept={DOC_ACCEPT}
                   checking={isDlBackVerifying} done={Boolean(dlBackFile)} error={dlBackError} missing={invalidFields.has('dlBackFile')}
                   onSelect={(e) => void handleDlSideChange('back', e)}
                 />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, MessageSquare, Navigation, Phone, Share2 } from 'lucide-react';
 import StarScore from '../../components/common/StarScore';
+import SeatStepper from '../../components/pooling/SeatStepper';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import RideShareModal from '../../components/pooling/RideShareModal';
 import PhoneInput from '../../components/common/PhoneInput';
@@ -10,10 +11,14 @@ import PassengerCollegeFields from '../../components/pooling/PassengerCollegeFie
 import { findAreas } from '../../services/areaSearch';
 import {
   bookPoolingRideOptimistic,
+  canCancelPoolingBooking,
+  changePoolingSeats,
+  getCustomerPoolingBookings,
   getPoolingRideById,
   getSavedAccountPhone,
   getSavedStudentCollegeDetails,
   getSavedUniversityEmail,
+  isPoolingRideExpired,
   isValidUniversityEmail,
   readCachedCustomerPoolingBookings,
   readCachedMyRides,
@@ -54,6 +59,9 @@ const VEHICLES = {
   scooty: { name: 'Scooty', image: poolScootyImg },
 };
 
+const MAX_SEATS = 6;
+const seatText = (seats: number) => `${seats} ${seats === 1 ? 'seat' : 'seats'}`;
+
 const OFFLINE = 'Check your internet and try again.';
 const GONE = 'It may have left already, or the host removed it.';
 const iconButton = 'w-10 h-10 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-95 text-white flex items-center justify-center transition-colors';
@@ -82,6 +90,12 @@ export default function SharedPoolingRide() {
 
   const [seatCount, setSeatCount] = useState(1);
   const [sharing, setSharing] = useState(false);
+  const [myBookings, setMyBookings] = useState(readCachedCustomerPoolingBookings);
+  /** Seats picked for a ride that is already booked, until they are saved. */
+  const [newSeats, setNewSeats] = useState<number | null>(null);
+  const [savingSeats, setSavingSeats] = useState(false);
+  const seatsInFlightRef = useRef(false);
+  const [seatNote, setSeatNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [showBookModal, setShowBookModal] = useState(false);
   const [bookingSeatPhone, setBookingSeatPhone] = useState(() => getSavedAccountPhone());
   const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
@@ -163,7 +177,6 @@ export default function SharedPoolingRide() {
         })
         .catch(() => {});
     }
-    setSeatCount(1);
     setBookingError('');
     setShowBookModal(true);
   };
@@ -174,6 +187,14 @@ export default function SharedPoolingRide() {
   const hasTouchedPickupRef = useRef(false);
   const [passengerDrop, setPassengerDrop] = useState<MapPinPoint | null>(null);
   const [passengerPinTarget, setPassengerPinTarget] = useState<'pickup' | 'drop'>('pickup');
+
+  // A shared link can be opened on a phone that has never loaded this person's bookings.
+  useEffect(() => {
+    if (!localStorage.getItem('token')) return;
+    let active = true;
+    getCustomerPoolingBookings().then(list => { if (active) setMyBookings(list); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     hasTouchedPickupRef.current = false;
@@ -357,9 +378,46 @@ export default function SharedPoolingRide() {
   const to = shortPlace(ride?.to);
   const vehicle = VEHICLES[ride?.vehicleType || 'car'] || VEHICLES.car;
   const isMine = Boolean(ride && readCachedMyRides().some(r => r.id === ride.id));
-  const myBooking = ride
-    ? readCachedCustomerPoolingBookings().find(b => b.rideId === ride.id && b.status === 'CONFIRMED')
-    : undefined;
+  const hasLeft = Boolean(ride && isPoolingRideExpired(ride.date, ride.time));
+  const myBooking = ride ? myBookings.find(b => b.rideId === ride.id && b.status === 'CONFIRMED') : undefined;
+  const booked = myBooking?.seatsBooked || 0;
+  const seats = myBooking ? newSeats ?? booked : seatCount;
+  const mostSeats = Math.min(MAX_SEATS, booked + (ride?.availableSeats || 0));
+  // Giving seats back follows the same one-hour rule as cancelling.
+  const canReduce = Boolean(myBooking && canCancelPoolingBooking(myBooking));
+  const difference = myBooking ? (seats - booked) * myBooking.pricePerSeat : 0;
+
+  const saveSeats = async () => {
+    if (!myBooking || seatsInFlightRef.current || seats === booked) return;
+    seatsInFlightRef.current = true;
+    setSavingSeats(true);
+    setSeatNote(null);
+    try {
+      const changed = await changePoolingSeats(myBooking, seats);
+      setMyBookings(readCachedCustomerPoolingBookings());
+      setRide(changed.ride);
+      setSeatNote({ ok: true, text: `Saved. You now have ${seatText(changed.booking.seatsBooked)}.` });
+    } catch (err) {
+      setSeatNote({ ok: false, text: err instanceof Error ? err.message : 'Could not change your seats. Please try again.' });
+      // Someone may have taken the last seat meanwhile, so show what is really left.
+      const [latest] = await Promise.all([
+        getPoolingRideById(myBooking.rideId).catch(() => null),
+        getCustomerPoolingBookings().then(setMyBookings).catch(() => {}),
+      ]);
+      if (latest) setRide(latest);
+    }
+    setNewSeats(null);
+    setSavingSeats(false);
+    seatsInFlightRef.current = false;
+  };
+
+  const mainButton = !ride ? null
+    : isMine ? { label: 'Manage in Your Rides', run: () => navigate('/pooling/dashboard') }
+    : hasLeft ? { label: 'This ride has left' }
+    : myBooking && seats !== booked ? { label: `Update to ${seatText(seats)}`, run: () => void saveSeats() }
+    : myBooking ? { label: 'View in Bookings', run: () => navigate('/bookings') }
+    : ride.availableSeats <= 0 ? { label: 'No seats left' }
+    : { label: `Book ${seatText(seats)}`, run: () => requireAuthOrRun(openBookModal) };
 
   return (
     <div className="min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full font-sans">
@@ -461,9 +519,44 @@ export default function SharedPoolingRide() {
 
             {isMine && <p className="px-1 text-[13px] text-gray-400">This is your ride. Share it so classmates can book.</p>}
 
+            {!isMine && !hasLeft && mostSeats > 0 && (
+              <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-bold text-white">{myBooking ? 'Your seats' : 'Seats'}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      {myBooking ? '' : 'About '}₹{(seats * (myBooking?.pricePerSeat ?? ride.pricePerSeat)).toLocaleString('en-IN')} for {seatText(seats)}
+                    </p>
+                  </div>
+                  {mostSeats > 1 && (
+                    <SeatStepper
+                      value={Math.min(seats, mostSeats)}
+                      min={myBooking && !canReduce ? booked : 1}
+                      max={mostSeats}
+                      disabled={savingSeats}
+                      onChange={(next) => {
+                        setSeatNote(null);
+                        if (myBooking) setNewSeats(next);
+                        else setSeatCount(next);
+                      }}
+                    />
+                  )}
+                </div>
+                {seatNote ? (
+                  <p role="status" className={`mt-3 text-xs leading-relaxed ${seatNote.ok ? 'text-white' : 'text-[#FF8A8A]'}`}>{seatNote.text}</p>
+                ) : difference > 0 ? (
+                  <p className="mt-3 text-xs leading-relaxed text-gray-400">Already paid the host? Pay only the extra ₹{difference.toLocaleString('en-IN')}.</p>
+                ) : difference < 0 ? (
+                  <p className="mt-3 text-xs leading-relaxed text-gray-400">Already paid the host? Ask them to return ₹{Math.abs(difference).toLocaleString('en-IN')}.</p>
+                ) : myBooking && !canReduce && booked > 1 ? (
+                  <p className="mt-3 text-xs leading-relaxed text-gray-400">Seats can be reduced only within 1 hour of booking.</p>
+                ) : null}
+              </div>
+            )}
+
             {myBooking && (
               <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-sm">
-                <p className="text-[13px] font-semibold text-white">You have a seat on this ride</p>
+                <p className="text-[13px] font-semibold text-white">You&apos;re on this ride</p>
                 <div className="flex gap-2 shrink-0">
                   {myBooking.hostPhone && (
                     <a href={`tel:${myBooking.hostPhone.replace(/\s+/g, '')}`} aria-label={`Call ${ride.hostName}`} className={iconButton}>
@@ -487,11 +580,11 @@ export default function SharedPoolingRide() {
         >
           <button
             type="button"
-            disabled={!isMine && ride.availableSeats <= 0}
-            onClick={() => (isMine ? navigate('/pooling/dashboard') : requireAuthOrRun(openBookModal))}
+            disabled={!mainButton?.run || savingSeats}
+            onClick={mainButton?.run}
             className="w-full h-[52px] rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] disabled:bg-[#2A2A2D] disabled:text-gray-500 text-white text-[15px] font-bold transition-colors cursor-pointer disabled:cursor-default"
           >
-            {isMine ? 'Manage in Your Rides' : ride.availableSeats <= 0 ? 'No seats left' : myBooking ? 'Book another seat' : 'Book a seat'}
+            {savingSeats ? <Loader2 size={18} className="animate-spin mx-auto" aria-label="Saving" /> : mainButton?.label}
           </button>
         </div>
       )}
@@ -593,25 +686,7 @@ export default function SharedPoolingRide() {
                 <span className="text-xs font-bold text-white block">Seats to book</span>
                 <span className="text-[11px] text-gray-400">{ride.availableSeats} available</span>
               </div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={seatCount <= 1}
-                  onClick={() => setSeatCount(c => Math.max(1, c - 1))}
-                  className="w-8 h-8 rounded-full bg-[#2B5CE0] text-white font-bold disabled:opacity-30"
-                >
-                  −
-                </button>
-                <span className="text-lg font-extrabold text-white w-5 text-center">{seatCount}</span>
-                <button
-                  type="button"
-                  disabled={seatCount >= ride.availableSeats}
-                  onClick={() => setSeatCount(c => Math.min(ride.availableSeats, c + 1))}
-                  className="w-8 h-8 rounded-full bg-[#2B5CE0] text-white font-bold disabled:opacity-30"
-                >
-                  +
-                </button>
-              </div>
+              <SeatStepper value={seatCount} max={Math.min(6, ride.availableSeats)} onChange={setSeatCount} />
             </div>
 
             {(needsBookingPhone || needsBookingUniversityEmail || needsBookingCollegeName || needsBookingCollegeIdFront || needsBookingCollegeIdBack) && (

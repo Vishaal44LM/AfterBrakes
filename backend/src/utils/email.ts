@@ -506,7 +506,7 @@ async function sendPoolingEmail(params: {
 
 export const sendHostBookingEmail = (params: {
   toEmail: string;
-  event: 'booked' | 'cancelled';
+  event: 'booked' | 'cancelled' | 'changed';
   passengerName: string;
   passengerPhone?: string;
   seats: number;
@@ -517,14 +517,17 @@ export const sendHostBookingEmail = (params: {
   amount: number;
   seatsLeft: number;
 }) => {
-  const booked = params.event === 'booked';
+  const changed = params.event === 'changed';
+  const booked = params.event === 'booked' || changed;
   const name = plain(params.passengerName) || 'A student';
   const seats = `${params.seats} ${params.seats === 1 ? 'seat' : 'seats'}`;
   return sendPoolingEmail({
     to: params.toEmail,
-    subject: booked ? `${name} booked ${seats} on your ride` : `${name} cancelled their booking`,
-    heading: booked ? 'New booking on your ride' : 'Booking cancelled',
-    intro: booked
+    subject: changed ? `${name} now has ${seats} on your ride` : booked ? `${name} booked ${seats} on your ride` : `${name} cancelled their booking`,
+    heading: changed ? 'Seats changed on your ride' : booked ? 'New booking on your ride' : 'Booking cancelled',
+    intro: changed
+      ? `${name} changed their booking and now has ${seats} on your ride.`
+      : booked
       ? `${name} booked ${seats} on your ride.`
       : `${name} cancelled ${seats} on your ride. The ${params.seats === 1 ? 'seat is' : 'seats are'} open for others again.`,
     rows: [

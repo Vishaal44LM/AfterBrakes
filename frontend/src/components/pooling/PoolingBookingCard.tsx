@@ -21,6 +21,8 @@ interface PoolingBookingCardProps {
   onCancel?: () => void;
   /** Set once the ride is over and not rated yet. Called with the star that was tapped, or 0. */
   onRate?: (stars: number) => void;
+  /** Opens the ride, where seats can be added or given back. */
+  onChangeSeats?: () => void;
 }
 
 function formatShortDate(isoDate?: string): string {
@@ -59,6 +61,7 @@ export default function PoolingBookingCard({
   onPay,
   onCancel,
   onRate,
+  onChangeSeats,
 }: PoolingBookingCardProps) {
   const [phoneHint, setPhoneHint] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -149,9 +152,19 @@ export default function PoolingBookingCard({
           <h3 className="text-[15px] font-bold text-white leading-tight truncate">
             {personName}
           </h3>
-          <p className="text-[11px] text-gray-400 font-medium mt-1 truncate">
-            {formatShortDate(booking.date)} &bull; {booking.time} &bull; {seatLabel}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 mt-1 text-[11px] font-medium">
+            <p className="text-gray-400">{formatShortDate(booking.date)} &bull; {booking.time} &bull; {seatLabel}</p>
+            {onChangeSeats && !hasLeft && !isCancelled && (
+              <button
+                type="button"
+                onClick={onChangeSeats}
+                aria-label="Change seats"
+                className="-my-2.5 max-[359px]:-mt-1.5 -mr-2 pr-2 py-2.5 font-semibold text-[#608AFA] hover:text-white transition-colors cursor-pointer"
+              >
+                Change
+              </button>
+            )}
+          </div>
           {variant === 'passenger' && (
             <div className="flex items-center gap-2 mt-1.5 min-w-0">
               <img

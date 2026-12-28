@@ -279,7 +279,7 @@ export default function PassengerCollegeFields({
             )}
             {showCollegeIdBack && (
               <DocumentCard
-                label="Back" name="College ID back"
+                label="Back" side="back" name="College ID back"
                 accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                 checking={isUploadingBack} done={Boolean(collegeIdBackUrl)} error={backError}
                 onSelect={(e) => void handleUploadCollegeId('back', e)}

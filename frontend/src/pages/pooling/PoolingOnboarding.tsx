@@ -1025,7 +1025,7 @@ export default function PoolingOnboarding() {
                   onSelect={(e) => void handleUploadCollegeId('front', e)}
                 />
                 <DocumentCard
-                  label="Back" name="College ID back"
+                  label="Back" side="back" name="College ID back"
                   accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                   checking={isUploadingBack} done={Boolean(collegeIdBackUrl)} error={backError} missing={invalidFields.has('collegeIdBackUrl')}
                   onSelect={(e) => void handleUploadCollegeId('back', e)}
@@ -1057,7 +1057,7 @@ export default function PoolingOnboarding() {
                   onSelect={(e) => void handleDlUpload('front', e)}
                 />
                 <DocumentCard
-                  label="Back" name="Driving licence back"
+                  label="Back" side="back" name="Driving licence back"
                   accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
                   checking={isDlBackVerifying} done={Boolean(dlBackUrl)} error={dlBackError} missing={invalidFields.has('dlBackUrl')}
                   onSelect={(e) => void handleDlUpload('back', e)}

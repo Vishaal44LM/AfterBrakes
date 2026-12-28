@@ -147,6 +147,14 @@ export async function reserveMarketplaceVehicle<T extends { id: string }>(
   });
 }
 
+/**
+ * Lets one booking change a ride at a time. This has to be its own statement: a query that locks and reads together
+ * reads the ride as it was before it waited, and the last seat could be given out twice.
+ */
+async function lockRide(db: Pick<typeof prisma, '$executeRaw'>, rideId: string) {
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${rideId}))`;
+}
+
 export async function reservePoolingRideSeats<R extends { id: string; availableSeats: number }, B extends { id: string }>(
   rideId: string,
   bookingId: string,
@@ -155,12 +163,11 @@ export async function reservePoolingRideSeats<R extends { id: string; availableS
   await ensureTable();
   return prisma.$transaction(
     async db => {
+      await lockRide(db, rideId);
       const rows = await db.$queryRaw<{ scope: string | null; data: object | null }[]>`
-        WITH _lk AS (SELECT pg_advisory_xact_lock(hashtext(${rideId})) AS l)
-        SELECT m.scope, m.data FROM _lk
-        LEFT JOIN "MarketplaceRecord" m
-          ON (m.scope = 'pooling_ride' AND m.id = ${rideId})
-          OR (m.scope = 'pooling_booking' AND m.id = ${bookingId})
+        SELECT scope, data FROM "MarketplaceRecord"
+        WHERE (scope = 'pooling_ride' AND id = ${rideId})
+           OR (scope = 'pooling_booking' AND id = ${bookingId})
       `;
       const ride = rows.find(row => row.scope === 'pooling_ride' && row.data)?.data as R | undefined;
       const result = decide(ride);
@@ -209,12 +216,11 @@ export async function cancelPoolingBookingRecord<
         return { status: 404, error: 'Booking not found.' };
       }
 
+      await lockRide(db, rideId);
       const rows = await db.$queryRaw<{ scope: string | null; data: object | null }[]>`
-        WITH _lk AS (SELECT pg_advisory_xact_lock(hashtext(${rideId})) AS l)
-        SELECT m.scope, m.data FROM _lk
-        LEFT JOIN "MarketplaceRecord" m
-          ON (m.scope = 'pooling_booking' AND m.id = ${bookingId})
-          OR (m.scope = 'pooling_ride' AND m.id = ${rideId})
+        SELECT scope, data FROM "MarketplaceRecord"
+        WHERE (scope = 'pooling_ride' AND id = ${rideId})
+           OR (scope = 'pooling_booking' AND id = ${bookingId})
       `;
       const booking = rows.find(row => row.scope === 'pooling_booking' && row.data)?.data as B | undefined;
       const ride = rows.find(row => row.scope === 'pooling_ride' && row.data)?.data as R | undefined;

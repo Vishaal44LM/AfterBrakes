@@ -1554,7 +1554,7 @@ export default function DealerOnboarding() {
                   onSelect={(e) => { void handleDlUpload('front', e); clearInvalidField('dlFrontUrl'); }}
                 />
                 <DocumentCard
-                  label="Back" name="Driving licence back"
+                  label="Back" side="back" name="Driving licence back"
                   accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
                   checking={isDlBackVerifying} done={Boolean(identityData.dlBackUrl)} error={dlBackError} missing={invalidFields.has('dlBackUrl')}
                   onSelect={(e) => { void handleDlUpload('back', e); clearInvalidField('dlBackUrl'); }}

@@ -352,6 +352,7 @@ export default function Bookings() {
               booking={pb}
               onPay={() => setPayBooking(pb)}
               onCancel={() => setPoolingBookingToCancel(pb)}
+              onChangeSeats={() => navigate(`/pooling/ride/${encodeURIComponent(pb.rideId)}`)}
               onRate={canRatePoolingBooking(pb) ? (stars) => { setTappedStars(stars); setRatingPoolBooking(pb); } : undefined}
             />
           ))}

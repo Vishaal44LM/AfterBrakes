@@ -7,6 +7,7 @@ import DealerCard from '../../components/explore/DealerCard';
 import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
 import StarScore from '../../components/common/StarScore';
+import SeatStepper from '../../components/pooling/SeatStepper';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PoolingRouteMap, { clampPointOnWay, resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import PassengerCollegeFields from '../../components/pooling/PassengerCollegeFields';
@@ -23,6 +24,7 @@ import {
   getSavedUniversityEmail,
   isPoolingRideExpired,
   isValidUniversityEmail,
+  readCachedCustomerPoolingBookings,
   saveStudentCollegeDetailsLocally,
   searchPoolingRides,
   setExploreMode,
@@ -371,8 +373,16 @@ export default function Explore() {
   const [needsBookingCollegeIdBack, setNeedsBookingCollegeIdBack] = useState(() => !getSavedStudentCollegeDetails().collegeIdBackUrl);
   const [isUploadingPassengerId, setIsUploadingPassengerId] = useState(false);
   const [bookingSeatError, setBookingSeatError] = useState('');
+  const bookedRideIds = new Set(
+    readCachedCustomerPoolingBookings().filter(b => b.status === 'CONFIRMED').map(b => b.rideId),
+  );
 
   const openRideModal = (ride: PoolingRide) => {
+    // One booking per ride: someone who already has a seat changes it on the ride's own page.
+    if (bookedRideIds.has(ride.id)) {
+      navigate(`/pooling/ride/${encodeURIComponent(ride.id)}`);
+      return;
+    }
     hasTouchedPickupRef.current = false;
     hasTouchedDropRef.current = false;
     setBookingRide(ride);
@@ -1332,7 +1342,7 @@ export default function Explore() {
                         onClick={() => openRideModal(ride)}
                         className="px-7 py-2.5 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] text-sm font-extrabold uppercase tracking-wide text-white transition-all shrink-0 shadow-md shadow-black/40 border-b-[3px] border-[#18389A] active:border-b-0 active:translate-y-[2px]"
                       >
-                        BOOK
+                        {bookedRideIds.has(ride.id) ? 'Booked' : 'Book'}
                       </button>
                     </div>
                   </div>
@@ -1561,25 +1571,7 @@ export default function Explore() {
                 <span className="text-xs font-bold text-white block">Seats to book</span>
                 <span className="text-[11px] text-gray-400">{bookingRide.availableSeats} available</span>
               </div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={seatCount <= 1}
-                  onClick={() => setSeatCount(c => Math.max(1, c - 1))}
-                  className="w-8 h-8 rounded-full bg-[#2B5CE0] text-white font-bold disabled:opacity-30"
-                >
-                  −
-                </button>
-                <span className="text-lg font-extrabold text-white w-5 text-center">{seatCount}</span>
-                <button
-                  type="button"
-                  disabled={seatCount >= bookingRide.availableSeats}
-                  onClick={() => setSeatCount(c => Math.min(bookingRide.availableSeats, c + 1))}
-                  className="w-8 h-8 rounded-full bg-[#2B5CE0] text-white font-bold disabled:opacity-30"
-                >
-                  +
-                </button>
-              </div>
+              <SeatStepper value={seatCount} max={Math.min(6, bookingRide.availableSeats)} onChange={setSeatCount} />
             </div>
 
             {(needsBookingPhone || needsBookingUniversityEmail || needsBookingCollegeName || needsBookingCollegeIdFront || needsBookingCollegeIdBack) && (

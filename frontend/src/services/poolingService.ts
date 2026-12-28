@@ -1198,6 +1198,36 @@ export const cancelPoolingBooking = async (
   return { booking: cancelledBooking, ride: data.ride };
 };
 
+/** Takes more or fewer seats on a ride that is already booked, keeping it one booking. */
+export async function changePoolingSeats(booking: PoolingBooking, seats: number): Promise<{ booking: PoolingBooking; ride: PoolingRide }> {
+  // A booking made a moment ago may still be on its way to the server.
+  const bookingId = (await pendingOptimisticBookingPromises.get(booking.id))?.id || booking.id;
+  try {
+    const { data } = await axios.post(
+      `${API_URL}/pooling/bookings/${encodeURIComponent(bookingId)}/seats`,
+      { seats },
+      { headers: getAuthHeaders(), timeout: 15_000 },
+    );
+    const changed = data as { booking: PoolingBooking; ride: PoolingRide };
+    try {
+      localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(
+        readCachedCustomerPoolingBookings().map(b => (b.id === bookingId ? { ...b, ...changed.booking } : b)),
+      ));
+      localStorage.setItem('ab_pooling_available_rides', JSON.stringify(
+        readCachedAvailableRides().map(r => (r.id === changed.ride.id ? { ...r, ...changed.ride } : r)).filter(r => r.availableSeats > 0),
+      ));
+    } catch { }
+    notifyPoolingUpdated('seats_changed', changed.booking);
+    return changed;
+  } catch (err) {
+    const reply = axios.isAxiosError(err) ? err.response : undefined;
+    throw new Error(
+      reply ? reply.data?.message || 'Could not change your seats. Please try again.' : 'No connection. Check your internet and try again.',
+      { cause: err },
+    );
+  }
+}
+
 export function cancelPoolingBookingOptimistic(booking: PoolingBooking): {
   cancelledBooking: PoolingBooking;
   done: Promise<PoolingBooking | null>;
