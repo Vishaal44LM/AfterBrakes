@@ -72,7 +72,7 @@ export default function PoolingBookingCard({
   const showPayButton =
     variant === 'passenger' &&
     booking.status === 'CONFIRMED' &&
-    !booking.ratingSkipped &&
+    (booking.rated || !booking.ratingSkipped) &&
     Boolean(onPay) &&
     isWithinPoolingPayWindow(booking, nowMs);
 

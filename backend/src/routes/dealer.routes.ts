@@ -2592,6 +2592,9 @@ const handleRateDealer = async (req: Request, res: Response) => {
   if (!dealer) {
     return res.status(404).json({ success: false, message: 'Dealer not found' });
   }
+  if (ownsDealer(dealer, req)) {
+    return res.status(403).json({ success: false, message: 'You cannot rate your own shop.' });
+  }
 
   const curRating = typeof dealer.rating === 'number' ? dealer.rating : 0;
   const curCount = typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0;

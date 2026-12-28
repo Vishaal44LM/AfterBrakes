@@ -126,7 +126,7 @@ export default function RentalBookingCard({
       <RateTripRow noun="trip" rated={b.rated} rating={b.rating} skipped={b.ratingSkipped} onRate={onRate} />
 
       <div className="flex items-center gap-2 pt-0.5">
-        {status !== 'CANCELLED' && !b.ratingSkipped && (
+        {status !== 'CANCELLED' && (b.rated || !b.ratingSkipped) && (
           <button
             type="button"
             onClick={onPay}

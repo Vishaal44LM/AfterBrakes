@@ -38,7 +38,7 @@ function findTripToRate(): TripToRate | undefined {
   const putOff = (id: string) => localStorage.getItem(`ab_dismissed_rate_${id}`) === 'true';
   const rentals = readCachedBookings()
     .filter(b => isBookingTripEnded(b) && b.status?.toUpperCase() !== 'CANCELLED' && !b.rated && !b.ratingSkipped && !putOff(b.id))
-    .map(booking => ({ kind: 'rental' as const, booking, endedAt: Date.parse(`${booking.endDate.slice(0, 10)}T23:59:59+05:30`) }));
+    .map(booking => ({ kind: 'rental' as const, booking, endedAt: Date.parse(`${String(booking.endDate || '').slice(0, 10)}T23:59:59+05:30`) }));
   const rides = readCachedCustomerPoolingBookings()
     .filter(b => canRatePoolingBooking(b, now) && !b.ratingSkipped && !putOff(b.id))
     .map(booking => ({ kind: 'pooling' as const, booking, endedAt: booking.endsAt! }));

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { MessageSquare, Phone } from 'lucide-react';
-import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
+import { ArrowLeft, Loader2, MessageSquare, Navigation, Phone, Share2 } from 'lucide-react';
 import StarScore from '../../components/common/StarScore';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
+import RideShareModal from '../../components/pooling/RideShareModal';
 import PhoneInput from '../../components/common/PhoneInput';
 import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import PassengerCollegeFields from '../../components/pooling/PassengerCollegeFields';
@@ -16,6 +16,7 @@ import {
   getSavedUniversityEmail,
   isValidUniversityEmail,
   readCachedCustomerPoolingBookings,
+  readCachedMyRides,
   saveStudentCollegeDetailsLocally,
   setExploreMode,
   syncSavedAccountPhone,
@@ -24,7 +25,11 @@ import {
 } from '../../services/poolingService';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { formatCompactPlace } from '../../utils/maps';
 import { SeoHead } from '../../utils/seo';
+import poolCarImg from '../../assets/pool-car.jpg?inline';
+import poolBikeImg from '../../assets/pool-bike.jpg?inline';
+import poolScootyImg from '../../assets/pool-scooty.jpg?inline';
 import {
   DEFAULT_MILEAGE_KMPL,
   calculateFuelShareInr,
@@ -43,6 +48,30 @@ function formatShortDate(isoDate: string): string {
   });
 }
 
+const VEHICLES = {
+  car: { name: 'Car', image: poolCarImg },
+  bike: { name: 'Bike', image: poolBikeImg },
+  scooty: { name: 'Scooty', image: poolScootyImg },
+};
+
+const OFFLINE = 'Check your internet and try again.';
+const GONE = 'It may have left already, or the host removed it.';
+const iconButton = 'w-10 h-10 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-95 text-white flex items-center justify-center transition-colors';
+
+const shortPlace = (place = '') => (formatCompactPlace(place) || place).split(',')[0].trim();
+
+/** A place on the route: its short name, with the rest of the address under it. */
+function Stop({ label, place, full }: { label: string; place: string; full: string }) {
+  const rest = full.split(',').map(part => part.trim()).filter(part => part && part.toLowerCase() !== place.toLowerCase()).join(', ');
+  return (
+    <div className="min-w-0">
+      <p className="text-base font-bold text-white leading-6 break-words"><span className="sr-only">{label} </span>{place}</p>
+      {rest && <p className="text-xs text-gray-400 mt-0.5 line-clamp-2">{rest}</p>}
+    </div>
+  );
+}
+
+/** One ride, opened from a shared link, a QR code or a ride alert. */
 export default function SharedPoolingRide() {
   const { rideId } = useParams<{ rideId: string }>();
   const navigate = useNavigate();
@@ -52,6 +81,7 @@ export default function SharedPoolingRide() {
   const [error, setError] = useState('');
 
   const [seatCount, setSeatCount] = useState(1);
+  const [sharing, setSharing] = useState(false);
   const [showBookModal, setShowBookModal] = useState(false);
   const [bookingSeatPhone, setBookingSeatPhone] = useState(() => getSavedAccountPhone());
   const [needsBookingPhone, setNeedsBookingPhone] = useState(() => !getSavedAccountPhone());
@@ -159,7 +189,7 @@ export default function SharedPoolingRide() {
       .then((found) => {
         if (!active) return;
         if (!found || found.status !== 'ACTIVE') {
-          setError('This pooling ride is no longer available.');
+          setError(GONE);
         } else {
           setRide(found);
           const initFrom = Number.isFinite(found.fromLat) && Number.isFinite(found.fromLng)
@@ -186,8 +216,8 @@ export default function SharedPoolingRide() {
           }
         }
       })
-      .catch(() => {
-        if (active) setError('Could not load ride details.');
+      .catch((err) => {
+        if (active) setError(err?.response?.status === 404 ? GONE : OFFLINE);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -322,6 +352,15 @@ export default function SharedPoolingRide() {
     ? `${ride.from.split(',')[0]} to ${ride.to.split(',')[0]} Pool | After Brakes`.slice(0, 60)
     : 'Shared Student Pool Ride | After Brakes';
 
+  const leave = () => navigate(localStorage.getItem('token') ? '/explore' : '/auth');
+  const from = shortPlace(ride?.from);
+  const to = shortPlace(ride?.to);
+  const vehicle = VEHICLES[ride?.vehicleType || 'car'] || VEHICLES.car;
+  const isMine = Boolean(ride && readCachedMyRides().some(r => r.id === ride.id));
+  const myBooking = ride
+    ? readCachedCustomerPoolingBookings().find(b => b.rideId === ride.id && b.status === 'CONFIRMED')
+    : undefined;
+
   return (
     <div className="min-h-[100dvh] bg-[#1E1E1E] text-white flex flex-col max-w-md mx-auto w-full font-sans">
       <SeoHead
@@ -334,141 +373,130 @@ export default function SharedPoolingRide() {
         canonicalPath={rideId ? `/pooling/ride/${encodeURIComponent(rideId)}` : '/explore'}
       />
       <div
-        className="px-5 pb-3.5 flex items-center justify-between border-b border-gray-800/80 bg-[#1E1E1E] sticky top-0 z-40"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
+        className="sticky top-0 z-40 bg-[#1E1E1E] px-4 pb-3.5 border-b border-gray-800 flex items-center gap-4"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
-        <button
-          type="button"
-          onClick={() => navigate(localStorage.getItem('token') ? '/explore' : '/auth')}
-          className="px-4 py-1.5 rounded-full border border-gray-700 bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-white transition-colors"
-        >
-          ← Back
+        <button type="button" onClick={leave} aria-label="Back" className="p-2 -ml-2 rounded-full hover:bg-gray-800 transition-colors cursor-pointer">
+          <ArrowLeft size={24} className="text-white" />
         </button>
-        <AfterBrakesWordmark className="text-lg text-white" />
+        <div className="flex-1 min-w-0">
+          <h1 className="font-bold text-lg text-white truncate">{ride ? `Ride to ${to}` : 'Ride'}</h1>
+          {ride && <p className="text-xs text-gray-400 mt-0.5 truncate">From {from}</p>}
+        </div>
+        {ride && (
+          <button
+            type="button"
+            onClick={() => setSharing(true)}
+            aria-label="Share this ride"
+            className="p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white transition-colors shrink-0 cursor-pointer"
+          >
+            <Share2 size={17} strokeWidth={2.2} />
+          </button>
+        )}
       </div>
 
-      <div className="flex-1 px-5 py-6">
+      <div className="flex-1 px-4 py-5">
         {loading ? (
-          <div className="py-16 flex flex-col items-center gap-3 text-xs text-gray-400">
-            <div className="w-6 h-6 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-            <span>Loading ride…</span>
+          <div role="status" className="flex justify-center gap-2 py-16 text-sm text-gray-400">
+            <Loader2 size={16} className="animate-spin" /> Loading ride…
           </div>
         ) : error || !ride ? (
-          <div className="bg-[#111111] border border-gray-800 rounded-2xl p-6 text-center space-y-3 mt-6">
-            <h1 className="text-lg font-bold text-white">Ride unavailable</h1>
-            <p className="text-xs text-gray-400">{error || 'This ride link has expired or been removed.'}</p>
+          <div className="flex flex-col items-center text-center mt-20 px-4">
+            <h2 className="text-xl font-bold text-white">{error === OFFLINE ? 'Could not load this ride' : 'This ride isn\u2019t available'}</h2>
+            <p className="mt-2 text-sm text-gray-400">{error || GONE}</p>
             <button
               type="button"
-              onClick={() => navigate(localStorage.getItem('token') ? '/explore' : '/auth')}
-              className="px-5 py-2.5 rounded-xl bg-[#2B5CE0] text-white text-xs font-bold"
+              onClick={() => (error === OFFLINE ? window.location.reload() : leave())}
+              className="mt-6 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold py-3 px-6 rounded-full active:scale-95 transition-all cursor-pointer"
             >
-              Explore Rides
+              {error === OFFLINE ? 'Try again' : 'Find a ride'}
             </button>
           </div>
         ) : (
-          <div className="space-y-4">
-            <h1 className="text-2xl font-bold text-white tracking-tight">Student Pool Ride</h1>
-
-            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-5 space-y-4 shadow-lg">
+          <div className="space-y-3.5">
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-white shrink-0" />
-                    <span className="text-base font-bold text-white truncate">{ride.from}</span>
-                  </div>
-                  <div className="ml-[4px] h-4 border-l-2 border-dashed border-gray-600" />
-                  <div className="flex items-center gap-2.5">
-                    <svg
-                      className="w-3.5 h-3.5 text-gray-200 shrink-0 -ml-0.5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={2.2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polygon points="3 11 22 2 13 21 11 13 3 11" />
-                    </svg>
-                    <span className="text-base font-bold text-white truncate">{ride.to}</span>
-                  </div>
-                </div>
+                <ol className="min-w-0 flex-1">
+                  <li className="relative flex gap-3 pb-5">
+                    <span aria-hidden="true" className="absolute left-[5px] top-5 bottom-0 border-l-2 border-dashed border-gray-600" />
+                    <span aria-hidden="true" className="w-3 h-3 mt-1.5 flex items-center justify-center shrink-0"><span className="w-2.5 h-2.5 rounded-full bg-white" /></span>
+                    <Stop label="From" place={from} full={ride.from} />
+                  </li>
+                  <li className="flex gap-3">
+                    <Navigation size={14} strokeWidth={2.2} aria-hidden="true" className="mt-1.5 -mx-px text-white shrink-0" />
+                    <Stop label="To" place={to} full={ride.to} />
+                  </li>
+                </ol>
                 <div className="text-right shrink-0">
-                  <span className="text-2xl font-extrabold text-white block">₹{ride.pricePerSeat}</span>
-                  <span className="text-[11px] text-gray-400">per seat</span>
+                  <span className="text-2xl font-extrabold text-white block leading-tight">₹{ride.pricePerSeat}</span>
+                  <span className="text-[11px] text-gray-400 block">per seat</span>
                 </div>
               </div>
-
-              <div className="h-px bg-gray-800" />
-
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="text-gray-400 block">Departure</span>
-                  <span className="text-white font-semibold">{formatShortDate(ride.date)} · {ride.time}</span>
-                </div>
-                <div>
-                  <span className="text-gray-400 block">Seats Left</span>
-                  <span className="text-white font-semibold">{ride.availableSeats} of {ride.totalSeats} ({ride.vehicleType})</span>
-                </div>
-                <div className="col-span-2 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-gray-400 flex items-center gap-2">Student Host <StarScore rating={ride.hostRating} count={ride.hostRatingCount} /></span>
-                    <span className="text-white font-semibold truncate block">{ride.hostName} • {ride.collegeName}</span>
-                  </div>
-                  {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
-                </div>
+              <div className="flex items-center justify-between gap-2 pt-3.5 border-t border-gray-800">
+                <span className="text-[13px] font-semibold text-white">{formatShortDate(ride.date)} &bull; {ride.time}</span>
+                <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 text-white ${ride.availableSeats > 0 ? 'bg-[#2B5CE0]' : 'bg-[#2A2A2A]'}`}>
+                  {ride.availableSeats > 0 ? `${ride.availableSeats} ${ride.availableSeats === 1 ? 'seat' : 'seats'} left` : 'Full'}
+                </span>
               </div>
             </div>
 
-            {(() => {
-              const myBooking = readCachedCustomerPoolingBookings().find(
-                b => b.rideId === ride.id && b.status === 'CONFIRMED'
-              );
-              return myBooking ? (
-                <div className="space-y-2.5 pt-1">
-                  <div className="flex gap-2.5 pb-0.5">
-                    {myBooking.hostPhone && (
-                      <a
-                        href={`tel:${myBooking.hostPhone.replace(/\s+/g, '')}`}
-                        className="flex-1 py-3 rounded-xl bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 active:scale-95 text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <Phone size={14} className="shrink-0 text-white" />
-                        <span>Call Host</span>
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleChat}
-                      className="flex-1 py-3 rounded-xl bg-[#24242C] hover:bg-[#2C2C36] border border-white/15 active:scale-95 text-white text-sm font-bold flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <MessageSquare size={14} className="shrink-0 text-white" />
-                      <span>Chat Host</span>
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={ride.availableSeats <= 0}
-                    onClick={() => requireAuthOrRun(openBookModal)}
-                    className="w-full py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
-                  >
-                    {ride.availableSeats > 0 ? 'Book Seat' : 'Full'}
+            <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-bold text-white truncate">{ride.hostName}</p>
+                  <p className="text-xs text-gray-400 mt-0.5 line-clamp-2">{ride.collegeName}</p>
+                </div>
+                <StarScore rating={ride.hostRating} count={ride.hostRatingCount} />
+              </div>
+              <div className="mt-4 pt-3.5 border-t border-gray-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img src={vehicle.image} alt="" className="h-9 w-14 object-contain mix-blend-screen shrink-0 select-none" />
+                  <span className="text-[13px] font-medium text-gray-200 leading-tight line-clamp-2">
+                    {[ride.vehicleManufacturer, ride.vehicleModel].filter(Boolean).join(' ') || vehicle.name}
+                  </span>
+                </div>
+                {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}
+              </div>
+            </div>
+
+            {isMine && <p className="px-1 text-[13px] text-gray-400">This is your ride. Share it so classmates can book.</p>}
+
+            {myBooking && (
+              <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-sm">
+                <p className="text-[13px] font-semibold text-white">You have a seat on this ride</p>
+                <div className="flex gap-2 shrink-0">
+                  {myBooking.hostPhone && (
+                    <a href={`tel:${myBooking.hostPhone.replace(/\s+/g, '')}`} aria-label={`Call ${ride.hostName}`} className={iconButton}>
+                      <Phone size={17} />
+                    </a>
+                  )}
+                  <button type="button" onClick={handleChat} aria-label={`Chat with ${ride.hostName}`} className={`${iconButton} cursor-pointer`}>
+                    <MessageSquare size={17} />
                   </button>
                 </div>
-              ) : (
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    disabled={ride.availableSeats <= 0}
-                    onClick={() => requireAuthOrRun(openBookModal)}
-                    className="w-full py-3.5 rounded-2xl bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-sm font-bold transition-colors disabled:opacity-40"
-                  >
-                    {ride.availableSeats > 0 ? 'Book Seat' : 'Full'}
-                  </button>
-                </div>
-              );
-            })()}
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {ride && !loading && !error && (
+        <div
+          className="sticky bottom-0 z-30 px-4 pt-3 border-t border-gray-800 bg-[#1E1E1E]"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.9rem)' }}
+        >
+          <button
+            type="button"
+            disabled={!isMine && ride.availableSeats <= 0}
+            onClick={() => (isMine ? navigate('/pooling/dashboard') : requireAuthOrRun(openBookModal))}
+            className="w-full h-[52px] rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] disabled:bg-[#2A2A2D] disabled:text-gray-500 text-white text-[15px] font-bold transition-colors cursor-pointer disabled:cursor-default"
+          >
+            {isMine ? 'Manage in Your Rides' : ride.availableSeats <= 0 ? 'No seats left' : myBooking ? 'Book another seat' : 'Book a seat'}
+          </button>
+        </div>
+      )}
+
+      {sharing && ride && <RideShareModal ride={ride} onClose={() => setSharing(false)} />}
 
       {showBookModal && ride && (
         <div
