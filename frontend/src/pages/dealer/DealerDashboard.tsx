@@ -5,6 +5,8 @@ import { clearSessionStoragePreservingConsent } from '../../components/common/Co
 import PullToRefresh from '../../components/common/PullToRefresh';
 import FloatingBottomNav from '../../components/common/FloatingBottomNav';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import NotificationsRow from '../../components/common/NotificationsRow';
+import { askForNotifications } from '../../services/appNotifications';
 import axios from 'axios';
 import { 
   FileText,
@@ -552,6 +554,7 @@ export default function DealerDashboard() {
   });
 
   const handleTabChange = (tab: 'listings' | 'bookings' | 'calendar' | 'profile') => {
+    if (tab === 'bookings') void askForNotifications();
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   };
@@ -748,6 +751,16 @@ export default function DealerDashboard() {
         setBranches(branchList);
 
         const activeId = localStorage.getItem('ab_active_branch_id');
+        // A booking alert names the branch it is about, which may not be the one open now.
+        const alertBranchId = new URLSearchParams(window.location.search).get('branch');
+        if (alertBranchId) {
+          setSearchParams({ tab: 'bookings' }, { replace: true });
+          const alertBranch = branchList.find(item => item.id === alertBranchId);
+          if (alertBranch && alertBranchId !== (activeId || request.branchId)) {
+            selectBranch(alertBranch);
+            return;
+          }
+        }
         if (activeId && branchList.some(branch => branch.id === activeId)) {
           setActiveBranchId(activeId);
           return;
@@ -1911,6 +1924,8 @@ export default function DealerDashboard() {
                   </button>
 
                   <div className="h-px bg-gray-800 mx-5" />
+
+                  <NotificationsRow />
 
                   {/* Legal */}
                   <button

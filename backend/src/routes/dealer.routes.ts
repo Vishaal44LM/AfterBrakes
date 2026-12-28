@@ -13,6 +13,7 @@ import { rentalBoundary, rentalDatesOverlap } from '../utils/rentalDates';
 import type { RentalDates } from '../utils/rentalDates';
 import { hasVerifiedPoolingProfile } from '../utils/hostRoleGuard';
 import { quoteRental } from '../utils/rentalPricing';
+import { alertRentalBooked, alertRentalCancelled, alertShopClosed } from '../utils/rentalAlerts';
 
 const router = Router();
 
@@ -724,13 +725,16 @@ router.delete('/branches/:id', authenticateDealerUser, async (req: Request, res:
   }
 
   // Delete bookings for this branch
+  const removedBookings: InMemoryBooking[] = [];
   for (const [bId, b] of memoryBookings.entries()) {
     if (b.dealerId === branchId) {
       memoryBookings.delete(bId);
+      removedBookings.push(b);
     }
   }
 
   await saveStoreToDisk();
+  removedBookings.forEach(alertShopClosed);
 
   return res.json({
     success: true,
@@ -898,6 +902,7 @@ export const purgeDealerAndUserData = async (
     }
   }
 
+  const removedBookings: InMemoryBooking[] = [];
   if (purgeUserRecord) {
     for (const [bId, b] of memoryBookings.entries()) {
       if (
@@ -906,12 +911,14 @@ export const purgeDealerAndUserData = async (
         (cleanEmail && (b.customerEmail || '').trim().toLowerCase() === cleanEmail)
       ) {
         memoryBookings.delete(bId);
+        removedBookings.push(b);
       }
     }
   } else {
     for (const [bId, b] of memoryBookings.entries()) {
       if (allDealerIds.includes(b.dealerId) || (userId && b.dealerId === userId)) {
         memoryBookings.delete(bId);
+        removedBookings.push(b);
       }
     }
   }
@@ -967,6 +974,13 @@ export const purgeDealerAndUserData = async (
   }
 
   await saveStoreToDisk();
+
+  // Tell the people left behind: the shop if its customer is gone, the customer if the shop is gone.
+  for (const booking of removedBookings) {
+    const shopLeft = allDealerIds.includes(booking.dealerId) || booking.dealerId === userId;
+    if (!shopLeft) alertRentalCancelled(booking, memoryDealers.get(booking.dealerId));
+    else if (!isCustomerBooking(booking, userId || '', cleanEmail)) alertShopClosed(booking);
+  }
 };
 
 /**
@@ -2347,6 +2361,8 @@ router.post('/bookings', authenticateDealerUser, async (req: Request, res: Respo
     // The database already committed the booking. Write the compatibility copy outside the response path.
     if (usesMarketplaceDatabase) setImmediate(writeLocalStore);
     else writeLocalStore();
+    // A repeated request returns the booking made the first time, which was already announced.
+    if (result.booking === newBooking) alertRentalBooked(newBooking, shortBookingId(id), dealer);
     return res.json({ success: true, booking: result.booking });
   } catch (error) {
     console.error('[Bookings] Reservation write failed', error);
@@ -2374,6 +2390,7 @@ router.delete('/bookings/:id', authenticateDealerUser, async (req: Request, res:
     memoryBookings.set(booking.id, booking);
     return res.status(503).json({ message: 'Could not cancel your booking. Please try again.' });
   }
+  alertRentalCancelled(booking, memoryDealers.get(booking.dealerId));
   return res.json({ success: true });
 
 });

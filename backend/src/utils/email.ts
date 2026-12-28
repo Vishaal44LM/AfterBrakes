@@ -441,7 +441,7 @@ export const sendInvoiceEmail = async (params: {
 const SITE_URL = (process.env.FRONTEND_URL || 'https://afterbrakes.in').trim().replace(/\/$/, '');
 
 /** Names and places are typed by users, so they are cleaned before going into an email. */
-const plain = (value: unknown) => String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 160);
+export const plain = (value: unknown) => String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 160);
 const safeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -537,6 +537,104 @@ export const sendHostBookingEmail = (params: {
     label: booked ? 'Host booking alert' : 'Host cancellation alert',
   });
 };
+
+const rupees = (amount?: number) => (amount && amount > 0 ? `₹${amount.toLocaleString('en-IN')}` : '');
+
+/** Tells a rental shop about a new or cancelled booking. */
+export const sendRentalShopEmail = (params: {
+  toEmail: string;
+  event: 'booked' | 'cancelled';
+  path: string;
+  customer: string;
+  vehicle: string;
+  from: string;
+  to: string;
+  phone?: string;
+  handover: string;
+  total: number;
+  deposit?: number;
+}) => {
+  const booked = params.event === 'booked';
+  return sendPoolingEmail({
+    to: params.toEmail,
+    subject: booked ? `New booking: ${params.vehicle}, ${params.from}` : `Booking cancelled: ${params.vehicle}, ${params.from}`,
+    heading: booked ? 'New booking' : 'Booking cancelled',
+    intro: booked
+      ? `${params.customer} booked your ${params.vehicle}.`
+      : `${params.customer} cancelled their booking for your ${params.vehicle}.`,
+    rows: [
+      ['From', params.from],
+      ['To', params.to],
+      ['Handover', booked ? params.handover : ''],
+      ['Phone', booked ? params.phone || '' : ''],
+      ['Total', booked ? rupees(params.total) : ''],
+      ['Deposit', booked ? rupees(params.deposit) : ''],
+    ],
+    button: { label: 'View bookings', path: params.path },
+    note: booked
+      ? 'Check the original driving licence and Aadhaar before you hand over the keys.'
+      : 'These dates are open for others to book again.',
+    label: booked ? 'Shop booking alert' : 'Shop cancellation alert',
+  });
+};
+
+export const sendRentalConfirmedEmail = (params: {
+  toEmail: string;
+  bookingId: string;
+  vehicle: string;
+  shopName: string;
+  shopPhone?: string;
+  place: string;
+  delivery: boolean;
+  from: string;
+  to: string;
+  total: number;
+  deposit?: number;
+}) =>
+  sendPoolingEmail({
+    to: params.toEmail,
+    subject: `Booking confirmed: ${params.vehicle}, ${params.from}`,
+    heading: 'Your booking is confirmed',
+    intro: params.delivery
+      ? `${params.shopName} will deliver the ${params.vehicle} to you.`
+      : `Pick up the ${params.vehicle} at ${params.shopName}.`,
+    rows: [
+      ['Booking ID', params.bookingId],
+      ['From', params.from],
+      ['To', params.to],
+      [params.delivery ? 'Deliver to' : 'Pickup at', params.place],
+      ['Shop phone', params.shopPhone || ''],
+      ['Total', rupees(params.total)],
+      ['Refundable deposit', rupees(params.deposit)],
+    ],
+    button: { label: 'View my booking', path: '/bookings' },
+    note: 'Keep your original driving licence and Aadhaar with you. The shop checks them before handing over the keys.',
+    label: 'Rental confirmation',
+  });
+
+export const sendShopCancelledEmail = (params: {
+  toEmail: string;
+  vehicle: string;
+  shopName: string;
+  shopPhone?: string;
+  from: string;
+  to: string;
+}) =>
+  sendPoolingEmail({
+    to: params.toEmail,
+    subject: `Booking cancelled: ${params.vehicle}, ${params.from}`,
+    heading: 'Your booking was cancelled',
+    intro: `${params.shopName} is no longer on After Brakes, so this booking was cancelled.`,
+    rows: [
+      ['Vehicle', params.vehicle],
+      ['From', params.from],
+      ['To', params.to],
+      ['Shop phone', params.shopPhone || ''],
+    ],
+    button: { label: 'Find another vehicle', path: '/explore' },
+    note: 'We are sorry about this. You can book another vehicle for the same dates.',
+    label: 'Shop closed alert',
+  });
 
 /** For people who use the website. The Android app shows a notification instead. */
 export const sendChatMessageEmail = (params: {

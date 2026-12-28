@@ -25,6 +25,7 @@ import PhoneInput from '../../components/common/PhoneInput';
 import UpiIdInput from '../../components/common/UpiIdInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { getPoolingProfile } from '../../services/poolingService';
+import { askForNotifications } from '../../services/appNotifications';
 import {
   INDIAN_CAR_MODELS,
   INDIAN_MANUFACTURERS,
@@ -981,6 +982,7 @@ export default function DealerOnboarding() {
         return;
       }
 
+      void askForNotifications();
       setInvalidFields(new Set());
       setErrorMessage('');
       setIsSubmitting(true);
@@ -1060,6 +1062,7 @@ export default function DealerOnboarding() {
         return;
       }
 
+      void askForNotifications();
       setInvalidFields(new Set());
       setErrorMessage('');
       setIsSubmitting(true);

@@ -114,8 +114,10 @@ function DealerLaunchRoute({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const [entry] = useState(location);
   const onboarded = useSyncExternalStore(subscribeToAccountChanges, hasOnboardedDealership);
+  const query = new URLSearchParams(location.search);
+  // Booking alerts name a branch. Those links open what they point to.
   const restoredDealerScreen =
-    (location.pathname === '/dealer/dashboard' && new URLSearchParams(location.search).get('tab') !== 'listings')
+    (location.pathname === '/dealer/dashboard' && query.get('tab') !== 'listings' && !query.has('branch'))
     || (location.pathname === '/dealer/onboard' && !location.search);
   if (location === entry && restoredDealerScreen && onboarded && !isAdminUser()) {
     return <Navigate to={dealerListings} replace />;

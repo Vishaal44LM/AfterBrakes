@@ -8,6 +8,7 @@ import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
 import { getVehicleHourlyPrice } from '../../utils/pricing';
 import { notifyBookingChange } from '../../services/customerBookings';
+import { askForNotifications } from '../../services/appNotifications';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -203,6 +204,7 @@ function BookingReview({ state }: { state: NonNullable<ReturnType<typeof useLoca
       return;
     }
 
+    void askForNotifications(); // straight from the tap, or an iPhone will not ask
     submitting.current = true;
     setIsBooking(true);
     setBookingError('');

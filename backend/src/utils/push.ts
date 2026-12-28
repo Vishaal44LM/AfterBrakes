@@ -18,6 +18,8 @@ export interface PushMessage {
   path: string;
   /** A newer notification with the same tag replaces the older one. */
   tag: string;
+  /** How long to keep trying a phone that is switched off, in seconds. 6 hours unless set. */
+  ttl?: number;
 }
 
 const MAX_PHONES_PER_USER = 5;
@@ -105,7 +107,7 @@ export async function removePushSubscriptionsFor(userId?: string, email?: string
  * Sends a notification to the person's phones.
  * Returns true if at least one phone accepted it. When it returns false, the caller sends an email instead.
  */
-export async function pushToUser(person: { userId?: string; email?: string }, message: PushMessage): Promise<boolean> {
+export async function pushToUser(person: { userId?: string; email?: string }, { ttl = 6 * 60 * 60, ...message }: PushMessage): Promise<boolean> {
   try {
     const subscriptions = await findSubscriptions(person.userId || '', cleanEmail(person.email));
     if (!subscriptions.length) return false;
@@ -113,7 +115,7 @@ export async function pushToUser(person: { userId?: string; email?: string }, me
     const payload = JSON.stringify(message);
     const results = await Promise.all(subscriptions.map(async ({ endpoint, keys }) => {
       try {
-        await webpush.sendNotification({ endpoint, keys }, payload, { vapidDetails, TTL: 6 * 60 * 60, urgency: 'high', timeout: 5000 });
+        await webpush.sendNotification({ endpoint, keys }, payload, { vapidDetails, TTL: ttl, urgency: 'high', timeout: 5000 });
         return true;
       } catch (error: any) {
         // 404 and 410 mean the app was removed or notifications were turned off on that phone.
