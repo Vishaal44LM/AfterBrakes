@@ -182,10 +182,10 @@ function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonEl
           ref={buttonRef}
           type="button"
           onClick={next}
-          className="flex h-12 min-w-32 items-center justify-center gap-2 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.97] px-6 text-sm font-bold text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
+          className="flex h-12 min-w-32 items-center justify-center gap-2 rounded-full bg-white hover:bg-gray-100 active:scale-[0.97] px-6 text-sm font-bold text-[#111111] transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#6E93FF] cursor-pointer"
         >
           {last ? 'Done' : 'Next'}
-          {last ? <Check size={17} strokeWidth={2.6} /> : <ArrowRight size={17} strokeWidth={2.6} />}
+          {last ? <Check size={17} strokeWidth={2.6} className="text-[#2B5CE0]" /> : <ArrowRight size={17} strokeWidth={2.6} className="text-[#2B5CE0]" />}
         </button>
       </div>
     </>
