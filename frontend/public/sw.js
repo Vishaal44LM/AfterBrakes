@@ -1,5 +1,5 @@
 /**
- * Shows a branded screen when a page is opened without internet, and shows notifications in the Android app.
+ * Shows a branded screen when a page is opened without internet, and shows notifications in the Android and iPhone apps.
  * It never stores or serves any part of the app, so every update reaches users straight away.
  * The picture and font are written into this file because nothing can be downloaded while offline.
  */
@@ -109,7 +109,7 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Notifications for the Android app. The website never asks for them.
+// Notifications for the Android app and the iPhone Home Screen app. The website never asks for them.
 self.addEventListener('push', (event) => {
   let message = {};
   try { message = event.data.json(); } catch { return; }
@@ -129,7 +129,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = new URL(event.notification.data?.path || '/', self.location.origin);
   if (url.origin !== self.location.origin) return;
-  url.searchParams.set('source', 'android');
+  if (!/iPhone|iPad|Macintosh/.test(self.navigator.userAgent)) url.searchParams.set('source', 'android');
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

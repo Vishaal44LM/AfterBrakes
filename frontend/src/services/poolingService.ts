@@ -858,8 +858,9 @@ export const createRideAlert = async (trip: {
   toLat?: number;
   toLng?: number;
 }): Promise<PoolingRideAlert> => {
+  const asked = askForNotifications(); // straight from the tap, or an iPhone will not ask
   const { data } = await axios.post(`${API_URL}/pooling/alerts`, trip, { headers: getAuthHeaders(), timeout: 12000 });
-  await askForNotifications();
+  await asked;
   return data.alert;
 };
 

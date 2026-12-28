@@ -1,3 +1,4 @@
+import NotificationsRow from '../../components/common/NotificationsRow';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import axios from 'axios';
@@ -615,6 +616,8 @@ export default function Profile() {
         </button>
 
         <div className="h-px bg-gray-800 mx-5" />
+
+        <NotificationsRow />
 
         {/* Legal */}
         <button

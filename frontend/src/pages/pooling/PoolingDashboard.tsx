@@ -1,3 +1,4 @@
+import NotificationsRow from '../../components/common/NotificationsRow';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarCheck, Clock, FileText, Navigation, Plus, Share2, Trash2, User } from 'lucide-react';
@@ -459,6 +460,8 @@ export default function PoolingDashboard() {
               </button>
 
               <div className="h-px bg-gray-800 mx-5" />
+
+              <NotificationsRow />
 
               <button
                 type="button"

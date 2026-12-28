@@ -3,7 +3,7 @@ import webpush from 'web-push';
 import { prisma } from './prisma';
 import { deleteSingleMarketplaceRecord, upsertSingleMarketplaceRecord, usesMarketplaceDatabase } from './marketplaceRecords';
 
-/** One phone that allowed notifications inside the Android app. */
+/** One phone that allowed notifications in the Android app or the iPhone Home Screen app. */
 interface PushSubscriptionRecord {
   userId: string;
   email: string;
@@ -102,7 +102,7 @@ export async function removePushSubscriptionsFor(userId?: string, email?: string
 }
 
 /**
- * Sends a notification to the person's Android app.
+ * Sends a notification to the person's phones.
  * Returns true if at least one phone accepted it. When it returns false, the caller sends an email instead.
  */
 export async function pushToUser(person: { userId?: string; email?: string }, message: PushMessage): Promise<boolean> {

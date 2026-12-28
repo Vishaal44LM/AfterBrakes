@@ -1,5 +1,5 @@
 /**
- * Phone notifications for the Android app only.
+ * Phone notifications for the Android app, and for iPhones that have After Brakes on the Home Screen.
  * On the website nothing here runs, and people get the same updates by email.
  */
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
@@ -7,15 +7,36 @@ const APP_KEY = 'ab_android_app';
 const ENDPOINT_KEY = 'ab_push_endpoint';
 const APP_REFERRER = 'android-app://in.afterbrakes.app';
 
-let inAndroidApp = false;
+let inApp = false;
 let subscribing: Promise<boolean> | undefined;
 
-export const isAndroidApp = () => inAndroidApp;
+/** iPads call themselves Macs, but only they have a touch screen. */
+const isIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** Opened from the Home Screen icon. Apple allows notifications only there, never in a browser tab. */
+const onIphoneHomeScreen = () =>
+  isIphone() && ((navigator as { standalone?: boolean }).standalone === true || window.matchMedia('(display-mode: standalone)').matches);
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 /** True when this phone will show notifications, so the app can say so instead of mentioning email. */
-export const notificationsOn = () => inAndroidApp && supported() && Notification.permission === 'granted';
+export const notificationsOn = () => inApp && supported() && Notification.permission === 'granted';
+
+/**
+ * What to offer on the profile page. 'install' is an iPhone browser that needs the Home Screen icon first.
+ * null means there is nothing to offer, as on a laptop.
+ */
+export function notificationState(): 'on' | 'off' | 'blocked' | 'install' | null {
+  if (inApp) {
+    if (!supported()) return null;
+    return { granted: 'on', denied: 'blocked', default: 'off' }[Notification.permission] as 'on' | 'blocked' | 'off';
+  }
+  if (!isIphone()) return null;
+  const version = /OS (\d+)_(\d+)/.exec(navigator.userAgent);
+  return !version || Number(version[1]) * 100 + Number(version[2]) >= 1604 ? 'install' : null;
+}
+
+export const isIphoneApp = () => inApp && isIphone();
 
 const authHeaders = () => ({
   'Content-Type': 'application/json',
@@ -66,9 +87,10 @@ function syncSubscription(): Promise<boolean> {
 /**
  * Call when someone does something they will want to hear back about, such as booking a ride.
  * The phone asks once. If they say no, they keep getting emails.
+ * iPhones only ask straight after a tap, so call this before waiting for anything else.
  */
 export async function askForNotifications(): Promise<boolean> {
-  if (!inAndroidApp || !supported() || Notification.permission === 'denied') return false;
+  if (!inApp || !supported() || Notification.permission === 'denied') return false;
   try {
     if (Notification.permission === 'default' && (await Notification.requestPermission()) !== 'granted') return false;
     return await syncSubscription();
@@ -96,17 +118,20 @@ export function stopNotifications() {
 export function startAppNotifications() {
   try {
     const url = new URL(window.location.href);
+    const iphone = onIphoneHomeScreen();
     const fromApp = url.searchParams.get('source') === 'android';
     if (fromApp) {
       url.searchParams.delete('source');
       window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
     }
-    inAndroidApp = fromApp || document.referrer.startsWith(APP_REFERRER) || sessionStorage.getItem(APP_KEY) === '1';
-    if (!inAndroidApp) return;
-    const remember = () => { try { sessionStorage.setItem(APP_KEY, '1'); } catch {} };
-    remember();
-    // Signing out clears saved data, so this is written again whenever the page is left.
-    window.addEventListener('pagehide', remember);
+    inApp = iphone || fromApp || document.referrer.startsWith(APP_REFERRER) || sessionStorage.getItem(APP_KEY) === '1';
+    if (!inApp) return;
+    if (!iphone) {
+      const remember = () => { try { sessionStorage.setItem(APP_KEY, '1'); } catch {} };
+      remember();
+      // Signing out clears saved data, so this is written again whenever the page is left.
+      window.addEventListener('pagehide', remember);
+    }
     window.addEventListener('ab_auth_sync', () => void syncSubscription());
     window.addEventListener('load', () => void syncSubscription());
   } catch {}
