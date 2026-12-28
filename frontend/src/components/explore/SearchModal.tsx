@@ -13,8 +13,6 @@ import carArtwork from '../../../public/assets/car-select.webp?inline';
 import bikeArtwork from '../../../public/assets/bike-select.webp?inline';
 import scooterArtwork from '../../../public/assets/scooty-select.webp?inline';
 
-const FOLD = 'grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none';
-
 export default function SearchModal({
   isOpen,
   onClose,
@@ -282,7 +280,7 @@ export default function SearchModal({
     vehicleType || 'cars'
   );
 
-  const { sheetRef, backdropRef, close, pullHandlers } = useSlideDownToClose(isOpen, onClose);
+  const { sheetRef, backdropRef, close, pullHandlers } = useSlideDownToClose(isOpen, onClose, searchMode);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -295,7 +293,7 @@ export default function SearchModal({
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
+      className="sheet-backdrop fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
       <div
@@ -303,15 +301,14 @@ export default function SearchModal({
         role="dialog"
         aria-modal="true"
         aria-label="Search"
-        className="sheet-up w-full sm:max-w-md bg-[#1E1E1E] rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[calc(100dvh-env(safe-area-inset-top,0px)-3.5rem)] sm:max-h-[88dvh] overflow-hidden border border-[#343438]"
-        style={{ paddingBottom: searchMode === null ? 'env(safe-area-inset-bottom, 0px)' : 0 }}
+        className="sheet-up w-[calc(100%-1.5rem)] mb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:mb-0 sm:w-full sm:max-w-md bg-[#1E1E1E] rounded-[2rem] flex flex-col max-h-[calc(100dvh-env(safe-area-inset-top,0px)-max(0.75rem,env(safe-area-inset-bottom,0px))-3.5rem)] sm:max-h-[88dvh] overflow-hidden border border-[#343438]"
         {...pullHandlers}
       >
         <div className="sm:hidden pt-2.5 shrink-0" aria-hidden="true">
           <div className="mx-auto h-[5px] w-10 rounded-full bg-[#4A4A4F]" />
         </div>
-        <div className="pl-5 pr-4 pt-3 pb-3 shrink-0 flex items-center gap-4">
-          <h2 className="mr-auto text-[26px] font-extrabold tracking-tight leading-none text-white">What?</h2>
+        <div className="px-6 pt-4 pb-4 shrink-0 flex items-center gap-4">
+          <h2 className="mr-auto text-[34px] font-extrabold tracking-[-0.045em] leading-none text-white">What?</h2>
           {searchMode !== null && <button
             onClick={() => {
               if (searchMode === 'pooling') {
@@ -340,29 +337,14 @@ export default function SearchModal({
             type="button"
             onClick={close}
             aria-label="Close"
-            className="w-10 h-10 shrink-0 rounded-full bg-[#2A2A2A] hover:bg-[#343438] text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="sr-only sm:not-sr-only sm:w-10 sm:h-10 shrink-0 rounded-full sm:bg-[#2A2A2A] hover:bg-[#343438] text-white sm:flex items-center justify-center transition-colors cursor-pointer"
           >
             <X size={18} strokeWidth={2.4} />
           </button>
         </div>
 
-        <div className="px-3.5 pt-1 pb-3.5 sm:px-4 sm:pb-4 overflow-y-auto flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-          <div className="px-1.5 sm:px-1">
-            {/* What each end of the switch means. Tucks away once one is chosen. */}
-            <div className={`${FOLD} ${searchMode === null ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`} inert={searchMode !== null}>
-              <div className="min-h-0 overflow-hidden">
-                <div className="flex items-end justify-between pt-2 pb-3">
-                  <button type="button" aria-label="Pooling, share a seat" onClick={() => handleModeChange('pooling')} className="w-[calc((100%+4px)/3)] h-[84px] flex items-end justify-center cursor-pointer active:scale-[0.97] transition-transform">
-                    <img src={carArtwork} alt="" className="h-[96px] max-w-full object-contain object-bottom -mb-3" />
-                  </button>
-                  <button type="button" aria-label="Rentals, self-drive" onClick={() => handleModeChange('rentals')} className="w-[calc((100%+4px)/3)] h-[84px] flex items-end justify-center cursor-pointer active:scale-[0.97] transition-transform">
-                    <img src={bikeArtwork} alt="" className="h-[70px] max-w-[56%] object-contain object-bottom" />
-                    <img src={scooterArtwork} alt="" className="h-[66px] max-w-[50%] object-contain object-bottom -ml-2" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
+        <div className="px-3.5 pb-5 overflow-y-auto flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div className="px-1.5">
             <SquaredSlideSwitch
               leftLabel="Pooling"
               rightLabel="Rentals"
@@ -372,26 +354,11 @@ export default function SearchModal({
               }
               ariaLabel="Slide left for Pooling or right for Rentals"
             />
-
-            <div className={`${FOLD} ${searchMode === null ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`} aria-hidden="true">
-              <div className="min-h-0 overflow-hidden">
-                <div className="flex justify-between pt-3 pb-3 text-[13px] font-medium text-gray-400 text-center">
-                  <span className="w-[calc((100%+4px)/3)]">Share a seat</span>
-                  <span className="w-[calc((100%+4px)/3)]">Self-drive</span>
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* Everything else opens once Pooling or Rentals is chosen */}
-          <div
-            className={`${FOLD} ${
-              searchMode === null ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'
-            }`}
-          >
-          <div className="min-h-0 overflow-hidden">
           {searchMode !== null && (
-          <div className="space-y-3 pt-3">
+          <div key={searchMode} className="sheet-fields space-y-3 pt-4">
           {/* Which? — Rentals only */}
           {searchMode !== 'pooling' && (
           <div
@@ -852,14 +819,11 @@ export default function SearchModal({
           </div>
           </div>
           )}
-          </div>
-          </div>
         </div>
 
         {searchMode !== null && (
         <div
-          className="px-4 pt-4 shrink-0 bg-[#2A2A2A] border-t border-gray-700 flex items-center justify-between gap-3"
-          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
+          className="pl-6 pr-4 py-4 shrink-0 bg-[#2A2A2A] border-t border-gray-700 flex items-center justify-between gap-3"
         >
           <div className="text-xs text-gray-400 truncate flex-1 min-w-0 pr-2">
             {searchMode === 'pooling' ? (

@@ -124,7 +124,9 @@ export default function ModalScrollLock() {
       }
     };
 
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((changes) => {
+      // Something inside a pop-up being dragged changes its style on every frame, and no pop-up opens or closes that way
+      if (changes.every((c) => c.attributeName === 'style' && !(c.target as Element).matches('.fixed.inset-0'))) return;
       syncLock();
     });
     const root = document.getElementById('root') || document.body;

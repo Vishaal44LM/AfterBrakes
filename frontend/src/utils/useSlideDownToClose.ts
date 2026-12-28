@@ -1,17 +1,39 @@
-import { useEffect, useRef, type TouchEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type TouchEvent } from 'react';
 
-const SLIDE_MS = 260;
+const SLIDE_MS = 340;
+const GLIDE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 
-/** Lets a bottom sheet be pulled down to close, and slides it away for every way of closing it. */
-export function useSlideDownToClose(isOpen: boolean, onClose: () => void) {
+/**
+ * Lets a bottom sheet be pulled down to close, and slides it away for every way of closing it. When `content` changes
+ * the sheet glides to its new height. Everything moves with transforms, which phones draw without redoing the layout.
+ */
+export function useSlideDownToClose(isOpen: boolean, onClose: () => void, content: unknown) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const pull = useRef<{ x: number; y: number; at: number; moved: number; speed: number; active: boolean } | null>(null);
   const timer = useRef(0);
 
+  const lastHeight = useRef(0);
+
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    const before = lastHeight.current;
+    const height = isOpen && sheet ? sheet.offsetHeight : 0;
+    lastHeight.current = height;
+    // Still sliding up, so there is nothing to glide from
+    if (!sheet || !before || before === height || sheet.getAnimations().length) return;
+    if (window.matchMedia('(min-width: 640px), (prefers-reduced-motion: reduce)').matches) return;
+    sheet.animate(
+      [{ transform: `translate3d(0, ${height - before}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
+      { duration: 420, easing: GLIDE }
+    );
+  }, [isOpen, content]);
+
   useEffect(() => {
     if (!isOpen) return;
+    document.documentElement.dataset.sheetOpen = 'true';
     return () => {
+      delete document.documentElement.dataset.sheetOpen;
       clearTimeout(timer.current);
       timer.current = 0;
       pull.current = null;
@@ -28,8 +50,8 @@ export function useSlideDownToClose(isOpen: boolean, onClose: () => void) {
       return;
     }
     document.documentElement.dataset.sheetClosing = 'true';
-    sheet.style.transition = `transform ${SLIDE_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`;
-    sheet.style.transform = 'translate3d(0, 100%, 0)';
+    sheet.style.transition = `transform ${SLIDE_MS}ms ${GLIDE}`;
+    sheet.style.transform = 'translate3d(0, calc(100% + 3rem), 0)';
     backdrop.style.transition = `background-color ${SLIDE_MS}ms ease`;
     backdrop.style.backgroundColor = 'transparent';
     timer.current = window.setTimeout(onClose, SLIDE_MS);
@@ -59,10 +81,13 @@ export function useSlideDownToClose(isOpen: boolean, onClose: () => void) {
         return;
       }
       p.active = true;
+      // Start from here, so the sheet doesn't jump by the distance it took to tell a pull from a tap
+      p.y = e.touches[0].clientY;
+      sheet.getAnimations().forEach((animation) => animation.cancel());
       sheet.style.animation = 'none';
       sheet.style.transition = 'none';
     }
-    const next = Math.max(0, dy);
+    const next = Math.max(0, e.touches[0].clientY - p.y);
     p.speed = (next - p.moved) / Math.max(1, e.timeStamp - p.at);
     p.at = e.timeStamp;
     p.moved = next;
@@ -80,7 +105,7 @@ export function useSlideDownToClose(isOpen: boolean, onClose: () => void) {
       close();
       return;
     }
-    sheet.style.transition = `transform ${SLIDE_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`;
+    sheet.style.transition = `transform ${SLIDE_MS}ms ${GLIDE}`;
     sheet.style.transform = 'translate3d(0, 0, 0)';
   };
 

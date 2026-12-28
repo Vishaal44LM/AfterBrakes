@@ -322,12 +322,38 @@ a:focus-visible {
 /* Bottom sheets slide up on phones. The strip behind the clock lets the page show through while one slides away. */
 @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
   .sheet-up {
-    animation: sheetUp 320ms cubic-bezier(0.32, 0.72, 0, 1);
+    animation: sheetUp 420ms cubic-bezier(0.32, 0.72, 0, 1);
+    will-change: transform;
+  }
+
+  .sheet-backdrop {
+    animation: sheetBackdrop 320ms ease-out;
+  }
+
+  .sheet-fields {
+    animation: sheetFields 380ms ease-out;
+  }
+
+  /* Until the page behind is fully dark, so the strip never shows as a darker band */
+  [data-sheet-open] .status-bar-strip {
+    animation: stripWait 320ms step-end;
   }
 }
 
+@keyframes sheetBackdrop {
+  from { background-color: transparent; }
+}
+
+@keyframes sheetFields {
+  from { opacity: 0; }
+}
+
+@keyframes stripWait {
+  from { opacity: 0; }
+}
+
 @keyframes sheetUp {
-  from { transform: translate3d(0, 100%, 0); }
+  from { transform: translate3d(0, calc(100% + 3rem), 0); }
 }
 
 [data-sheet-closing] .status-bar-strip {
