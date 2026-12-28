@@ -304,46 +304,45 @@ export default function SearchModal({
         className="sheet-up w-[calc(100%-1.5rem)] mb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:mb-0 sm:w-full sm:max-w-md bg-[#1E1E1E] rounded-[2rem] flex flex-col max-h-[calc(100dvh-env(safe-area-inset-top,0px)-max(0.75rem,env(safe-area-inset-bottom,0px))-3.5rem)] sm:max-h-[88dvh] overflow-hidden border border-[#343438]"
         {...pullHandlers}
       >
-        <div className="sm:hidden pt-2.5 shrink-0" aria-hidden="true">
+        <div className="sm:hidden pt-2.5 pb-1 shrink-0" aria-hidden="true">
           <div className="mx-auto h-[5px] w-10 rounded-full bg-[#4A4A4F]" />
         </div>
-        <div className="px-6 pt-4 pb-4 shrink-0 flex items-center gap-4">
-          <h2 className="mr-auto text-[34px] font-extrabold tracking-[-0.045em] leading-none text-white">What?</h2>
-          {searchMode !== null && <button
-            onClick={() => {
-              if (searchMode === 'pooling') {
-                setFromLocation('');
-                setToLocation('');
-                setFromArea(null);
-                setToArea(null);
-                setPoolDate('');
-              } else {
-                setVehicleType(null);
-                setLocation('');
-                setStartDate('');
-                setReturnDate('');
-                localStorage.removeItem('ab_search_vehicle_type');
-                localStorage.removeItem('ab_search_lat');
-                localStorage.removeItem('ab_search_lng');
-                localStorage.removeItem('ab_search_start_time');
-                localStorage.removeItem('ab_search_end_time');
-              }
-            }}
-            className="text-sm font-medium text-gray-300 hover:text-white transition-colors cursor-pointer"
-          >
-            Clear all
-          </button>}
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close"
-            className="sr-only sm:not-sr-only sm:w-10 sm:h-10 shrink-0 rounded-full sm:bg-[#2A2A2A] hover:bg-[#343438] text-white sm:flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X size={18} strokeWidth={2.4} />
-          </button>
-        </div>
-
         <div className="px-3.5 pb-5 overflow-y-auto flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div className="relative px-2.5 pt-3 sm:pt-4 pb-4 flex items-center gap-4">
+            <h2 className="mr-auto text-[34px] font-extrabold tracking-[-0.045em] leading-none text-white">What?</h2>
+            {searchMode !== null && <button
+              onClick={() => {
+                if (searchMode === 'pooling') {
+                  setFromLocation('');
+                  setToLocation('');
+                  setFromArea(null);
+                  setToArea(null);
+                  setPoolDate('');
+                } else {
+                  setVehicleType(null);
+                  setLocation('');
+                  setStartDate('');
+                  setReturnDate('');
+                  localStorage.removeItem('ab_search_vehicle_type');
+                  localStorage.removeItem('ab_search_lat');
+                  localStorage.removeItem('ab_search_lng');
+                  localStorage.removeItem('ab_search_start_time');
+                  localStorage.removeItem('ab_search_end_time');
+                }
+              }}
+              className="text-sm font-medium text-gray-300 hover:text-white transition-colors cursor-pointer"
+            >
+              Clear all
+            </button>}
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close"
+              className="sr-only sm:not-sr-only sm:w-10 sm:h-10 shrink-0 rounded-full sm:bg-[#2A2A2A] hover:bg-[#343438] text-white sm:flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X size={18} strokeWidth={2.4} />
+            </button>
+          </div>
           <div className="px-1.5">
             <SquaredSlideSwitch
               leftLabel="Pooling"
