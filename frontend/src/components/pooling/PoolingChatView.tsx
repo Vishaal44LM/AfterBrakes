@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import ChatSafetyDialog from './ChatSafetyDialog';
 import {
   getCustomerPoolingBookings,
@@ -13,7 +14,8 @@ import {
   type PoolingBooking,
   type PoolingChatThread,
 } from '../../services/poolingService';
-import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { formatDateDDMMYYYY, formatShortDay } from '../../utils/dateUtils';
+import { formatCompactPlace } from '../../utils/maps';
 
 interface PoolingChatViewProps {
   mode: 'customer' | 'host';
@@ -106,6 +108,15 @@ function mergeBookedThreads(
   );
 }
 
+/** The time for a message from today, otherwise its date. */
+function chatTime(iso: string): string {
+  const sent = new Date(iso);
+  if (Number.isNaN(sent.getTime())) return '';
+  return sent.toDateString() === new Date().toDateString()
+    ? sent.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    : sent.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
 function threadStableKey(t: Pick<PoolingChatThread, 'rideId' | 'passengerUserId'>): string {
   return `${t.rideId}:${t.passengerUserId || ''}`;
 }
@@ -116,6 +127,7 @@ export default function PoolingChatView({
   initialParticipantId,
   onCloseInitialTarget,
 }: PoolingChatViewProps) {
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState<PoolingBooking[]>(() =>
     mode === 'host' ? readCachedHostBookings() : readCachedCustomerPoolingBookings()
   );
@@ -305,8 +317,17 @@ export default function PoolingChatView({
           </div>
           <h2 className="text-xl font-bold mb-2 text-white">No booked rides yet</h2>
           <p className="text-gray-400 text-sm">
-            Your booked pool ride will appear here to chat
+            {mode === 'host' ? 'You can chat here once someone books your ride.' : 'Book a pool ride to chat with your host.'}
           </p>
+          {mode === 'customer' && (
+            <button
+              type="button"
+              onClick={() => navigate('/explore')}
+              className="mt-6 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold py-3 px-6 rounded-full active:scale-95 transition-all cursor-pointer"
+            >
+              Find a ride
+            </button>
+          )}
         </div>
       </div>
     );
@@ -321,6 +342,7 @@ export default function PoolingChatView({
         <div className="space-y-2.5">
           {bookedThreads.map((t) => {
             const labelPeer = mode === 'host' ? t.passengerName : t.hostName;
+            const last = t.messages[t.messages.length - 1];
             return (
               <button
                 key={t.id}
@@ -331,13 +353,18 @@ export default function PoolingChatView({
                 }}
                 className="w-full bg-[#111111] hover:bg-[#17171B] border border-gray-800 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-white truncate">{labelPeer}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    {formatDateDDMMYYYY(t.rideDate)} &bull; {t.rideTime}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-[15px] font-bold text-white truncate">{labelPeer}</p>
+                    <span className="text-[11px] text-gray-500 shrink-0">{t.blockedByMe ? 'Blocked' : last ? chatTime(last.createdAt) : ''}</span>
+                  </div>
+                  <p className={`text-[13px] mt-1 truncate ${last ? 'text-gray-300' : 'text-gray-500'}`}>
+                    {last ? `${last.senderRole === (mode === 'host' ? 'host' : 'passenger') ? 'You: ' : ''}${last.text}` : 'No messages yet'}
+                  </p>
+                  <p className="text-[11px] text-gray-500 mt-1.5 truncate">
+                    {formatCompactPlace(t.rideFrom) || t.rideFrom} to {formatCompactPlace(t.rideTo) || t.rideTo} &bull; {formatShortDay(t.rideDate)}, {t.rideTime}
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-gray-400 shrink-0">{t.blockedByMe ? 'Blocked' : 'Chat →'}</span>
               </button>
             );
           })}

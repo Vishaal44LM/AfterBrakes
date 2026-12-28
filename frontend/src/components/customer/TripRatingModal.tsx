@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Star } from 'lucide-react';
 import { rateDealer } from '../../services/dealerService';
 
 export interface RatingBooking {
@@ -24,24 +25,26 @@ export interface RatingBooking {
 interface TripRatingModalProps {
   booking: RatingBooking;
   isOpen: boolean;
+  /** The star already tapped on the booking card. */
+  initialRating?: number;
   onClose: () => void;
   onRated?: (rating: number) => void;
 }
 
 const RATING_LABELS: Record<number, string> = {
-  1: 'Poor experience',
-  2: 'Below expectations',
-  3: 'Good drive',
-  4: 'Great experience',
-  5: 'Exceptional service!'
+  1: 'Poor',
+  2: 'Not great',
+  3: 'Okay',
+  4: 'Good',
+  5: 'Excellent'
 };
 
 const QUICK_TAGS = [
-  'Spotless clean car',
-  'Smooth handover',
-  'Punctual dealer',
+  'Clean vehicle',
   'Well maintained',
-  'Polite communication'
+  'On time',
+  'Easy handover',
+  'Polite'
 ];
 
 const DEMO_BOOKING_IDS = new Set(['bk-1792175055497', 'bk-1792230668610', 'bk-1792000000001']);
@@ -113,10 +116,11 @@ export function isBookingTripEnded(booking: any): boolean {
 export default function TripRatingModal({
   booking,
   isOpen,
+  initialRating = 0,
   onClose,
   onRated
 }: TripRatingModalProps) {
-  const [rating, setRating] = useState<number>(0);
+  const [rating, setRating] = useState<number>(initialRating);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -146,7 +150,7 @@ export default function TripRatingModal({
     setErrorMsg('');
 
     try {
-      const feedback = selectedTags.join(', ');
+      const feedback = rating >= 4 ? selectedTags.join(', ') : '';
       await rateDealer(dealerId, rating, booking.id, feedback);
 
       // Update local storage bookings with deduplication
@@ -190,149 +194,84 @@ export default function TripRatingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80">
-      <div 
-        className="w-full max-w-sm bg-[#161616] border border-gray-800 rounded-[2rem] p-6 shadow-2xl relative flex flex-col items-center text-center animate-in zoom-in-95 duration-200"
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-black/80" onClick={handleDismiss}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Rate ${dealerName}`}
+        className="w-full max-w-md bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-5 pt-3 shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close Button */}
-        <button
-          onClick={handleDismiss}
-          className="absolute top-4 right-4 p-2 rounded-full bg-[#202020] hover:bg-[#282828] text-gray-400 hover:text-white transition-colors"
-          aria-label="Close"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <div className="w-10 h-1 rounded-full bg-gray-600 mx-auto" />
 
         {submitted ? (
-          <div className="py-8 flex flex-col items-center animate-in zoom-in-95 duration-300">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-4 text-emerald-400">
-              <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h3 className="text-xl font-bold text-white tracking-tight">Rating Submitted!</h3>
-            <p className="text-xs text-gray-400 mt-1 max-w-[220px]">
-              Thank you for sharing your experience with {dealerName}.
-            </p>
+          <div className="py-10 text-center" role="status">
+            <h3 className="text-xl font-bold text-white tracking-tight">Thanks for rating</h3>
+            <p className="text-sm text-gray-400 mt-1">It helps other riders choose {dealerName}.</p>
           </div>
         ) : (
           <>
-            {/* Dealer Header */}
-            <h3 className="text-xl font-extrabold text-white tracking-tight pt-1">
-              Rate {dealerName}
-            </h3>
-            <p className="text-xs text-gray-400 mt-1">
-              {carName}
-            </p>
-
-            {/* 5 Subtle Yellow Stars Interactive Rating Card */}
-            <div className="w-full bg-black border border-gray-800 rounded-2xl p-4 my-4 flex flex-col items-center">
-              <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2.5">
-                Tap to rate dealer
-              </span>
-
-              <div className="flex items-center gap-2 py-1">
-                {[1, 2, 3, 4, 5].map((star) => {
-                  const isGold = displayRating >= star;
-                  return (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => {
-                        setRating(star);
-                        setErrorMsg('');
-                      }}
-                      onMouseEnter={() => setHoverRating(star)}
-                      onMouseLeave={() => setHoverRating(0)}
-                      className="p-1 rounded-lg transition-transform hover:scale-110 active:scale-95 focus:outline-none"
-                      aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
-                    >
-                      <svg
-                        className={`w-7 h-7 sm:w-8 sm:h-8 transition-colors duration-150 ${
-                          isGold
-                            ? 'fill-[#F5CD47] text-[#F5CD47]'
-                            : 'fill-transparent text-[#383838] hover:text-[#525252]'
-                        }`}
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth={1.5}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                      </svg>
-                    </button>
-                  );
-                })}
+            <div className="mt-4 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-xl font-bold text-white tracking-tight">Rate {dealerName}</h3>
+                <p className="text-sm text-gray-400 mt-1 truncate">{carName}</p>
               </div>
-
-              {/* Rating Description Label */}
-              <div className="h-5 mt-2 flex items-center justify-center">
-                {displayRating > 0 ? (
-                  <span className="text-xs font-semibold text-[#F5CD47] animate-in fade-in">
-                    {RATING_LABELS[displayRating] || `${displayRating} Stars`}
-                  </span>
-                ) : (
-                  <span className="text-xs text-gray-500">
-                    5-star experience rating
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Quick compliments tags */}
-            {rating >= 4 && (
-              <div className="w-full flex flex-wrap gap-1.5 justify-center mb-4 animate-in fade-in">
-                {QUICK_TAGS.map((tag) => {
-                  const isSelected = selectedTags.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => toggleTag(tag)}
-                      className={`text-[10px] px-2.5 py-1 rounded-full border transition-all ${
-                        isSelected
-                          ? 'bg-white border-white text-black font-semibold'
-                          : 'bg-[#1C1C1C] border-gray-800 text-gray-400 hover:border-gray-700'
-                      }`}
-                    >
-                      {tag}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {errorMsg && (
-              <p className="text-xs text-rose-400 mb-3 animate-in fade-in">{errorMsg}</p>
-            )}
-
-            {/* Action Buttons */}
-            <div className="w-full space-y-2 mt-1">
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={isSubmitting || rating === 0}
-                className="w-full py-3 px-4 rounded-full bg-[#2B5CE0] hover:bg-[#2049ba] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm tracking-wide transition-all shadow-md active:scale-[0.98] flex items-center justify-center gap-1.5"
-              >
-                {isSubmitting ? (
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <span>Submit Rating</span>
-                )}
-              </button>
-
               <button
                 type="button"
                 onClick={handleDismiss}
-                className="w-full py-1.5 text-xs text-gray-500 hover:text-gray-300 font-medium transition-colors"
+                className="shrink-0 px-3 py-1.5 rounded-full bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-gray-300 transition-colors cursor-pointer"
               >
-                Maybe later
+                Close
               </button>
             </div>
+
+            <div className="mt-6 flex justify-center" onMouseLeave={() => setHoverRating(0)}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => { setRating(star); setErrorMsg(''); }}
+                  onMouseEnter={() => setHoverRating(star)}
+                  aria-label={`Rate ${star} out of 5`}
+                  aria-pressed={rating === star}
+                  className="w-14 h-14 flex items-center justify-center active:scale-90 transition-transform cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
+                >
+                  <Star size={36} strokeWidth={1.4} className={`transition-colors duration-150 ${displayRating >= star ? 'fill-[#F5CD47] text-[#F5CD47]' : 'text-gray-600'}`} />
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 h-5 text-center text-sm font-semibold text-white">{RATING_LABELS[displayRating] || ''}</p>
+
+            {/* Always takes its space, so the sheet does not jump when a star is tapped. */}
+            <div className={`mt-5 flex flex-wrap gap-2 justify-center ${rating >= 4 ? '' : 'invisible'}`}>
+              {QUICK_TAGS.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={selectedTags.includes(tag)}
+                  onClick={() => toggleTag(tag)}
+                  className={`text-xs font-semibold px-3 py-2 rounded-full border transition-colors cursor-pointer ${
+                    selectedTags.includes(tag)
+                      ? 'bg-white border-white text-[#111111]'
+                      : 'bg-[#181818] border-gray-800 text-gray-300 hover:border-gray-600'
+                  }`}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+
+            {errorMsg && <p role="alert" className="mt-4 text-center text-xs text-red-300">{errorMsg}</p>}
+
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={isSubmitting || rating === 0}
+              className="mt-6 w-full h-12 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm transition-all active:scale-[0.99] flex items-center justify-center cursor-pointer"
+            >
+              {isSubmitting ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" aria-label="Sending" /> : 'Submit'}
+            </button>
           </>
         )}
       </div>

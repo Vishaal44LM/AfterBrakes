@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import CatalogPhoto from '../../components/common/CatalogPhoto';
+import { useNavigate } from 'react-router-dom';
 import { knownCustomerBookings, loadCustomerBookings, notifyBookingChange, readCachedBookings, sameReservation, subscribeToBookings, type Booking } from '../../services/customerBookings';
 import {
   canCancelPoolingBooking,
@@ -10,9 +10,10 @@ import {
   readCachedCustomerPoolingBookings,
   type PoolingBooking,
 } from '../../services/poolingService';
+import RentalBookingCard from '../../components/customer/RentalBookingCard';
 import PoolingBookingCard from '../../components/pooling/PoolingBookingCard';
 import PoolingPayModal from '../../components/pooling/PoolingPayModal';
-import { MapPin, Calendar, ExternalLink, Star, Mail, Check, Loader2, Phone, Trash2 } from 'lucide-react';
+import { Calendar, Check, Loader2 } from 'lucide-react';
 import axios from 'axios';
 import { formatCompactPlace, getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
 import TripRatingModal, { isBookingTripEnded, deduplicateBookings } from '../../components/customer/TripRatingModal';
@@ -21,8 +22,6 @@ import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { computeAccurateBookingStatus } from '../../services/dealerService';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
-import { formatDisplayPhoneNumber } from '../../utils/countryPhoneUtils';
-import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PullToRefresh from '../../components/common/PullToRefresh';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
@@ -55,6 +54,7 @@ function formatCrispAddress(raw?: string): string {
 }
 
 export default function Bookings() {
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState(readCachedBookings);
   const [poolingBookings, setPoolingBookings] = useState<PoolingBooking[]>(readCachedCustomerPoolingBookings);
   const [bookingFilter, setBookingFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
@@ -64,6 +64,7 @@ export default function Bookings() {
   const [syncError, setSyncError] = useState('');
   const active = useRef(false);
   const [selectedRatingBooking, setSelectedRatingBooking] = useState<Booking | null>(null);
+  const [tappedStars, setTappedStars] = useState(0);
   
   // 1-Click Send Invoice via Email states (No modals inside app)
   const [sendingInvoiceId, setSendingInvoiceId] = useState<string | null>(null);
@@ -307,7 +308,14 @@ export default function Bookings() {
             <Calendar className="text-gray-400" size={32} />
           </div>
           <h2 className="text-xl font-bold mb-2 text-white">No bookings yet</h2>
-          <p className="text-gray-400 text-sm">You don't have any upcoming trips.</p>
+          <p className="text-gray-400 text-sm">Your rides and rentals will show up here.</p>
+          <button
+            type="button"
+            onClick={() => navigate('/explore')}
+            className="mt-6 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold py-3 px-6 rounded-full active:scale-95 transition-all cursor-pointer"
+          >
+            Find a ride
+          </button>
         </div>
       ) : (() => {
         const filteredPooling = poolingBookings.filter((pb) => {
@@ -368,256 +376,22 @@ export default function Bookings() {
             const cardDealerPhone = b.car.dealerPhone || b.dealerPhone || (b.car as { phone?: string }).phone;
 
             return (
-              <div key={b.id} className="bg-[#121212] rounded-2xl p-3 shadow-sm border border-gray-800/90 flex flex-col gap-2">
-                
-                {/* 1. Header: Thumbnail, Title, Dealer & Status Badge */}
-                <div className="flex justify-between items-center gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-gray-800 shrink-0 border border-gray-700/60">
-                      <CatalogPhoto
-                        src={b.car.photos?.[0]}
-                        alt={b.car.model}
-                        imageWidth={128}
-                        className="w-full h-full object-cover transition-opacity duration-150"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-sm text-white leading-tight truncate">{b.car.manufacturer} {b.car.model}</h3>
-                      <p className="text-gray-400 text-xs flex items-center gap-1 truncate mt-0.5">
-                        <MapPin size={10} className="text-white shrink-0" /> <span className="truncate">{b.car.dealerName}</span>
-                      </p>
-                      {/* Laptop / PC layout: phone number shown as text */}
-                      {cardDealerPhone && (
-                        <a 
-                          href={`tel:${cardDealerPhone.replace(/\s+/g, '')}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="hidden sm:inline-flex items-center gap-1.5 mt-1 text-white hover:text-[#608afa] text-[11px] font-mono tracking-tight transition-colors group"
-                          title={`Call Host (${formatDisplayPhoneNumber(cardDealerPhone)})`}
-                        >
-                          <Phone size={10} className="text-white group-hover:scale-110 transition-transform shrink-0" />
-                          <span className="font-mono tracking-tight text-white group-hover:text-[#608afa]">{formatDisplayPhoneNumber(cardDealerPhone)}</span>
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {/* Mobile layout: visible compact phone Lucide icon button that triggers call */}
-                    {cardDealerPhone && (
-                      <a
-                        href={`tel:${cardDealerPhone.replace(/\s+/g, '')}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="sm:hidden w-7 h-7 rounded-lg bg-[#1C1C22] hover:bg-[#2B5CE0] border border-gray-700/80 flex items-center justify-center text-white transition-colors"
-                        title={`Call Host (${formatDisplayPhoneNumber(cardDealerPhone)})`}
-                        aria-label="Call Host"
-                      >
-                        <Phone size={12} className="text-white" />
-                      </a>
-                    )}
-                    {(() => {
-                      const status = computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status);
-                      return (
-                        <div className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider font-sans shrink-0 ${
-                          status === 'IN PROGRESS'
-                            ? 'bg-[#2B5CE0] text-white shadow-sm'
-                            : status === 'ACTIVE'
-                            ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/80'
-                            : status === 'COMPLETED'
-                            ? 'bg-[#1E1E1E] text-gray-300 border border-gray-700'
-                            : 'bg-red-950/80 text-red-400 border border-red-800/80'
-                        }`}>
-                          {status}
-                        </div>
-                      );
-                    })()}
-                    {/* Trash icon matching Your Rides grey button + white icon */}
-                    <button
-                      type="button"
-                      onClick={() => setBookingToDelete(b)}
-                      className="p-1.5 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white border border-gray-800 active:scale-95 transition-all"
-                      title="Cancel booking"
-                      aria-label="Cancel booking"
-                    >
-                      <Trash2 size={13} className="text-white" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* 2. Compact Vehicle Specs & Plate Number Bar */}
-                <div className="bg-[#181818] px-2.5 py-1.5 rounded-xl border border-gray-800/60 space-y-1 shadow-inner">
-                  <div className="grid grid-cols-4 gap-1 text-center">
-                    <div>
-                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Fuel</span>
-                      <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.fuelType}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Trans</span>
-                      <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.transmission}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Seats</span>
-                      <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.seats}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider block">Year</span>
-                      <span className="text-[11px] text-gray-200 font-semibold block truncate">{b.car.year}</span>
-                    </div>
-                  </div>
-                  {displayPlate && (
-                    <div className="flex justify-between items-center pt-1 border-t border-gray-800/60">
-                      <span className="text-[9px] text-gray-500 uppercase font-bold tracking-wider">Plate Number</span>
-                      <RcPlateBadge plateNumber={displayPlate} size="sm" />
-                    </div>
-                  )}
-                </div>
-                
-                {/* 3. Trip Details & Optional Delivery */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Trip Details</span>
-                    <span className="text-[10px] font-bold text-gray-400 bg-[#1A1A1A] px-2 py-0.5 rounded-full border border-gray-800 shrink-0">
-                      {b.durationDays} {b.durationDays === 1 ? 'Day' : 'Days'}
-                    </span>
-                  </div>
-                  <p className="font-medium text-xs text-gray-200 leading-snug">
-                    {formatDateDDMMYYYY(b.startDate)} ({b.startTime || '9:00 AM'}) to {formatDateDDMMYYYY(b.endDate)} ({b.endTime || '6:00 PM'})
-                  </p>
-
-                  {(b as any).hasDelivery && (
-                    <div className="flex flex-col gap-1 bg-[#181818] p-2 rounded-xl border border-gray-800/70">
-                      <div className="inline-flex items-center text-blue-400 text-[10px] font-semibold">
-                        <span>Doorstep Delivery &amp; Pickup</span>
-                      </div>
-
-                      <div className="space-y-1 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-gray-400 text-[10px] shrink-0">
-                            {isSameLoc ? 'Delivery & Pickup:' : 'Dropoff:'}
-                          </span>
-                          <a
-                            href={dropoffGmapsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-white hover:text-blue-400 font-medium truncate flex items-center gap-1 text-[11px] underline decoration-gray-600 hover:decoration-blue-400"
-                            title="Open exact dropoff on Google Maps"
-                          >
-                            <span className="truncate">{formatCrispAddress(dropoffAddr) || 'View Dropoff Map'}</span>
-                            <ExternalLink size={9} className="text-gray-400 shrink-0" />
-                          </a>
-                        </div>
-
-                        {!isSameLoc && returnAddr && returnAddr !== dropoffAddr && (
-                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-800/60">
-                            <span className="text-gray-400 text-[10px] shrink-0">Return Pickup:</span>
-                            <a
-                              href={returnGmapsUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-white hover:text-blue-400 font-medium truncate flex items-center gap-1 text-[11px] underline decoration-gray-600 hover:decoration-blue-400"
-                              title="Open exact return pickup on Google Maps"
-                            >
-                              <span className="truncate">{formatCrispAddress(returnAddr) || 'View Return Map'}</span>
-                              <ExternalLink size={9} className="text-gray-400 shrink-0" />
-                            </a>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 4. Payment, Rating & Actions - tightly integrated with zero wasted space */}
-                <div className="pt-2 border-t border-gray-800/70 flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider block">{b.paymentStatus === 'PENDING' ? 'Due at handover' : 'Total Rental'}</span>
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="font-bold text-white text-base leading-none font-mono">₹{b.estimatedTotal.toLocaleString()}</span>
-                        {((b as any).depositAmount || b.car?.depositAmount) ? (
-                          <span className="text-[10px] text-gray-400 font-mono">
-                            (Deposit: ₹{((b as any).depositAmount || b.car?.depositAmount).toLocaleString()})
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {/* Compact Rating Badge or Rate Button placed directly on the right */}
-                    {isBookingTripEnded(b) && (
-                      b.rated ? (
-                        <div className="bg-[#181818] border border-gray-800 rounded-lg px-2.5 py-1 flex items-center gap-1.5 shadow-sm">
-                          <span className="text-[11px] text-gray-400 font-medium">You Rated</span>
-                          <div className="flex items-center gap-1 bg-black px-1.5 py-0.5 rounded-full">
-                            <Star size={10} className="fill-[#F5CD47] text-[#F5CD47]" />
-                            <span className="text-[11px] font-bold text-[#F5CD47]">{Number(b.rating || 5).toFixed(1)}</span>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedRatingBooking(b)}
-                          className="bg-[#F5CD47]/10 hover:bg-[#F5CD47]/20 border border-[#F5CD47]/30 text-[#F5CD47] text-xs font-bold py-1.5 px-3 rounded-xl transition-all flex items-center gap-1.5 active:scale-[0.99] shadow-sm"
-                        >
-                          <Star size={11} className="fill-[#F5CD47] text-[#F5CD47]" />
-                          <span>Rate Experience</span>
-                        </button>
-                      )
-                    )}
-                  </div>
-
-                  {/* Compact Action Buttons */}
-                  {computeAccurateBookingStatus(b.startDate, b.endDate, b.startTime, b.endTime, b.status) !== 'CANCELLED' && (
-                    <div className="flex justify-start">
-                      <button
-                        type="button"
-                        onClick={() => setPayRentalBooking(b)}
-                        className="bg-[#2b5ce0] hover:bg-[#2550c0] text-white text-sm font-extrabold tracking-wide py-2 px-5 rounded-xl transition-colors active:scale-95 whitespace-nowrap cursor-pointer"
-                      >
-                        PAY ₹{Math.max(1, Math.round(b.estimatedTotal)).toLocaleString('en-IN')}
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={sendingInvoiceId === b.id}
-                      onClick={() => handleSendInvoiceViaEmail(b)}
-                      className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] shadow-sm group truncate disabled:opacity-75"
-                      title="Send invoice via email"
-                    >
-                      {sendingInvoiceId === b.id ? (
-                        <>
-                          <Loader2 size={12} className="text-white animate-spin shrink-0" />
-                          <span className="truncate">Sending...</span>
-                        </>
-                      ) : sentInvoiceId === b.id ? (
-                        <>
-                          <Check size={12} className="text-white shrink-0" />
-                          <span className="truncate text-white font-bold">Sent to email</span>
-                        </>
-                      ) : (
-                        <>
-                          <Mail size={12} className="text-white group-hover:scale-105 transition-transform shrink-0" />
-                          <span className="truncate">Send invoice</span>
-                        </>
-                      )}
-                    </button>
-
-                    {dealerDirectionsUrl && (
-                      <a
-                        href={dealerDirectionsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full bg-[#181818] hover:bg-[#202020] text-gray-200 hover:text-white text-xs font-semibold py-2 px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 border border-gray-800 active:scale-[0.99] truncate shadow-sm"
-                      >
-                        <MapPin size={12} className="text-white shrink-0" />
-                        <span className="truncate">Directions</span>
-                        <ExternalLink size={10} className="text-gray-500 shrink-0" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-                
-              </div>
+              <RentalBookingCard
+                key={b.id}
+                booking={b}
+                plate={displayPlate}
+                phone={cardDealerPhone}
+                directionsUrl={dealerDirectionsUrl}
+                dropoff={(b as any).hasDelivery ? { label: formatCrispAddress(dropoffAddr) || 'your address', url: dropoffGmapsUrl } : undefined}
+                returnPickup={(b as any).hasDelivery && !isSameLoc && returnAddr && returnAddr !== dropoffAddr
+                  ? { label: formatCrispAddress(returnAddr) || 'your address', url: returnGmapsUrl }
+                  : undefined}
+                invoice={sendingInvoiceId === b.id ? 'sending' : sentInvoiceId === b.id ? 'sent' : 'idle'}
+                onInvoice={() => handleSendInvoiceViaEmail(b)}
+                onPay={() => setPayRentalBooking(b)}
+                onCancel={() => setBookingToDelete(b)}
+                onRate={isBookingTripEnded(b) && !b.rated ? (stars) => { setTappedStars(stars); setSelectedRatingBooking(b); } : undefined}
+              />
             );
           })}
         </div>
@@ -664,6 +438,7 @@ export default function Bookings() {
         <TripRatingModal
           isOpen={Boolean(selectedRatingBooking)}
           booking={selectedRatingBooking}
+          initialRating={tappedStars}
           onClose={() => setSelectedRatingBooking(null)}
           onRated={(rating) => {
             const updated = bookings.map(item => {

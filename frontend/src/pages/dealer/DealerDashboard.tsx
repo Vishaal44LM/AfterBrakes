@@ -302,14 +302,10 @@ function DealerVehicleCard({
         <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
           <div>
             <div className="flex items-start justify-between gap-1">
-              <h3 className="font-bold text-sm sm:text-base text-white truncate">
+              <h3 className="font-bold text-[15px] leading-snug text-white line-clamp-2">
                 {vehicle.manufacturer} {vehicle.model}
               </h3>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {vehicle.rcNumber ? (
-                  <RcPlateBadge plateNumber={vehicle.rcNumber} size="sm" />
-                ) : null}
-
+              <div className="flex items-center shrink-0 -mt-1 -mr-1">
                 {/* 3-Dot Availability Button */}
                 <div className="relative">
                   <button
@@ -318,7 +314,7 @@ function DealerVehicleCard({
                       e.stopPropagation();
                       setShowMenu(prev => !prev);
                     }}
-                    className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                    className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
                     title="Manage vehicle availability"
                   >
                     <MoreVertical size={15} />
@@ -393,7 +389,7 @@ function DealerVehicleCard({
             <div className="flex items-center gap-1.5 flex-wrap">
               {vehicle.discountedPrice && vehicle.discountedPrice > 0 && vehicle.discountedPrice < vehicle.pricePerDay ? (
                 <>
-                  <span className="text-xs font-bold text-[#60A5FA]">₹{vehicle.discountedPrice.toLocaleString()}</span>
+                  <span className="text-[15px] font-bold text-[#60A5FA]">₹{vehicle.discountedPrice.toLocaleString()}</span>
                   <span className="text-[10px] text-gray-500 line-through">₹{vehicle.pricePerDay.toLocaleString()}</span>
                   <span className="text-[9px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full shadow-sm">
                     {Math.round(100 - (vehicle.discountedPrice / vehicle.pricePerDay) * 100)}% OFF
@@ -401,13 +397,10 @@ function DealerVehicleCard({
                 </>
               ) : (
                 <>
-                  <span className="text-xs font-bold text-white">₹{vehicle.pricePerDay.toLocaleString()}</span>
-                  <span className="text-[10px] text-gray-400">/ day</span>
+                  <span className="text-[15px] font-bold text-white">₹{vehicle.pricePerDay.toLocaleString()}</span>
+                  <span className="text-[11px] text-gray-400">/ day</span>
                 </>
               )}
-              <span className="text-[10px] text-gray-400 border-l border-gray-700 pl-1.5">
-                Deposit: <span className="text-white font-mono font-bold">₹{(vehicle.depositAmount || 0).toLocaleString()}</span>
-              </span>
             </div>
 
             {/* Listing & Availability Status Indicator */}
@@ -474,14 +467,18 @@ function DealerVehicleCard({
       )}
       {availabilityError && <p role="alert" className="text-xs text-red-300">{availabilityError}</p>}
 
+        <div className="flex items-center justify-between gap-3 pt-3 border-t border-gray-800/80">
+          {vehicle.rcNumber ? <RcPlateBadge plateNumber={vehicle.rcNumber} size="sm" /> : <span />}
+          <span className="text-[11px] text-gray-400">
+            Deposit <span className="text-xs text-white font-bold">₹{(vehicle.depositAmount || 0).toLocaleString('en-IN')}</span>
+          </span>
+        </div>
+
       {/* Handover service */}
-        <div className="pt-2 border-t border-gray-800/80">
-          <div className="flex items-center justify-between mb-1.5 px-0.5">
-            <span className="text-[11px] font-semibold text-gray-400">Handover Service{isBikeVehicle(vehicle) && ' · ₹99 within 2 km · 24h+'}</span>
-            <span className="text-[10px] text-gray-300 font-mono">
-              {!offersDelivery(vehicle) ? 'Self Pickup' : 'Drop off & Return Pickup'}
-            </span>
-          </div>
+        <div>
+          {isBikeVehicle(vehicle) && (
+            <p className="mb-1.5 px-0.5 text-[11px] text-gray-400">Delivery is ₹99 within 2 km, for rentals of 24 hours or more</p>
+          )}
           <div className="grid grid-cols-2 p-1 bg-[#1A1A1E] rounded-xl border border-gray-800 text-xs gap-1">
             <button
               type="button"

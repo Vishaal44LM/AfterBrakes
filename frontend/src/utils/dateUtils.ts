@@ -102,3 +102,11 @@ export function describeUnavailableDates(status?: string, range?: UnavailableDat
   const start = formatDateDDMMYYYY(range.startDate);
   return range.startDate === range.endDate ? `${reason} on ${start}` : `${reason} from ${start} to ${formatDateDDMMYYYY(range.endDate)}`;
 }
+
+/** "Sat 2 Jan", from a yyyy-mm-dd date. */
+export const formatShortDay = (isoDate?: string): string => {
+  const [y, m, d] = String(isoDate || '').slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return String(isoDate || '');
+  const day = new Date(y, m - 1, d);
+  return `${day.toLocaleDateString('en-GB', { weekday: 'short' })} ${d} ${day.toLocaleDateString('en-GB', { month: 'short' })}`;
+};

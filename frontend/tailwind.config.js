@@ -16,6 +16,7 @@ export default {
       },
       fontFamily: {
         sans: ['Manrope', 'sans-serif'],
+        mono: ['Manrope', 'sans-serif'], // one typeface everywhere, numbers included
         tillana: ['Tillana', 'cursive'],
       },
     },

@@ -330,7 +330,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
                   {actions
                     ? hourlyActive
                       ? `₹${totalPackage.toLocaleString()} for ${hoursCount} hrs • ${includesDelivery ? `+ ₹${fee} Delivery & Pickup` : 'self-pickup'}`
-                      : (includesDelivery ? `+ ₹${fee} Delivery & Pickup` : 'per day • self-pickup')
+                      : (includesDelivery ? `+ ₹${fee} Delivery & Pickup` : 'Self-pickup')
                     : (!offersDelivery(car) ? 'Self-pickup' : 'Delivery & pickup available')}
                 </p>
               </div>

@@ -145,7 +145,7 @@ export function DealershipCard({
             e.stopPropagation();
             setShareOpen(true);
           }}
-          className={`absolute top-2.5 ${toggleWishlist ? 'right-12' : 'right-2.5'} p-1.5 bg-black/65 hover:bg-black/80 rounded-full transition-colors`}
+          className={`absolute top-2.5 ${toggleWishlist ? 'right-14' : 'right-2.5'} p-2.5 bg-black/65 hover:bg-black/80 rounded-full transition-colors`}
         >
           <Share2
             size={15}
@@ -161,7 +161,7 @@ export function DealershipCard({
             e.stopPropagation();
             toggleWishlist();
           }}
-          className="absolute top-2.5 right-2.5 p-1.5 bg-black/65 hover:bg-black/80 rounded-full transition-colors"
+          className="absolute top-2.5 right-2.5 p-2.5 bg-black/65 hover:bg-black/80 rounded-full transition-colors"
         >
           <Heart 
             size={16} 

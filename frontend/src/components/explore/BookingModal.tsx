@@ -364,10 +364,19 @@ export default function BookingModal({
     if (!depositConsent) missing.add('depositConsent');
 
     if (missing.size > 0) {
+      const stillNeeded = [
+        missing.has('name') && 'your name',
+        missing.has('phone') && 'phone number',
+        (missing.has('dlFile') || missing.has('dlBackFile')) && 'driving licence',
+        missing.has('aadhaarFile') && 'Aadhaar card',
+        missing.has('depositConsent') && 'your OK on the terms',
+      ].filter(Boolean);
       setInvalidFields(missing);
       setErrorMessage(missing.has('phone') && phone.trim()
         ? 'Enter a valid 10-digit Indian phone number.'
-        : 'Please enter all of the required fields.');
+        : `Still needed: ${stillNeeded.join(', ')}.`);
+      const form = e.currentTarget;
+      requestAnimationFrame(() => form.querySelector('.border-red-500\\/80')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
       return;
     }
 
@@ -729,12 +738,6 @@ export default function BookingModal({
             )}
           </div>
 
-          {errorMessage && (
-            <div className="p-3 bg-red-900/30 border border-red-700/60 rounded-xl text-xs text-red-200">
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
           <form id="booking-form" onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label className="block text-xs font-semibold text-gray-300 mb-1">Full Name</label>
@@ -965,11 +968,12 @@ export default function BookingModal({
           </form>
         </div>
         
-        <div className="p-3 sm:p-4 border-t border-gray-700 flex justify-between items-center bg-[#2A2A2A]">
+        <div className="p-3 sm:p-4 border-t border-gray-700 bg-[#2A2A2A]">
+          {errorMessage && <p role="alert" className="mb-2.5 px-1 text-xs leading-relaxed text-red-300">{errorMessage}</p>}
           <button 
             type="submit"
             form="booking-form"
-            disabled={unavailable || bookingConflict || isContinuing || isDlVerifying || isDlBackVerifying || isAadhaarVerifying || !depositConsent}
+            disabled={unavailable || bookingConflict || isContinuing || isDlVerifying || isDlBackVerifying || isAadhaarVerifying}
             className="w-full bg-[#2B5CE0] hover:bg-blue-600 disabled:opacity-50 text-white font-semibold py-3 sm:py-3.5 px-6 rounded-xl transition-colors text-base cursor-pointer disabled:cursor-not-allowed font-sans"
           >
             {unavailable ? 'Selected dates are unavailable' : bookingConflict ? 'Selected time is booked' : isContinuing ? 'Opening booking review…' : 'Continue to Payment'}

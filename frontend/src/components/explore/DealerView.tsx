@@ -204,7 +204,7 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
 
                       return (
                         <div>
-                          <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <div className="flex items-baseline gap-1 flex-wrap">
                             <p className={`font-bold text-base font-sans ${hasDiscount ? 'text-[#60A5FA]' : 'text-white'}`}>
                               ₹{discountedDisplay.toLocaleString()}
                             </p>
@@ -213,7 +213,7 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
                                 ₹{car.pricePerDay.toLocaleString()}
                               </span>
                             )}
-                            <span className="text-xs font-normal text-gray-400">{displayUnit}</span>
+                            <span className="text-[11px] font-normal text-gray-400">{displayUnit}</span>
                           </div>
                           {hasDiscount && (
                             <span className="text-[9px] font-bold text-white bg-[#2B5CE0] px-2 py-0.5 rounded-full uppercase tracking-wide mt-1 inline-block shadow-sm">
@@ -233,7 +233,7 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
                         e.stopPropagation();
                         onCarClick(car);
                       }}
-                      className="px-4 py-1.5 rounded-lg font-bold text-sm bg-white text-black group-hover:bg-[#2B5CE0] group-hover:text-white transition-colors border border-gray-300 group-hover:border-[#2B5CE0]"
+                      className="px-3 py-1.5 rounded-lg font-bold text-sm bg-white text-black group-hover:bg-[#2B5CE0] group-hover:text-white transition-colors border border-gray-300 group-hover:border-[#2B5CE0]"
                     >
                       View
                     </button>
