@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { findAreas, findInstantCuratedArea } from '../../services/areaSearch';
 import type { AreaSuggestion } from '../../services/areaSearch';
-import { Navigation } from 'lucide-react';
+import { Navigation, X } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
@@ -12,6 +12,8 @@ import SquaredSlideSwitch from '../common/SquaredSlideSwitch';
 import carArtwork from '../../../public/assets/car-select.webp?inline';
 import bikeArtwork from '../../../public/assets/bike-select.webp?inline';
 import scooterArtwork from '../../../public/assets/scooty-select.webp?inline';
+
+const FOLD = 'grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none';
 
 export default function SearchModal({
   isOpen,
@@ -308,13 +310,8 @@ export default function SearchModal({
         <div className="sm:hidden pt-2.5 shrink-0" aria-hidden="true">
           <div className="mx-auto h-[5px] w-10 rounded-full bg-[#4A4A4F]" />
         </div>
-        <div className="px-4 py-3 shrink-0 flex items-center justify-between">
-          <button
-            onClick={close}
-            className="px-4 py-2 text-sm font-bold bg-gray-700 rounded-full hover:bg-gray-600 text-white transition-colors cursor-pointer"
-          >
-            Close
-          </button>
+        <div className="pl-5 pr-4 pt-3 pb-3 shrink-0 flex items-center gap-4">
+          <h2 className="mr-auto text-[26px] font-extrabold tracking-tight leading-none text-white">What?</h2>
           {searchMode !== null && <button
             onClick={() => {
               if (searchMode === 'pooling') {
@@ -339,12 +336,33 @@ export default function SearchModal({
           >
             Clear all
           </button>}
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close"
+            className="w-10 h-10 shrink-0 rounded-full bg-[#2A2A2A] hover:bg-[#343438] text-white flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <X size={18} strokeWidth={2.4} />
+          </button>
         </div>
 
         <div className="px-3.5 pt-1 pb-3.5 sm:px-4 sm:pb-4 overflow-y-auto flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-          {/* What? — Left-top label + Squared 3-position Sliding Switch (Middle by default; Left = Pooling, Right = Rentals) */}
-          <div className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]">
-            <h2 className="text-lg font-bold text-white mb-2.5">What?</h2>
+          <div className="px-1.5 sm:px-1">
+            {/* What each end of the switch means. Tucks away once one is chosen. */}
+            <div className={`${FOLD} ${searchMode === null ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`} inert={searchMode !== null}>
+              <div className="min-h-0 overflow-hidden">
+                <div className="flex items-end justify-between pt-2 pb-3">
+                  <button type="button" aria-label="Pooling, share a seat" onClick={() => handleModeChange('pooling')} className="w-[calc((100%+4px)/3)] h-[84px] flex items-end justify-center cursor-pointer active:scale-[0.97] transition-transform">
+                    <img src={carArtwork} alt="" className="h-[96px] max-w-full object-contain object-bottom -mb-3" />
+                  </button>
+                  <button type="button" aria-label="Rentals, drive it yourself" onClick={() => handleModeChange('rentals')} className="w-[calc((100%+4px)/3)] h-[84px] flex items-end justify-center cursor-pointer active:scale-[0.97] transition-transform">
+                    <img src={bikeArtwork} alt="" className="h-[70px] max-w-[62%] object-contain object-bottom" />
+                    <img src={scooterArtwork} alt="" className="h-[66px] max-w-[54%] object-contain object-bottom -ml-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <SquaredSlideSwitch
               leftLabel="Pooling"
               rightLabel="Rentals"
@@ -354,11 +372,20 @@ export default function SearchModal({
               }
               ariaLabel="Slide left for Pooling or right for Rentals"
             />
+
+            <div className={`${FOLD} ${searchMode === null ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`} aria-hidden="true">
+              <div className="min-h-0 overflow-hidden">
+                <div className="flex justify-between pt-3 pb-3 text-[13px] font-medium text-gray-400 text-center">
+                  <span className="w-[calc((100%+4px)/3)]">Share a seat</span>
+                  <span className="w-[calc((100%+4px)/3)]">Drive it yourself</span>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Everything else opens once Pooling or Rentals is chosen */}
           <div
-            className={`grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
+            className={`${FOLD} ${
               searchMode === null ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'
             }`}
           >
