@@ -201,7 +201,7 @@ export default function RatingSheet({ title, subtitle, initialRating = 0, skipLa
         <button
           type="button"
           onClick={() => void run('sending', () => onSubmit(rating))}
-          disabled={locked || rating === 0 || dragAngle !== null}
+          disabled={locked || rating === 0}
           className={`mt-5 w-full h-[52px] rounded-[14px] font-bold text-[15px] transition-colors flex items-center justify-center ${
             state === 'done'
               ? 'bg-transparent text-white'
