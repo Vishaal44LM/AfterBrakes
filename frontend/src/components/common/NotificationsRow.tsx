@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Compass, Ellipsis, Settings, Share, SquarePlus } from 'lucide-react';
+import { Bell, ChevronRight, Compass, Ellipsis, Settings, Share, SquarePlus } from 'lucide-react';
 import { isIphoneApp, notificationState, setNotifications } from '../../services/appNotifications';
 
 const APP_ICON = '/android-chrome-192x192.png?v=9';
@@ -39,128 +39,50 @@ const insideAnotherApp = () => /Instagram|FBAN|FBAV|FB_IAB|Snapchat|LinkedInApp|
 /** From iOS 26, Safari keeps Share behind its three dots. */
 const shareBehindDots = () => Number(/Version\/(\d+)/.exec(navigator.userAgent)?.[1] || 0) >= 26;
 
-const lit = 'border-[#2B5CE0] shadow-[0_0_0_4px_rgba(43,92,224,0.18)]';
-
-/** Three small pictures of what to tap, side by side. The light moves along them in order; tapping one stops on it. */
-function InstallGuide({ onDone }: { onDone: () => void }) {
-  const [step, setStep] = useState(0);
-  const [held, setHeld] = useState(false);
+/** The three things to do, in order, as the icons people will look for on their phone. */
+function InstallGuide() {
   const elsewhere = insideAnotherApp();
   const dots = !elsewhere && shareBehindDots();
-
-  useEffect(() => {
-    if (held || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const timer = window.setInterval(() => setStep(current => (current + 1) % 3), 2200);
-    return () => window.clearInterval(timer);
-  }, [held]);
-
-  const first = elsewhere
-    ? { label: 'Open in Safari', icon: <Compass size={20} />, more: <>Tap the menu in the corner and open this page in <Strong>Safari</Strong>.</> }
-    : dots
-      ? { label: 'Tap Share', icon: <Ellipsis size={22} />, more: <>Tap the <Strong>three dots</Strong> in Safari, then <Strong>Share</Strong>.</> }
-      : { label: 'Tap Share', icon: <Share size={19} />, more: <>Tap the <Strong>Share</Strong> button in Safari.</> };
+  const tile = 'w-14 h-14 rounded-2xl';
+  const white = `${tile} bg-[#F3F6FF] text-[#2B5CE0] flex items-center justify-center`;
 
   const steps = [
-    {
-      ...first,
-      picture: (on: boolean) => (
-        <span className="flex w-full items-center gap-1.5 px-2.5">
-          <span className="h-9 min-w-0 flex-1 rounded-full bg-[#2A2A2E] flex items-center justify-center text-[10px] font-semibold text-gray-500">
-            <span className="h-1.5 w-7 rounded-full bg-gray-600" />
-          </span>
-          <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors duration-300 ${on ? 'bg-[#2B5CE0] text-white' : 'bg-[#2A2A2E] text-gray-300'}`}>{first.icon}</span>
-        </span>
-      ),
-    },
-    {
-      label: 'Add to Home',
-      more: elsewhere
-        ? <>Tap <Strong>Share</Strong>, then choose <Strong>Add to Home Screen</Strong>.</>
-        : <>Scroll down and choose <Strong>Add to Home Screen</Strong>.</>,
-      picture: (on: boolean) => (
-        <span className="flex w-full flex-col gap-1.5 px-2.5">
-          <span className="h-1.5 w-8 rounded-full bg-gray-700 ml-1" />
-          <span className={`flex h-9 items-center justify-between rounded-lg px-2 transition-colors duration-300 ${on ? 'bg-[#2B5CE0] text-white' : 'bg-[#2A2A2E] text-gray-300'}`}>
-            <span className={`h-1.5 w-8 rounded-full ${on ? 'bg-white/80' : 'bg-gray-600'}`} />
-            <SquarePlus size={17} />
-          </span>
-          <span className="h-1.5 w-10 rounded-full bg-gray-700 ml-1" />
-        </span>
-      ),
-    },
-    {
-      label: 'Switch it on',
-      more: <>Open <Strong>After Brakes</Strong> from its new icon, log in and switch this on in Profile.</>,
-      picture: (on: boolean) => (
-        <span className="flex w-full items-center justify-center gap-2.5 max-[359px]:gap-1.5">
-          <img src={APP_ICON} alt="" className={`w-9 h-9 max-[359px]:w-7 max-[359px]:h-7 rounded-[10px] transition-transform duration-300 ${on ? 'scale-110' : ''}`} />
-          <Switch on={on} small />
-        </span>
-      ),
-    },
+    elsewhere
+      ? { icon: <span className={white}><Compass size={26} /></span>, title: 'Open in Safari', more: 'from the menu' }
+      : dots
+        ? { icon: <span className={white}><Ellipsis size={28} /></span>, title: 'Tap the dots', more: 'then Share' }
+        : { icon: <span className={white}><Share size={25} /></span>, title: 'Tap Share', more: 'in Safari' },
+    { icon: <span className={white}><SquarePlus size={26} /></span>, title: 'Add to Home', more: elsewhere ? 'under Share' : 'lower in the list' },
+    { icon: <img src={APP_ICON} alt="" className={tile} />, title: 'Open the app', more: 'and switch on' },
   ];
 
   return (
-    <>
-      <div role="group" aria-label="Steps" className="mt-5 grid grid-cols-3 gap-2.5">
-        {steps.map(({ label, picture }, index) => {
-          const on = step === index;
-          return (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={on}
-              onClick={() => { setHeld(true); setStep(index); }}
-              className="text-center outline-none cursor-pointer group"
-            >
-              <span
-                aria-hidden="true"
-                className={`relative flex h-[92px] items-center rounded-2xl border bg-[#111111] transition-all duration-300 group-focus-visible:ring-2 group-focus-visible:ring-white/60 ${on ? lit : 'border-gray-800'}`}
-              >
-                {picture(on)}
-              </span>
-              <span className={`mt-2.5 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors duration-300 ${on ? 'text-white' : 'text-gray-500'}`}>
-                <span className={on ? 'text-[#6E93FF]' : ''}>{index + 1}</span>
-                {label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* All three captions share one space, so the sheet never changes height. */}
-      <div className="mt-4 grid text-center text-[13px] leading-5 text-gray-400">
-        {steps.map(({ label, more }, index) => (
-          <p key={label} className={`[grid-area:1/1] transition-opacity duration-300 ${step === index ? 'opacity-100' : 'opacity-0'}`} aria-hidden={step !== index}>
-            {more}
-          </p>
-        ))}
-      </div>
-
-      <button
-        type="button"
-        data-main
-        onClick={onDone}
-        className="mt-5 flex w-full items-center justify-center gap-2 py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.99] transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
-      >
-        <span aria-hidden="true" className="text-white">{first.icon}</span>
-        <span className="text-sm font-bold text-white">{elsewhere ? 'Got it, now open Safari' : dots ? 'Got it, now tap the dots' : 'Got it, now tap Share'}</span>
-      </button>
-    </>
+    <ol className="mt-6 grid grid-cols-3">
+      {steps.map(({ icon, title, more }, index) => (
+        <li key={title} className="relative flex flex-col items-center text-center">
+          {index > 0 && (
+            <ChevronRight aria-hidden="true" size={18} className="absolute left-0 top-[19px] -translate-x-1/2 text-gray-600" />
+          )}
+          <span aria-hidden="true">{icon}</span>
+          <span className="mt-3 text-[13px] leading-5 font-semibold text-white">{title}</span>
+          <span className="text-xs leading-4 text-gray-400">{more}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
 /** Slides up with the steps the phone needs, under a small picture of what they will get. */
 function HelpSheet({ kind, onClose }: { kind: 'install' | 'blocked'; onClose: () => void }) {
   const [shown, setShown] = useState(false);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
   const install = kind === 'install';
   const iphone = isIphoneApp();
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => setShown(true));
-    sheetRef.current?.querySelector<HTMLElement>('[data-main]')?.focus({ preventScroll: true });
+    doneRef.current?.focus({ preventScroll: true });
     const scroll = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
@@ -181,16 +103,10 @@ function HelpSheet({ kind, onClose }: { kind: 'install' | 'blocked'; onClose: ()
       onClick={close}
       onKeyDown={event => {
         if (event.key === 'Escape') close();
-        if (event.key !== 'Tab') return;
-        const buttons = [...(sheetRef.current?.querySelectorAll('button') || [])];
-        const edge = event.shiftKey ? buttons[0] : buttons[buttons.length - 1];
-        if (document.activeElement !== edge) return;
-        event.preventDefault();
-        (event.shiftKey ? buttons[buttons.length - 1] : buttons[0])?.focus();
+        if (event.key === 'Tab') event.preventDefault(); // Got it is the only control
       }}
     >
       <div
-        ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="notifications-help-title"
@@ -222,24 +138,22 @@ function HelpSheet({ kind, onClose }: { kind: 'install' | 'blocked'; onClose: ()
         </p>
 
         {install ? (
-          <InstallGuide onDone={close} />
+          <InstallGuide />
         ) : (
-          <>
-            <ol className="mt-5">
-              <Step icon={<Settings size={20} />}>Open your phone&apos;s <Strong>Settings</Strong></Step>
-              <Step icon={<Bell size={20} />}>Go to <Strong>{iphone ? 'Notifications' : 'Apps'}</Strong>, then <Strong>After Brakes</Strong></Step>
-              <Step icon={<Switch on small />} last>Turn on <Strong>{iphone ? 'Allow Notifications' : 'Notifications'}</Strong></Step>
-            </ol>
-            <button
-              type="button"
-              data-main
-              onClick={close}
-              className="mt-6 w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.99] text-sm font-bold text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
-            >
-              Got it
-            </button>
-          </>
+          <ol className="mt-5">
+            <Step icon={<Settings size={20} />}>Open your phone&apos;s <Strong>Settings</Strong></Step>
+            <Step icon={<Bell size={20} />}>Go to <Strong>{iphone ? 'Notifications' : 'Apps'}</Strong>, then <Strong>After Brakes</Strong></Step>
+            <Step icon={<Switch on small />} last>Turn on <Strong>{iphone ? 'Allow Notifications' : 'Notifications'}</Strong></Step>
+          </ol>
         )}
+        <button
+          ref={doneRef}
+          type="button"
+          onClick={close}
+          className="mt-6 w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.99] text-sm font-bold text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
+        >
+          Got it
+        </button>
       </div>
     </div>,
     document.body,
