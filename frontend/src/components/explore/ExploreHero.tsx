@@ -15,14 +15,14 @@ export default function ExploreHero() {
   return (
     <div
       className="relative w-full shrink-0 overflow-hidden bg-[#2B5CE0]"
-      style={{ height: 'calc(40svh + env(safe-area-inset-top, 0px) / 2)' }}
+      style={{ height: 'calc(42svh + env(safe-area-inset-top, 0px) / 2)' }}
     >
       <svg
-        viewBox="0 0 390 270"
+        viewBox="0 0 390 296"
         preserveAspectRatio="xMidYMax meet"
         role="img"
         aria-label="After Brakes truck with a sign that says ₹0 platform fee"
-        className="absolute inset-x-0 bottom-0 w-full h-full max-h-[320px] overflow-visible"
+        className="absolute inset-x-0 bottom-0 w-full h-full max-h-[350px] overflow-visible"
       >
         {/* Hills and road carry on past both edges, mirrored for wide screens */}
         <g fill="#234CC0">
@@ -35,8 +35,8 @@ export default function ExploreHero() {
           <path d={NEAR_HILLS} transform="matrix(-1 0 0 1 1599 0)" />
           <path d={NEAR_HILLS} transform="matrix(-1 0 0 1 -799 0)" />
         </g>
-        <rect x="-2000" y="214" width="4400" height="57" fill="#121212" />
-        <path stroke="#C9C9CC" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="24 26" d="M-2017 255H2400" />
+        <rect x="-2000" y="214" width="4400" height="83" fill="#121212" />
+        <path stroke="#C9C9CC" strokeWidth="3" strokeLinecap="round" strokeDasharray="24 26" d="M-2017 271H2400" />
 
         <g transform="translate(43 43) scale(0.8)">
           <ellipse cx="190" cy="246" rx="138" ry="6" fill="#050506" />
