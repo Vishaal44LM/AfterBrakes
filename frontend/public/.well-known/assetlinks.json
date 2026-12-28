@@ -1,0 +1,14 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.afterbrakes.app",
+      "sha256_cert_fingerprints": [
+        "80:BF:35:FC:58:39:8D:5C:D7:6F:18:99:95:B7:4B:BB:8C:B5:FB:55:1B:10:86:9D:6D:83:0A:43:1D:DC:D8:51",
+        "BD:68:29:43:BA:DB:96:FE:9E:2F:C1:31:82:13:89:CD:6C:B9:89:39:CE:C6:10:24:15:F1:C8:D2:C5:2A:B5:12",
+        "7D:8C:F9:96:87:86:10:3A:01:64:85:8A:81:F4:87:9C:77:3E:97:B6:36:46:76:86:0F:AC:92:57:A2:9D:48:F2"
+      ]
+    }
+  }
+]
