@@ -106,7 +106,8 @@ function ShareRow({ icon, children, on = false }: { icon: React.ReactNode; child
 /** One step at a time, each showing the real thing to tap. Swipe or press Next. */
 function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonElement>; onDone: () => void }) {
   const [step, setStep] = useState(0);
-  const trackRef = useRef<HTMLOListElement>(null);
+  const [drag, setDrag] = useState<number | null>(null); // how far a finger has pulled the steps, while it is down
+  const start = useRef<{ x: number; y: number } | null>(null);
   const spot = shareSpot();
   const last = step === 2;
 
@@ -149,39 +150,53 @@ function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonEl
     },
   ];
 
-  const next = () => {
-    if (last) return onDone();
-    const track = trackRef.current;
-    const panel = track?.children[step + 1] as HTMLElement | undefined;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (track && panel) track.scrollTo({ left: panel.offsetLeft - track.offsetLeft, behavior: still ? 'auto' : 'smooth' });
+  const swipe = {
+    onTouchStart: (event: React.TouchEvent) => {
+      const { clientX: x, clientY: y } = event.touches[0];
+      start.current = { x, y };
+    },
+    onTouchMove: (event: React.TouchEvent) => {
+      if (!start.current) return;
+      const x = event.touches[0].clientX - start.current.x;
+      const y = event.touches[0].clientY - start.current.y;
+      if (drag === null && Math.abs(x) < Math.abs(y) + 6) return;
+      const pastTheEnd = (x > 0 && step === 0) || (x < 0 && last);
+      setDrag(pastTheEnd ? x / 4 : x);
+    },
+    onTouchEnd: () => {
+      if (drag !== null && Math.abs(drag) > 45) setStep(Math.min(2, Math.max(0, step + (drag < 0 ? 1 : -1))));
+      start.current = null;
+      setDrag(null);
+    },
+    onTouchCancel: () => { start.current = null; setDrag(null); },
   };
 
   return (
     <>
-      <ol
-        ref={trackRef}
-        onScroll={({ currentTarget: track }) => setStep(Math.min(2, Math.max(0, Math.round((track.scrollLeft / track.scrollWidth) * 3))))}
-        className="mt-5 flex gap-3 overflow-x-auto overscroll-x-contain snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {steps.map(({ picture, text }, index) => (
-          <li key={index} aria-hidden={step !== index} className="w-full shrink-0 snap-start">
-            <span aria-hidden="true" className="flex h-40 [@media(max-height:600px)]:h-36 items-center overflow-hidden rounded-2xl bg-[#111111] px-4">{picture}</span>
-            <p className="mt-4 text-[15px] leading-5 text-gray-400">{text}</p>
-          </li>
-        ))}
-      </ol>
+      <div className="mt-5 -mx-5 px-5 overflow-hidden touch-pan-y" {...swipe}>
+        <ol
+          className={`flex gap-5 ${drag === null ? 'transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none' : ''}`}
+          style={{ transform: `translate3d(calc(${-step} * (100% + 1.25rem) + ${drag ?? 0}px), 0, 0)` }}
+        >
+          {steps.map(({ picture, text }, index) => (
+            <li key={index} aria-hidden={step !== index} className={`w-full shrink-0 transition-[opacity,scale] duration-500 ease-out motion-reduce:transition-none ${step === index || drag !== null ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}>
+              <span aria-hidden="true" className="flex h-40 [@media(max-height:600px)]:h-36 items-center overflow-hidden rounded-2xl bg-[#111111] px-4">{picture}</span>
+              <p className="mt-4 text-[15px] leading-5 text-gray-400">{text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
 
       <div className="mt-5 flex items-center justify-between">
         <span role="img" aria-label={`Step ${step + 1} of 3`} className="flex items-center gap-1.5">
           {steps.map((_, index) => (
-            <span key={index} className={`h-1.5 rounded-full transition-all duration-300 ${index === step ? 'w-6 bg-white' : 'w-1.5 bg-gray-600'}`} />
+            <span key={index} className={`h-1.5 rounded-full transition-all duration-500 ${index === step ? 'w-6 bg-white' : 'w-1.5 bg-gray-600'}`} />
           ))}
         </span>
         <button
           ref={buttonRef}
           type="button"
-          onClick={next}
+          onClick={() => (last ? onDone() : setStep(step + 1))}
           className="flex h-12 min-w-32 items-center justify-center gap-2 rounded-full bg-white hover:bg-gray-100 active:scale-[0.97] px-6 text-sm font-bold text-[#111111] transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#6E93FF] cursor-pointer"
         >
           {last ? 'Done' : 'Next'}
