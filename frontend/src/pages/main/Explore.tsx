@@ -1051,7 +1051,12 @@ export default function Explore() {
       onRefresh={handlePullRefresh}
       disabled={isSearchOpen || isFilterOpen || Boolean(selectedDealer || detailCar || bookingCar || bookingRide)}
     >
-    <div className={`min-h-screen bg-[#1E1E1E] text-white ${activeHasSearched ? '' : 'overflow-x-clip'}`}>
+    <div
+      className={`bg-[#1E1E1E] text-white ${
+        // The home screen fits between the top edge and the bottom menu, so it never scrolls
+        activeHasSearched ? 'min-h-screen' : 'flex flex-col min-h-[calc(100svh-6rem)] md:min-h-[calc(100svh-7rem)]'
+      }`}
+    >
       {/* Sticky Header - only shown when searched */}
       {activeHasSearched && (
         <div 
@@ -1152,12 +1157,12 @@ export default function Explore() {
       
       {/* Main Content Area */}
       <div 
-        className="max-w-md mx-auto w-full px-5 py-4 pb-8"
-        style={!activeHasSearched ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 2rem)' } : undefined}
+        className={activeHasSearched ? 'max-w-md mx-auto w-full px-5 py-4 pb-8' : 'flex-1 flex flex-col'}
       >
         {!activeHasSearched ? (
-          <div className="flex flex-col items-center justify-center min-h-[calc(100svh-11rem)] text-center select-none">
-            <ExploreHero />
+          <>
+            <ExploreHero covered={isSearchOpen} />
+            <div className="flex-1 flex flex-col items-center justify-center px-4 pt-9 pb-6 text-center select-none">
 
             {/* Find your ride . Title */}
             <h1 className="text-[32px] sm:text-4xl font-bold mb-7 text-white tracking-tight">
@@ -1174,9 +1179,8 @@ export default function Explore() {
                 Search
               </span>
             </button>
-
-            <p className="mt-6 text-sm font-medium text-gray-400">Student pooling and self-drive rentals</p>
-          </div>
+            </div>
+          </>
         ) : searchMode === 'pooling' ? (
           <div className="space-y-4">
             {showPoolSkeleton ? (

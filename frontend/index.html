@@ -294,7 +294,7 @@
           }
 
           function syncDarkThemeChrome() {
-            replaceThemeColor('#1E1E1E');
+            replaceThemeColor(document.documentElement.dataset.themeColor || '#1E1E1E');
             document.documentElement.style.setProperty('background-color', '#1E1E1E');
             if (document.body) document.body.style.setProperty('background-color', '#1E1E1E');
             root.style.setProperty('background-color', '#1E1E1E');

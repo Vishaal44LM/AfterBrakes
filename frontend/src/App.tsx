@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { applyThemeColor } from './utils/themeColor';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Auth from './pages/Auth';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -150,14 +151,7 @@ function SessionSync() {
   useEffect(() => {
     const applyDarkChrome = () => {
       if (document.documentElement.classList.contains('startup-active')) return;
-      document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
-      ['', '(prefers-color-scheme: light)', '(prefers-color-scheme: dark)'].forEach((mq) => {
-        const meta = document.createElement('meta');
-        meta.setAttribute('name', 'theme-color');
-        if (mq) meta.setAttribute('media', mq);
-        meta.setAttribute('content', '#1E1E1E');
-        document.head.appendChild(meta);
-      });
+      applyThemeColor();
       document.documentElement.style.backgroundColor = '#1E1E1E';
       document.body.style.backgroundColor = '#1E1E1E';
     };
