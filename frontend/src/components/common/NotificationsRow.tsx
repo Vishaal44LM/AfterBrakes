@@ -1,51 +1,183 @@
-import { useState } from 'react';
-import { askForNotifications, isIphoneApp, notificationState } from '../../services/appNotifications';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Bell, Settings, Share, SquarePlus } from 'lucide-react';
+import { isIphoneApp, notificationState, setNotifications } from '../../services/appNotifications';
 
-/** A profile row that turns on phone notifications. It shows nothing where they cannot work, such as on a laptop. */
+const APP_ICON = '/android-chrome-192x192.png?v=9';
+
+function Switch({ on, small = false }: { on: boolean; small?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative shrink-0 rounded-full transition-colors duration-200 ${small ? 'w-9 h-[22px]' : 'w-[46px] h-7'} ${on ? 'bg-[#2B5CE0]' : 'bg-[#34343A]'}`}
+    >
+      <span
+        className={`absolute top-[3px] left-[3px] rounded-full bg-white shadow-md transition-transform duration-200 ease-out ${
+          small ? 'w-4 h-4' : 'w-[22px] h-[22px]'
+        } ${on ? (small ? 'translate-x-[14px]' : 'translate-x-[18px]') : ''}`}
+      />
+    </span>
+  );
+}
+
+function Step({ icon, children, last = false }: { icon: ReactNode; children: ReactNode; last?: boolean }) {
+  return (
+    <li className="relative flex items-center gap-4 pb-4 last:pb-0">
+      {!last && <span aria-hidden="true" className="absolute left-[21px] top-11 bottom-0 w-px bg-gray-800" />}
+      <span className="w-11 h-11 rounded-xl bg-[#111111] border border-gray-800 flex items-center justify-center text-[#6E93FF] shrink-0 overflow-hidden">
+        {icon}
+      </span>
+      <span className="text-sm text-gray-300 leading-snug">{children}</span>
+    </li>
+  );
+}
+
+const Strong = ({ children }: { children: ReactNode }) => <span className="font-semibold text-white">{children}</span>;
+
+/** Slides up with the steps the phone needs, under a small picture of what they will get. */
+function HelpSheet({ kind, onClose }: { kind: 'install' | 'blocked'; onClose: () => void }) {
+  const [shown, setShown] = useState(false);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  const install = kind === 'install';
+  const iphone = install || isIphoneApp();
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const frame = requestAnimationFrame(() => setShown(true));
+    doneRef.current?.focus({ preventScroll: true });
+    const scroll = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      cancelAnimationFrame(frame);
+      document.body.style.overflow = scroll;
+      before?.focus?.({ preventScroll: true });
+    };
+  }, []);
+
+  const close = () => {
+    setShown(false);
+    window.setTimeout(onClose, 260);
+  };
+
+  return createPortal(
+    <div
+      className={`fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4 bg-black/80 transition-opacity duration-300 ${shown ? 'opacity-100' : 'opacity-0'}`}
+      onClick={close}
+      onKeyDown={event => {
+        if (event.key === 'Escape') close();
+        if (event.key === 'Tab') event.preventDefault(); // Got it is the only control
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notifications-help-title"
+        onClick={event => event.stopPropagation()}
+        className={`w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-5 pt-3 shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${shown ? 'translate-y-0' : 'translate-y-full sm:translate-y-6'}`}
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.25rem)' }}
+      >
+        <span aria-hidden="true" className="block w-10 h-1 rounded-full bg-gray-700 mx-auto sm:hidden" />
+
+        <div aria-hidden="true" className="mt-5 rounded-2xl bg-gradient-to-b from-[#2B5CE0] to-[#1B3FA8] px-4 pt-6 pb-7">
+          <div className="flex items-center gap-3 rounded-2xl bg-white/95 px-3 py-2.5 shadow-lg">
+            <img src={APP_ICON} alt="" className="w-10 h-10 rounded-[10px] shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[13px] max-[359px]:text-[11px] font-bold text-[#131826] truncate">A ride for your trip is here</span>
+                <span className="text-[11px] text-[#7B8496] shrink-0">now</span>
+              </div>
+              <span className="block text-xs text-[#3A4257] truncate">Tambaram to Potheri, 8:15 AM</span>
+            </div>
+          </div>
+          <div className="mx-4 h-2 rounded-b-2xl bg-white/35" />
+        </div>
+
+        <h3 id="notifications-help-title" className="mt-5 text-lg font-bold text-white">
+          {install ? 'Get notified on your iPhone' : 'Notifications are blocked'}
+        </h3>
+        <p className="mt-1 text-xs text-gray-400">
+          {install ? 'It takes a few seconds, and you only do it once.' : 'Allow them in your phone\u2019s settings. Until then, we\u2019ll email you.'}
+        </p>
+
+        <ol className="mt-5">
+          {install ? (
+            <>
+              <Step icon={<Share size={20} />}>In Safari, tap <Strong>Share</Strong></Step>
+              <Step icon={<SquarePlus size={20} />}>Choose <Strong>Add to Home Screen</Strong></Step>
+              <Step icon={<img src={APP_ICON} alt="" className="w-full h-full" />}>Open <Strong>After Brakes</Strong> from its icon and log in</Step>
+              <Step icon={<Switch on small />} last>Turn on <Strong>Notifications</Strong> in Profile</Step>
+            </>
+          ) : (
+            <>
+              <Step icon={<Settings size={20} />}>Open your phone&apos;s <Strong>Settings</Strong></Step>
+              <Step icon={<Bell size={20} />}>Go to <Strong>{iphone ? 'Notifications' : 'Apps'}</Strong>, then <Strong>After Brakes</Strong></Step>
+              <Step icon={<Switch on small />} last>Turn on <Strong>{iphone ? 'Allow Notifications' : 'Notifications'}</Strong></Step>
+            </>
+          )}
+        </ol>
+
+        <button
+          ref={doneRef}
+          type="button"
+          onClick={close}
+          className="mt-6 w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.99] text-sm font-bold text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
+        >
+          Got it
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** A profile row with a switch for phone notifications. It shows nothing where they cannot work, such as on a laptop. */
 export default function NotificationsRow() {
   const [state, setState] = useState(notificationState);
-  const [open, setOpen] = useState(false);
+  const [on, setOn] = useState(state === 'on');
+  const [help, setHelp] = useState<'install' | 'blocked' | null>(null);
+
+  // They may come back from the phone's settings, where they allowed or blocked us.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.hidden) return;
+      const next = notificationState();
+      setState(next);
+      setOn(next === 'on');
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
+
   if (!state) return null;
 
-  const tap = () => {
-    if (state === 'install' || state === 'blocked') setOpen(current => !current);
-    else void askForNotifications().finally(() => setState(notificationState()));
+  const tap = async () => {
+    if (state === 'install' || state === 'blocked') return setHelp(state);
+    const next = !on;
+    setOn(next);
+    await setNotifications(next);
+    const after = notificationState();
+    setState(after);
+    setOn(after === 'on');
+    if (next && after === 'blocked') setHelp('blocked');
   };
 
   return (
     <>
       <button
         type="button"
-        onClick={tap}
-        disabled={state === 'on'}
-        aria-expanded={state === 'install' || state === 'blocked' ? open : undefined}
-        className="w-full flex items-center justify-between gap-4 px-5 py-4 hover:bg-[#181818] disabled:hover:bg-transparent transition-colors text-left cursor-pointer disabled:cursor-default"
+        role="switch"
+        aria-checked={on}
+        onClick={() => void tap()}
+        className="w-full flex items-center justify-between gap-4 px-5 py-4 hover:bg-[#181818] transition-colors text-left cursor-pointer"
       >
         <div>
           <span className="text-sm font-semibold text-white block">Notifications</span>
-          <span className="text-[11px] text-gray-500">{state === 'blocked' ? 'Turned off in your phone\u2019s settings' : 'Rides, bookings and chats'}</span>
+          <span className="text-[11px] text-gray-500">Rides, bookings and chats</span>
         </div>
-        {state === 'on' ? (
-          <span className="text-xs font-semibold text-gray-400 shrink-0">On</span>
-        ) : (
-          <span className="px-3 py-1.5 rounded-lg bg-[#2B5CE0] text-white text-xs font-bold shrink-0">
-            {state === 'off' ? 'Turn on' : open ? 'Close' : 'How?'}
-          </span>
-        )}
+        <Switch on={on} />
       </button>
-      {open && state === 'install' && (
-        <ol className="px-5 pb-4 space-y-2 text-xs text-gray-300 list-decimal list-inside marker:text-[#6E93FF] marker:font-bold">
-          <li>In Safari, tap Share, then <span className="font-semibold text-white">Add to Home Screen</span>.</li>
-          <li>Open After Brakes from its new icon and log in.</li>
-          <li>Come back to Profile and tap <span className="font-semibold text-white">Turn on</span>.</li>
-        </ol>
-      )}
-      {open && state === 'blocked' && (
-        <p className="px-5 pb-4 text-xs text-gray-300">
-          Open {isIphoneApp() ? 'Settings, then Notifications' : 'your phone\u2019s Settings, then Apps'}, choose After Brakes and allow notifications. Until then, we&apos;ll email you.
-        </p>
-      )}
       <div className="h-px bg-gray-800 mx-5" />
+      {help && <HelpSheet kind={help} onClose={() => setHelp(null)} />}
     </>
   );
 }

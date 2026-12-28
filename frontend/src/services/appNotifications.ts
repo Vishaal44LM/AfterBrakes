@@ -5,6 +5,8 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 const APP_KEY = 'ab_android_app';
 const ENDPOINT_KEY = 'ab_push_endpoint';
+/** Set when someone switches notifications off in Profile. Their phone still allows them, so this is what we respect. */
+export const PUSH_OFF_KEY = 'ab_push_off';
 const APP_REFERRER = 'android-app://in.afterbrakes.app';
 
 let inApp = false;
@@ -19,8 +21,12 @@ const onIphoneHomeScreen = () =>
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+const switchedOff = () => {
+  try { return localStorage.getItem(PUSH_OFF_KEY) === '1'; } catch { return false; }
+};
+
 /** True when this phone will show notifications, so the app can say so instead of mentioning email. */
-export const notificationsOn = () => inApp && supported() && Notification.permission === 'granted';
+export const notificationsOn = () => inApp && supported() && Notification.permission === 'granted' && !switchedOff();
 
 /**
  * What to offer on the profile page. 'install' is an iPhone browser that needs the Home Screen icon first.
@@ -29,6 +35,7 @@ export const notificationsOn = () => inApp && supported() && Notification.permis
 export function notificationState(): 'on' | 'off' | 'blocked' | 'install' | null {
   if (inApp) {
     if (!supported()) return null;
+    if (Notification.permission === 'granted' && switchedOff()) return 'off';
     return { granted: 'on', denied: 'blocked', default: 'off' }[Notification.permission] as 'on' | 'blocked' | 'off';
   }
   if (!isIphone()) return null;
@@ -90,13 +97,27 @@ function syncSubscription(): Promise<boolean> {
  * iPhones only ask straight after a tap, so call this before waiting for anything else.
  */
 export async function askForNotifications(): Promise<boolean> {
-  if (!inApp || !supported() || Notification.permission === 'denied') return false;
+  if (!inApp || !supported() || switchedOff() || Notification.permission === 'denied') return false;
   try {
     if (Notification.permission === 'default' && (await Notification.requestPermission()) !== 'granted') return false;
     return await syncSubscription();
   } catch {
     return false;
   }
+}
+
+/** The switch in Profile. Turning it on may make the phone ask, so call it straight from the tap. */
+export async function setNotifications(on: boolean): Promise<void> {
+  try {
+    if (on) {
+      localStorage.removeItem(PUSH_OFF_KEY);
+      await askForNotifications();
+    } else {
+      localStorage.setItem(PUSH_OFF_KEY, '1');
+      await subscribing;
+      stopNotifications();
+    }
+  } catch {}
 }
 
 /** Call before signing out, so the phone stops showing that account's messages. */
