@@ -136,32 +136,6 @@ export const searchDealers = async (
         }
       }
     }
-    const rawP = localStorage.getItem('ab_dealer_profile');
-    if (rawP) {
-      const p = JSON.parse(rawP);
-      if (p && (p.rating === 4.3 || p.ratingCount === 3)) {
-        p.rating = 0;
-        p.ratingCount = 0;
-        localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
-      }
-    }
-    const rawBranches = localStorage.getItem('ab_dealer_branches');
-    if (rawBranches) {
-      const branches = JSON.parse(rawBranches);
-      if (Array.isArray(branches)) {
-        let changed = false;
-        branches.forEach((b: any) => {
-          if (b && (b.rating === 4.3 || b.ratingCount === 3)) {
-            b.rating = 0;
-            b.ratingCount = 0;
-            changed = true;
-          }
-        });
-        if (changed) {
-          localStorage.setItem('ab_dealer_branches', JSON.stringify(branches));
-        }
-      }
-    }
   } catch {}
 
   try {
@@ -357,8 +331,8 @@ function getLocalDealersFallback(
             address: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
             fullAddress: profile.fullAddress || (profile.locality ? `${profile.locality}, ${profile.city}` : profile.city),
             coordinates: { lat: dealerLat, lng: dealerLng },
-            rating: (profile.rating === 4.3 || typeof profile.rating !== 'number') ? 0 : profile.rating,
-            ratingCount: (profile.rating === 4.3 || typeof profile.ratingCount !== 'number') ? 0 : profile.ratingCount,
+            rating: typeof profile.rating === 'number' ? profile.rating : 0,
+            ratingCount: typeof profile.ratingCount === 'number' ? profile.ratingCount : 0,
             image: profile.shopPhoto || approvedCars[0]?.photos?.[0] || 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&q=80&w=800',
             startingPrice: Math.min(...approvedCars.map(c => (c.discountedPrice && c.discountedPrice > 0 && c.discountedPrice < c.pricePerDay) ? c.discountedPrice : c.pricePerDay)),
             cars: approvedCars,

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { askForNotifications } from './appNotifications';
+import { postRating } from '../utils/ratingRequest';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -38,6 +39,9 @@ export interface PoolingProfile {
   dlBackUrl?: string;
   upiId: string;
   verified: boolean;
+  /** Average stars from passengers. Missing until someone has rated this host. */
+  hostRating?: number;
+  hostRatingCount?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -49,6 +53,9 @@ export interface PoolingRide {
   hostEmail?: string;
   hostName: string;
   hostPhone?: string;
+  /** Average stars from passengers. Missing until someone has rated this host. */
+  hostRating?: number;
+  hostRatingCount?: number;
   collegeName: string;
   vehicleType: 'car' | 'bike' | 'scooty';
   vehicleManufacturer?: string;
@@ -116,6 +123,12 @@ export interface PoolingBooking {
   status: 'CONFIRMED' | 'CANCELLED';
   createdAt: string;
   cancelledAt?: string;
+  /** Estimated end of the ride, worked out by the server from its departure and distance. */
+  endsAt?: number;
+  rated?: boolean;
+  rating?: number;
+  /** The passenger said this ride never happened. */
+  ratingSkipped?: boolean;
 }
 
 export const POOLING_CANCEL_WINDOW_MS = 60 * 60 * 1000;
@@ -263,6 +276,16 @@ export function isPoolingRideExpired(date: string, time: string, nowMs = Date.no
   else if (meridiem === 'AM' && hours === 12) hours = 0;
   const rideMs = new Date(y, m - 1, d, hours, minutes, 0, 0).getTime();
   return Number.isFinite(rideMs) ? nowMs > rideMs : false;
+}
+
+/** A ride is over at its estimated end. Bookings saved by an older version only know the departure. */
+export function isPoolingTripOver(booking: Pick<PoolingBooking, 'date' | 'time' | 'endsAt'>, nowMs = Date.now()): boolean {
+  return booking.endsAt ? nowMs >= booking.endsAt : isPoolingRideExpired(booking.date, booking.time, nowMs);
+}
+
+/** Finished rides can be rated once. The server checks this again with its own clock. */
+export function canRatePoolingBooking(booking: PoolingBooking, nowMs = Date.now()): boolean {
+  return booking.status === 'CONFIRMED' && !booking.rated && Boolean(booking.endsAt) && nowMs >= booking.endsAt!;
 }
 
 export interface PoolingProfilePrefill {
@@ -1256,6 +1279,21 @@ export const getCustomerPoolingBookings = async (): Promise<PoolingBooking[]> =>
   } catch { }
   return bookings;
 };
+
+/** Rates the host of a finished ride, or notes that the ride never happened. Returns what changed on the booking. */
+export async function ratePoolingBooking(
+  bookingId: string,
+  answer: { rating: number } | { skipped: true },
+): Promise<Pick<PoolingBooking, 'rated' | 'rating' | 'ratingSkipped'>> {
+  const stars = await postRating(`${API_URL}/pooling/bookings/${encodeURIComponent(bookingId)}/rate`, answer);
+  const change = stars ? { rated: true, rating: stars, ratingSkipped: false } : { ratingSkipped: true };
+  try {
+    const next = readCachedCustomerPoolingBookings().map(b => (b.id === bookingId ? { ...b, ...change } : b));
+    localStorage.setItem('ab_customer_pooling_bookings', JSON.stringify(next));
+  } catch { }
+  notifyPoolingUpdated('ride_rated', { id: bookingId });
+  return change;
+}
 
 /** Pass the chat that is on screen, so nobody is alerted about messages they are already reading. */
 export const getPoolingChats = async (openThreadId = ''): Promise<PoolingChatThread[]> => {

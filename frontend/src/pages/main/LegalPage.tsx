@@ -46,6 +46,13 @@ const REPORTS_PRIVACY_SECTION: Section = {
   content: `When you report someone, our team can see your report, the ride details, and up to the last 30 messages in that chat. We use them only to keep people safe. The person you report isn't told. When you block someone, neither of you can message the other or book the other's rides.`,
 };
 
+const RATINGS_SECTION: Section = {
+  title: 'Ratings',
+  content: `After a rental or a pool ride ends, the customer or passenger can rate it from 1 to 5, once. We show each shop's and host's average and how many people rated them, so others can choose with confidence. We don't tell the shop or host who gave which rating.
+
+If you delete your account, ratings you gave stay in the average without your name. Ratings a shop or host received are removed with their account. Don't offer or ask for anything in return for a rating.`,
+};
+
 const COMMUNITY_RULES_SECTION: Section = {
   title: 'Chat & Community Rules',
   content: `Treat everyone on After Brakes with respect. You must not post or send:
@@ -81,6 +88,7 @@ const PRIVACY_SECTIONS: Section[] = [
   },
   OUTSIDE_SERVICES_SECTION,
   REPORTS_PRIVACY_SECTION,
+  RATINGS_SECTION,
   DELETE_ACCOUNT_SECTION,
   {
     title: 'Data Retention & Account Deletion',
@@ -120,7 +128,7 @@ const TERMS_SECTIONS: Section[] = [
   {
     title: 'Payments, Digital Invoices & Refundable Security Deposit',
     content: `Rental charges are displayed transparently alongside any applicable refundable security deposit listed separately from rental tariff:
-• Payment: Renters pay the rental amount directly to the host dealer at handover, as shown on the booking. After Brakes does not collect rental payments. Digital PDF invoices can be emailed directly from Bookings.
+• Payment: Renters pay the rental amount directly to the host dealer, by UPI from Bookings or at handover. After Brakes does not collect rental payments. Digital PDF invoices can be emailed directly from Bookings.
 • Deposit Custody & Refund: Security deposits are held strictly in fiduciary trust and refunded 100% upon safe vehicle return, subject only to mutual post-trip verification covering physical damage, fuel/charge deficits, late-return excess hours, or documented traffic e-challans.`,
   },
   {
@@ -207,7 +215,7 @@ const DEALER_TERMS_EXTRA: Section[] = [
   },
   {
     title: '0% Commission Model & Direct Settlement',
-    content: `After Brakes charges 0% commission on dealer fleet bookings. Dealers retain 100% of their listed rental tariff, paid directly to the dealer at handover without hidden platform deductions.`,
+    content: `After Brakes charges 0% commission on dealer fleet bookings. Dealers retain 100% of their listed rental tariff, paid directly to the dealer by UPI from Bookings or at handover, without hidden platform deductions. After Brakes is not told when a UPI payment is made, so check your UPI app before asking a renter to pay.`,
   },
 ];
 
@@ -230,10 +238,11 @@ const POOLING_PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'Direct UPI Payment Options, Compact Chat & Ride Sharing',
-    content: `Confirmed passengers see clean UPI payment app options and QR checkout linked solely to the pooler's UPI ID to settle their fuel share. In-app chat opens strictly per booked ride/participant. Search results and shared ride links show the trip details needed to choose a ride: route, date, time, available seats, host name, college, vehicle type, and number plate.`,
+    content: `Confirmed passengers see clean UPI payment app options and QR checkout linked solely to the pooler's UPI ID to settle their fuel share. In-app chat opens strictly per booked ride/participant. Search results and shared ride links show the trip details needed to choose a ride: route, date, time, available seats, host name, college, average rating, vehicle type, and number plate.`,
   },
   OUTSIDE_SERVICES_SECTION,
   REPORTS_PRIVACY_SECTION,
+  RATINGS_SECTION,
   DELETE_ACCOUNT_SECTION,
   {
     title: 'Data Retention & DPDP Grievance Redressal',

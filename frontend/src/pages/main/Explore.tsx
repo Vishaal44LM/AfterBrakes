@@ -6,6 +6,7 @@ import FilterModal from '../../components/explore/FilterModal';
 import DealerCard from '../../components/explore/DealerCard';
 import DealerView from '../../components/explore/DealerView';
 import CarDetailModal from '../../components/explore/CarDetailModal';
+import StarScore from '../../components/common/StarScore';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PoolingRouteMap, { clampPointOnWay, resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
 import PassengerCollegeFields from '../../components/pooling/PassengerCollegeFields';
@@ -1291,9 +1292,10 @@ export default function Explore() {
 
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <span className="text-xs font-semibold text-white truncate block">
-                          {ride.hostName}
-                        </span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-semibold text-white truncate">{ride.hostName}</span>
+                          <StarScore rating={ride.hostRating} count={ride.hostRatingCount} />
+                        </div>
                         <div className="flex items-center gap-2 min-w-0">
                           <img
                             src={

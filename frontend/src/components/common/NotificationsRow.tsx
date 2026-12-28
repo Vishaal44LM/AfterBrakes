@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowRight, Bell, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Lock, Search, Settings, Share, SquarePlus, X,
+  ArrowRight, Bell, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Lock, RotateCw, Search, Settings, Share, SquarePlus, X,
 } from 'lucide-react';
 import { isIphoneApp, notificationState, setNotifications } from '../../services/appNotifications';
 
@@ -38,19 +38,23 @@ const Strong = ({ children }: { children: ReactNode }) => <span className="font-
 
 /** Instagram and similar apps open links in their own browser, which cannot add anything to the Home Screen. */
 const insideAnotherApp = () => /Instagram|FBAN|FBAV|FB_IAB|Snapchat|LinkedInApp|Line\//.test(navigator.userAgent);
-/** Where Share lives: iPhones on iOS 26 keep it behind Safari's three dots, older ones in the row of buttons under the address. */
-function shareSpot(): 'app' | 'dots' | 'toolbar' | 'beside' {
+/**
+ * Where Share lives: iOS 27 keeps it behind the three lines in Safari's address bar, iOS 26 behind the three dots
+ * beside it, and older iPhones in the row of buttons under the address.
+ */
+function shareSpot(): 'app' | 'lines' | 'dots' | 'toolbar' | 'beside' {
   const agent = navigator.userAgent;
   if (insideAnotherApp()) return 'app';
   const safari = Number(/Version\/(\d+)/.exec(agent)?.[1] || 0);
   if (!/iPhone|iPod/.test(agent) || !safari) return 'beside';
+  if (safari >= 27) return 'lines';
   return safari >= 26 ? 'dots' : 'toolbar';
 }
 
 /** The button to tap, in white, with a soft ring going out from it. */
-function Target({ children }: { children: React.ReactNode }) {
+function Target({ children, className = 'w-11 h-11' }: { children: React.ReactNode; className?: string }) {
   return (
-    <span className="relative w-11 h-11 shrink-0">
+    <span className={`relative shrink-0 ${className}`}>
       <span className="absolute inset-0 rounded-full bg-white/30 motion-safe:animate-ping [animation-duration:2s]" />
       <span className="relative flex w-full h-full items-center justify-center rounded-full bg-white text-[#2B5CE0]">{children}</span>
     </span>
@@ -80,6 +84,24 @@ function BrowserBar({ spot }: { spot: ReturnType<typeof shareSpot> }) {
           <BookOpen size={21} />
           <Copy size={20} className="-scale-x-100" />
         </span>
+      </span>
+    );
+  }
+  if (spot === 'lines') {
+    const glass = 'w-11 h-11 shrink-0 rounded-full bg-[#38383A] ring-1 ring-inset ring-white/10 text-white flex items-center justify-center';
+    return (
+      <span className="flex w-full items-center gap-2">
+        <span className={glass}><ChevronLeft size={24} /></span>
+        <span className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-full bg-black ring-1 ring-inset ring-white/10 pl-1 pr-3.5 max-[359px]:pr-2.5 text-[15px] max-[359px]:text-[13px] font-medium text-white">
+          <Target className="w-9 h-9 max-[359px]:w-8 max-[359px]:h-8">
+            <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
+              <path d="M2 4.5h16M2 10h16M2 15.5h10.5" />
+            </svg>
+          </Target>
+          afterbrakes.in
+          <RotateCw size={17} className="shrink-0 max-[359px]:hidden" />
+        </span>
+        <span className={glass}><Copy size={20} /></span>
       </span>
     );
   }
@@ -116,6 +138,7 @@ function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonEl
       picture: <BrowserBar spot={spot} />,
       text: {
         app: <>Tap the dots, then open in <Strong>Safari</Strong></>,
+        lines: <>Tap the three lines, then <Strong>Share</Strong></>,
         dots: <>Tap the dots, then <Strong>Share</Strong></>,
         toolbar: <>Tap <Strong>Share</Strong> in Safari</>,
         beside: <>Tap <Strong>Share</Strong> in your browser</>,

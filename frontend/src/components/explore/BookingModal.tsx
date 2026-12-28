@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import type { Car } from './CarCard';
 import { useNavigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 import { useDelivery } from '../../context/DeliveryContext';
 import { canDeliverRental, deliveryTerms, offersDelivery } from '../../utils/handover';
 import { validateDeliveryEligibility, formatCrispArea } from '../../services/deliveryService';
@@ -14,6 +13,7 @@ import PhoneInput from '../common/PhoneInput';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { uploadPrivateDocument } from '../../utils/storageService';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
+import DocumentCard from '../common/DocumentCard';
 
 function parseTimeToMinutes(t?: string): number {
   if (!t) return 0;
@@ -52,6 +52,8 @@ function getDealerTimeSlots(fromStr: string = '9:00 AM', toStr: string = '9:00 P
   }
   return slots;
 }
+
+const DOC_ACCEPT = 'image/png, image/jpeg, image/webp, application/pdf';
 
 export default function BookingModal({
   car,
@@ -206,6 +208,8 @@ export default function BookingModal({
     if (!file) return;
     if (file.size > 25 * 1024 * 1024) {
       config.setErr('File size exceeds 25MB limit.');
+      config.setUrl('');
+      config.setFile(null);
       return;
     }
 
@@ -218,6 +222,7 @@ export default function BookingModal({
     const safetyTimer = setTimeout(() => {
       if (docUploadSeqRef.current[config.seqKey] === seq) {
         config.setVerifying(false);
+        config.setErr('Taking too long. Check your internet and try again.');
       }
     }, 25000);
 
@@ -234,6 +239,7 @@ export default function BookingModal({
       if (docUploadSeqRef.current[config.seqKey] !== seq) return;
       config.setUrl(publicUrl);
       config.setFile(file);
+      config.setErr('');
       try { localStorage.setItem(config.storageKey, publicUrl); } catch {}
     } catch {
       if (docUploadSeqRef.current[config.seqKey] !== seq) return;
@@ -769,158 +775,37 @@ export default function BookingModal({
               />
             </div>
 
-            <div className="bg-[#2A2A2A] p-2.5 sm:p-3 rounded-xl border border-gray-700 text-xs text-gray-300 font-normal leading-relaxed">
-              Original physical document required for identity verification. Do not upload screenshots or soft copies.
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
-                  Driving Licence (Original) — Front &amp; Back
-                  {dlFile && dlBackFile && (
-                    <span className="w-4 h-4 rounded bg-white flex items-center justify-center shrink-0">
-                      <svg className="w-2.5 h-2.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                    </span>
-                  )}
-                </span>
+            <div className="pt-1">
+              <div className="flex items-baseline justify-between mb-2.5">
+                <span className="text-sm font-bold text-white">Driving licence</span>
+                <span className="text-xs font-semibold text-gray-400">{Number(Boolean(dlFile)) + Number(Boolean(dlBackFile))} of 2</span>
               </div>
-
               <div className="grid grid-cols-2 gap-2.5">
-                {(['front', 'back'] as const).map((side) => {
-                  const isFront = side === 'front';
-                  const file = isFront ? dlFile : dlBackFile;
-                  const verifying = isFront ? isDlVerifying : isDlBackVerifying;
-                  const err = isFront ? dlError : dlBackError;
-                  const fieldKey = isFront ? 'dlFile' : 'dlBackFile';
-                  const resetSide = () => {
-                    if (isFront) {
-                      setDlFile(null);
-                      setDlUrl('');
-                    } else {
-                      setDlBackFile(null);
-                      setDlBackUrl('');
-                    }
-                  };
-
-                  return (
-                    <div key={side} className="space-y-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-medium text-gray-300">
-                          {isFront ? 'Front Side *' : 'Back Side *'}
-                        </span>
-                        {file && (
-                          <button type="button" onClick={resetSide} className="text-[11px] font-semibold text-[#2B5CE0] hover:text-blue-400 underline">
-                            Change
-                          </button>
-                        )}
-                      </div>
-                      {file ? (
-                        <div className="border border-gray-700 bg-[#2A2A2A] rounded-xl p-3 flex flex-col items-center justify-center text-center min-h-[78px]">
-                          <span className="w-5 h-5 rounded bg-white flex items-center justify-center mb-1">
-                            <svg className="w-3 h-3 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                            </svg>
-                          </span>
-                          <span className="text-[11px] font-semibold text-white truncate max-w-full">
-                            {isFront ? 'DL Front Verified' : 'DL Back Verified'}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className={`border border-dashed ${
-                          invalidFields.has(fieldKey)
-                            ? 'border-red-500/80 ring-1 ring-red-500/30 bg-[#252525]'
-                            : err ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'
-                        } rounded-xl p-3 flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[78px] transition-colors`}>
-                          <input
-                            type="file"
-                            aria-label={isFront ? 'Upload Driving Licence Front Side' : 'Upload Driving Licence Back Side'}
-                            accept="image/png, image/jpeg, image/webp, application/pdf"
-                            onChange={(e) => handleDlSideChange(side, e)}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                          />
-                          {verifying ? (
-                            <>
-                              <Loader2 size={20} className="text-[#2B5CE0] animate-spin mb-1" />
-                              <span className="text-[11px] font-semibold text-white">Verifying...</span>
-                            </>
-                          ) : err ? (
-                            <div className="text-center">
-                              <p className="text-[11px] font-medium text-white leading-tight">{err}</p>
-                              <span className="text-[10px] text-gray-400">Tap to retry</span>
-                            </div>
-                          ) : (
-                            <>
-                              <span className="text-[11px] font-semibold text-white bg-gray-800 border border-gray-700 px-2.5 py-1 rounded-lg mb-1 shadow-sm">
-                                Browse
-                              </span>
-                              <span className="text-[10px] text-gray-400">
-                                {isFront ? 'DL Front' : 'DL Back'}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                <DocumentCard
+                  label="Front" name="Driving licence front" accept={DOC_ACCEPT}
+                  checking={isDlVerifying} done={Boolean(dlFile)} error={dlError} missing={invalidFields.has('dlFile')}
+                  onSelect={(e) => void handleDlSideChange('front', e)}
+                />
+                <DocumentCard
+                  label="Back" name="Driving licence back" accept={DOC_ACCEPT}
+                  checking={isDlBackVerifying} done={Boolean(dlBackFile)} error={dlBackError} missing={invalidFields.has('dlBackFile')}
+                  onSelect={(e) => void handleDlSideChange('back', e)}
+                />
               </div>
             </div>
 
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
-                  Aadhaar Card (Original)
-                  {aadhaarFile && (
-                    <span className="w-4 h-4 rounded bg-white flex items-center justify-center shrink-0">
-                      <svg className="w-2.5 h-2.5 text-[#2B5CE0]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                    </span>
-                  )}
-                </label>
-                {aadhaarFile && (
-                  <button type="button" onClick={() => setAadhaarFile(null)} className="text-xs font-semibold text-[#2B5CE0] hover:text-blue-400 underline">
-                    Change
-                  </button>
-                )}
+            <div className="pt-1">
+              <span className="block text-sm font-bold text-white mb-2.5">Aadhaar card</span>
+              <div className="grid grid-cols-2 gap-2.5 items-center">
+                <DocumentCard
+                  label="Aadhaar" name="Aadhaar card" accept={DOC_ACCEPT}
+                  checking={isAadhaarVerifying} done={Boolean(aadhaarFile)} error={aadhaarError} missing={invalidFields.has('aadhaarFile')}
+                  onSelect={(e) => void handleAadhaarChange(e)}
+                />
+                <p className="pl-1 text-xs leading-relaxed text-gray-400">
+                  Use clear photos of the original cards. No screenshots or photocopies.
+                </p>
               </div>
-              
-              {!aadhaarFile && (
-                <div className={`border border-dashed ${
-                  invalidFields.has('aadhaarFile')
-                    ? 'border-red-500/80 ring-1 ring-red-500/30 bg-[#252525]'
-                    : aadhaarError ? 'border-gray-600 bg-[#252525]' : 'border-gray-700 bg-[#2A2A2A] hover:border-gray-600'
-                } rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-colors`}>
-                  <input 
-                    type="file" 
-                    accept="image/png, image/jpeg, image/webp, application/pdf"
-                    onChange={(e) => {
-                      handleAadhaarChange(e);
-                      clearInvalidField('aadhaarFile');
-                    }}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                  {isAadhaarVerifying ? (
-                    <>
-                      <Loader2 size={24} className="text-[#2B5CE0] animate-spin mb-1.5" />
-                      <span className="text-xs sm:text-sm font-semibold text-white">Verifying Document...</span>
-                      <span className="text-[11px] text-gray-400">Extracting text via AI</span>
-                    </>
-                  ) : aadhaarError ? (
-                    <div className="py-1 text-center">
-                      <p className="text-xs sm:text-sm font-medium text-white mb-0.5">{aadhaarError}</p>
-                      <span className="text-[11px] text-gray-400">Tap to upload again</span>
-                    </div>
-                  ) : (
-                    <>
-                      <span className="text-xs font-semibold text-white bg-gray-800 border border-gray-700 px-3 py-1.5 rounded-lg mb-1 shadow-sm">Browse Files</span>
-                      <span className="text-xs text-gray-400">Tap to upload your Aadhaar Card</span>
-                    </>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* Mandatory Accept Terms Checkbox */}

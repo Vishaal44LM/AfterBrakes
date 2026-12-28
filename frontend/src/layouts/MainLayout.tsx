@@ -2,9 +2,13 @@ import { Suspense, useRef, useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Search, CalendarCheck, Heart, User } from 'lucide-react';
 import FloatingBottomNav from '../components/common/FloatingBottomNav';
-import { loadCustomerBookings } from '../services/customerBookings';
-import { getCustomerPoolingBookings, getExploreMode, getPoolingChats, getPoolingProfile } from '../services/poolingService';
-import TripRatingModal, { isBookingTripEnded, deduplicateBookings, type RatingBooking } from '../components/customer/TripRatingModal';
+import { loadCustomerBookings, readCachedBookings, type Booking } from '../services/customerBookings';
+import {
+  canRatePoolingBooking, getCustomerPoolingBookings, getExploreMode, getPoolingChats, getPoolingProfile,
+  readCachedCustomerPoolingBookings, type PoolingBooking,
+} from '../services/poolingService';
+import TripRatingModal, { isBookingTripEnded } from '../components/customer/TripRatingModal';
+import PoolingRatingModal from '../components/pooling/PoolingRatingModal';
 
 function ChatNavIcon({ size = 20, className = '' }: { size?: number; className?: string }) {
   return (
@@ -24,12 +28,31 @@ function ChatNavIcon({ size = 20, className = '' }: { size?: number; className?:
   );
 }
 
+type TripToRate = { kind: 'rental'; booking: Booking } | { kind: 'pooling'; booking: PoolingBooking };
+
+const ASK_WITHIN_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** The most recent finished trip that has not been rated, skipped or put off. Older trips can still be rated in Bookings. */
+function findTripToRate(): TripToRate | undefined {
+  const now = Date.now();
+  const putOff = (id: string) => localStorage.getItem(`ab_dismissed_rate_${id}`) === 'true';
+  const rentals = readCachedBookings()
+    .filter(b => isBookingTripEnded(b) && b.status?.toUpperCase() !== 'CANCELLED' && !b.rated && !b.ratingSkipped && !putOff(b.id))
+    .map(booking => ({ kind: 'rental' as const, booking, endedAt: Date.parse(`${booking.endDate.slice(0, 10)}T23:59:59+05:30`) }));
+  const rides = readCachedCustomerPoolingBookings()
+    .filter(b => canRatePoolingBooking(b, now) && !b.ratingSkipped && !putOff(b.id))
+    .map(booking => ({ kind: 'pooling' as const, booking, endedAt: booking.endsAt! }));
+  return [...rentals, ...rides]
+    .filter(trip => now - trip.endedAt < ASK_WITHIN_MS)
+    .sort((a, b) => b.endedAt - a.endedAt)[0];
+}
+
 export default function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
   const [accountDeleteOpen, setAccountDeleteOpen] = useState(false);
-  const [ratingBooking, setRatingBooking] = useState<RatingBooking | null>(null);
+  const [ratingPrompt, setRatingPrompt] = useState<TripToRate | null>(null);
   const [exploreMode, setExploreModeState] = useState<'rentals' | 'pooling'>(() => getExploreMode());
 
   useEffect(() => {
@@ -51,47 +74,26 @@ export default function MainLayout() {
     document.body.scrollTop = 0;
   }, [location.pathname]);
 
-  // Check for ended trips to prompt customer rating modal on initial app open
+  // Ask about one finished trip each time the app is opened. Never over Bookings, where it can be rated anyway, or a chat.
   useEffect(() => {
-    // If the customer is on the bookings page, never auto-show the rating popup modal
-    // Customer can rate manually from the car card on the bookings page
-    if (location.pathname === '/bookings') {
-      setRatingBooking(null);
+    if (location.pathname === '/bookings' || location.pathname === '/chat') {
+      setRatingPrompt(null);
       return;
     }
-
-    const checkPendingRatings = () => {
-      try {
-        const raw = localStorage.getItem('ab_bookings');
-        if (!raw) return;
-        const rawBookings = JSON.parse(raw);
-        if (!Array.isArray(rawBookings)) return;
-
-        const bookings = deduplicateBookings(rawBookings);
-
-        // Find first booking whose trip has ended and has not been rated or dismissed
-        const unrated = bookings.find((b: any) => 
-          isBookingTripEnded(b) && 
-          !b.rated && 
-          localStorage.getItem(`ab_dismissed_rate_${b.id}`) !== 'true' &&
-          sessionStorage.getItem(`ab_dismissed_rate_${b.id}`) !== 'true'
-        );
-
-        if (unrated) {
-          setRatingBooking(unrated);
-        } else {
-          setRatingBooking(null);
-        }
-      } catch {}
+    const check = () => {
+      if (!localStorage.getItem('token') || sessionStorage.getItem('ab_rating_prompted')) return;
+      const next = findTripToRate();
+      if (!next) return;
+      sessionStorage.setItem('ab_rating_prompted', 'true');
+      setRatingPrompt(next);
     };
-
-    checkPendingRatings();
-
-    window.addEventListener('ab_check_ratings', checkPendingRatings);
-    return () => window.removeEventListener('ab_check_ratings', checkPendingRatings);
+    check();
+    window.addEventListener('ab_check_ratings', check);
+    return () => window.removeEventListener('ab_check_ratings', check);
   }, [location.pathname]);
 
   const lastWarmAtRef = useRef(0);
+  const firstWarmRef = useRef(true);
 
   useEffect(() => {
     const warmTabs = () => {
@@ -100,8 +102,10 @@ export default function MainLayout() {
       if (now - lastWarmAtRef.current < 5000) return;
       lastWarmAtRef.current = now;
       if (window.location.pathname !== '/bookings') {
-        void loadCustomerBookings().catch(() => {});
-        void getCustomerPoolingBookings().catch(() => {});
+        const loaded = Promise.allSettled([loadCustomerBookings(), getCustomerPoolingBookings()]);
+        // Only when the app opens: later refreshes run while someone may be filling in a form.
+        if (firstWarmRef.current) void loaded.then(() => window.dispatchEvent(new Event('ab_check_ratings')));
+        firstWarmRef.current = false;
       }
       if (window.location.pathname !== '/chat') {
         void getPoolingChats().catch(() => {});
@@ -166,18 +170,11 @@ export default function MainLayout() {
         })}
       />
 
-      {/* Minimalist Compact Rating Popup after Drive Ends */}
-      {location.pathname !== '/bookings' && ratingBooking && (
-        <TripRatingModal
-          isOpen={Boolean(ratingBooking)}
-          booking={ratingBooking}
-          onClose={() => setRatingBooking(null)}
-          onRated={() => {
-            setRatingBooking(null);
-            // Broadcast event so any views update
-            window.dispatchEvent(new CustomEvent('ab_dealer_rated'));
-          }}
-        />
+      {ratingPrompt?.kind === 'rental' && (
+        <TripRatingModal booking={ratingPrompt.booking} onClose={() => setRatingPrompt(null)} />
+      )}
+      {ratingPrompt?.kind === 'pooling' && (
+        <PoolingRatingModal booking={ratingPrompt.booking} onClose={() => setRatingPrompt(null)} />
       )}
     </div>
   );

@@ -6,17 +6,19 @@ import {
   cancelPoolingBookingOptimistic,
   getCancelWindowRemainingMinutes,
   getCustomerPoolingBookings,
-  isPoolingRideExpired,
+  canRatePoolingBooking,
+  isPoolingTripOver,
   readCachedCustomerPoolingBookings,
   type PoolingBooking,
 } from '../../services/poolingService';
 import RentalBookingCard from '../../components/customer/RentalBookingCard';
 import PoolingBookingCard from '../../components/pooling/PoolingBookingCard';
+import PoolingRatingModal from '../../components/pooling/PoolingRatingModal';
 import PoolingPayModal from '../../components/pooling/PoolingPayModal';
 import { Calendar, Check, Loader2 } from 'lucide-react';
 import axios from 'axios';
 import { formatCompactPlace, getGmapsDirectionsUrl, getGmapsLocationUrl } from '../../utils/maps';
-import TripRatingModal, { isBookingTripEnded, deduplicateBookings } from '../../components/customer/TripRatingModal';
+import TripRatingModal, { isBookingTripEnded } from '../../components/customer/TripRatingModal';
 import { PrintableInvoiceCard } from '../../components/common/PrintableInvoiceCard';
 import { generateInvoicePdfBase64 } from '../../utils/invoicePdf';
 import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
@@ -64,6 +66,7 @@ export default function Bookings() {
   const [syncError, setSyncError] = useState('');
   const active = useRef(false);
   const [selectedRatingBooking, setSelectedRatingBooking] = useState<Booking | null>(null);
+  const [ratingPoolBooking, setRatingPoolBooking] = useState<PoolingBooking | null>(null);
   const [tappedStars, setTappedStars] = useState(0);
   
   // 1-Click Send Invoice via Email states (No modals inside app)
@@ -263,7 +266,7 @@ export default function Bookings() {
   return (
     <PullToRefresh
       onRefresh={() => refreshBookings(true)}
-      disabled={Boolean(selectedRatingBooking || bookingToDelete || payBooking || payRentalBooking)}
+      disabled={Boolean(selectedRatingBooking || ratingPoolBooking || bookingToDelete || payBooking || payRentalBooking)}
     >
     <div 
       className="px-4 pt-6 pb-20 min-h-screen bg-[#1E1E1E] text-white max-w-md mx-auto w-full font-sans"
@@ -319,7 +322,7 @@ export default function Bookings() {
         </div>
       ) : (() => {
         const filteredPooling = poolingBookings.filter((pb) => {
-          const isPast = isPoolingRideExpired(pb.date, pb.time) || pb.status === 'CANCELLED';
+          const isPast = isPoolingTripOver(pb) || pb.status === 'CANCELLED';
           if (bookingFilter === 'all') return true;
           if (bookingFilter === 'upcoming') return !isPast;
           return isPast;
@@ -349,6 +352,7 @@ export default function Bookings() {
               booking={pb}
               onPay={() => setPayBooking(pb)}
               onCancel={() => setPoolingBookingToCancel(pb)}
+              onRate={canRatePoolingBooking(pb) ? (stars) => { setTappedStars(stars); setRatingPoolBooking(pb); } : undefined}
             />
           ))}
           {filteredRentals.map(b => {
@@ -433,27 +437,21 @@ export default function Bookings() {
         </div>
       )}
 
-      {/* Trip Rating Modal */}
+      {/* Rating a finished rental or ride */}
       {selectedRatingBooking && (
         <TripRatingModal
-          isOpen={Boolean(selectedRatingBooking)}
           booking={selectedRatingBooking}
           initialRating={tappedStars}
           onClose={() => setSelectedRatingBooking(null)}
-          onRated={(rating) => {
-            const updated = bookings.map(item => {
-              const isMatch = sameReservation(item, selectedRatingBooking);
-              if (isMatch) {
-                return { ...item, rated: true, rating };
-              }
-              return item;
-            });
-            const deduped = deduplicateBookings(updated);
-            setBookings(deduped);
-            localStorage.setItem('ab_bookings', JSON.stringify(deduped));
-            setSelectedRatingBooking(null);
-            window.dispatchEvent(new CustomEvent('ab_dealer_rated'));
-          }}
+          onSaved={() => setBookings(readCachedBookings())}
+        />
+      )}
+      {ratingPoolBooking && (
+        <PoolingRatingModal
+          booking={ratingPoolBooking}
+          initialRating={tappedStars}
+          onClose={() => setRatingPoolBooking(null)}
+          onSaved={(change) => setPoolingBookings(prev => prev.map(b => (b.id === ratingPoolBooking.id ? { ...b, ...change } : b)))}
         />
       )}
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Check, Loader2, Mail, Navigation, Phone, Star, Trash2 } from 'lucide-react';
+import { Check, Loader2, Mail, Navigation, Phone, Trash2 } from 'lucide-react';
+import RateTripRow from './RateTripRow';
 import CatalogPhoto from '../common/CatalogPhoto';
 import RcPlateBadge from '../common/RcPlateBadge';
 import type { Booking } from '../../services/customerBookings';
@@ -80,15 +81,17 @@ export default function RentalBookingCard({
             <span className="text-[15px] font-bold text-white leading-tight tabular-nums">₹{b.estimatedTotal.toLocaleString('en-IN')}</span>
             <span className={`text-[10px] font-semibold uppercase tracking-wider mt-1 ${statusColor}`}>{statusText}</span>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white border border-gray-800 active:scale-95 transition-all cursor-pointer"
-            title="Cancel booking"
-            aria-label="Cancel booking"
-          >
-            <Trash2 size={13} className="text-white" />
-          </button>
+          {status !== 'COMPLETED' && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="p-2 rounded-xl bg-[#1A1A1E] hover:bg-[#26262C] text-white border border-gray-800 active:scale-95 transition-all cursor-pointer"
+              title="Cancel booking"
+              aria-label="Cancel booking"
+            >
+              <Trash2 size={13} className="text-white" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -120,31 +123,10 @@ export default function RentalBookingCard({
         {plate && <RcPlateBadge plateNumber={plate} size="sm" />}
       </div>
 
-      {(onRate || b.rated) && (
-        <div className="flex items-center justify-between gap-2 h-9">
-          <span className="text-[13px] font-medium text-gray-300 whitespace-nowrap">{onRate ? 'Rate your trip' : 'You rated'}</span>
-          <div className="flex items-center -mr-1.5">
-            {[1, 2, 3, 4, 5].map(star => onRate ? (
-              <button
-                key={star}
-                type="button"
-                onClick={() => onRate(star)}
-                aria-label={`Rate ${star} out of 5`}
-                className="w-9 h-10 max-[359px]:w-8 flex items-center justify-center text-gray-500 hover:text-[#F5CD47] active:scale-90 transition-all cursor-pointer"
-              >
-                <Star size={23} strokeWidth={1.6} />
-              </button>
-            ) : (
-              <span key={star} className="w-6 flex items-center justify-center">
-                <Star size={16} strokeWidth={1.6} className={star <= Math.round(Number(b.rating || 5)) ? 'fill-[#F5CD47] text-[#F5CD47]' : 'text-gray-600'} />
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+      <RateTripRow noun="trip" rated={b.rated} rating={b.rating} skipped={b.ratingSkipped} onRate={onRate} />
 
       <div className="flex items-center gap-2 pt-0.5">
-        {status !== 'CANCELLED' && (
+        {status !== 'CANCELLED' && !b.ratingSkipped && (
           <button
             type="button"
             onClick={onPay}

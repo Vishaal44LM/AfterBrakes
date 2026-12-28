@@ -45,6 +45,8 @@ export interface InMemoryDealer {
   shopPhoto?: string;
   rating?: number;
   ratingCount?: number;
+  /** Exact total of all stars, so the average never drifts from rounding. */
+  ratingSum?: number;
   applicationStatus: 'DRAFT' | 'SUBMITTED' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
   identityStatus: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
   locationStatus: 'NOT_SUBMITTED' | 'PROCESSING' | 'ACTION_REQUIRED' | 'APPROVED' | 'REJECTED';
@@ -164,11 +166,10 @@ export const loadStoreFromDisk = () => {
       if (Array.isArray(data.dealers)) {
         memoryDealers.clear();
         for (const d of data.dealers) {
-          const isDemoRating = d.rating === 4.3 && (d.ratingCount === 3 || !d.ratingCount);
           memoryDealers.set(d.id, {
             ...d,
-            rating: isDemoRating ? 0 : (typeof d.rating === 'number' ? d.rating : 0),
-            ratingCount: isDemoRating ? 0 : (typeof d.ratingCount === 'number' ? d.ratingCount : 0)
+            rating: typeof d.rating === 'number' ? d.rating : 0,
+            ratingCount: typeof d.ratingCount === 'number' ? d.ratingCount : 0
           });
         }
       }
@@ -2041,7 +2042,9 @@ router.get('/bookings', authenticateDealerUser, async (req: Request, res: Respon
     return new Date(nowMs + 330 * 60_000).toISOString().slice(0, 10);
   };
 
-  const enriched = dealerBookings.map(b => {
+  // The shop sees its average, not which customer gave which rating.
+  const enriched = dealerBookings.map(entry => {
+    const { rated: _rated, rating: _rating, ratingFeedback: _feedback, ratingSkipped: _skipped, ...b } = entry as InMemoryBooking & Record<string, unknown>;
     const rawStatus = String(b.status || '').trim().toUpperCase();
     let resolvedStatus: 'ACTIVE' | 'IN PROGRESS' | 'COMPLETED' | 'CANCELLED' =
       rawStatus === 'CANCELLED' ? 'CANCELLED' : 'ACTIVE';
@@ -2381,6 +2384,10 @@ router.delete('/bookings/:id', authenticateDealerUser, async (req: Request, res:
   const booking = Array.from(memoryBookings.values()).find(item => (item.id === id || item.bookingReference === id)
     && isCustomerBooking(item, userId, userEmail));
   if (!booking) return res.status(404).json({ message: 'Booking not found.' });
+  // A finished trip stays in the shop's records and earnings.
+  if (rentalBoundary(booking.endDate, booking.endTime, true) <= Date.now()) {
+    return res.status(409).json({ message: 'This trip has already ended, so it can no longer be cancelled.' });
+  }
 
   const cancelled = { ...booking, status: 'CANCELLED' as const };
   memoryBookings.set(booking.id, cancelled);
@@ -2553,10 +2560,11 @@ router.post('/admin/verify', authenticateDealerUser, async (req: Request, res: R
 const handleRateDealer = async (req: Request, res: Response) => {
   if (!(req as any).userId) return res.status(401).json({ success: false, message: 'Sign in required to rate.' });
   await refreshMarketplace(true);
-  const { rating, bookingId, feedback } = req.body;
+  const { rating, bookingId, feedback } = req.body || {};
+  const skipped = req.body?.skipped === true;
   const numRating = Number(rating);
 
-  if (isNaN(numRating) || numRating < 1 || numRating > 5) {
+  if (!skipped && (!Number.isInteger(numRating) || numRating < 1 || numRating > 5)) {
     return res.status(400).json({
       success: false,
       message: 'Rating must be a number between 1 and 5 stars'
@@ -2569,10 +2577,16 @@ const handleRateDealer = async (req: Request, res: Response) => {
     return res.status(403).json({ success: false, message: 'You can rate a dealer only after booking with them.' });
   }
   if ((booking as any).rated) {
-    return res.status(409).json({ success: false, message: 'You have already rated this trip.' });
+    return res.status(409).json({ success: false, code: 'ALREADY_RATED', rating: (booking as any).rating, message: 'You have already rated this trip.' });
   }
   if (!(rentalBoundary(booking.endDate, booking.endTime, true) <= Date.now())) {
-    return res.status(409).json({ success: false, message: 'You can rate this trip once it ends.' });
+    return res.status(409).json({ success: false, code: 'NOT_ENDED', message: 'You can rate this trip once it ends.' });
+  }
+  if (skipped) {
+    // The customer says this trip never happened, so the shop gets no stars for it.
+    memoryBookings.set(booking.id, { ...booking, ratingSkipped: true } as InMemoryBooking);
+    await saveStoreToDisk();
+    return res.json({ success: true, skipped: true });
   }
   const dealer = memoryDealers.get(booking.dealerId);
   if (!dealer) {
@@ -2582,11 +2596,10 @@ const handleRateDealer = async (req: Request, res: Response) => {
   const curRating = typeof dealer.rating === 'number' ? dealer.rating : 0;
   const curCount = typeof dealer.ratingCount === 'number' ? dealer.ratingCount : 0;
   const newCount = curCount + 1;
-  const newAvg = curCount === 0 
-    ? Math.round(numRating * 10) / 10 
-    : Math.round(((curRating * curCount + numRating) / newCount) * 10) / 10;
+  const newSum = (typeof dealer.ratingSum === 'number' ? dealer.ratingSum : curRating * curCount) + numRating;
 
-  dealer.rating = newAvg;
+  dealer.rating = Math.round((newSum / newCount) * 10) / 10;
+  dealer.ratingSum = newSum;
   dealer.ratingCount = newCount;
   dealer.updatedAt = new Date().toISOString();
   memoryDealers.set(dealer.id, dealer);
@@ -2595,7 +2608,8 @@ const handleRateDealer = async (req: Request, res: Response) => {
     ...booking,
     rated: true,
     rating: numRating,
-    ratingFeedback: String(feedback || '').slice(0, 1000),
+    ratingSkipped: undefined,
+    ...(feedback ? { ratingFeedback: String(feedback).slice(0, 1000) } : {}),
   } as InMemoryBooking);
 
   await saveStoreToDisk();
@@ -2959,6 +2973,7 @@ router.post('/sync', authenticateDealerUser, async (req: Request, res: Response)
           email: cleanEmail || b.email || existingB?.email,
           rating: existingB?.rating ?? 0,
           ratingCount: existingB?.ratingCount ?? 0,
+          ratingSum: existingB?.ratingSum,
           userId: (req as any).userId || b.userId || 'current-user',
           applicationStatus: existingB?.applicationStatus || (b.applicationStatus === 'APPROVED' ? 'PENDING_REVIEW' : (b.applicationStatus || 'PENDING_REVIEW')),
           identityStatus: existingB?.identityStatus || 'PROCESSING',

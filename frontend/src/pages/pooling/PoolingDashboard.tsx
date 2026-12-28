@@ -8,6 +8,7 @@ import {
   getMyPoolingRides,
   getPoolingProfile,
   isPoolingRideExpired,
+  isPoolingTripOver,
   knownMyPoolingRides,
   readCachedHostBookings,
   readCachedMyRides,
@@ -21,6 +22,7 @@ import { formatCompactPlace } from '../../utils/maps';
 import PoolingBookingCard from '../../components/pooling/PoolingBookingCard';
 import PoolingChatView, { refreshPoolingChat } from '../../components/pooling/PoolingChatView';
 import RideShareModal from '../../components/pooling/RideShareModal';
+import StarScore from '../../components/common/StarScore';
 import { clearSessionStoragePreservingConsent } from '../../components/common/CookieBanner';
 import PullToRefresh from '../../components/common/PullToRefresh';
 import FloatingBottomNav from '../../components/common/FloatingBottomNav';
@@ -159,7 +161,7 @@ export default function PoolingDashboard() {
 
   const activeRides = rides.filter(r => !isPoolingRideExpired(r.date, r.time));
   const filteredBookings = bookings.filter((b) => {
-    const pastOrCancelled = isPoolingRideExpired(b.date, b.time) || b.status === 'CANCELLED';
+    const pastOrCancelled = isPoolingTripOver(b) || b.status === 'CANCELLED';
     if (bookingFilter === 'all') return true;
     if (bookingFilter === 'upcoming') return !pastOrCancelled;
     return pastOrCancelled;
@@ -430,6 +432,11 @@ export default function PoolingDashboard() {
               <span className="text-xs text-gray-400 mt-1 text-center">
                 {profile?.collegeName || 'University / College Student'}
               </span>
+              <div className="mt-3 h-6 px-3 rounded-full bg-black border border-gray-800 flex items-center">
+                {profile?.hostRating
+                  ? <StarScore rating={profile.hostRating} count={profile.hostRatingCount} />
+                  : <span className="text-[11px] font-semibold text-gray-400">No ratings yet</span>}
+              </div>
               <span className="mt-3 px-4 py-1 rounded-full bg-[#2B5CE0] text-white text-xs font-semibold shadow-sm">
                 Student Pooler
               </span>

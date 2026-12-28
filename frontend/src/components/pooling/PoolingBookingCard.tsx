@@ -3,9 +3,11 @@ import { MessageSquare, Navigation, Phone, Trash2 } from 'lucide-react';
 import {
   canCancelPoolingBooking,
   isPoolingRideExpired,
+  isPoolingTripOver,
   isWithinPoolingPayWindow,
   type PoolingBooking,
 } from '../../services/poolingService';
+import RateTripRow from '../customer/RateTripRow';
 import { formatCompactPlace, getGmapsLocationUrl } from '../../utils/maps';
 import poolCarImg from '../../assets/pool-car.jpg?inline';
 import poolBikeImg from '../../assets/pool-bike.jpg?inline';
@@ -17,6 +19,8 @@ interface PoolingBookingCardProps {
   onChat?: () => void;
   onPay?: () => void;
   onCancel?: () => void;
+  /** Set once the ride is over and not rated yet. Called with the star that was tapped, or 0. */
+  onRate?: (stars: number) => void;
 }
 
 function formatShortDate(isoDate?: string): string {
@@ -54,11 +58,13 @@ export default function PoolingBookingCard({
   booking,
   onPay,
   onCancel,
+  onRate,
 }: PoolingBookingCardProps) {
   const [phoneHint, setPhoneHint] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const isCancelled = booking.status === 'CANCELLED';
-  const isExpired = isPoolingRideExpired(booking.date, booking.time);
+  const hasLeft = isPoolingRideExpired(booking.date, booking.time, nowMs);
+  const isOver = isPoolingTripOver(booking, nowMs);
   const showCancelButton =
     variant === 'passenger' &&
     Boolean(onCancel) &&
@@ -66,6 +72,7 @@ export default function PoolingBookingCard({
   const showPayButton =
     variant === 'passenger' &&
     booking.status === 'CONFIRMED' &&
+    !booking.ratingSkipped &&
     Boolean(onPay) &&
     isWithinPoolingPayWindow(booking, nowMs);
 
@@ -110,15 +117,19 @@ export default function PoolingBookingCard({
 
   const statusText = isCancelled
     ? 'Cancelled'
-    : isExpired
+    : isOver
       ? 'Completed'
-      : 'Confirmed';
+      : hasLeft
+        ? 'On trip'
+        : 'Confirmed';
 
   const statusColorClass = isCancelled
     ? 'text-red-400'
-    : isExpired
+    : isOver
       ? 'text-gray-400'
-      : 'text-[#608AFA]';
+      : hasLeft
+        ? 'text-emerald-400'
+        : 'text-[#608AFA]';
 
   const telNumber = sanitizeTelPhone(phone);
   const dateTimeLabel = [formatShortDate(booking.date), booking.time].filter(Boolean).join(', ');
@@ -231,6 +242,12 @@ export default function PoolingBookingCard({
           </a>
         </div>
       </div>
+
+      {variant === 'passenger' && !isCancelled && (booking.rated || onRate) && (
+        <div className="pt-2 border-t border-gray-800/70">
+          <RateTripRow noun="ride" rated={booking.rated} rating={booking.rating} skipped={booking.ratingSkipped} onRate={onRate} />
+        </div>
+      )}
 
       {/* Compact Footer Actions */}
       <div className="pt-2 border-t border-gray-800/70 space-y-1.5">

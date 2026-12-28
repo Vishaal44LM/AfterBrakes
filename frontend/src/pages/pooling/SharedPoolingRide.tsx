@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { MessageSquare, Phone } from 'lucide-react';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
+import StarScore from '../../components/common/StarScore';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import PhoneInput from '../../components/common/PhoneInput';
 import PoolingRouteMap, { resolveDefaultLivePickup, type MapPinPoint } from '../../components/pooling/PoolingRouteMap';
@@ -410,7 +411,7 @@ export default function SharedPoolingRide() {
                 </div>
                 <div className="col-span-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-gray-400 block">Student Host</span>
+                    <span className="text-gray-400 flex items-center gap-2">Student Host <StarScore rating={ride.hostRating} count={ride.hostRatingCount} /></span>
                     <span className="text-white font-semibold truncate block">{ride.hostName} • {ride.collegeName}</span>
                   </div>
                   {ride.rcNumber && <RcPlateBadge plateNumber={ride.rcNumber} size="sm" />}

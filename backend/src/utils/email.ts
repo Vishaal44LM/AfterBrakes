@@ -345,7 +345,7 @@ export const sendInvoiceEmail = async (params: {
   pdfBase64?: string;
 }) => {
   console.log(`[Email Service] Sending Invoice ${params.invoiceNum} to ${params.toEmail}`);
-  const totalLabel = params.payAtHandover ? 'Total Amount (pay at handover)' : 'Total Amount Paid Online';
+  const totalLabel = params.payAtHandover ? 'Total Amount (pay by UPI or at handover)' : 'Total Amount Paid Online';
 
   const formatDateDDMMYYYY = (dateVal?: string): string => {
     if (!dateVal) return '';

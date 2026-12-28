@@ -122,6 +122,20 @@ export interface PoolingBooking {
   status: 'CONFIRMED' | 'CANCELLED';
   createdAt: string;
   cancelledAt?: string;
+  /** Set once the passenger has rated the host for this ride. */
+  rated?: boolean;
+  rating?: number;
+  /** The passenger said this ride never happened, so they are not asked to rate it. */
+  ratingSkipped?: boolean;
+}
+
+/** One passenger's rating of a host. It names only the host, so it stays anonymous and outlives the booking. */
+export interface PoolingRating {
+  id: string;
+  hostUserId: string;
+  hostEmail?: string;
+  rating: number;
+  createdAt: string;
 }
 
 const POOLING_CANCEL_WINDOW_MS = 60 * 60 * 1000; // 1 hour from booking creation
@@ -227,6 +241,7 @@ const poolingChats = new Map<string, PoolingChatThread>();
 const poolingAlerts = new Map<string, PoolingRideAlert>();
 const poolingBlocks = new Map<string, PoolingBlock>();
 const poolingReports = new Map<string, PoolingReport>();
+const poolingRatings = new Map<string, PoolingRating>();
 const terminatedEmails = new Set<string>();
 const accountPhones = new Map<string, string>();
 const accountUniversityEmails = new Map<string, string>();
@@ -288,6 +303,7 @@ function loadLocalStore() {
       if (Array.isArray(raw.alerts)) raw.alerts.forEach(([k, v]: [string, PoolingRideAlert]) => poolingAlerts.set(k, v));
       if (Array.isArray(raw.blocks)) raw.blocks.forEach(([k, v]: [string, PoolingBlock]) => poolingBlocks.set(k, v));
       if (Array.isArray(raw.reports)) raw.reports.forEach(([k, v]: [string, PoolingReport]) => poolingReports.set(k, v));
+      if (Array.isArray(raw.ratings)) raw.ratings.forEach(([k, v]: [string, PoolingRating]) => poolingRatings.set(k, v));
       if (Array.isArray(raw.terminatedEmails)) raw.terminatedEmails.forEach((em: string) => {
         if (typeof em === 'string' && em.trim()) terminatedEmails.add(em.trim().toLowerCase());
       });
@@ -319,6 +335,7 @@ function writeLocalStore() {
       alerts: Array.from(poolingAlerts.entries()),
       blocks: Array.from(poolingBlocks.entries()),
       reports: Array.from(poolingReports.entries()),
+      ratings: Array.from(poolingRatings.entries()),
       terminatedEmails: Array.from(terminatedEmails.values()),
       accountPhones: Array.from(accountPhones.entries()),
       accountUniversityEmails: Array.from(accountUniversityEmails.entries()),
@@ -345,6 +362,7 @@ function currentPoolingRecords(): MarketplaceRecord[] {
     ...Array.from(poolingAlerts, ([id, data]) => ({ scope: 'pooling_alert' as const, id, data })),
     ...Array.from(poolingBlocks, ([id, data]) => ({ scope: 'pooling_block' as const, id, data })),
     ...Array.from(poolingReports, ([id, data]) => ({ scope: 'pooling_report' as const, id, data })),
+    ...Array.from(poolingRatings, ([id, data]) => ({ scope: 'pooling_rating' as const, id, data })),
     ...Array.from(terminatedEmails, (email) => ({ scope: 'pooling_blocked' as const, id: email, data: { email } })),
     ...Array.from(accountPhones, ([id, phone]) => ({ scope: 'account_phone' as const, id, data: { phone } })),
     ...Array.from(accountUniversityEmails, ([id, universityEmail]) => ({ scope: 'account_university_email' as const, id, data: { universityEmail } })),
@@ -425,6 +443,7 @@ export async function refreshPoolingStore(force = false) {
     poolingAlerts.clear();
     poolingBlocks.clear();
     poolingReports.clear();
+    poolingRatings.clear();
     terminatedEmails.clear();
     accountPhones.clear();
     accountUniversityEmails.clear();
@@ -437,6 +456,7 @@ export async function refreshPoolingStore(force = false) {
       if (scope === 'pooling_alert') poolingAlerts.set(id, data as PoolingRideAlert);
       if (scope === 'pooling_block') poolingBlocks.set(id, data as PoolingBlock);
       if (scope === 'pooling_report') poolingReports.set(id, data as PoolingReport);
+      if (scope === 'pooling_rating') poolingRatings.set(id, data as PoolingRating);
       if (scope === 'pooling_blocked') terminatedEmails.add(String((data as any)?.email || id).trim().toLowerCase());
       if (scope === 'account_phone') {
         const ph = String((data as any)?.phone || '').trim();
@@ -583,6 +603,34 @@ function isPoolingRideExpired(ride: Pick<PoolingRide, 'date' | 'time'>, nowMs = 
   }
   const todayIst = new Date(nowMs + 330 * 60_000).toISOString().slice(0, 10);
   return String(ride.date || '').slice(0, 10) < todayIst;
+}
+
+const POOL_SPEED_KMPH = 25; // city traffic
+const POOL_END_BUFFER_MS = 30 * 60_000;
+const POOL_UNKNOWN_TRIP_MS = 2 * 60 * 60_000;
+
+/** Nobody marks a ride as finished, so its end is worked out from the departure time and the length of the whole route. */
+function poolingRideEndMs(booking: PoolingBooking): number | null {
+  const departureMs = getPoolingRideDepartureMs(booking.date, booking.time);
+  if (departureMs === null) return null;
+  const { fromLat, fromLng, toLat, toLng } = booking;
+  const routeKm = [fromLat, fromLng, toLat, toLng].every(Number.isFinite)
+    ? calculateRoadDistanceKm(fromLat!, fromLng!, toLat!, toLng!)
+    : 0;
+  const km = Math.max(routeKm, Number(booking.distanceKm) || 0);
+  return departureMs + (km > 0 ? (km / POOL_SPEED_KMPH) * 3_600_000 + POOL_END_BUFFER_MS : POOL_UNKNOWN_TRIP_MS);
+}
+
+/** Stars other passengers gave this host, or nothing when nobody has rated them yet. */
+function hostRatingOf(hostUserId: string, hostEmail?: string): { hostRating?: number; hostRatingCount?: number } {
+  let sum = 0;
+  let count = 0;
+  for (const entry of poolingRatings.values()) {
+    if (!ownsUser(entry.hostUserId, entry.hostEmail, hostUserId, (hostEmail || '').trim().toLowerCase())) continue;
+    sum += entry.rating;
+    count++;
+  }
+  return count ? { hostRating: Math.round((sum / count) * 10) / 10, hostRatingCount: count } : {};
 }
 
 function pruneExpiredUnbookedRides(): boolean {
@@ -1014,13 +1062,17 @@ function calculateRoadDistanceKm(lat1: number, lng1: number, lat2: number, lng2:
 /** What anyone may see before booking. The host's phone, email and account id stay private until then. */
 function toPublicRide(ride: PoolingRide) {
   const { hostPhone: _phone, hostEmail: _email, hostUserId: _userId, ...publicRide } = ride;
-  return publicRide;
+  return { ...publicRide, ...hostRatingOf(ride.hostUserId, ride.hostEmail) };
 }
 
-/** Hosts see who is coming and how to reach them, not the photos of their ID card. */
+/** Hosts see who is coming and how to reach them, not the photos of their ID card or how that person rated them. */
 function toHostBooking(booking: PoolingBooking) {
-  const { passengerCollegeIdFrontUrl: _front, passengerCollegeIdBackUrl: _back, ...hostBooking } = booking;
-  return hostBooking;
+  const {
+    passengerCollegeIdFrontUrl: _front, passengerCollegeIdBackUrl: _back,
+    rated: _rated, rating: _rating, ratingSkipped: _skipped, ...hostBooking
+  } = booking;
+  const endsAt = poolingRideEndMs(booking);
+  return { ...hostBooking, ...(endsAt ? { endsAt } : {}) };
 }
 
 function calculateHailerTripFare(params: {
@@ -1114,6 +1166,7 @@ router.get('/profile', authenticateDealerUser, async (req: Request, res: Respons
           ...profile,
           ...(prefillName && !profile.name ? { name: prefillName } : {}),
           ...(prefillUniversityEmail ? { universityEmail: prefillUniversityEmail } : {}),
+          ...hostRatingOf(profile.userId, profile.email),
         }
       : null,
     prefill: {
@@ -2503,8 +2556,10 @@ router.get('/customer-bookings', authenticateDealerUser, async (req: Request, re
         b.hostPhone || ride?.hostPhone || hp?.phone,
         b.hostName || ride?.hostName
       );
+      const endsAt = poolingRideEndMs(b);
       return {
         ...b,
+        ...(endsAt ? { endsAt } : {}),
         ...(hostPhone ? { hostPhone } : {}),
         ...(!b.hostUpiId && hp?.upiId ? { hostUpiId: hp.upiId } : {}),
         ...(!b.rcNumber && ride?.rcNumber ? { rcNumber: ride.rcNumber } : {}),
@@ -2614,6 +2669,51 @@ router.post('/bookings/:id/cancel', authenticateDealerUser, async (req: Request,
       message: err?.message || 'Could not cancel booking. Please try again.',
     });
   }
+});
+
+// POST /api/pooling/bookings/:id/rate (Passenger rates the host once, or says the ride never happened)
+router.post('/bookings/:id/rate', authenticateDealerUser, async (req: Request, res: Response) => {
+  const { userId, userEmail } = getUserContext(req);
+  if (!userId && !userEmail) {
+    return res.status(401).json({ success: false, message: 'Sign in to rate a ride.' });
+  }
+  const skipped = req.body?.skipped === true;
+  const rating = req.body?.rating;
+  if (!skipped && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
+    return res.status(400).json({ success: false, message: 'Choose a rating from 1 to 5.' });
+  }
+  const bookingId = String(req.params.id || '').trim();
+  if (!poolingBookings.has(bookingId)) await refreshPoolingStore(true);
+  const booking = poolingBookings.get(bookingId);
+  if (!booking || !ownsUser(booking.passengerUserId, booking.passengerEmail, userId, userEmail)) {
+    return res.status(404).json({ success: false, message: 'This booking is no longer available.' });
+  }
+  if (booking.status === 'CANCELLED') {
+    return res.status(409).json({ success: false, message: 'A cancelled booking cannot be rated.' });
+  }
+  if (booking.rated) {
+    return res.status(409).json({ success: false, code: 'ALREADY_RATED', rating: booking.rating, message: 'You have already rated this ride.' });
+  }
+  const endsAt = poolingRideEndMs(booking);
+  if (endsAt === null || Date.now() < endsAt) {
+    return res.status(409).json({ success: false, code: 'NOT_ENDED', message: 'You can rate this ride once it ends.' });
+  }
+
+  if (skipped) {
+    poolingBookings.set(bookingId, { ...booking, ratingSkipped: true });
+  } else {
+    const { ratingSkipped: _skipped, ...rest } = booking;
+    const hostEmail = poolingRides.get(booking.rideId)?.hostEmail || findPoolingProfile(booking.hostUserId, '')?.email;
+    poolingBookings.set(bookingId, { ...rest, rated: true, rating });
+    poolingRatings.set(bookingId, {
+      id: bookingId,
+      hostUserId: booking.hostUserId,
+      ...(hostEmail ? { hostEmail } : {}),
+      rating,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  if (await saveSafetyChange(res)) res.json({ success: true, booking: poolingBookings.get(bookingId) });
 });
 
 // GET /api/pooling/chats (Only booked rides for current user — host or passenger)
@@ -3177,6 +3277,9 @@ async function purgePoolingUserInternal(userId?: string, email?: string, profile
     Boolean((cleanEmail && mail?.trim().toLowerCase() === cleanEmail) || (userId && id === userId));
   for (const [k, block] of poolingBlocks) {
     if (isThem(block.blockerUserId, block.blockerEmail)) poolingBlocks.delete(k);
+  }
+  for (const [k, entry] of poolingRatings) {
+    if (isThem(entry.hostUserId, entry.hostEmail)) poolingRatings.delete(k);
   }
   for (const [k, report] of poolingReports) {
     if (blockEmail && isThem(report.reportedUserId, report.reportedEmail) && report.status === 'OPEN') {

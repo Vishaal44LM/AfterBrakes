@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { postRating } from '../utils/ratingRequest';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -146,11 +147,6 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
   if (cached) {
     try {
       cachedParsed = JSON.parse(cached);
-      if (cachedParsed && (cachedParsed.rating === 4.3 || cachedParsed.ratingCount === 3)) {
-        cachedParsed.rating = 0;
-        cachedParsed.ratingCount = 0;
-        localStorage.setItem('ab_dealer_profile', JSON.stringify(cachedParsed));
-      }
     } catch {}
   }
 
@@ -209,7 +205,6 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
     if (res.data?.success && res.data?.isDealer && res.data?.dealer && res.data.dealer.applicationStatus === 'APPROVED') {
       const serverDealer = res.data.dealer;
       const isTargetBranch = Boolean(activeBranchFromList);
-      const isDemoServerRating = serverDealer.rating === 4.3 || cachedParsed?.rating === 4.3;
       const mergedDealer: DealerProfile = {
         ...cachedParsed,
         ...(activeBranchFromList ? activeBranchFromList : {}),
@@ -217,8 +212,8 @@ export const getDealerProfile = async (request?: DashboardRequest): Promise<{ is
         id: serverDealer.id || activeBranchFromList?.id || cachedParsed?.id || 'dealer-main',
         businessName: serverDealer.businessName || (isTargetBranch ? activeBranchFromList?.businessName : undefined) || cachedParsed?.businessName || 'After Brakes',
         shopPhoto: serverDealer.shopPhoto || (isTargetBranch ? activeBranchFromList?.shopPhoto : undefined) || cachedParsed?.shopPhoto || cachedPhoto || undefined,
-        rating: isDemoServerRating ? 0 : (typeof serverDealer.rating === 'number' ? serverDealer.rating : (cachedParsed?.rating ?? 0)),
-        ratingCount: isDemoServerRating ? 0 : (typeof serverDealer.ratingCount === 'number' ? serverDealer.ratingCount : (cachedParsed?.ratingCount ?? 0)),
+        rating: typeof serverDealer.rating === 'number' ? serverDealer.rating : 0,
+        ratingCount: typeof serverDealer.ratingCount === 'number' ? serverDealer.ratingCount : 0,
         applicationStatus: 'APPROVED'
       };
       localStorage.setItem('ab_dealer_profile', JSON.stringify(mergedDealer));
@@ -334,8 +329,7 @@ export const getDealerBranches = async (request?: DashboardRequest): Promise<Dea
     const cached = localStorage.getItem('ab_dealer_branches');
     if (cached) {
       branches = JSON.parse(cached)
-        .filter((b: any) => b && b.applicationStatus !== 'DRAFT')
-        .map((b: any) => (b && (b.rating === 4.3 || b.ratingCount === 3)) ? { ...b, rating: 0, ratingCount: 0 } : b);
+        .filter((b: any) => b && b.applicationStatus !== 'DRAFT');
     }
   } catch {}
 
@@ -993,47 +987,17 @@ export const getDealerBookings = async (status?: string, request?: DashboardRequ
     .filter(booking => !status || status === 'all' || booking.status.toLowerCase() === status.toLowerCase());
 };
 
-/**
- * Submit rating for a dealer (1-5 stars)
- */
-export const rateDealer = async (
-  dealerId: string,
-  rating: number,
-  bookingId?: string,
-  feedback?: string
-): Promise<{ success: boolean; rating: number; ratingCount: number; message: string }> => {
-  const targetId = dealerId || 'dealer-main';
-  const res = await axios.post(`${API_URL}/dealer/${targetId}/rate`, {
-    rating,
-    bookingId,
-    feedback
-  });
+/** Rates the shop for a finished rental (1 to 5). Returns the rating the server holds. */
+export async function rateDealer(dealerId: string, rating: number, bookingId: string): Promise<number> {
+  const saved = await postRating(`${API_URL}/dealer/${encodeURIComponent(dealerId)}/rate`, { rating, bookingId });
+  window.dispatchEvent(new CustomEvent('ab_dealer_rated'));
+  return saved;
+}
 
-  if (res.data?.success) {
-    const newRating = res.data.rating;
-    const newCount = res.data.ratingCount;
-
-    // Update local dealer profile cache if it matches
-    const cached = localStorage.getItem('ab_dealer_profile');
-    if (cached) {
-      try {
-        const p = JSON.parse(cached);
-        if (p.id === targetId || !p.id || targetId === 'dealer-main' || targetId === 'dealer-fallback_user_id') {
-          p.rating = newRating;
-          p.ratingCount = newCount;
-          localStorage.setItem('ab_dealer_profile', JSON.stringify(p));
-        }
-      } catch {}
-    }
-
-    // Broadcast update across tabs/windows
-    window.dispatchEvent(new CustomEvent('ab_dealer_rated', { 
-      detail: { dealerId: targetId, rating: newRating, ratingCount: newCount } 
-    }));
-  }
-
-  return res.data;
-};
+/** The customer says this rental never happened, so nobody asks for a rating again. */
+export async function skipRentalRating(bookingId: string): Promise<void> {
+  await postRating(`${API_URL}/dealer/rate`, { skipped: true, bookingId });
+}
 
 export const deleteDealerAccount = async (): Promise<boolean> => {
   try {

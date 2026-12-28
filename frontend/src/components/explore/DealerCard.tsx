@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { reverseGeocodeDetails } from '../../services/deliveryService';
-import { Star, Heart, Share2 } from 'lucide-react';
+import { Heart, Share2 } from 'lucide-react';
 import CatalogPhoto from '../common/CatalogPhoto';
+import StarScore from '../common/StarScore';
 import DealerShareModal from './DealerShareModal';
 import type { Dealer } from '../../services/exploreService';
 import { useWishlist } from '../../context/WishlistContext';
@@ -191,8 +192,7 @@ export function DealershipCard({
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5 self-stretch pl-2">
           <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black border border-gray-800 text-white">
-            <Star size={11} className="fill-amber-400 text-amber-400" />
-            <span className="text-[11px] font-bold">{dealer.rating ? dealer.rating.toFixed(1) : '0.0'}</span>
+            {dealer.rating ? <StarScore rating={dealer.rating} count={dealer.ratingCount} /> : <span className="text-[11px] font-bold">New</span>}
           </div>
           {hasAnyDiscount && <DiscountTagBadge className="mt-auto" />}
         </div>

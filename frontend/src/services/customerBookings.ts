@@ -25,6 +25,8 @@ export interface Booking {
   renterEmail?: string;
   rated?: boolean;
   rating?: number;
+  /** The customer said this trip never happened. */
+  ratingSkipped?: boolean;
   dealerPhone?: string;
   dealerEmail?: string;
   dealerName?: string;

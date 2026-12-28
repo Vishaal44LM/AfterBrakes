@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import DocumentCard from '../common/DocumentCard';
 import { findColleges } from '../../services/areaSearch';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
 import { DocumentUploadError, uploadPrivateDocument } from '../../utils/storageService';
@@ -91,8 +92,13 @@ export default function PassengerCollegeFields({
     e.target.value = '';
     if (!file) return;
     if (file.size > 25 * 1024 * 1024) {
-      if (side === 'front') setFrontError('File exceeds 25MB limit');
-      else setBackError('File exceeds 25MB limit');
+      if (side === 'front') {
+        setFrontError('File exceeds 25MB limit');
+        onChangeCollegeIdFrontUrl('');
+      } else {
+        setBackError('File exceeds 25MB limit');
+        onChangeCollegeIdBackUrl('');
+      }
       return;
     }
     const seq = ++uploadSeqRef.current[side];
@@ -107,8 +113,13 @@ export default function PassengerCollegeFields({
 
     const safetyTimer = setTimeout(() => {
       if (uploadSeqRef.current[side] === seq) {
-        if (side === 'front') setIsUploadingFront(false);
-        else setIsUploadingBack(false);
+        if (side === 'front') {
+          setIsUploadingFront(false);
+          setFrontError('Taking too long. Check your internet and try again.');
+        } else {
+          setIsUploadingBack(false);
+          setBackError('Taking too long. Check your internet and try again.');
+        }
       }
     }, 25000);
 
@@ -257,113 +268,22 @@ export default function PassengerCollegeFields({
             </div>
           </div>
 
-          <div className={`grid ${showCollegeIdFront && showCollegeIdBack ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5`}>
+          <div className="grid grid-cols-2 gap-2.5">
             {showCollegeIdFront && (
-              isUploadingFront ? (
-                <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex flex-col items-center justify-center gap-1.5">
-                  <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                  <span className="text-[10px] text-gray-400">Verifying...</span>
-                </div>
-              ) : collegeIdFrontUrl ? (
-                <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
-                  <div className="w-8 h-8 rounded-full bg-[#2B5CE0] flex items-center justify-center">
-                    <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <span className="text-[10px] font-semibold text-gray-300">Front uploaded</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeCollegeIdFrontUrl('');
-                      setFrontError('');
-                    }}
-                    className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
-                  >
-                    Change
-                  </button>
-                </div>
-              ) : (
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
-                  {frontError ? (
-                    <>
-                      <span className="text-white text-[10px] font-semibold leading-tight">{frontError}</span>
-                      <span className="text-[9px] text-gray-400 mt-1 underline">
-                        {frontError === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
-                      </svg>
-                      <span className="text-[11px] text-gray-200 font-semibold">College ID Front</span>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-                    onChange={(e) => void handleUploadCollegeId('front', e)}
-                    className="hidden"
-                  />
-                </label>
-              )
+              <DocumentCard
+                label="Front" name="College ID front"
+                accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                checking={isUploadingFront} done={Boolean(collegeIdFrontUrl)} error={frontError}
+                onSelect={(e) => void handleUploadCollegeId('front', e)}
+              />
             )}
-
             {showCollegeIdBack && (
-              isUploadingBack ? (
-                <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex flex-col items-center justify-center gap-1.5">
-                  <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                  <span className="text-[10px] text-gray-400">Verifying...</span>
-                </div>
-              ) : collegeIdBackUrl ? (
-                <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
-                  <div className="w-8 h-8 rounded-full bg-[#2B5CE0] flex items-center justify-center">
-                    <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <span className="text-[10px] font-semibold text-gray-300">Back uploaded</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeCollegeIdBackUrl('');
-                      setBackError('');
-                    }}
-                    className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
-                  >
-                    Change
-                  </button>
-                </div>
-              ) : (
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
-                  {backError ? (
-                    <>
-                      <span className="text-white text-[10px] font-semibold leading-tight">{backError}</span>
-                      <span className="text-[9px] text-gray-400 mt-1 underline">
-                        {backError === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
-                      </svg>
-                      <span className="text-[11px] text-gray-200 font-semibold">College ID Back</span>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-                    onChange={(e) => void handleUploadCollegeId('back', e)}
-                    className="hidden"
-                  />
-                </label>
-              )
+              <DocumentCard
+                label="Back" name="College ID back"
+                accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                checking={isUploadingBack} done={Boolean(collegeIdBackUrl)} error={backError}
+                onSelect={(e) => void handleUploadCollegeId('back', e)}
+              />
             )}
           </div>
         </div>

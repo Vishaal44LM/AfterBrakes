@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import './DealerOnboarding.css';
 import DealerLocationMap from '../../components/dealer/DealerLocationMap';
+import DocumentCard from '../../components/common/DocumentCard';
 import VehiclePhotoPicker from '../../components/dealer/VehiclePhotoPicker';
 import {
   searchDeliveryLocations,
@@ -628,13 +629,13 @@ export default function DealerOnboarding() {
     e.target.value = '';
     if (!file) return;
 
-    if (file.size > 25 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 25MB limit. Please choose a smaller file.');
-      return;
-    }
-
     const fieldKey = side === 'front' ? 'dlFrontUrl' : 'dlBackUrl';
     const setErr = side === 'front' ? setDlError : setDlBackError;
+    if (file.size > 25 * 1024 * 1024) {
+      setErr('File size exceeds 25MB limit.');
+      setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
+      return;
+    }
     const setVerifying = side === 'front' ? setIsDlVerifying : setIsDlBackVerifying;
     const seqKey = `dl_${side}`;
     const seq = (docUploadSeqRef.current[seqKey] || 0) + 1;
@@ -646,6 +647,7 @@ export default function DealerOnboarding() {
     const safetyTimer = setTimeout(() => {
       if (docUploadSeqRef.current[seqKey] === seq) {
         setVerifying(false);
+        setErr('Taking too long. Check your internet and try again.');
       }
     }, 25000);
 
@@ -689,7 +691,8 @@ export default function DealerOnboarding() {
     if (!file) return;
 
     if (file.size > 25 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 25MB limit. Please choose a smaller file.');
+      setAadhaarError('File size exceeds 25MB limit.');
+      setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
       return;
     }
 
@@ -703,6 +706,7 @@ export default function DealerOnboarding() {
     const safetyTimer = setTimeout(() => {
       if (docUploadSeqRef.current[seqKey] === seq) {
         setIsAadhaarVerifying(false);
+        setAadhaarError('Taking too long. Check your internet and try again.');
       }
     }, 25000);
 
@@ -1539,88 +1543,22 @@ export default function DealerOnboarding() {
                   <h3 className="text-sm font-bold text-white">Driving Licence</h3>
                   <p className="text-[11px] text-gray-400">Front &amp; back original driving licence photos</p>
                 </div>
-                <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">Required</span>
+                <span className="text-xs font-semibold text-gray-400 shrink-0">{Number(Boolean(identityData.dlFrontUrl)) + Number(Boolean(identityData.dlBackUrl))} of 2</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                {(['front', 'back'] as const).map((side) => {
-                  const isVerifying = side === 'front' ? isDlVerifying : isDlBackVerifying;
-                  const uploadedUrl = side === 'front' ? identityData.dlFrontUrl : identityData.dlBackUrl;
-                  const sideErr = side === 'front' ? dlError : dlBackError;
-                  const fieldKey = side === 'front' ? 'dlFrontUrl' : 'dlBackUrl';
-                  const resetErr = side === 'front' ? setDlError : setDlBackError;
-                  const label = side === 'front' ? 'DL Front' : 'DL Back';
-                  const uploadedText = side === 'front' ? 'Front uploaded' : 'Back uploaded';
-
-                  if (isVerifying) {
-                    return (
-                      <div key={side} className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex flex-col items-center justify-center gap-1.5">
-                        <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                        <span className="text-[10px] text-gray-400">Verifying...</span>
-                      </div>
-                    );
-                  }
-                  if (uploadedUrl) {
-                    return (
-                      <div key={side} className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex flex-col items-center justify-center gap-1">
-                        <div className="w-8 h-8 rounded-full bg-[#2B5CE0] flex items-center justify-center">
-                          <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        </div>
-                        <span className="text-[10px] font-semibold text-gray-300">{uploadedText}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIdentityData(prev => ({ ...prev, [fieldKey]: '' }));
-                            resetErr('');
-                          }}
-                          className="absolute top-1.5 right-1.5 text-[10px] text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-[#202020]"
-                        >
-                          Change
-                        </button>
-                      </div>
-                    );
-                  }
-                  if (sideErr) {
-                    return (
-                      <label key={side} className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-2 text-center">
-                        <span className="text-white text-[11px] font-semibold leading-tight">{sideErr}</span>
-                        <span className="text-[10px] text-gray-400 mt-1 underline">
-                          {sideErr === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
-                        </span>
-                        <input
-                          type="file"
-                          accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
-                          onChange={(e) => {
-                            void handleDlUpload(side, e);
-                            clearInvalidField(fieldKey);
-                          }}
-                          className="hidden"
-                        />
-                      </label>
-                    );
-                  }
-                  return (
-                    <label key={side} className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818] p-2 text-center">
-                      <svg className="w-5 h-5 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
-                      </svg>
-                      <span className="text-[11px] text-gray-200 font-semibold">{label}</span>
-                      <input
-                        type="file"
-                        accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
-                        onChange={(e) => {
-                          void handleDlUpload(side, e);
-                          clearInvalidField(fieldKey);
-                        }}
-                        className="hidden"
-                      />
-                    </label>
-                  );
-                })}
+              <div className="grid grid-cols-2 gap-2.5">
+                <DocumentCard
+                  label="Front" name="Driving licence front"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                  checking={isDlVerifying} done={Boolean(identityData.dlFrontUrl)} error={dlError} missing={invalidFields.has('dlFrontUrl')}
+                  onSelect={(e) => { void handleDlUpload('front', e); clearInvalidField('dlFrontUrl'); }}
+                />
+                <DocumentCard
+                  label="Back" name="Driving licence back"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                  checking={isDlBackVerifying} done={Boolean(identityData.dlBackUrl)} error={dlBackError} missing={invalidFields.has('dlBackUrl')}
+                  onSelect={(e) => { void handleDlUpload('back', e); clearInvalidField('dlBackUrl'); }}
+                />
               </div>
             </div>
 
@@ -1632,73 +1570,19 @@ export default function DealerOnboarding() {
                   <h3 className="text-sm font-bold text-white">Aadhaar Card</h3>
                   <p className="text-[11px] text-gray-400">Front document of your Aadhaar card</p>
                 </div>
-                <span className="text-[10px] bg-[#2B5CE0] text-white px-2.5 py-0.5 rounded-full font-bold shadow-sm">Required</span>
               </div>
 
-              {isAadhaarVerifying ? (
-                <div className="border border-gray-800 rounded-xl h-24 bg-[#141414] flex items-center justify-center">
-                  <div className="flex items-center gap-2.5 text-xs text-gray-300">
-                    <div className="w-4 h-4 border-2 border-[#2B5CE0] border-t-transparent rounded-full animate-spin" />
-                    <span>Verifying document...</span>
-                  </div>
-                </div>
-              ) : identityData.aadhaarFrontUrl ? (
-                /* Accepted: just show a blue tick mark, not a whole image or doc details */
-                <div className="relative rounded-xl border border-gray-800 h-24 bg-[#141414] flex items-center justify-center">
-                  <div className="w-9 h-9 rounded-full bg-[#2B5CE0] flex items-center justify-center">
-                    <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIdentityData(prev => ({ ...prev, aadhaarFrontUrl: '' }));
-                      setAadhaarError('');
-                    }}
-                    className="absolute top-2.5 right-2.5 text-[11px] text-gray-400 hover:text-white px-2 py-0.5 rounded bg-[#202020] transition-colors"
-                  >
-                    Change
-                  </button>
-                </div>
-              ) : aadhaarError ? (
-                /* Invalid: white text 'invalid documemt' without any lucide icons */
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl h-24 hover:border-gray-600 cursor-pointer transition-colors bg-[#181818] p-3 text-center">
-                  <span className="text-white text-xs font-semibold">{aadhaarError}</span>
-                  <span className="text-[10px] text-gray-400 mt-1 underline">
-                    {aadhaarError === 'Image is not clear' ? 'Click to retake closer' : 'Upload original photo'}
-                  </span>
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={(e) => {
-                      handleAadhaarUpload(e);
-                      clearInvalidField('aadhaarFrontUrl');
-                    }}
-                    className="hidden"
-                  />
-                </label>
-              ) : (
-                /* Idle upload field */
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-700 rounded-xl py-4 hover:border-[#2B5CE0] cursor-pointer transition-colors bg-[#181818]">
-                  <svg className="w-6 h-6 text-gray-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  <span className="text-xs text-gray-300 font-semibold">Upload Aadhaar Document</span>
-                  <span className="text-[10px] text-gray-500 mt-0.5">PDF, PNG or JPEG up to 10MB</span>
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={(e) => {
-                      handleAadhaarUpload(e);
-                      clearInvalidField('aadhaarFrontUrl');
-                    }}
-                    className="hidden"
-                  />
-                </label>
-              )}
+              <div className="grid grid-cols-2 gap-2.5 items-center">
+                <DocumentCard
+                  label="Aadhaar" name="Aadhaar card"
+                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                  checking={isAadhaarVerifying} done={Boolean(identityData.aadhaarFrontUrl)} error={aadhaarError} missing={invalidFields.has('aadhaarFrontUrl')}
+                  onSelect={(e) => { void handleAadhaarUpload(e); clearInvalidField('aadhaarFrontUrl'); }}
+                />
+                <p className="pl-1 text-xs leading-relaxed text-gray-400">
+                  Use a clear photo of the original card. No screenshots or photocopies.
+                </p>
+              </div>
             </div>
 
             {/* Explicit Consent Checkbox */}

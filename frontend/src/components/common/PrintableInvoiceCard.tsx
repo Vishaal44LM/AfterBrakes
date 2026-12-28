@@ -408,7 +408,7 @@ export const PrintableInvoiceCard = React.forwardRef<HTMLDivElement, PrintableIn
                 ₹{grandTotal.toLocaleString('en-IN')}
               </span>
               <span className="text-[11.5px] font-bold text-gray-900 uppercase tracking-wide block mt-1.5">
-                {paymentPending ? 'PAY AT HANDOVER' : 'PAID ONLINE'}
+                {paymentPending ? 'PAY BY UPI OR AT HANDOVER' : 'PAID ONLINE'}
               </span>
             </div>
           </div>
