@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, ChevronRight, Compass, Ellipsis, Settings, Share, SquarePlus } from 'lucide-react';
+import {
+  ArrowRight, Bell, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Lock, Search, Settings, Share, SquarePlus, X,
+} from 'lucide-react';
 import { isIphoneApp, notificationState, setNotifications } from '../../services/appNotifications';
 
 const APP_ICON = '/android-chrome-192x192.png?v=9';
@@ -36,39 +38,157 @@ const Strong = ({ children }: { children: ReactNode }) => <span className="font-
 
 /** Instagram and similar apps open links in their own browser, which cannot add anything to the Home Screen. */
 const insideAnotherApp = () => /Instagram|FBAN|FBAV|FB_IAB|Snapchat|LinkedInApp|Line\//.test(navigator.userAgent);
-/** From iOS 26, Safari keeps Share behind its three dots. */
-const shareBehindDots = () => Number(/Version\/(\d+)/.exec(navigator.userAgent)?.[1] || 0) >= 26;
+/** Where Share lives: iPhones on iOS 26 keep it behind Safari's three dots, older ones in the row of buttons under the address. */
+function shareSpot(): 'app' | 'dots' | 'toolbar' | 'beside' {
+  const agent = navigator.userAgent;
+  if (insideAnotherApp()) return 'app';
+  const safari = Number(/Version\/(\d+)/.exec(agent)?.[1] || 0);
+  if (!/iPhone|iPod/.test(agent) || !safari) return 'beside';
+  return safari >= 26 ? 'dots' : 'toolbar';
+}
 
-/** The three things to do, in order, as the icons people will look for on their phone. */
-function InstallGuide() {
-  const elsewhere = insideAnotherApp();
-  const dots = !elsewhere && shareBehindDots();
-  const tile = 'w-14 h-14 rounded-2xl';
-  const white = `${tile} bg-[#F3F6FF] text-[#2B5CE0] flex items-center justify-center`;
+/** The button to tap, in white, with a soft ring going out from it. */
+function Target({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="relative w-11 h-11 shrink-0">
+      <span className="absolute inset-0 rounded-full bg-white/30 motion-safe:animate-ping [animation-duration:2s]" />
+      <span className="relative flex w-full h-full items-center justify-center rounded-full bg-white text-[#2B5CE0]">{children}</span>
+    </span>
+  );
+}
+
+function Address({ className = '' }: { className?: string }) {
+  return (
+    <span className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#2C2C2F] text-sm font-medium text-white ${className}`}>
+      <Lock size={11} className="text-gray-400" />
+      afterbrakes.in
+    </span>
+  );
+}
+
+/** Safari's own controls, drawn the way this phone shows them. */
+function BrowserBar({ spot }: { spot: ReturnType<typeof shareSpot> }) {
+  const round = 'w-11 h-11 shrink-0 rounded-full bg-[#2C2C2F] text-gray-300 flex items-center justify-center';
+  if (spot === 'toolbar') {
+    return (
+      <span className="flex w-full flex-col gap-2.5">
+        <Address className="flex-none" />
+        <span className="flex items-center justify-between px-1.5 text-gray-500">
+          <ChevronLeft size={24} />
+          <ChevronRight size={24} />
+          <Target><Share size={20} /></Target>
+          <BookOpen size={21} />
+          <Copy size={20} className="-scale-x-100" />
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className="flex w-full items-center gap-2">
+      {spot === 'dots' && <span className={round}><ChevronLeft size={22} /></span>}
+      {spot === 'app' && <span className={round}><X size={20} /></span>}
+      <Address />
+      <Target>{spot === 'beside' ? <Share size={20} /> : <Ellipsis size={22} />}</Target>
+    </span>
+  );
+}
+
+/** One row of the iPhone's share list. */
+function ShareRow({ icon, children, on = false }: { icon: React.ReactNode; children: React.ReactNode; on?: boolean }) {
+  return (
+    <span className={`flex h-11 shrink-0 items-center justify-between px-4 text-[15px] ${on ? 'rounded-xl bg-white font-semibold text-[#111111]' : 'font-medium text-gray-500'}`}>
+      {children}
+      <span className={on ? 'text-[#2B5CE0]' : ''}>{icon}</span>
+    </span>
+  );
+}
+
+/** One step at a time, each showing the real thing to tap. Swipe or press Next. */
+function InstallGuide({ buttonRef, onDone }: { buttonRef: React.Ref<HTMLButtonElement>; onDone: () => void }) {
+  const [step, setStep] = useState(0);
+  const trackRef = useRef<HTMLOListElement>(null);
+  const spot = shareSpot();
+  const last = step === 2;
 
   const steps = [
-    elsewhere
-      ? { icon: <span className={white}><Compass size={26} /></span>, title: 'Open in Safari', more: 'from the menu' }
-      : dots
-        ? { icon: <span className={white}><Ellipsis size={28} /></span>, title: 'Tap the dots', more: 'then Share' }
-        : { icon: <span className={white}><Share size={25} /></span>, title: 'Tap Share', more: 'in Safari' },
-    { icon: <span className={white}><SquarePlus size={26} /></span>, title: 'Add to Home', more: elsewhere ? 'under Share' : 'lower in the list' },
-    { icon: <img src={APP_ICON} alt="" className={tile} />, title: 'Open the app', more: 'and switch on' },
+    {
+      picture: <BrowserBar spot={spot} />,
+      text: {
+        app: <>Tap the dots, then open in <Strong>Safari</Strong></>,
+        dots: <>Tap the dots, then <Strong>Share</Strong></>,
+        toolbar: <>Tap <Strong>Share</Strong> in Safari</>,
+        beside: <>Tap <Strong>Share</Strong> in your browser</>,
+      }[spot],
+    },
+    {
+      picture: (
+        <span className="flex w-full flex-col">
+          <ShareRow icon={<BookOpen size={19} />}>Add Bookmark</ShareRow>
+          <ShareRow on icon={<SquarePlus size={20} />}>Add to Home Screen</ShareRow>
+          <ShareRow icon={<Search size={19} />}>Find on Page</ShareRow>
+        </span>
+      ),
+      text: spot === 'app'
+        ? <>Tap Share, then <Strong>Add to Home Screen</Strong></>
+        : <>Choose <Strong>Add to Home Screen</Strong></>,
+    },
+    {
+      picture: (
+        <span className="flex w-full flex-col items-center gap-3">
+          <span className="flex flex-col items-center gap-1 text-[11px] font-medium text-white">
+            <img src={APP_ICON} alt="" className="w-12 h-12 rounded-xl" />
+            After Brakes
+          </span>
+          <span className="flex h-11 w-full items-center justify-between rounded-xl bg-[#2C2C2F] pl-4 pr-3 text-[15px] font-medium text-white">
+            Notifications
+            <Switch on={last} small />
+          </span>
+        </span>
+      ),
+      text: <>Open the app, then <Strong>switch on</Strong> in Profile</>,
+    },
   ];
 
+  const next = () => {
+    if (last) return onDone();
+    const track = trackRef.current;
+    const panel = track?.children[step + 1] as HTMLElement | undefined;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (track && panel) track.scrollTo({ left: panel.offsetLeft - track.offsetLeft, behavior: still ? 'auto' : 'smooth' });
+  };
+
   return (
-    <ol className="mt-6 grid grid-cols-3">
-      {steps.map(({ icon, title, more }, index) => (
-        <li key={title} className="relative flex flex-col items-center text-center">
-          {index > 0 && (
-            <ChevronRight aria-hidden="true" size={18} className="absolute left-0 top-[19px] -translate-x-1/2 text-gray-600" />
-          )}
-          <span aria-hidden="true">{icon}</span>
-          <span className="mt-3 text-[13px] leading-5 font-semibold text-white">{title}</span>
-          <span className="text-xs leading-4 text-gray-400">{more}</span>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol
+        ref={trackRef}
+        onScroll={({ currentTarget: track }) => setStep(Math.min(2, Math.max(0, Math.round((track.scrollLeft / track.scrollWidth) * 3))))}
+        className="mt-5 flex gap-3 overflow-x-auto overscroll-x-contain snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {steps.map(({ picture, text }, index) => (
+          <li key={index} aria-hidden={step !== index} className="w-full shrink-0 snap-start">
+            <span aria-hidden="true" className="flex h-40 [@media(max-height:600px)]:h-36 items-center overflow-hidden rounded-2xl bg-[#111111] px-4">{picture}</span>
+            <p className="mt-4 text-[15px] leading-5 text-gray-400">{text}</p>
+          </li>
+        ))}
+      </ol>
+
+      <div className="mt-5 flex items-center justify-between">
+        <span role="img" aria-label={`Step ${step + 1} of 3`} className="flex items-center gap-1.5">
+          {steps.map((_, index) => (
+            <span key={index} className={`h-1.5 rounded-full transition-all duration-300 ${index === step ? 'w-6 bg-white' : 'w-1.5 bg-gray-600'}`} />
+          ))}
+        </span>
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={next}
+          className="flex h-12 min-w-32 items-center justify-center gap-2 rounded-full bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.97] px-6 text-sm font-bold text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
+        >
+          {last ? 'Done' : 'Next'}
+          {last ? <Check size={17} strokeWidth={2.6} /> : <ArrowRight size={17} strokeWidth={2.6} />}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -103,7 +223,7 @@ function HelpSheet({ kind, onClose }: { kind: 'install' | 'blocked'; onClose: ()
       onClick={close}
       onKeyDown={event => {
         if (event.key === 'Escape') close();
-        if (event.key === 'Tab') event.preventDefault(); // Got it is the only control
+        if (event.key === 'Tab') event.preventDefault(); // the sheet has only one button
       }}
     >
       <div
@@ -138,22 +258,24 @@ function HelpSheet({ kind, onClose }: { kind: 'install' | 'blocked'; onClose: ()
         </p>
 
         {install ? (
-          <InstallGuide />
+          <InstallGuide buttonRef={doneRef} onDone={close} />
         ) : (
-          <ol className="mt-5">
-            <Step icon={<Settings size={20} />}>Open your phone&apos;s <Strong>Settings</Strong></Step>
-            <Step icon={<Bell size={20} />}>Go to <Strong>{iphone ? 'Notifications' : 'Apps'}</Strong>, then <Strong>After Brakes</Strong></Step>
-            <Step icon={<Switch on small />} last>Turn on <Strong>{iphone ? 'Allow Notifications' : 'Notifications'}</Strong></Step>
-          </ol>
+          <>
+            <ol className="mt-5">
+              <Step icon={<Settings size={20} />}>Open your phone&apos;s <Strong>Settings</Strong></Step>
+              <Step icon={<Bell size={20} />}>Go to <Strong>{iphone ? 'Notifications' : 'Apps'}</Strong>, then <Strong>After Brakes</Strong></Step>
+              <Step icon={<Switch on small />} last>Turn on <Strong>{iphone ? 'Allow Notifications' : 'Notifications'}</Strong></Step>
+            </ol>
+            <button
+              ref={doneRef}
+              type="button"
+              onClick={close}
+              className="mt-6 w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.99] text-sm font-bold text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
+            >
+              Got it
+            </button>
+          </>
         )}
-        <button
-          ref={doneRef}
-          type="button"
-          onClick={close}
-          className="mt-6 w-full py-3 rounded-xl bg-[#2B5CE0] hover:bg-[#2550C0] active:scale-[0.99] text-sm font-bold text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/70 cursor-pointer"
-        >
-          Got it
-        </button>
       </div>
     </div>,
     document.body,
