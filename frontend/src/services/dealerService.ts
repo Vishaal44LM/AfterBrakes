@@ -109,6 +109,7 @@ export interface DealerBooking {
   pickupLng?: number;
   sameAsDelivery?: boolean;
   estimatedTotal: number;
+  paymentStatus?: 'PAID' | 'PENDING' | 'FAILED';
   status: 'ACTIVE' | 'IN PROGRESS' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED';
   vehicle?: Partial<VehicleListing>;
   createdAt?: string;

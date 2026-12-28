@@ -2568,7 +2568,7 @@ export default function DealerDashboard() {
                   </div>
                 )}
 
-                <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">Total In-App Paid</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.estimatedTotal.toLocaleString()}</span></div>
+                <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">{selectedBookingSummary.paymentStatus === 'PENDING' ? 'Collect at handover' : 'Total In-App Paid'}</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.estimatedTotal.toLocaleString()}</span></div>
                 {selectedBookingSummary.depositAmount ? (
                   <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.depositAmount.toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Collect at delivery)</span></span></div>
                 ) : null}
