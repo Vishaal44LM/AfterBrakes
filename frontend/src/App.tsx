@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import StatusBarStrip from './components/common/StatusBarStrip';
 import { applyThemeColor } from './utils/themeColor';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Auth from './pages/Auth';
@@ -281,11 +282,7 @@ export default function App() {
     <ErrorBoundary>
       <BrowserRouter>
         <RouteSeo />
-        <div
-          aria-hidden="true"
-          className="fixed inset-x-0 top-0 z-[70] bg-[#1E1E1E] pointer-events-none"
-          style={{ height: 'env(safe-area-inset-top, 0px)' }}
-        />
+        <StatusBarStrip />
         <SessionSync />
         <ModalScrollLock />
         <ScrollToTop />

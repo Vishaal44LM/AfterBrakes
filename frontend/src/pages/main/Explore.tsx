@@ -1162,7 +1162,10 @@ export default function Explore() {
         {!activeHasSearched ? (
           <>
             <ExploreHero covered={isSearchOpen} />
-            <div className="flex-1 flex flex-col items-center justify-center px-4 pt-9 pb-6 text-center select-none">
+            <div
+              className="flex-1 flex flex-col items-center justify-center px-4 pt-9 text-center select-none"
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+            >
 
             {/* Find your ride . Title */}
             <h1 className="text-[32px] sm:text-4xl font-bold mb-7 text-white tracking-tight">
