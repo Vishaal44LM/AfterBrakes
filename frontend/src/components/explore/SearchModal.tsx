@@ -355,9 +355,9 @@ export default function SearchModal({
                   <button type="button" aria-label="Pooling, share a seat" onClick={() => handleModeChange('pooling')} className="w-[calc((100%+4px)/3)] h-[84px] flex items-end justify-center cursor-pointer active:scale-[0.97] transition-transform">
                     <img src={carArtwork} alt="" className="h-[96px] max-w-full object-contain object-bottom -mb-3" />
                   </button>
-                  <button type="button" aria-label="Rentals, drive it yourself" onClick={() => handleModeChange('rentals')} className="w-[calc((100%+4px)/3)] h-[84px] flex items-end justify-center cursor-pointer active:scale-[0.97] transition-transform">
-                    <img src={bikeArtwork} alt="" className="h-[70px] max-w-[62%] object-contain object-bottom" />
-                    <img src={scooterArtwork} alt="" className="h-[66px] max-w-[54%] object-contain object-bottom -ml-3" />
+                  <button type="button" aria-label="Rentals, self-drive" onClick={() => handleModeChange('rentals')} className="w-[calc((100%+4px)/3)] h-[84px] flex items-end justify-center cursor-pointer active:scale-[0.97] transition-transform">
+                    <img src={bikeArtwork} alt="" className="h-[70px] max-w-[56%] object-contain object-bottom" />
+                    <img src={scooterArtwork} alt="" className="h-[66px] max-w-[50%] object-contain object-bottom -ml-2" />
                   </button>
                 </div>
               </div>
@@ -377,7 +377,7 @@ export default function SearchModal({
               <div className="min-h-0 overflow-hidden">
                 <div className="flex justify-between pt-3 pb-3 text-[13px] font-medium text-gray-400 text-center">
                   <span className="w-[calc((100%+4px)/3)]">Share a seat</span>
-                  <span className="w-[calc((100%+4px)/3)]">Drive it yourself</span>
+                  <span className="w-[calc((100%+4px)/3)]">Self-drive</span>
                 </div>
               </div>
             </div>
