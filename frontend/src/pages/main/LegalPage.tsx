@@ -73,7 +73,7 @@ const PRIVACY_SECTIONS: Section[] = [
   },
   {
     title: 'How We Use Your Information',
-    content: `Your information is used to: (a) facilitate discovery, booking confirmation, and cancellation updates for self-drive rentals and student pool seats; (b) coordinate doorstep handovers, mutual inspections, and on-route pool pickups; (c) generate and email digital PDF booking invoices and transactional OTP/status alerts; (d) process UPI/online payments and track refundable security deposits; (e) reconcile traffic e-challans or FASTag tolls incurred during rentals; and (f) satisfy statutory obligations under Indian law.`,
+    content: `Your information is used to: (a) facilitate discovery, booking confirmation, and cancellation updates for self-drive rentals and student pool seats; (b) coordinate doorstep handovers, mutual inspections, and on-route pool pickups; (c) generate and email digital PDF booking invoices and transactional OTP/status alerts; (d) show the rental amount and refundable deposit due on a booking; (e) reconcile traffic e-challans or FASTag tolls incurred during rentals; and (f) satisfy statutory obligations under Indian law.`,
   },
   {
     title: 'Data Sharing with Dealers, Poolers & In-App Chat',
@@ -207,7 +207,7 @@ const DEALER_TERMS_EXTRA: Section[] = [
   },
   {
     title: '0% Commission Model & Direct Settlement',
-    content: `After Brakes charges 0% commission on dealer fleet bookings. Dealers retain 100% of their listed rental tariff, settled directly via handover collection or enabled UPI/payment options without hidden platform deductions.`,
+    content: `After Brakes charges 0% commission on dealer fleet bookings. Dealers retain 100% of their listed rental tariff, paid directly to the dealer at handover without hidden platform deductions.`,
   },
 ];
 
