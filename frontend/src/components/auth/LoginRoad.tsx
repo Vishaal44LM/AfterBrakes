@@ -51,16 +51,30 @@ const air = (d: number, near: number[], far: number[]) => {
 };
 
 /** The night road behind the login card. It rolls back a little when the card grows for the code. */
-export default function LoginRoad({ step, lift }: { step: 'EMAIL' | 'OTP'; lift: number }) {
+export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
   const scene = useRef<SVGSVGElement>(null);
   const camera = useRef<number | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.add('ab-login');
     setPageThemeColor(SKY);
+    // The login page fits the screen exactly, so a finger must never drag it. Two fingers can still zoom in, and move around then.
+    const hold = (e: TouchEvent) => {
+      if (e.touches.length === 1 && (window.visualViewport?.scale ?? 1) < 1.05 && e.cancelable) e.preventDefault();
+    };
+    // The phone slides the page up for its keyboard. Make sure it is back in place once that closes.
+    const settle = () => {
+      window.setTimeout(() => {
+        if (!(document.activeElement instanceof HTMLInputElement)) window.scrollTo(0, 0);
+      }, 120);
+    };
+    document.addEventListener('touchmove', hold, { passive: false });
+    document.addEventListener('focusout', settle);
     return () => {
       document.documentElement.classList.remove('ab-login');
       setPageThemeColor(null);
+      document.removeEventListener('touchmove', hold);
+      document.removeEventListener('focusout', settle);
     };
   }, []);
 
@@ -123,12 +137,7 @@ export default function LoginRoad({ step, lift }: { step: 'EMAIL' | 'OTP'; lift:
   }, [step]);
 
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 select-none overflow-hidden transition-transform duration-300 ease-out"
-      // Rises with the card when the keyboard opens, a little less, so the words stay between it and the clock.
-      style={{ transform: lift > 54 ? `translateY(-${lift - 54}px)` : undefined }}
-    >
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none overflow-hidden">
       <svg ref={scene} className="ab-login-road" viewBox="0 0 640 844">
         <defs>
           <linearGradient id="login-sky" x1="0" y1="72" x2="0" y2={HORIZON} gradientUnits="userSpaceOnUse">

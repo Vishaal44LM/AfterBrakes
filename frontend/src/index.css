@@ -401,6 +401,17 @@ html.ab-login body,
 html.ab-login #root {
   background-color: #111218 !important;
 }
+/* Exactly one screen tall, nothing to scroll. */
+html.ab-login,
+html.ab-login body {
+  overflow: hidden;
+}
+.ab-login-page {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overflow: clip;
+}
 /* Sized so the hills are always in view, on short phones too. */
 .ab-login-road {
   position: absolute;
