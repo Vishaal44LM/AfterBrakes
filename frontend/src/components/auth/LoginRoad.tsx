@@ -158,7 +158,7 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
   }, [step]);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none overflow-hidden">
+    <div aria-hidden="true" className="startup-scene pointer-events-none absolute inset-0 select-none overflow-hidden">
       <svg ref={scene} className="ab-login-road" viewBox="0 0 640 844">
         <defs>
           <linearGradient id="login-sky" x1="0" y1="72" x2="0" y2={HORIZON} gradientUnits="userSpaceOnUse">

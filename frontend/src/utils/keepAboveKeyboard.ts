@@ -13,6 +13,8 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
   const fromHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   let lifted = false;
   let since = 0;
+  let touchedAt = -1e9;
+  let tapped = false; // the box was opened by a finger, and only then does an iPhone bring up its keyboard
   let timers: number[] = [];
 
   const typingIn = () => (document.activeElement instanceof HTMLInputElement && card()?.contains(document.activeElement) ? document.activeElement : null);
@@ -20,6 +22,14 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
   const forget = () => {
     timers.forEach((id) => window.clearTimeout(id));
     timers = [];
+  };
+
+  const goDown = () => {
+    window.scrollTo({ top: 0, behavior: lifted ? 'smooth' : 'instant' });
+    if (!lifted) return;
+    lifted = false;
+    page.classList.remove('ab-lifted');
+    later(() => { if (!lifted) page.style.removeProperty('--ab-keyboard-room'); }, 400);
   };
 
   const look = () => {
@@ -31,7 +41,11 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     const full = Math.max(window.innerHeight, page.clientHeight, fromHomeScreen && window.matchMedia('(orientation: portrait)').matches ? screen.height : 0);
     if (full - view.height < 120) {
       // No sign of a keyboard. Right after opening, an iPhone may not report it: there it takes a little under half the screen.
-      if (!fromHomeScreen || performance.now() - since < 480) return;
+      if (!fromHomeScreen || !tapped) {
+        if (lifted) goDown();
+        return;
+      }
+      if (performance.now() - since < 480) return;
       edge = view.offsetTop + full * 0.55;
     }
     if (box.getBoundingClientRect().bottom + 8 <= edge) return;
@@ -43,11 +57,19 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     window.scrollTo({ top: window.scrollY + up, behavior: 'smooth' });
   };
 
-  const onFocus = () => {
+  const onFocus = (e?: FocusEvent) => {
     if (!typingIn()) return;
-    if (!lifted) since = performance.now();
+    since = performance.now();
+    // Going straight from the email box to the code box, the keyboard stays as it was.
+    tapped = since - touchedAt < 1000 || (tapped && e?.relatedTarget instanceof HTMLInputElement);
     forget();
     [300, 500, 900].forEach((ms) => later(look, ms));
+  };
+  // A box that already has the cursor gets no new focus when it is tapped, but the keyboard opens all the same.
+  const onTouch = (e: TouchEvent) => {
+    if (!(e.target instanceof HTMLInputElement)) return;
+    touchedAt = performance.now();
+    if (e.target === document.activeElement) onFocus();
   };
   const onView = () => {
     if (typingIn()) later(look, 60);
@@ -57,14 +79,12 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     later(() => {
       if (typingIn()) return;
       forget();
-      window.scrollTo({ top: 0, behavior: lifted ? 'smooth' : 'instant' });
-      if (!lifted) return;
-      lifted = false;
-      page.classList.remove('ab-lifted');
-      later(() => page.style.removeProperty('--ab-keyboard-room'), 400);
+      tapped = false;
+      goDown();
     }, 120);
   };
 
+  document.addEventListener('touchend', onTouch, { passive: true });
   document.addEventListener('focusin', onFocus);
   document.addEventListener('focusout', onBlur);
   view.addEventListener('resize', onView);
@@ -72,6 +92,7 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     forget();
     page.classList.remove('ab-lifted');
     page.style.removeProperty('--ab-keyboard-room');
+    document.removeEventListener('touchend', onTouch);
     document.removeEventListener('focusin', onFocus);
     document.removeEventListener('focusout', onBlur);
     view.removeEventListener('resize', onView);

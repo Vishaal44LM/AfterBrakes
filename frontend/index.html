@@ -101,11 +101,25 @@
     <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
     <link rel="preconnect" href="https://accounts.google.com" />
     <link rel="dns-prefetch" href="https://images.unsplash.com" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&amp;display=swap" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&amp;display=swap"></noscript>
+    <!-- Our own copy of the font, so the text never changes shape after the page is shown -->
+    <link rel="preload" href="/Manrope-Latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/Manrope-LatinExt.woff2" as="font" type="font/woff2" crossorigin />
     <style>
+      @font-face {
+        font-family: Manrope;
+        font-weight: 200 800;
+        font-display: swap;
+        src: url('/Manrope-LatinExt.woff2') format('woff2');
+        unicode-range: U+D, U+20, U+A0, U+100-113, U+116-12B, U+12E-130, U+134-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-17E, U+192, U+1A0-1A1, U+1AF-1B0, U+218-21B, U+259, U+2C7, U+2DD, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+2020, U+20A3, U+20A9-20AB, U+20AE, U+20B1, U+20B4, U+20B9-20BA, U+20BD, U+20BF;
+      }
+      @font-face {
+        font-family: Manrope;
+        font-weight: 200 800;
+        font-display: swap;
+        src: url('/Manrope-Latin.woff2') format('woff2');
+        unicode-range: U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+      }
+
       html,
       body {
         margin: 0;
@@ -146,7 +160,6 @@
         will-change: opacity;
         -webkit-backface-visibility: hidden;
         backface-visibility: hidden;
-        animation: startup-screen-out 700ms cubic-bezier(0.45, 0, 0.35, 1) 1500ms both;
       }
 
       /* Opaque, non-animated edge bars anchored flush at top:0 / bottom:0 for iOS Safari Liquid Glass sampling */
@@ -170,9 +183,9 @@
       }
 
       #startup-logo {
-        position: fixed;
+        /* Its place in pixels is set once by the script below, so it can't jump if the phone corrects the screen's height. */
+        position: absolute;
         top: 50%;
-        top: 50svh;
         left: 50%;
         transform: translate3d(-50%, -50%, 0);
         will-change: transform;
@@ -198,12 +211,42 @@
 
       @media (prefers-reduced-motion: no-preference) {
         #initial-splash img {
-          animation: startup-logo-motion 1260ms linear both, startup-logo-out 340ms cubic-bezier(0.4, 0, 0.6, 1) 1260ms forwards;
+          animation: startup-logo-motion 900ms linear both;
         }
       }
 
       html.startup-from-app #initial-splash img {
-        animation-name: none, startup-logo-out;
+        animation: none;
+      }
+
+      /* Leaving: the logo goes first, the blue melts slowly into the page, and the scene behind settles into place with it. */
+      html.startup-leaving #initial-splash {
+        animation: startup-screen-out 950ms cubic-bezier(0.4, 0, 0.25, 1) 140ms both;
+      }
+
+      html.startup-leaving #initial-splash img {
+        animation: startup-logo-out 380ms cubic-bezier(0.4, 0, 0.7, 1) both;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        html.startup-ready .startup-scene {
+          transform: scale(1.06);
+          will-change: transform;
+        }
+
+        html.startup-leaving .startup-scene {
+          animation: startup-settle 1500ms cubic-bezier(0.22, 0.8, 0.2, 1) 60ms both;
+          will-change: transform;
+        }
+      }
+
+      .startup-scene {
+        transform-origin: 50% 32%;
+      }
+
+      @keyframes startup-settle {
+        from { transform: scale(1.06); }
+        to { transform: scale(1); }
       }
 
       @keyframes startup-logo-motion {
@@ -212,18 +255,15 @@
           transform: translate3d(0, 0, 0) scale(0.86);
           animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
         }
-        57%, 100% {
+        80%, 100% {
           opacity: 1;
           transform: translate3d(0, 0, 0) scale(1);
         }
       }
 
-      /* The logo leaves first, then the blue melts into the page. */
       @keyframes startup-logo-out {
-        to {
-          opacity: 0;
-          transform: translate3d(0, 0, 0) scale(1.05);
-        }
+        from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+        to { opacity: 0; transform: translate3d(0, 0, 0) scale(0.94); }
       }
 
       @keyframes startup-screen-out {
@@ -263,12 +303,20 @@
           bottomTint.id = 'startup-bottom-tint';
           bottomTint.setAttribute('aria-hidden', 'true');
 
-          function sizeStartupPage() {
+          // Opened from an iPhone's Home Screen, the page is told it is one status bar shorter than the screen until the first touch.
+          function screenHeight() {
             const visibleBottom = viewport ? viewport.height + viewport.offsetTop : 0;
-            const height = Math.ceil(Math.max(window.innerHeight, visibleBottom));
-            document.documentElement.style.setProperty('--startup-viewport-height', height + 'px');
+            const whole = navigator.standalone === true && matchMedia('(orientation: portrait)').matches ? screen.height : 0;
+            return Math.ceil(Math.max(window.innerHeight, visibleBottom, whole));
           }
 
+          function sizeStartupPage() {
+            const height = screenHeight() + 'px';
+            document.documentElement.style.setProperty('--startup-viewport-height', height);
+            splash.style.height = height;
+          }
+
+          splash.firstElementChild.style.top = Math.round(window.innerHeight / 2) + 'px';
           sizeStartupPage();
           window.addEventListener('resize', sizeStartupPage);
           viewport?.addEventListener('resize', sizeStartupPage);
@@ -306,52 +354,79 @@
             root.style.setProperty('background-color', '#1E1E1E');
           }
 
-          function beginFadeToApp() {
-            // iPhones colour their top and bottom bars from anything fixed to the screen's edges. Unpin the logo screen
-            // before it fades, otherwise those bars stay blue until it is completely gone.
-            const height = splash.offsetHeight;
+          const page = document.documentElement;
+          const began = performance.now();
+          const SHOWN_FOR = page.classList.contains('startup-from-app') ? 900 : 1250; // the logo is never just a flash
+          const LONGEST = 4500; // on a very slow connection, show whatever there is
+          let left = false;
+
+          // Taps go through and the page takes over. Nothing looks different yet: the blue still covers everything.
+          function handOver() {
+            // iPhones colour their top and bottom bars from anything fixed to the screen's edges, so the logo screen is unpinned.
             splash.style.position = 'absolute';
             splash.style.top = window.scrollY + 'px';
             splash.style.bottom = 'auto';
-            splash.style.height = height + 'px';
-            removeEdgeTints();
+            splash.style.height = screenHeight() + 'px';
             splash.style.pointerEvents = 'none';
-            document.documentElement.classList.remove('startup-active', 'startup-ready');
+            window.removeEventListener('resize', sizeStartupPage);
+            viewport?.removeEventListener('resize', sizeStartupPage);
+            page.classList.add('startup-ready');
+            page.classList.remove('startup-active');
+            removeEdgeTints();
             syncDarkThemeChrome();
+          }
+
+          function leave() {
+            if (left) return;
+            left = true;
+            handOver();
+            // Two frames later that work is done, and the fade has the phone to itself.
+            const go = () => {
+              if (page.classList.contains('startup-leaving') || !splash.isConnected) return;
+              page.classList.add('startup-leaving');
+              page.classList.remove('startup-ready');
+              setTimeout(finishStartup, 1300); // in case the browser runs no animations
+              setTimeout(() => page.classList.remove('startup-leaving', 'startup-from-app'), 1700);
+            };
+            requestAnimationFrame(() => requestAnimationFrame(go));
+            setTimeout(go, 200);
           }
 
           function finishStartup() {
-            clearTimeout(fallback);
-            clearTimeout(themeTimer);
-            clearTimeout(readyTimer);
-            window.removeEventListener('resize', sizeStartupPage);
-            viewport?.removeEventListener('resize', sizeStartupPage);
-            document.documentElement.style.removeProperty('--startup-viewport-height');
-            removeEdgeTints();
+            if (!splash.isConnected) return;
             splash.remove();
-            document.documentElement.classList.remove('startup-active', 'startup-ready', 'startup-mounted');
+            page.style.removeProperty('--startup-viewport-height');
+            page.classList.remove('startup-ready', 'startup-mounted');
             syncDarkThemeChrome();
-            requestAnimationFrame(syncDarkThemeChrome);
-            setTimeout(syncDarkThemeChrome, 80);
             window.dispatchEvent(new CustomEvent('ab_startup_finished'));
           }
-
-          // Switch html/body/root and browser chrome to dark grey right as fade-out starts
-          const themeTimer = setTimeout(beginFadeToApp, 1500);
-
-          // Draw the login scene behind the logo screen while the logo stands still. Drawn only when the fade starts, it stutters.
-          let readyTimer = setTimeout(function ready() {
-            if (document.documentElement.classList.contains('ab-login')) document.documentElement.classList.add('startup-ready');
-            else readyTimer = setTimeout(ready, 60);
-          }, 800);
-
-          // Release the page even if an animation is disabled by the browser.
-          const fallback = setTimeout(finishStartup, 2600);
           splash.addEventListener('animationend', (event) => {
-            if (event.target === splash) {
-              finishStartup();
-            }
+            if (event.target === splash) finishStartup();
           });
+
+          let fontsReady = !document.fonts;
+          if (document.fonts) {
+            Promise.all(['400', '700', '800'].map((w) => document.fonts.load(w + ' 16px Manrope', 'Aa\u20B9')))
+              .catch(() => {}).then(() => { fontsReady = true; });
+          }
+          const appIsUp = () => root.childElementCount > 0 && !root.querySelector('[data-app-loading]');
+          const picturesReady = () => [...root.querySelectorAll('img')].every((img) => {
+            const box = img.getBoundingClientRect();
+            return img.complete || img.loading === 'lazy' || box.width === 0 || box.top > window.innerHeight || box.bottom < 0;
+          });
+
+          // Leaves only once the page behind is complete: loaded, in its own font, with its pictures, and already drawn.
+          let drawnSince = 0;
+          (function check() {
+            const now = performance.now();
+            if (!drawnSince && now - began > 500 && appIsUp()) {
+              page.classList.add('startup-ready');
+              drawnSince = now;
+            }
+            const ready = drawnSince && now - drawnSince > 250 && fontsReady && appIsUp() && picturesReady();
+            if ((ready && now - began >= SHOWN_FOR) || now - began > LONGEST) leave();
+            else setTimeout(check, 40);
+          })();
         }
       }
     </script>

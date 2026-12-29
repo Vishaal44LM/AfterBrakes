@@ -22,7 +22,8 @@ export default function ExploreHero() {
         preserveAspectRatio="xMidYMax meet"
         role="img"
         aria-label="After Brakes truck with a sign that says ₹0 platform fee"
-        className="absolute inset-x-0 bottom-0 w-full h-full max-h-[376px] overflow-visible"
+        className="startup-scene absolute inset-x-0 bottom-0 w-full h-full max-h-[376px] overflow-visible"
+        style={{ transformOrigin: '50% 100%' }}
       >
         <defs>
           <linearGradient id="hero-sky" x1="0" y1="12" x2="0" y2="214" gradientUnits="userSpaceOnUse">

@@ -266,7 +266,9 @@ export const generateAndSendOTP = async (
     return { code, previewUrl };
   } catch (err: any) {
     console.warn(`[Email Service] Outbound delivery notice for ${cleanEmail}:`, err?.message || err);
-    return { code, previewUrl: null };
+    // Nothing was sent, so it must not count as sent: the person may ask again right away.
+    otpSends.set(cleanEmail, (otpSends.get(cleanEmail) || []).slice(0, -1));
+    throw new Error('SEND_FAILED');
   }
 };
 
@@ -319,6 +321,10 @@ export const requestOTP = async (req: Request, res: Response): Promise<void> => 
       }
       if (e.message === 'HOURLY_LIMIT') {
         res.status(429).json({ message: 'Too many codes requested. Please try again in an hour.' });
+        return;
+      }
+      if (e.message === 'SEND_FAILED') {
+        res.status(502).json({ message: "We couldn't send the email. Please try again in a moment, or continue with Google." });
         return;
       }
       console.warn('[Auth Controller] Handled OTP request notice:', e?.message || e);

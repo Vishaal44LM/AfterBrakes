@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
@@ -13,6 +13,24 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   '155126022511-vc064lgujul63fvrrivim3c5rmh407ju.apps.googleusercontent.com';
 
+const CODE_LASTS_MS = 10 * 60 * 1000; // as long as the server keeps a code
+const SENT_KEY = 'ab_login_code_sent';
+const NO_ANSWER = 'Could not connect. Check your internet and try again.';
+
+/** The email a code was just sent to, so the code step is still there after a trip to the mail app, even if the phone closed ours. */
+function readSentCode(): { email: string; resendAt: number } | null {
+  try {
+    const sent = JSON.parse(localStorage.getItem(SENT_KEY) || 'null');
+    return sent && typeof sent.email === 'string' && Date.now() - sent.at < CODE_LASTS_MS && sent.at <= Date.now() ? sent : null;
+  } catch {
+    return null;
+  }
+}
+
+function forgetSentCode() {
+  try { localStorage.removeItem(SENT_KEY); } catch {}
+}
+
 export default function Auth() {
   const navigate = useNavigate();
   const [step, setStep] = useState<'EMAIL' | 'OTP'>('EMAIL');
@@ -22,7 +40,9 @@ export default function Auth() {
   const [error, setError] = useState('');
   const [hasEmailError, setHasEmailError] = useState(false);
   const [hasOtpError, setHasOtpError] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(60);
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const resendCooldown = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const [resendLoading, setResendLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -49,26 +69,48 @@ export default function Auth() {
     };
   }, []);
 
+  // Counted against the clock: a phone stops timers while the person is in the mail app.
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval>;
-    if (step === 'OTP' && resendCooldown > 0) {
-      timer = setInterval(() => {
-        setResendCooldown((prev) => prev - 1);
-      }, 1000);
-    }
-    return () => clearInterval(timer);
-  }, [step, resendCooldown]);
+    if (step !== 'OTP') return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 500);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [step, resendAt]);
 
-  // Instantly focus the first OTP digit on step transition for frictionless input
-  useEffect(() => {
-    if (step === 'OTP') {
-      lastAutoSubmittedOtpRef.current = '';
-      const focusTimer = setTimeout(() => {
-        document.getElementById('otp-0')?.focus();
-      }, 50);
-      return () => clearTimeout(focusTimer);
-    }
+  // Straight from the email box to the code box, while the email box is still there: that way the phone keeps its keyboard open.
+  useLayoutEffect(() => {
+    if (step !== 'OTP') return;
+    lastAutoSubmittedOtpRef.current = '';
+    document.getElementById('otp')?.focus({ preventScroll: true });
   }, [step]);
+
+  const showCodeStep = (address: string, waitSeconds: number) => {
+    const next = Date.now() + waitSeconds * 1000;
+    setEmail(address);
+    setOtp('');
+    setError('');
+    setHasEmailError(false);
+    setHasOtpError(false);
+    setSuccessMessage('');
+    setNow(Date.now());
+    setResendAt(next);
+    setStep('OTP');
+    try { localStorage.setItem(SENT_KEY, JSON.stringify({ email: address, resendAt: next, at: Date.now() })); } catch {}
+  };
+
+  const backToEmail = () => {
+    forgetSentCode();
+    setStep('EMAIL');
+    setOtp('');
+    setError('');
+    setSuccessMessage('');
+    setHasOtpError(false);
+  };
 
   useEffect(() => {
     if (step !== 'OTP') return;
@@ -97,14 +139,20 @@ export default function Auth() {
     }
 
     if (googleOtp === 'true' && paramEmail) {
-      setEmail(paramEmail);
       sessionStorage.setItem('pending_auth_email', paramEmail);
       const paramName = params.get('name');
       if (paramName) {
         sessionStorage.setItem('pending_auth_name', paramName);
       }
+      showCodeStep(paramEmail, 30);
+      return;
+    }
+
+    const sent = !token && !urlError ? readSentCode() : null;
+    if (sent) {
+      setEmail(sent.email);
+      setResendAt(sent.resendAt);
       setStep('OTP');
-      setResendCooldown(30);
       return;
     }
 
@@ -236,7 +284,8 @@ export default function Auth() {
     setError('');
     setLoading(true);
     try {
-      const res = await axios.post(`${API_URL}/auth/verify-otp`, { email: email.trim(), otp: cleanCode });
+      const res = await axios.post(`${API_URL}/auth/verify-otp`, { email: email.trim(), otp: cleanCode }, { timeout: 25_000 });
+      forgetSentCode();
       const token = res.data.token;
       const verifiedEmail = res.data.user?.email || email.trim();
       const verifiedName = res.data.user?.name || sessionStorage.getItem('pending_auth_name');
@@ -297,8 +346,9 @@ export default function Auth() {
       }
       navigate(isDealer || isPendingReview ? '/dealer/dashboard?tab=listings' : '/explore', { replace: true });
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid or expired OTP.');
-      setHasOtpError(true);
+      // Without an answer nothing is known about the code, so it isn't marked as wrong.
+      setError(err.response ? err.response.data?.message || 'Invalid or expired OTP.' : NO_ANSWER);
+      setHasOtpError(Boolean(err.response) && err.response.status < 500);
     } finally {
       submittingOtpRef.current = false;
       setLoading(false);
@@ -307,6 +357,7 @@ export default function Auth() {
 
   const handleContinue = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     const cleanEmail = email.trim();
     if (!cleanEmail) {
       setHasEmailError(true);
@@ -320,24 +371,24 @@ export default function Auth() {
       return;
     }
 
+    // Using email instead: stop waiting for a Google window that was left open.
+    googleAttempt.current?.abort();
+    googleAttempt.current = null;
+    setGoogleProgress('');
     setHasEmailError(false);
     setError('');
     setLoading(true);
 
     try {
-      await axios.post(`${API_URL}/auth/send-otp`, { email: cleanEmail });
-      setOtp('');
-      setStep('OTP');
-      setResendCooldown(60);
+      await axios.post(`${API_URL}/auth/send-otp`, { email: cleanEmail }, { timeout: 40_000 });
+      showCodeStep(cleanEmail, 60);
     } catch (err: any) {
       if (err.response?.data?.code === 'OTP_COOLDOWN') {
         // A code was sent less than a minute ago and still works, so go on to enter it.
-        setOtp('');
-        setStep('OTP');
-        setResendCooldown(Number(err.response.data.retryAfter) || 60);
+        showCodeStep(cleanEmail, Number(err.response.data.retryAfter) || 60);
         return;
       }
-      setError(err.response?.data?.message || 'Failed to send verification code. Please try again.');
+      setError(err.response ? err.response.data?.message || 'Failed to send verification code. Please try again.' : NO_ANSWER);
     } finally {
       submittingOtpRef.current = false;
       setLoading(false);
@@ -362,16 +413,14 @@ export default function Auth() {
     setResendLoading(true);
 
     try {
-      await axios.post(`${API_URL}/auth/send-otp`, { email: targetEmail });
+      await axios.post(`${API_URL}/auth/send-otp`, { email: targetEmail }, { timeout: 40_000 });
       lastAutoSubmittedOtpRef.current = '';
-      setOtp('');
-      setHasOtpError(false);
-      setResendCooldown(60);
+      showCodeStep(targetEmail, 60);
       setSuccessMessage('A new 6-digit code has been sent to your email.');
       setTimeout(() => setSuccessMessage(''), 5000);
     } catch (err: any) {
-      setResendCooldown(Number(err.response?.data?.retryAfter) || 0);
-      setError(err.response?.data?.message || 'Failed to resend OTP. Please try again.');
+      setResendAt(Date.now() + (Number(err.response?.data?.retryAfter) || 0) * 1000);
+      setError(err.response ? err.response.data?.message || 'Failed to resend OTP. Please try again.' : NO_ANSWER);
     } finally {
       setResendLoading(false);
     }
@@ -440,13 +489,8 @@ export default function Auth() {
             sessionStorage.setItem('pending_auth_email', data.email);
             if (data.name) sessionStorage.setItem('pending_auth_name', data.name);
             else sessionStorage.removeItem('pending_auth_name');
-            setEmail(data.email);
-            setOtp('');
-            setHasEmailError(false);
-            setHasOtpError(false);
-            setResendCooldown(30);
-            setStep('OTP');
             finish();
+            showCodeStep(data.email, 30);
           } catch {
             finish('Google sign-in could not be completed. Please try again or continue with email.');
           }
@@ -457,92 +501,19 @@ export default function Auth() {
     }
   };
 
-  const triggerAutoVerify = (code: string) => {
-    if (code.length !== 6) return;
-    if (submittingOtpRef.current || loading) return;
-    if (lastAutoSubmittedOtpRef.current === code) return;
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-    void submitVerification(code);
-  };
-
-  const extractOtpCode = (text: string): string => {
-    const exactMatch = text.match(/\b(\d{6})\b/);
-    if (exactMatch) return exactMatch[1];
-    return text.replace(/\D/g, '').slice(0, 6);
-  };
-
-  const handleOtpChange = (index: number, value: string) => {
-    const rawDigits = value.replace(/\D/g, '');
-    if (!rawDigits && value !== '') return;
-
-    if (rawDigits.length > 1) {
-      // Full OTP pasted or entered via OS / keyboard one-time-code autofill
-      const pasted = extractOtpCode(value);
-      setOtp(pasted);
-      if (hasOtpError) setHasOtpError(false);
-      if (error) setError('');
-      if (pasted.length === 6) {
-        triggerAutoVerify(pasted);
-        return;
-      }
-      const targetIndex = Math.min(Math.max(pasted.length - 1, 0), 5);
-      setTimeout(() => {
-        document.getElementById(`otp-${targetIndex}`)?.focus();
-      }, 10);
-      return;
-    }
-
-    // Single digit input
-    const digit = rawDigits.slice(-1);
-    const newOtp = Array.from({ length: 6 }, (_, i) => otp[i] || '');
-    newOtp[index] = digit;
-    const finalOtp = newOtp.join('').slice(0, 6);
-    setOtp(finalOtp);
-    if (finalOtp.length < 6) {
-      lastAutoSubmittedOtpRef.current = '';
-    }
-
-    // Auto-verify once all 6 digits are filled
-    if (digit && finalOtp.length === 6 && !newOtp.includes('')) {
-      triggerAutoVerify(finalOtp);
-      return;
-    }
-
-    // Auto-advance focus to next digit
-    if (digit && index < 5) {
-      const nextInput = document.getElementById(`otp-${index + 1}`);
-      nextInput?.focus();
-    }
-  };
-
-  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const pastedData = extractOtpCode(e.clipboardData.getData('text'));
-    if (!pastedData) return;
-
-    setOtp(pastedData);
-    if (hasOtpError) setHasOtpError(false);
+  const handleOtpChange = (value: string) => {
+    // A whole message can be pasted, or filled in by the phone: take the 6-digit code out of it.
+    const code = (value.match(/(?:^|\D)(\d{6})(?!\d)/)?.[1] ?? value.replace(/\D/g, '')).slice(0, 6);
+    if (submittingOtpRef.current) return;
+    setOtp(code);
+    setHasOtpError(false);
     if (error) setError('');
-
-    if (pastedData.length === 6) {
-      triggerAutoVerify(pastedData);
-      return;
-    }
-
-    const targetIndex = Math.min(pastedData.length - 1, 5);
-    setTimeout(() => {
-      document.getElementById(`otp-${targetIndex}`)?.focus();
-    }, 10);
+    if (code.length < 6) lastAutoSubmittedOtpRef.current = '';
+    else if (code !== lastAutoSubmittedOtpRef.current) void submitVerification(code);
   };
 
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      const prevInput = document.getElementById(`otp-${index - 1}`);
-      prevInput?.focus();
-    }
-  };
+  // Pressing a button must not close the keyboard.
+  const keepKeyboard = (e: React.MouseEvent) => e.preventDefault();
 
   // What the top of the card is showing, if anything.
   const note = error || successMessage || (step === 'OTP' ? `sent-${email}` : googleProgress === 'choosing' ? 'google' : 'welcome');
@@ -554,10 +525,8 @@ export default function Auth() {
 
       {step === 'OTP' && (
         <button
-          onClick={() => {
-            setStep('EMAIL');
-            setError('');
-          }}
+          type="button"
+          onClick={backToEmail}
           className="absolute left-3 z-20 text-white hover:text-gray-300 p-2.5 rounded-full hover:bg-white/5 active:scale-95 transition-all cursor-pointer"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
           aria-label="Back"
@@ -612,60 +581,72 @@ export default function Auth() {
               // open the keyboard for a focus made by code right after the app is opened.
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest('button, input')) return;
-                document.getElementById(step === 'EMAIL' ? 'email' : `otp-${Math.min(otp.length, 5)}`)?.focus();
+                document.getElementById(step === 'EMAIL' ? 'email' : 'otp')?.focus();
               }}
               className={`relative z-10 flex-1 min-w-0 h-14 pr-1.5 flex items-center cursor-text bg-[#1A1A1A] border rounded-2xl transition-colors ${
                 hasEmailError || hasOtpError ? 'ab-code-error border-red-400' : 'border-gray-700 focus-within:border-[#2B5CE0] focus-within:ring-1 focus-within:ring-[#2B5CE0]'
               }`}>
-              {step === 'EMAIL' ? (
-                <input
-                  type="email"
-                  id="email"
-                  placeholder="Email address"
-                  aria-label="Email address"
-                  autoComplete="email"
-                  className="flex-1 min-w-0 h-full pl-4 bg-transparent rounded-l-2xl text-white text-[16px] font-medium outline-none placeholder-gray-400"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (hasEmailError) setHasEmailError(false);
-                    if (error) setError('');
-                  }}
-                  disabled={loading || Boolean(googleProgress)}
-                />
-              ) : (
-                <div className="flex-1 min-w-0 h-full flex pl-2">
-                  {[0, 1, 2, 3, 4, 5].map((index) => (
-                    <div
-                      key={index}
-                      className="ab-digit relative flex-1 min-w-0"
-                      style={{ animationDelay: `${60 + index * 40}ms` }}
-                    >
-                      <input
-                        id={`otp-${index}`}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        aria-label={`Digit ${index + 1}`}
-                        value={otp[index] || ''}
-                        onChange={(e) => {
-                          handleOtpChange(index, e.target.value);
-                          if (hasOtpError) setHasOtpError(false);
-                          if (error) setError('');
-                        }}
-                        onPaste={handleOtpPaste}
-                        onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                        onFocus={(e) => e.target.select()}
-                        className="w-full h-full pb-1.5 bg-transparent text-center text-2xl font-bold text-white outline-none caret-transparent"
-                        autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                      />
-                    </div>
-                  ))}
+              <input
+                type="email"
+                id="email"
+                placeholder="Email address"
+                aria-label="Email address"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="go"
+                // On the code step it stays in place, unseen, until the code box has taken over the keyboard.
+                className={step === 'EMAIL'
+                  ? 'flex-1 min-w-0 h-full pl-4 bg-transparent rounded-l-2xl text-white text-[16px] font-medium outline-none placeholder-gray-400'
+                  : 'absolute inset-0 w-full h-full opacity-0 pointer-events-none'}
+                aria-hidden={step === 'OTP'}
+                tabIndex={step === 'OTP' ? -1 : undefined}
+                value={email}
+                onChange={(e) => {
+                  // Not switched off while sending: that would close the keyboard.
+                  if (loading || step === 'OTP') return;
+                  setEmail(e.target.value);
+                  if (hasEmailError) setHasEmailError(false);
+                  if (error) setError('');
+                }}
+                disabled={googleProgress === 'connecting'}
+              />
+              {step === 'OTP' && (
+                <div className="relative flex-1 min-w-0 h-full pl-2">
+                  <div aria-hidden="true" className="h-full flex">
+                    {[0, 1, 2, 3, 4, 5].map((index) => (
+                      <div
+                        key={index}
+                        className={`ab-digit relative flex-1 min-w-0 h-full grid place-items-center pb-1.5 text-2xl font-bold text-white ${index === Math.min(otp.length, 5) ? 'ab-digit-next' : ''}`}
+                        style={{ animationDelay: `${60 + index * 40}ms` }}
+                      >
+                        {otp[index] || ''}
+                      </div>
+                    ))}
+                  </div>
+                  {/* One real field over the six places, so typing, deleting, pasting and the phone's own code fill-in all just work. */}
+                  <input
+                    id="otp"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="one-time-code"
+                    aria-label="6-digit code"
+                    value={otp}
+                    onChange={(e) => handleOtpChange(e.target.value)}
+                    onSelect={(e) => {
+                      const field = e.currentTarget;
+                      if (field.selectionStart === field.selectionEnd && field.selectionEnd !== field.value.length) field.setSelectionRange(field.value.length, field.value.length);
+                    }}
+                    className="ab-code-field absolute inset-0 w-full h-full bg-transparent text-transparent caret-transparent outline-none rounded-l-2xl"
+                  />
                 </div>
               )}
               <button
                 type="submit"
-                disabled={loading || Boolean(googleProgress) || (step === 'OTP' && otp.length !== 6)}
+                onMouseDown={keepKeyboard}
+                disabled={loading || googleProgress === 'connecting' || (step === 'OTP' && otp.length !== 6)}
                 aria-label={step === 'EMAIL' ? 'Continue' : 'Verify code'}
                 className="ml-1.5 w-11 h-11 shrink-0 rounded-xl bg-[#2B5CE0] hover:bg-[#234ec0] text-white grid place-items-center active:scale-95 transition duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -708,12 +689,15 @@ export default function Auth() {
               ) : (
                 <button
                   type="button"
+                  onMouseDown={keepKeyboard}
                   onClick={handleResendOtp}
                   className="py-2 -my-2 pr-4 text-white font-bold hover:underline cursor-pointer"
                 >
                   Resend Code
                 </button>
               )}
+              {/* The arrow at the top is out of sight while the keyboard is open. */}
+              <button type="button" onClick={backToEmail} className="ml-auto py-2 -my-2 pl-4 text-gray-400 font-medium hover:text-white cursor-pointer">Change email</button>
             </div>
           </Slide>
         </form>

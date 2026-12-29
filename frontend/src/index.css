@@ -487,7 +487,8 @@ html.ab-lifted .status-bar-strip { opacity: 0; }
   transform: translateX(-50%);
   transition: background-color 0.15s;
 }
-.ab-digit:focus-within::after { background: #fff; }
+div:focus-within > div > .ab-digit-next::after { background: #fff; }
+.ab-code-field::selection { background: transparent; }
 .ab-code-error .ab-digit::after { background: #F87171; }
 @keyframes ab-digit {
   from { opacity: 0; transform: translateX(-14px); }

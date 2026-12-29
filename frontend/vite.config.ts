@@ -225,7 +225,7 @@ function renderRouteHtml(template: string, route: StaticSeoRoute): string {
     ? `<script id="ab-jsonld" type="application/ld+json">${JSON.stringify(route.jsonLd)}</script>`
     : '';
 
-  const semanticBody = `<main style="max-width:720px;margin:0 auto;padding:24px;color:#fff;font-family:sans-serif">` +
+  const semanticBody = `<main data-app-loading style="max-width:720px;margin:0 auto;padding:24px;color:#fff;font-family:sans-serif">` +
     `<h1>${escapeHtml(route.h1)}</h1>` +
     `<h2>${escapeHtml(route.h2)}</h2>` +
     `<p>${escapeHtml(route.summary)}</p>` +

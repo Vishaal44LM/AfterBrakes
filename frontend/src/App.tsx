@@ -287,7 +287,7 @@ export default function App() {
         <ModalScrollLock />
         <ScrollToTop />
         <CookieBanner />
-        <Suspense fallback={<div role="status" className="flex min-h-[100dvh] items-center justify-center text-sm text-gray-300">Loading…</div>}>
+        <Suspense fallback={<div data-app-loading role="status" className="flex min-h-[100dvh] items-center justify-center text-sm text-gray-300">Loading…</div>}>
           <DealerLaunchRoute>
             <Routes>
               <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
