@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { tapFeedback } from '../../utils/haptics';
 
 export interface FloatingNavItem<T extends string = string> {
   key: T;
@@ -132,6 +133,7 @@ export default function FloatingBottomNav<T extends string = string>({
       const nextItem = items[nextSlot];
       if (nextItem && nextItem.key !== d.lastTriggeredKey) {
         d.lastTriggeredKey = nextItem.key;
+        tapFeedback();
         onSelect(nextItem.key);
       }
     };
@@ -219,6 +221,7 @@ export default function FloatingBottomNav<T extends string = string>({
                   aria-current={idx === activeIdxRaw ? 'page' : undefined}
                   onClick={() => {
                     if (Date.now() < suppressClickUntilRef.current) return;
+                    tapFeedback();
                     onSelect(item.key);
                   }}
                   onKeyDown={(e) => {
