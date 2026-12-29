@@ -394,3 +394,100 @@ a:focus-visible {
   mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+
+/* Login page */
+html.ab-login,
+html.ab-login body,
+html.ab-login #root {
+  background-color: #111218 !important;
+}
+/* Sized so the hills are always in view, on short phones too. */
+.ab-login-road {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: min(216.4vw, 102vh, 1000px);
+  height: min(216.4vw, 102dvh, 1000px);
+  aspect-ratio: 640 / 844;
+  max-width: none;
+  overflow: visible;
+  transform: translateX(-50%);
+}
+/* Short screens: lift the road with the card, so the words stay clear of it. */
+@media (max-height: 700px) {
+  .ab-login-road { bottom: 24px; }
+}
+.ab-login-cloud { animation: ab-drift 26s ease-in-out infinite alternate; }
+.ab-login-cloud-2 { animation-duration: 34s; animation-direction: alternate-reverse; }
+@keyframes ab-drift {
+  from { transform: translateX(-14px); }
+  to { transform: translateX(22px); }
+}
+.ab-login-stars { animation: ab-twinkle 4s ease-in-out infinite alternate; }
+@keyframes ab-twinkle {
+  from { opacity: 0.35; }
+  to { opacity: 0.85; }
+}
+/* The card grows and shrinks instead of jumping. */
+.ab-slide {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.5s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s;
+}
+.ab-slide-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.5s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.35s 0.08s;
+}
+.ab-rise {
+  animation: ab-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ab-rise {
+  from { opacity: 0; transform: translateY(26px); }
+}
+/* Google folds away on the code step, so the email box can widen into the code box. */
+.ab-google {
+  /* Pinned to the right, so the widening box slides over it. */
+  display: flex;
+  justify-content: flex-end;
+  width: 56px;
+  margin-left: 10px;
+  transition: width 0.5s cubic-bezier(0.3, 0.7, 0.2, 1), margin 0.5s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.3s;
+}
+.ab-google-away {
+  width: 0;
+  margin-left: 0;
+  opacity: 0;
+}
+/* Each digit has a road dash under it. */
+.ab-digit {
+  animation: ab-digit 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ab-digit::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 11px;
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.38);
+  transform: translateX(-50%);
+  transition: background-color 0.15s;
+}
+.ab-digit:focus-within::after { background: #fff; }
+.ab-code-error .ab-digit::after { background: #F87171; }
+@keyframes ab-digit {
+  from { opacity: 0; transform: translateX(-14px); }
+}
+/* Keep the box dark when the browser fills in a saved email. */
+.ab-login input:-webkit-autofill {
+  -webkit-text-fill-color: #fff;
+  caret-color: #fff;
+  -webkit-box-shadow: 0 0 0 100px #1A1A1A inset;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-rise, .ab-digit, .ab-login-cloud, .ab-login-stars { animation: none; }
+  .ab-slide, .ab-google { transition: none; }
+}

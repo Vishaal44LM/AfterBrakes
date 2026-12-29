@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import LoginRoad from '../components/auth/LoginRoad';
+import Slide from '../components/auth/Slide';
 import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
 import type { GoogleOAuthClient } from '../utils/googleSignIn';
 
@@ -541,16 +543,21 @@ export default function Auth() {
     }
   };
 
+  // What the top of the card is showing, if anything.
+  const note = error || successMessage || (step === 'OTP' ? `sent-${email}` : googleProgress === 'choosing' ? 'google' : '');
+  const spinner = <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />;
+
   return (
-    <div className="min-h-screen min-h-[100dvh] w-full flex flex-col justify-center items-center bg-[#1E1E1E] px-5 py-6 font-sans relative">
-      {/* Top back button for OTP step — cleanly lifted up to top navigation region */}
+    <div className="min-h-screen min-h-[100dvh] w-full flex flex-col justify-end items-center bg-[#111218] px-4 font-sans relative">
+      <LoginRoad step={step} />
+
       {step === 'OTP' && (
         <button
           onClick={() => {
             setStep('EMAIL');
             setError('');
           }}
-          className="fixed sm:absolute left-4 sm:left-6 z-20 text-white hover:text-gray-300 p-2.5 rounded-full hover:bg-white/5 active:scale-95 transition-all cursor-pointer"
+          className="absolute left-3 z-20 text-white hover:text-gray-300 p-2.5 rounded-full hover:bg-white/5 active:scale-95 transition-all cursor-pointer"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1.25rem)' }}
           aria-label="Back"
         >
@@ -558,184 +565,139 @@ export default function Auth() {
         </button>
       )}
 
-      <div className="w-full max-w-sm animate-in fade-in zoom-in-95 duration-300">
-        <div className="px-2">
-          
-          {step === 'EMAIL' && (
-            <div className="flex flex-col items-center justify-center text-center mb-5">
-              <img 
-                src="/logo-cropped.webp"
-                alt="After Brakes logo" 
-                width={96}
-                height={96}
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                className="h-24 w-24 object-contain mx-auto mb-2" 
-              />
-              <h1 className="text-2xl font-semibold text-white">
-                Log in or sign up
-              </h1>
+      <div
+        className="relative z-10 w-full max-w-md pt-20"
+        style={{ paddingBottom: 'max(2.75rem, calc(env(safe-area-inset-bottom, 0px) + 1.75rem))' }}
+      >
+        {/* The words are painted on the road, so screen readers get them here. */}
+        <h1 className="sr-only">{step === 'EMAIL' ? 'Log in or sign up' : 'Enter code'}</h1>
+
+        {/* One card and one box for both steps: the email box widens into the code box. */}
+        <form
+          onSubmit={step === 'EMAIL' ? handleContinue : handleVerify}
+          className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]"
+        >
+          <Slide id={note}>
+            <div className="pb-3.5 text-[15px] leading-snug">
+              {error ? (
+                <p role="alert" className="font-medium text-red-300">{error}</p>
+              ) : successMessage ? (
+                <p role="status" className="font-medium text-emerald-300">{successMessage}</p>
+              ) : step === 'OTP' ? (
+                <p className="text-gray-300">
+                  We sent a code to<br />
+                  <span className="text-white font-semibold break-all">{email}</span>
+                </p>
+              ) : (
+                <p role="status" className="font-medium text-gray-200">Choose your Google account</p>
+              )}
             </div>
-          )}
+          </Slide>
 
-          {step === 'OTP' && (
-            <div className="mb-6 flex flex-col items-center justify-center text-center">
-              <h1 className="text-[30px] sm:text-[32px] leading-tight font-bold text-center text-white mb-3">
-                Confirm it's you
-              </h1>
-              <p className="text-[16px] sm:text-[17px] text-gray-400 text-center leading-relaxed mb-2 max-w-xs mx-auto">
-                We sent a code to <br />
-                <span className="text-gray-300 font-medium">{email}</span>.
-              </p>
-            </div>
-          )}
-
-          {error && (
-            <div className="mb-6 p-3 bg-red-900/30 border border-red-700/60 rounded-xl text-xs text-red-200 text-center animate-in fade-in slide-in-from-top-1">
-              {error}
-            </div>
-          )}
-
-          {successMessage && (
-            <div className="mb-6 p-3 bg-emerald-950/50 border border-emerald-500/60 rounded-xl text-xs text-emerald-200 text-center animate-in fade-in slide-in-from-top-1">
-              {successMessage}
-            </div>
-          )}
-
-          {step === 'EMAIL' ? (
-            <form onSubmit={handleContinue} className="space-y-4">
-              <div>
-                <div className="relative">
-                  <input
-                    type="email"
-                    id="email"
-                    className={`block w-full px-4 py-3 bg-transparent text-white rounded-lg focus:ring-2 focus:ring-[#2B5CE0] focus:border-[#2B5CE0] outline-none transition-colors placeholder-gray-500 ${
-                      hasEmailError
-                        ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                        : 'border border-gray-600'
-                    }`}
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (hasEmailError) setHasEmailError(false);
-                      if (error) setError('');
-                    }}
-                    disabled={loading || Boolean(googleProgress)}
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading || Boolean(googleProgress)}
-                className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-3 px-4 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center"
-              >
-                {loading ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  'Continue'
-                )}
-              </button>
-              
-              <div className="mt-4 flex items-center justify-center space-x-4">
-
-                <div className="h-px bg-gray-700 w-full" />
-                <span className="text-sm text-gray-400 font-medium bg-[#1E1E1E] px-2">or</span>
-                <div className="h-px bg-gray-700 w-full" />
-              </div>
-
-              <div className="mt-4 flex flex-col items-center justify-center gap-2">
-
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={loading || googleLoading || Boolean(googleProgress)}
-                  aria-label="Continue with Google"
-                  className="w-14 h-14 flex items-center justify-center border border-gray-600 rounded-xl hover:bg-gray-800 transition-colors relative shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-                  title="Continue with Google"
-                >
-                  <svg className="w-6 h-6" viewBox="0 0 24 24">
-                    <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                    <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                    <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                    <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                  </svg>
-                </button>
-                {googleProgress === 'choosing' && (
-                  <p role="status" className="text-sm text-gray-300">Choose your Google account</p>
-                )}
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={handleVerify} className="space-y-8 mt-4">
-              <div className="flex justify-center py-2">
-                <div className="flex justify-center items-center gap-2 sm:gap-3 w-full max-w-sm">
+          <div className="flex">
+            <div className={`relative z-10 flex-1 min-w-0 h-14 pr-1.5 flex items-center bg-[#1A1A1A] border rounded-2xl transition-colors ${
+                hasEmailError || hasOtpError ? 'ab-code-error border-red-400' : 'border-gray-700 focus-within:border-[#2B5CE0]'
+              }`}>
+              {step === 'EMAIL' ? (
+                <input
+                  type="email"
+                  id="email"
+                  placeholder="Email address"
+                  aria-label="Email address"
+                  autoComplete="email"
+                  className="flex-1 min-w-0 h-full pl-4 bg-transparent rounded-l-2xl text-white text-[16px] font-medium outline-none placeholder-gray-400"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (hasEmailError) setHasEmailError(false);
+                    if (error) setError('');
+                  }}
+                  disabled={loading || Boolean(googleProgress)}
+                />
+              ) : (
+                <div className="flex-1 min-w-0 h-full flex pl-2">
                   {[0, 1, 2, 3, 4, 5].map((index) => (
-                    <input
+                    <div
                       key={index}
-                      id={`otp-${index}`}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={otp[index] || ''}
-                      onChange={(e) => {
-                        handleOtpChange(index, e.target.value);
-                        if (hasOtpError) setHasOtpError(false);
-                        if (error) setError('');
-                      }}
-                      onPaste={handleOtpPaste}
-                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                      onFocus={(e) => e.target.select()}
-                      className={`w-11 h-14 sm:w-12 sm:h-16 text-center text-2xl font-bold bg-[#141414] text-white rounded-xl border transition-all focus:outline-none caret-transparent ${
-                        otp[index]
-                          ? 'border-white bg-[#141414]'
-                          : hasOtpError
-                          ? 'border-red-500/80'
-                          : 'border-gray-700 hover:border-gray-500 focus:border-white'
-                      }`}
-                      autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                    />
+                      className="ab-digit relative flex-1 min-w-0"
+                      style={{ animationDelay: `${60 + index * 40}ms` }}
+                    >
+                      <input
+                        id={`otp-${index}`}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        aria-label={`Digit ${index + 1}`}
+                        value={otp[index] || ''}
+                        onChange={(e) => {
+                          handleOtpChange(index, e.target.value);
+                          if (hasOtpError) setHasOtpError(false);
+                          if (error) setError('');
+                        }}
+                        onPaste={handleOtpPaste}
+                        onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                        onFocus={(e) => e.target.select()}
+                        className="w-full h-full pb-1.5 bg-transparent text-center text-2xl font-bold text-white outline-none caret-transparent"
+                        autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                      />
+                    </div>
                   ))}
                 </div>
-              </div>
-
+              )}
               <button
                 type="submit"
-                disabled={loading || otp.length !== 6}
-                className="w-full bg-[#2B5CE0] hover:bg-blue-600 text-white font-medium py-4 px-4 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center text-lg"
+                disabled={loading || Boolean(googleProgress) || (step === 'OTP' && otp.length !== 6)}
+                aria-label={step === 'EMAIL' ? 'Continue' : 'Verify code'}
+                className="ml-1.5 w-11 h-11 shrink-0 rounded-xl bg-[#2B5CE0] hover:bg-[#234ec0] text-white grid place-items-center active:scale-95 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {loading ? (
-                  <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  'Verify Code'
+                {loading ? spinner : <ArrowRight size={22} strokeWidth={2.4} />}
+              </button>
+            </div>
+
+            <div className={`ab-google shrink-0 ${step === 'OTP' ? 'ab-google-away' : ''}`} inert={step === 'OTP'}>
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={loading || googleLoading || Boolean(googleProgress)}
+                aria-label="Continue with Google"
+                title="Continue with Google"
+                className="w-14 h-14 shrink-0 rounded-2xl bg-[#1A1A1A] border border-gray-700 hover:border-gray-500 grid place-items-center transition active:scale-95 disabled:cursor-not-allowed [&:disabled>svg]:opacity-40"
+              >
+                {googleProgress === 'connecting' ? spinner : (
+                <svg className="w-6 h-6" viewBox="0 0 24 24">
+                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                </svg>
                 )}
               </button>
+            </div>
+          </div>
 
-              <div className="text-center pt-2">
-                {resendLoading ? (
-                  <div className="flex items-center justify-center space-x-2 text-sm text-gray-300">
-                    <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                    <span>Sending new code...</span>
-                  </div>
-                ) : resendCooldown > 0 ? (
-                  <p className="text-sm text-gray-500 font-medium">
-                    Resend code in <span className="text-gray-300">{resendCooldown}s</span>
-                  </p>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleResendOtp}
-                    className="text-sm text-white font-bold hover:underline cursor-pointer"
-                  >
-                    Resend Code
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
-
-        </div>
+          <Slide id={step === 'OTP' ? 'resend' : ''}>
+            <div className="h-9 pt-3 flex items-center text-sm">
+              {resendLoading ? (
+                <div className="flex items-center space-x-2 text-gray-300">
+                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                  <span>Sending new code...</span>
+                </div>
+              ) : resendCooldown > 0 ? (
+                <p className="text-gray-400 font-medium">
+                  Resend code in <span className="text-gray-200">{resendCooldown}s</span>
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  className="py-2 -my-2 pr-4 text-white font-bold hover:underline cursor-pointer"
+                >
+                  Resend Code
+                </button>
+              )}
+            </div>
+          </Slide>
+        </form>
       </div>
     </div>
   );
