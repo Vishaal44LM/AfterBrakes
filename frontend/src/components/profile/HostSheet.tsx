@@ -52,7 +52,7 @@ export default function HostSheet({ onClose, onPick }: { onClose: () => void; on
           <button ref={firstRef} type="button" onClick={() => onPick('/pooling/onboard')} className={`${tile} bg-[#2B5CE0] hover:bg-[#2550C0] text-white`}>
             <span>
               <span className="block text-[25px] max-[359px]:text-[22px] font-extrabold tracking-[-0.04em] leading-tight">Pooling</span>
-              <span className="mt-1 block text-[13px] font-medium leading-snug text-balance text-white/85">Students and staff only</span>
+              <span className="mt-1 block text-[13px] font-medium leading-snug text-balance text-white/85">Students and staffs only</span>
             </span>
             <span className={`${arrow} text-[#2B5CE0]`}><ArrowRight size={20} strokeWidth={2.6} /></span>
           </button>

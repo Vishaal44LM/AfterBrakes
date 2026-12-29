@@ -183,15 +183,15 @@ export default function FloatingBottomNav<T extends string = string>({
             lastTriggeredKey: activeKey,
           };
         }}
-        className="max-w-[340px] mx-auto bg-[#29292C] rounded-full p-1.5 border border-[#38383D] shadow-[0_8px_24px_rgba(0,0,0,0.3)] pointer-events-auto touch-none select-none overflow-hidden"
+        className="max-w-[340px] mx-auto bg-[#1E1E1E] rounded-full p-1.5 border border-[#343438] shadow-[0_8px_24px_rgba(0,0,0,0.35)] pointer-events-auto touch-none select-none overflow-hidden"
         style={{ isolation: 'isolate' }}
       >
         <div className="relative motion-reduce:[&_*]:!transition-none" style={{ height: TALL }}>
           <div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ visibility: size ? undefined : 'hidden' }}>
             {/* The pill: a round end on each side and a middle that stretches between them */}
-            <span className="absolute left-0 top-0 rounded-full bg-[#434349] will-change-transform" style={{ width: TALL, height: TALL, transform: `translate3d(${pillX}px, 0, 0)`, transition: slide }} />
-            <span className="absolute left-0 top-0 rounded-full bg-[#434349] will-change-transform" style={{ width: TALL, height: TALL, transform: `translate3d(${pillX + pillW - TALL}px, 0, 0)`, transition: slide }} />
-            <span className="absolute left-0 top-0 w-[100px] origin-left bg-[#434349] will-change-transform" style={{ height: TALL, transform: `translate3d(${pillX + TALL / 2}px, 0, 0) scaleX(${Math.max(0, pillW - TALL) / 100})`, transition: slide }} />
+            <span className="absolute left-0 top-0 rounded-full bg-[#323236] will-change-transform" style={{ width: TALL, height: TALL, transform: `translate3d(${pillX}px, 0, 0)`, transition: slide }} />
+            <span className="absolute left-0 top-0 rounded-full bg-[#323236] will-change-transform" style={{ width: TALL, height: TALL, transform: `translate3d(${pillX + pillW - TALL}px, 0, 0)`, transition: slide }} />
+            <span className="absolute left-0 top-0 w-[100px] origin-left bg-[#323236] will-change-transform" style={{ height: TALL, transform: `translate3d(${pillX + TALL / 2}px, 0, 0) scaleX(${Math.max(0, pillW - TALL) / 100})`, transition: slide }} />
             {items.map((item, idx) => {
               const x = mix(from.icons[idx], to.icons[idx]);
               const near = Math.max(0, 1 - Math.abs(displayIdx - idx) * 2.4); // the name shows only once the pill is nearly here
