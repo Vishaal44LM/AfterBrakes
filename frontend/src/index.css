@@ -34,6 +34,11 @@
   src: url('/Tillana-Bold.woff2') format('woff2');
 }
 
+:root {
+  /* How far the floating bottom bar sits from the screen's edge. iPhones already keep room there for their home line. */
+  --nav-bottom: max(1rem, calc(env(safe-area-inset-bottom, 0px) - 0.25rem));
+}
+
 .font-tillana {
   font-family: 'Tillana', cursive !important;
 }

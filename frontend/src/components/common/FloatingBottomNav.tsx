@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface FloatingNavItem<T extends string = string> {
@@ -14,8 +14,18 @@ interface FloatingBottomNavProps<T extends string = string> {
   hidden?: boolean;
 }
 
+const PAD = 6; // around the tabs
+const TALL = 52; // the grey pill, which has fully round ends
+const ICON = 22;
+const LEAD = 17; // from the pill's left end to its icon
+const GAP = 9; // between the icon and its name
+const TAIL = 21; // from the name to the pill's right end
+const SLIDE = '420ms cubic-bezier(0.32, 0.72, 0, 1)';
+
 /**
- * Floating 4-tab bottom navigation pill with both tap and seamless horizontal drag-to-switch.
+ * Floating bottom bar. A grey pill holds the open tab's icon and name; the others show only their icons. The pill slides
+ * and stretches from tab to tab, on a tap or under a finger dragged along the bar. It is drawn from two round ends and a
+ * middle so that everything moves with transforms, which stay smooth even while the next page is still being drawn.
  */
 export default function FloatingBottomNav<T extends string = string>({
   items,
@@ -40,6 +50,60 @@ export default function FloatingBottomNav<T extends string = string>({
   const displayIdx = dragIndex !== null ? dragIndex : activeIdx;
   const highlightedIdx = Math.max(0, Math.min(count - 1, Math.round(displayIdx)));
 
+  const labelRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const [size, setSize] = useState<{ width: number; labels: number[] } | null>(null);
+  const [settled, setSettled] = useState(false); // no sliding in from the left when the bar first appears
+  const names = items.map((item) => item.label).join('|');
+
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    let gone = false;
+    const measure = () => {
+      if (gone || !track.clientWidth) return; // hidden bars have no size
+      const next = { width: track.clientWidth - PAD * 2, labels: labelRefs.current.slice(0, count).map((el) => el?.offsetWidth ?? 0) };
+      setSize((was) => (was && was.width === next.width && was.labels.join() === next.labels.join() ? was : next));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(track);
+    void document.fonts?.ready.then(measure);
+    return () => {
+      gone = true;
+      watch.disconnect();
+    };
+  }, [count, names]);
+
+  useEffect(() => {
+    if (!size || settled) return;
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, [size, settled]);
+
+  /** Where everything sits when tab `open` holds the pill. */
+  const layout = (open: number) => {
+    const width = size?.width ?? 326;
+    const pill = Math.min(width - (count - 1) * 40, LEAD + ICON + GAP + (size?.labels[open] ?? 56) + TAIL);
+    const rest = count > 1 ? (width - pill) / (count - 1) : 0;
+    const starts = items.map((_, i) => i * rest + (i > open ? pill - rest : 0));
+    return {
+      pill,
+      starts,
+      widths: items.map((_, i) => (i === open ? pill : rest)),
+      icons: starts.map((start, i) => (i === open ? start + LEAD : start + (rest - ICON) / 2)),
+    };
+  };
+  // Under a finger the pill can be part of the way between two tabs
+  const from = layout(Math.floor(displayIdx));
+  const to = layout(Math.min(count - 1, Math.ceil(displayIdx)));
+  const part = displayIdx - Math.floor(displayIdx);
+  const mix = (a: number, b: number) => a + (b - a) * part;
+  const pillX = mix(from.starts[Math.floor(displayIdx)], to.starts[Math.min(count - 1, Math.ceil(displayIdx))]);
+  const pillW = mix(from.pill, to.pill);
+  const target = layout(highlightedIdx);
+  const moving = settled && dragIndex === null;
+  const slide = moving ? `transform ${SLIDE}` : 'none';
+
   useEffect(() => {
     dragRef.current = null;
     setDragIndex(null);
@@ -48,8 +112,8 @@ export default function FloatingBottomNav<T extends string = string>({
   const computeIndexFromClientX = (clientX: number): number => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return activeIdx;
-    const innerLeft = rect.left + 6;
-    const innerWidth = Math.max(1, rect.width - 12);
+    const innerLeft = rect.left + PAD;
+    const innerWidth = Math.max(1, rect.width - PAD * 2);
     const slotWidth = innerWidth / count;
     const rel = (clientX - innerLeft) / slotWidth - 0.5;
     return Math.max(0, Math.min(count - 1, rel));
@@ -101,7 +165,7 @@ export default function FloatingBottomNav<T extends string = string>({
       aria-label="Primary navigation"
       className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
       style={{
-        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)',
+        bottom: 'var(--nav-bottom)',
         transform: 'translate3d(0, 0, 0)',
         WebkitTransform: 'translate3d(0, 0, 0)',
         willChange: 'transform',
@@ -119,31 +183,40 @@ export default function FloatingBottomNav<T extends string = string>({
             lastTriggeredKey: activeKey,
           };
         }}
-        className="max-w-[340px] mx-auto bg-[#1C1C1C] rounded-[2rem] p-1.5 border border-gray-800 shadow-2xl pointer-events-auto relative touch-none select-none overflow-hidden"
+        className="max-w-[340px] mx-auto bg-[#111111] rounded-full p-1.5 border border-[#2E2E33] shadow-[0_10px_30px_rgba(0,0,0,0.45)] pointer-events-auto touch-none select-none overflow-hidden"
         style={{ isolation: 'isolate' }}
       >
-        {/* Smooth sliding active indicator pill */}
-        <div
-          aria-hidden="true"
-          className={`absolute top-1.5 bottom-1.5 left-1.5 rounded-[1.5rem] bg-[#2A2A2A] pointer-events-none z-0 ${
-            dragIndex !== null ? 'transition-none' : 'transition-transform duration-200 ease-out'
-          }`}
-          style={{
-            width: `calc((100% - 12px) / ${count})`,
-            transform: `translate3d(${displayIdx * 100}%, 0, 0)`,
-          }}
-        />
+        <div className="relative motion-reduce:[&_*]:!transition-none" style={{ height: TALL }}>
+          <div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ visibility: size ? undefined : 'hidden' }}>
+            {/* The pill: a round end on each side and a middle that stretches between them */}
+            <span className="absolute left-0 top-0 rounded-full bg-[#2C2C30] will-change-transform" style={{ width: TALL, height: TALL, transform: `translate3d(${pillX}px, 0, 0)`, transition: slide }} />
+            <span className="absolute left-0 top-0 rounded-full bg-[#2C2C30] will-change-transform" style={{ width: TALL, height: TALL, transform: `translate3d(${pillX + pillW - TALL}px, 0, 0)`, transition: slide }} />
+            <span className="absolute left-0 top-0 w-[100px] origin-left bg-[#2C2C30] will-change-transform" style={{ height: TALL, transform: `translate3d(${pillX + TALL / 2}px, 0, 0) scaleX(${Math.max(0, pillW - TALL) / 100})`, transition: slide }} />
+            {items.map((item, idx) => {
+              const x = mix(from.icons[idx], to.icons[idx]);
+              const near = Math.max(0, 1 - Math.abs(displayIdx - idx) * 2.4); // the name shows only once the pill is nearly here
+              return (
+                <span key={item.key} className="absolute left-0 top-0 flex items-center will-change-transform" style={{ height: TALL, transform: `translate3d(${x}px, 0, 0)`, transition: slide }}>
+                  <span className="shrink-0 [&>svg]:h-[22px] [&>svg]:w-[22px] [&>svg]:transition-colors [&>svg]:duration-200">{item.renderIcon(idx === highlightedIdx)}</span>
+                  <span
+                    ref={(el) => { labelRefs.current[idx] = el; }}
+                    className="absolute whitespace-nowrap text-[15px] font-extrabold tracking-[-0.02em] text-white"
+                    style={{ left: ICON + GAP, opacity: near, transition: moving ? (near ? 'opacity 220ms ease-out 130ms' : 'opacity 90ms ease-out') : 'none' }}
+                  >
+                    {item.label}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
 
-        <ul
-          className="relative z-10 flex justify-between items-center"
-          style={{ transform: 'translateZ(0)', WebkitTransform: 'translateZ(0)' }}
-        >
-          {items.map((item, idx) => {
-            const isActive = idx === highlightedIdx;
-            return (
-              <li key={item.key} className="flex-1 min-w-0">
+          <ul>
+            {items.map((item, idx) => (
+              <li key={item.key}>
                 <button
                   type="button"
+                  aria-label={item.label}
+                  aria-current={idx === activeIdxRaw ? 'page' : undefined}
                   onClick={() => {
                     if (Date.now() < suppressClickUntilRef.current) return;
                     onSelect(item.key);
@@ -157,21 +230,13 @@ export default function FloatingBottomNav<T extends string = string>({
                       onSelect(items[idx - 1].key);
                     }
                   }}
-                  className="w-full flex flex-col items-center justify-center py-2 px-1 rounded-[1.5rem] transition-transform duration-75 active:scale-95 touch-manipulation cursor-pointer focus:outline-none"
-                >
-                  {item.renderIcon(isActive)}
-                  <span
-                    className={`text-[10px] font-medium transition-colors duration-150 ${
-                      isActive ? 'text-white' : 'text-gray-400'
-                    }`}
-                  >
-                    {item.label}
-                  </span>
-                </button>
+                  className="absolute top-0 h-full rounded-full touch-manipulation cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#6E93FF]"
+                  style={{ left: target.starts[idx], width: target.widths[idx] }}
+                />
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </div>
       </div>
     </nav>
   );

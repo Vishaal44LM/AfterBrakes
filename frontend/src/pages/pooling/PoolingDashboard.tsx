@@ -542,14 +542,14 @@ export default function PoolingDashboard() {
             key: 'listings',
             label: 'Listings',
             renderIcon: (isActive) => (
-              <FileText size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+              <FileText size={20} className={isActive ? 'text-white' : 'text-gray-400'} />
             ),
           },
           {
             key: 'bookings',
             label: 'Bookings',
             renderIcon: (isActive) => (
-              <CalendarCheck size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+              <CalendarCheck size={20} className={isActive ? 'text-white' : 'text-gray-400'} />
             ),
           },
           {
@@ -565,7 +565,7 @@ export default function PoolingDashboard() {
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`}
+                className={isActive ? 'text-white' : 'text-gray-400'}
               >
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
@@ -575,7 +575,7 @@ export default function PoolingDashboard() {
             key: 'profile',
             label: 'Profile',
             renderIcon: (isActive) => (
-              <User size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+              <User size={20} className={isActive ? 'text-white' : 'text-gray-400'} />
             ),
           },
         ]}

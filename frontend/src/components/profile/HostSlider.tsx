@@ -6,10 +6,13 @@ const TRUCK = 106;
 const EDGE = 12;
 const GLIDE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 
-/** Drive the After Brakes truck along its road to start hosting. A tap only nudges the truck, to show that it slides. */
-export default function HostSlider({ onOpen }: { onOpen: () => void }) {
+/**
+ * Drive the After Brakes truck along its road to start hosting. It stays parked at the far end while the card is `open`
+ * and drives back once the card is closed. A tap only nudges the truck, to show that it slides.
+ */
+export default function HostSlider({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const roadRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; from: number; moved: boolean; x: number } | null>(null);
+  const drag = useRef<{ id: number; from: number; at: number; moved: boolean; x: number } | null>(null);
   const timer = useRef(0);
   const truckRef = useRef<HTMLImageElement>(null);
   const passedRef = useRef<HTMLDivElement>(null);
@@ -41,19 +44,21 @@ export default function HostSlider({ onOpen }: { onOpen: () => void }) {
   const arrive = () => {
     clearTimeout(timer.current);
     moveTo(furthest(), 240);
-    timer.current = window.setTimeout(() => {
-      onOpen();
-      // Back to the start behind the card, ready for next time
-      timer.current = window.setTimeout(() => moveTo(0, 0), 400);
-    }, 220);
+    timer.current = window.setTimeout(onOpen, 220);
   };
+
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) moveTo(0, 650);
+    wasOpen.current = open;
+  }, [open]);
 
   const release = (e: PointerEvent<HTMLDivElement>) => {
     const held = drag.current;
     if (!held || held.id !== e.pointerId) return;
     drag.current = null;
-    if (e.type === 'pointerup' && held.x >= furthest() * 0.5) return arrive();
-    if (e.type === 'pointerup' && !held.moved) {
+    if (e.type === 'pointerup' && held.moved && held.x >= furthest() * 0.5) return arrive();
+    if (e.type === 'pointerup' && !held.moved && held.at < 1) {
       moveTo(28, 180);
       timer.current = window.setTimeout(() => moveTo(0, 320), 180);
       return;
@@ -81,14 +86,16 @@ export default function HostSlider({ onOpen }: { onOpen: () => void }) {
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
         } catch {}
-        drag.current = { id: e.pointerId, from: e.clientX, moved: false, x: 0 };
-        moveTo(0, 0);
+        // Caught on its way back, the truck stays under the finger instead of jumping
+        const at = new DOMMatrix(getComputedStyle(truckRef.current!).transform).m41;
+        drag.current = { id: e.pointerId, from: e.clientX, at, moved: false, x: at };
+        moveTo(at, 0);
       }}
       onPointerMove={(e) => {
         const held = drag.current;
         if (!held || held.id !== e.pointerId) return;
         if (Math.abs(e.clientX - held.from) > 5) held.moved = true;
-        held.x = Math.max(0, Math.min(furthest(), e.clientX - held.from));
+        held.x = Math.max(0, Math.min(furthest(), held.at + e.clientX - held.from));
         moveTo(held.x, 0);
       }}
       onPointerUp={release}

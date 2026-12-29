@@ -1988,28 +1988,28 @@ export default function DealerDashboard() {
             key: 'listings',
             label: 'Listings',
             renderIcon: (isActive) => (
-              <FileText size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+              <FileText size={20} className={isActive ? 'text-white' : 'text-gray-400'} />
             ),
           },
           {
             key: 'bookings',
             label: 'Bookings',
             renderIcon: (isActive) => (
-              <CalendarCheck size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+              <CalendarCheck size={20} className={isActive ? 'text-white' : 'text-gray-400'} />
             ),
           },
           {
             key: 'calendar',
             label: 'Calendar',
             renderIcon: (isActive) => (
-              <CalendarIcon size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+              <CalendarIcon size={20} className={isActive ? 'text-white' : 'text-gray-400'} />
             ),
           },
           {
             key: 'profile',
             label: 'Profile',
             renderIcon: (isActive) => (
-              <User size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+              <User size={20} className={isActive ? 'text-white' : 'text-gray-400'} />
             ),
           },
         ]}

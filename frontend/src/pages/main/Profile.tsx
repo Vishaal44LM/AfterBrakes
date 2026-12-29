@@ -425,7 +425,7 @@ export default function Profile() {
       </div>
 
       {/* Host with After Brakes — hidden once the account opts into either rentals or pooling */}
-      {!isDealer && !isPendingReview && !hasPoolingProfile && <HostSlider onOpen={() => setShowPartnerOptions(true)} />}
+      {!isDealer && !isPendingReview && !hasPoolingProfile && <HostSlider open={showPartnerOptions} onOpen={() => setShowPartnerOptions(true)} />}
 
       {/* Unified action list — single card, column rows with dividers */}
       <div className="w-full bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-md mb-5">

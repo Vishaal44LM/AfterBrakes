@@ -164,7 +164,7 @@ export default function MainLayout() {
             key: item.to,
             label: item.label,
             renderIcon: (isActive) => (
-              <Icon size={20} className={`mb-1 transition-colors duration-150 ${isActive ? 'text-[#2B5CE0]' : 'text-gray-400'}`} />
+              <Icon size={20} className={isActive ? 'text-white' : 'text-gray-400'} />
             ),
           };
         })}
