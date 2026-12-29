@@ -19,8 +19,7 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
   const page = document.documentElement;
   const fromHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   let lifted = false;
-  let guessed = false; // lifted before the phone said where its keyboard is
-  let goal = 0;
+  let guessed = false; // lifted by the first tap, before the phone said where its keyboard is
   let frame = 0;
   let first = true; // the keyboard hasn't been open yet: the one time the phone leaves the slide to us
   let since = 0;
@@ -49,7 +48,6 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
   const slideTo = (top: number, wait = 0) => {
     cancelAnimationFrame(frame);
     lifted = true;
-    goal = top;
     page.classList.add('ab-lifted');
     page.style.setProperty('--ab-keyboard-room', `${Math.ceil(top) + 120}px`); // gives the page something to slide into
     let from = window.scrollY;
@@ -82,18 +80,18 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     const whole = card();
     if (!box || !whole || view.scale > 1.05) return;
     const age = performance.now() - since;
-    if (guessed && lifted) {
-      // An iPhone reports a wrong `offsetTop` (94 px in one recording) well after its keyboard has come to rest, so nothing is
-      // looked at before that, and a small offset is never acted on.
-      if (age < 850) return;
-      guessed = false;
-      if (view.offsetTop > 250) return goDown(); // the phone slid the page by itself after all
-      if (Math.abs(window.scrollY - goal) > 40) return slideTo(goal); // the phone held the page back
-    }
-    const edge = view.offsetTop + view.height;
     // Some versions shrink `innerHeight` with the keyboard too, so it is measured against the whole screen.
     const full = Math.max(window.innerHeight, page.clientHeight, fromHomeScreen && window.matchMedia('(orientation: portrait)').matches ? screen.height : 0);
-    if (full - view.height < 120) {
+    const open = full - view.height >= 120;
+    if (guessed && lifted) {
+      // The first slide is final. After it an iPhone reports positions that don't match what is on screen (`offsetTop` was 94 px off
+      // in one recording and took our own slide for the phone's in another), and every correction based on them made the card jump
+      // about. So the only thing that still counts is the keyboard closing.
+      if (open) reports = true;
+      else if (reports && age > 850) goDown();
+      return;
+    }
+    if (!open) {
       // No keyboard. Right after opening, an iPhone may not report the one it has just brought up: only in the moment after a tap,
       // and only on a phone that has never reported one, it is taken to be there, covering a little under half the screen.
       // At any other time it has closed, even if the box still has the cursor, as after filling in or sending the code.
@@ -112,6 +110,7 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
       return;
     }
     reports = true;
+    const edge = view.offsetTop + view.height;
     if (box.getBoundingClientRect().bottom + 8 <= edge) return;
     const up = Math.min(whole.getBoundingClientRect().bottom + ROOM - edge, whole.getBoundingClientRect().top - view.offsetTop - 60);
     if (up <= 0) return;
