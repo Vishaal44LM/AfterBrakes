@@ -1,3 +1,4 @@
+import { keepAboveKeyboard } from '../../utils/keepAboveKeyboard';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { setPageThemeColor } from '../../utils/themeColor';
 
@@ -83,15 +84,9 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
       const now = e.touches[0];
       if (!from || Math.hypot(now.clientX - from.clientX, now.clientY - from.clientY) > 10) e.preventDefault();
     };
-    // The phone slides the page up for its keyboard. Make sure it is back in place once that closes.
-    const settle = () => {
-      window.setTimeout(() => {
-        if (!(document.activeElement instanceof HTMLInputElement)) window.scrollTo(0, 0);
-      }, 120);
-    };
+    const stopKeeping = keepAboveKeyboard(() => document.querySelector('.ab-login-page form'));
     document.addEventListener('touchstart', down, { passive: true });
     document.addEventListener('touchmove', hold, { passive: false });
-    document.addEventListener('focusout', settle);
     return () => {
       document.documentElement.classList.remove('ab-login');
       setPageThemeColor(null);
@@ -100,7 +95,7 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
       document.documentElement.style.removeProperty('--ab-login-missing');
       document.removeEventListener('touchstart', down);
       document.removeEventListener('touchmove', hold);
-      document.removeEventListener('focusout', settle);
+      stopKeeping();
     };
   }, []);
 

@@ -1,0 +1,79 @@
+/** Room kept between the card and the keyboard: the same as the phone leaves, and enough for its bar of arrows above the keys. */
+const ROOM = 72;
+
+/**
+ * Phones slide the page up when the keyboard would cover the box being typed in. In an iPhone's Home Screen app that doesn't happen
+ * the first time after opening, so the box is ready for typing but hidden behind the keyboard. This looks once the keyboard is
+ * up, and slides the page only if the box really is covered. When the phone has done it, nothing happens here.
+ */
+export function keepAboveKeyboard(card: () => HTMLElement | null) {
+  const view = window.visualViewport;
+  if (!view || !window.matchMedia('(pointer: coarse)').matches) return () => {};
+  const page = document.documentElement;
+  const fromHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  let lifted = false;
+  let since = 0;
+  let timers: number[] = [];
+
+  const typingIn = () => (document.activeElement instanceof HTMLInputElement && card()?.contains(document.activeElement) ? document.activeElement : null);
+  const later = (run: () => void, ms: number) => timers.push(window.setTimeout(run, ms));
+  const forget = () => {
+    timers.forEach((id) => window.clearTimeout(id));
+    timers = [];
+  };
+
+  const look = () => {
+    const box = typingIn();
+    const whole = card();
+    if (!box || !whole || view.scale > 1.05) return;
+    let edge = view.offsetTop + view.height;
+    // Some versions shrink `innerHeight` with the keyboard too, so it is measured against the whole screen.
+    const full = Math.max(window.innerHeight, page.clientHeight, fromHomeScreen && window.matchMedia('(orientation: portrait)').matches ? screen.height : 0);
+    if (full - view.height < 120) {
+      // No sign of a keyboard. Right after opening, an iPhone may not report it: there it takes a little under half the screen.
+      if (!fromHomeScreen || performance.now() - since < 480) return;
+      edge = view.offsetTop + full * 0.55;
+    }
+    if (box.getBoundingClientRect().bottom + 8 <= edge) return;
+    const up = Math.min(whole.getBoundingClientRect().bottom + ROOM - edge, whole.getBoundingClientRect().top - view.offsetTop - 60);
+    if (up <= 0) return;
+    lifted = true;
+    page.classList.add('ab-lifted');
+    page.style.setProperty('--ab-keyboard-room', `${Math.ceil(window.scrollY + up)}px`); // gives the page something to slide into
+    window.scrollTo({ top: window.scrollY + up, behavior: 'smooth' });
+  };
+
+  const onFocus = () => {
+    if (!typingIn()) return;
+    if (!lifted) since = performance.now();
+    forget();
+    [300, 500, 900].forEach((ms) => later(look, ms));
+  };
+  const onView = () => {
+    if (typingIn()) later(look, 60);
+  };
+  // Back to where it was once the keyboard closes. Going from the email to the code keeps it open.
+  const onBlur = () => {
+    later(() => {
+      if (typingIn()) return;
+      forget();
+      window.scrollTo({ top: 0, behavior: lifted ? 'smooth' : 'instant' });
+      if (!lifted) return;
+      lifted = false;
+      page.classList.remove('ab-lifted');
+      later(() => page.style.removeProperty('--ab-keyboard-room'), 400);
+    }, 120);
+  };
+
+  document.addEventListener('focusin', onFocus);
+  document.addEventListener('focusout', onBlur);
+  view.addEventListener('resize', onView);
+  return () => {
+    forget();
+    page.classList.remove('ab-lifted');
+    page.style.removeProperty('--ab-keyboard-room');
+    document.removeEventListener('focusin', onFocus);
+    document.removeEventListener('focusout', onBlur);
+    view.removeEventListener('resize', onView);
+  };
+}
