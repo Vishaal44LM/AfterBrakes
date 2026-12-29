@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import ChatSafetyDialog from './ChatSafetyDialog';
 import {
   getCustomerPoolingBookings,
@@ -127,7 +126,6 @@ export default function PoolingChatView({
   initialParticipantId,
   onCloseInitialTarget,
 }: PoolingChatViewProps) {
-  const navigate = useNavigate();
   const [bookings, setBookings] = useState<PoolingBooking[]>(() =>
     mode === 'host' ? readCachedHostBookings() : readCachedCustomerPoolingBookings()
   );
@@ -319,15 +317,6 @@ export default function PoolingChatView({
           <p className="text-gray-400 text-sm">
             {mode === 'host' ? 'You can chat here once someone books your ride.' : 'Book a pool ride to chat with your host.'}
           </p>
-          {mode === 'customer' && (
-            <button
-              type="button"
-              onClick={() => navigate('/explore')}
-              className="mt-6 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold py-3 px-6 rounded-full active:scale-95 transition-all cursor-pointer"
-            >
-              Find a ride
-            </button>
-          )}
         </div>
       </div>
     );

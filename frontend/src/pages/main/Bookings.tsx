@@ -312,13 +312,6 @@ export default function Bookings() {
           </div>
           <h2 className="text-xl font-bold mb-2 text-white">No bookings yet</h2>
           <p className="text-gray-400 text-sm">Your rides and rentals will show up here.</p>
-          <button
-            type="button"
-            onClick={() => navigate('/explore')}
-            className="mt-6 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold py-3 px-6 rounded-full active:scale-95 transition-all cursor-pointer"
-          >
-            Find a ride
-          </button>
         </div>
       ) : (() => {
         const filteredPooling = poolingBookings.filter((pb) => {
