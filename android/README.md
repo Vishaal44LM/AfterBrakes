@@ -3,7 +3,7 @@
 This app opens https://afterbrakes.in full screen. Website updates appear in it automatically.
 
 - App ID: `in.afterbrakes.app` (permanent once uploaded to Google Play)
-- Version: 1.0.0 (code 1). Raise `versionCode` in `app/build.gradle` for every new upload.
+- Version: 1.0.1 (code 2). Raise `versionCode` in `app/build.gradle` for every new upload.
 - Targets Android 16 (API 36)
 - Phone notifications are on. Android asks the person the first time they book, post a ride or tap Notify me.
 
