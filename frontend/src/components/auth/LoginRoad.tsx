@@ -50,8 +50,8 @@ const air = (d: number, near: number[], far: number[]) => {
   return `rgb(${near.map((c, i) => Math.round(c + (far[i] - c) * t)).join(' ')})`;
 };
 
-/** The moonlit road behind the login card. It rolls back a little when the card grows for the code. */
-export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
+/** The night road behind the login card. It rolls back a little when the card grows for the code. */
+export default function LoginRoad({ step, lift }: { step: 'EMAIL' | 'OTP'; lift: number }) {
   const scene = useRef<SVGSVGElement>(null);
   const camera = useRef<number | null>(null);
 
@@ -123,7 +123,12 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
   }, [step]);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none overflow-hidden">
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 select-none overflow-hidden transition-transform duration-300 ease-out"
+      // Rises with the card when the keyboard opens, a little less, so the words stay between it and the clock.
+      style={{ transform: lift > 54 ? `translateY(-${lift - 54}px)` : undefined }}
+    >
       <svg ref={scene} className="ab-login-road" viewBox="0 0 640 844">
         <defs>
           <linearGradient id="login-sky" x1="0" y1="72" x2="0" y2={HORIZON} gradientUnits="userSpaceOnUse">
@@ -144,10 +149,14 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
             <stop offset="1" stopColor="#111218" />
           </linearGradient>
           <linearGradient id="login-shine" x1="0" y1={HORIZON} x2="0" y2="560" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#DCE7FF" stopOpacity="0.75" />
-            <stop offset="0.35" stopColor="#BFD2FF" stopOpacity="0.16" />
+            <stop offset="0" stopColor="#DCE7FF" stopOpacity="0.5" />
+            <stop offset="0.35" stopColor="#BFD2FF" stopOpacity="0.1" />
             <stop offset="1" stopColor="#BFD2FF" stopOpacity="0" />
           </linearGradient>
+          <radialGradient id="login-dusk">
+            <stop offset="0" stopColor="#CFDDFF" stopOpacity="0.55" />
+            <stop offset="1" stopColor="#CFDDFF" stopOpacity="0" />
+          </radialGradient>
           <radialGradient id="login-bulb">
             <stop offset="0" stopColor="#FFE3A3" stopOpacity="0.9" />
             <stop offset="0.28" stopColor="#FFC25A" stopOpacity="0.24" />
@@ -155,29 +164,21 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
           </radialGradient>
         </defs>
 
-        {/* Sky, stars, moon */}
+        {/* Sky and stars, a little lighter where the road meets it */}
         <rect x="-3000" y="-3000" width="6640" height={3000 + HORIZON} fill="url(#login-sky)" />
         <path
           d="M176 34h2v2h-2zM214 78h2v2h-2zM262 22h2.500v2.500h-2.500zM401 30h2v2h-2zM446 66h2.500v2.500h-2.500zM478 18h2v2h-2zM150 96h2v2h-2zM506 92h2v2h-2zM90 40h2v2h-2zM560 44h2.500v2.500h-2.500z"
           fill="#fff"
           className="ab-login-stars"
         />
-        <g fill="#E9F0FF">
-          <circle cx="320" cy="126" r="66" opacity="0.13" />
-          <circle cx="320" cy="126" r="58" opacity="0.2" />
-          <circle cx="320" cy="126" r="50" fill="#F7FAFF" />
-          <path d="M320 76a50 50 0 0 0 0 100 74 74 0 0 1 0-100z" fill="#CFDCFF" opacity="0.8" />
-          <circle cx="338" cy="112" r="7" fill="#DCE6FF" />
-          <circle cx="322" cy="132" r="4.5" fill="#DCE6FF" />
-          <circle cx="349" cy="133" r="3.5" fill="#DCE6FF" />
-        </g>
+        <ellipse cx="320" cy={HORIZON} rx="330" ry="120" fill="url(#login-dusk)" />
         <g fill="#fff">
           <path className="ab-login-cloud" opacity="0.2" d="M108 92a9 9 0 0 1 9-9h22a14 14 0 0 1 26-3 11 11 0 0 1 17 3h34a9 9 0 0 1 0 18H117a9 9 0 0 1-9-9z" />
           <path className="ab-login-cloud ab-login-cloud-2" opacity="0.26" d="M404 118a8 8 0 0 1 8-8h30a13 13 0 0 1 24-3 9 9 0 0 1 14 3h42a8 8 0 0 1 0 16H412a8 8 0 0 1-8-8z" />
           <path className="ab-login-cloud" opacity="0.32" d="M262 146a5 5 0 0 1 5-5h64a5 5 0 0 1 0 10h-64a5 5 0 0 1-5-5zM300 156a4 4 0 0 1 4-4h70a4 4 0 0 1 0 8h-70a4 4 0 0 1-4-4z" />
         </g>
 
-        {/* Mountains: far to near, each with a moonlit side and a shaded side */}
+        {/* Mountains: far to near, each with a lighter side and a shaded side */}
         <g>
           <path d="M-1500 180L-1436 108L-1363 174L-1266 97L-1191 181L-1082 97L-1003 183L-916 104L-851 178L-762 98L-677 184L-617 103L-545 178L-476 109L-420 182L-331 106L-236 182L-194 110L-131 181L-77 110L-5 179L69 105L125 174L202 106L256 181L318 151L410 178L464 111L536 183L618 101L683 175L739 106L788 179L841 101L901 180L977 108L1067 177L1138 108L1232 180L1282 108L1339 178L1398 105L1446 179L1532 106L1599 177L1646 108L1709 181L1762 109L1829 177L1899 105L1978 176L2045 109L2115 175L2184 110L2267 178L2267 198L-1500 198z" fill="#4E79EE" />
           <path d="M-1436 108L-1363 174L-1363 198L-1407 198L-1427 164L-1413 142zM-1266 97L-1191 181L-1191 198L-1234 198L-1256 160L-1240 135zM-1082 97L-1003 183L-1003 198L-1050 198L-1072 160L-1056 135zM-916 104L-851 178L-851 198L-886 198L-907 162L-892 140zM-762 98L-677 184L-677 198L-730 198L-752 160L-736 136zM-617 103L-545 178L-545 198L-587 198L-607 162L-592 139zM-476 109L-420 182L-420 198L-448 198L-467 164L-453 143zM-331 106L-236 182L-236 198L-302 198L-322 163L-307 141zM-194 110L-131 181L-131 198L-166 198L-185 165L-171 143zM-77 110L-5 179L-5 198L-49 198L-68 165L-54 143zM69 105L125 174L125 198L99 198L78 163L93 140zM202 106L256 181L256 198L231 198L211 163L226 141zM318 151L410 178L410 198L333 198L323 180L330 169zM464 111L410 178L410 198L436 198L455 165L441 144zM618 101L536 183L536 198L587 198L608 161L593 138zM739 106L683 175L683 198L710 198L730 163L715 141zM841 101L788 179L788 198L810 198L831 161L816 138zM977 108L901 180L901 198L948 198L968 164L954 142zM1138 108L1067 177L1067 198L1109 198L1129 164L1115 142zM1282 108L1232 180L1232 198L1253 198L1273 164L1259 142zM1398 105L1339 178L1339 198L1368 198L1389 163L1374 140zM1532 106L1446 179L1446 198L1503 198L1523 163L1508 141zM1646 108L1599 177L1599 198L1617 198L1637 164L1623 142zM1762 109L1709 181L1709 198L1734 198L1753 164L1739 143zM1899 105L1829 177L1829 198L1869 198L1890 163L1875 140zM2045 109L1978 176L1978 198L2017 198L2036 164L2022 143zM2184 110L2115 175L2115 198L2156 198L2175 165L2161 143z" fill="#7299FF" />

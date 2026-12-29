@@ -88,7 +88,9 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
   );
   const bottomPosition = hasBottomBar
     ? 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)'
-    : 'calc(env(safe-area-inset-bottom, 0px) + clamp(0.375rem, (100vh - 560px) / 5, 1rem))' // slightly lower on very short phones, clear of the login buttons;
+    : location.pathname === '/auth'
+      ? 'calc(max(2.75rem, env(safe-area-inset-bottom, 0px) + 1.75rem) + 90px + 0.75rem)' // just above the login card, so its boxes stay in view
+      : 'calc(env(safe-area-inset-bottom, 0px) + clamp(0.375rem, (100vh - 560px) / 5, 1rem))';
 
   const onLogin = location.pathname === '/auth';
 

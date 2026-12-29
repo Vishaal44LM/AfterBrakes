@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import LoginRoad from '../components/auth/LoginRoad';
 import Slide from '../components/auth/Slide';
+import { useAboveKeyboard } from '../components/auth/useAboveKeyboard';
 import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
 import type { GoogleOAuthClient } from '../utils/googleSignIn';
 
@@ -543,13 +544,16 @@ export default function Auth() {
     }
   };
 
+  const page = useRef<HTMLDivElement>(null);
+  const lift = useAboveKeyboard(page);
+
   // What the top of the card is showing, if anything.
   const note = error || successMessage || (step === 'OTP' ? `sent-${email}` : googleProgress === 'choosing' ? 'google' : '');
   const spinner = <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />;
 
   return (
-    <div className="min-h-screen min-h-[100dvh] w-full flex flex-col justify-end items-center bg-[#111218] px-4 font-sans relative">
-      <LoginRoad step={step} />
+    <div ref={page} className="min-h-screen min-h-[100dvh] w-full flex flex-col justify-end items-center bg-[#111218] px-4 font-sans relative">
+      <LoginRoad step={step} lift={lift} />
 
       {step === 'OTP' && (
         <button
@@ -566,8 +570,11 @@ export default function Auth() {
       )}
 
       <div
-        className="relative z-10 w-full max-w-md pt-20"
-        style={{ paddingBottom: 'max(2.75rem, calc(env(safe-area-inset-bottom, 0px) + 1.75rem))' }}
+        className="relative z-10 w-full max-w-md pt-20 transition-transform duration-300 ease-out"
+        style={{
+          paddingBottom: 'max(2.75rem, calc(env(safe-area-inset-bottom, 0px) + 1.75rem))',
+          transform: lift ? `translateY(-${lift}px)` : undefined,
+        }}
       >
         {/* The words are painted on the road, so screen readers get them here. */}
         <h1 className="sr-only">{step === 'EMAIL' ? 'Log in or sign up' : 'Enter code'}</h1>
@@ -595,8 +602,14 @@ export default function Auth() {
           </Slide>
 
           <div className="flex">
-            <div className={`relative z-10 flex-1 min-w-0 h-14 pr-1.5 flex items-center bg-[#1A1A1A] border rounded-2xl transition-colors ${
-                hasEmailError || hasOtpError ? 'ab-code-error border-red-400' : 'border-gray-700 focus-within:border-[#2B5CE0]'
+            <div
+              // The whole box takes a tap, right up to its edges.
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button, input')) return;
+                document.getElementById(step === 'EMAIL' ? 'email' : `otp-${Math.min(otp.length, 5)}`)?.focus();
+              }}
+              className={`relative z-10 flex-1 min-w-0 h-14 pr-1.5 flex items-center cursor-text bg-[#1A1A1A] border rounded-2xl transition-colors ${
+                hasEmailError || hasOtpError ? 'ab-code-error border-red-400' : 'border-gray-700 focus-within:border-[#2B5CE0] focus-within:ring-1 focus-within:ring-[#2B5CE0]'
               }`}>
               {step === 'EMAIL' ? (
                 <input
@@ -648,7 +661,7 @@ export default function Auth() {
                 type="submit"
                 disabled={loading || Boolean(googleProgress) || (step === 'OTP' && otp.length !== 6)}
                 aria-label={step === 'EMAIL' ? 'Continue' : 'Verify code'}
-                className="ml-1.5 w-11 h-11 shrink-0 rounded-xl bg-[#2B5CE0] hover:bg-[#234ec0] text-white grid place-items-center active:scale-95 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="ml-1.5 w-11 h-11 shrink-0 rounded-xl bg-[#2B5CE0] hover:bg-[#234ec0] text-white grid place-items-center active:scale-95 transition duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? spinner : <ArrowRight size={22} strokeWidth={2.4} />}
               </button>
