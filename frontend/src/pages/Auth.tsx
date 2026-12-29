@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import LoginRoad from '../components/auth/LoginRoad';
 import Slide from '../components/auth/Slide';
+import TypedName from '../components/auth/TypedName';
 import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
 import type { GoogleOAuthClient } from '../utils/googleSignIn';
 
@@ -29,6 +30,7 @@ export default function Auth() {
   const googleAttempt = useRef<AbortController | null>(null);
   const submittingOtpRef = useRef(false);
   const lastAutoSubmittedOtpRef = useRef('');
+  const touchRef = useRef<{ x: number; y: number } | null>(null);
   const [googleLoading, setGoogleLoading] = useState(true);
   const [googleProgress, setGoogleProgress] = useState<'' | 'choosing' | 'connecting'>('');
 
@@ -543,8 +545,25 @@ export default function Auth() {
     }
   };
 
+  // A finger can start on the box while the phone is still settling the page. The later "click" then lands somewhere else and
+  // the first tap is lost, so the box is focused as soon as the finger lifts.
+  const boxTouchStart = (e: React.TouchEvent) => {
+    touchRef.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  };
+  const boxTouchEnd = (e: React.TouchEvent) => {
+    const start = touchRef.current;
+    touchRef.current = null;
+    const target = e.target as HTMLElement;
+    const lifted = e.changedTouches[0];
+    if (!start || target.closest('button') || Math.hypot(lifted.clientX - start.x, lifted.clientY - start.y) > 12) return;
+    const field = target.closest('input') ?? document.querySelector<HTMLInputElement>(step === 'EMAIL' ? '#email' : `#otp-${Math.min(otp.length, 5)}`);
+    if (!field || field.disabled || field === document.activeElement) return;
+    e.preventDefault();
+    field.focus();
+  };
+
   // What the top of the card is showing, if anything.
-  const note = error || successMessage || (step === 'OTP' ? `sent-${email}` : googleProgress === 'choosing' ? 'google' : '');
+  const note = error || successMessage || (step === 'OTP' ? `sent-${email}` : googleProgress === 'choosing' ? 'google' : 'welcome');
   const spinner = <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />;
 
   return (
@@ -575,12 +594,12 @@ export default function Auth() {
         {/* One card and one box for both steps: the email box widens into the code box. */}
         <form
           onSubmit={step === 'EMAIL' ? handleContinue : handleVerify}
-          className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]"
+          className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] [transform:translateZ(0)]"
         >
           <Slide id={note}>
             <div className="pb-3.5 text-[15px] leading-snug">
               {error ? (
-                <p role="alert" className="font-medium text-red-300">{error}</p>
+                <p role="alert" className="min-h-[38px] flex items-center font-medium text-red-300">{error}</p>
               ) : successMessage ? (
                 <p role="status" className="font-medium text-emerald-300">{successMessage}</p>
               ) : step === 'OTP' ? (
@@ -588,8 +607,13 @@ export default function Auth() {
                   We sent a code to<br />
                   <span className="text-white font-semibold break-all">{email}</span>
                 </p>
+              ) : note === 'google' ? (
+                <p role="status" className="min-h-[38px] flex items-center font-medium text-gray-200">Choose your Google account</p>
               ) : (
-                <p role="status" className="font-medium text-gray-200">Choose your Google account</p>
+                <p className="h-[38px] flex [@media(max-height:430px)]:hidden items-center gap-2 text-lg font-bold tracking-[-0.02em] text-white">
+                  Welcome to
+                  <TypedName />
+                </p>
               )}
             </div>
           </Slide>
@@ -597,6 +621,8 @@ export default function Auth() {
           <div className="flex">
             <div
               // The whole box takes a tap, right up to its edges.
+              onTouchStart={boxTouchStart}
+              onTouchEnd={boxTouchEnd}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest('button, input')) return;
                 document.getElementById(step === 'EMAIL' ? 'email' : `otp-${Math.min(otp.length, 5)}`)?.focus();

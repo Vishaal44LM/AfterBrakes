@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { withRetry } from '../utils/retry';
 import { askForNotifications } from './appNotifications';
 import { postRating } from '../utils/ratingRequest';
 
@@ -1297,10 +1298,10 @@ export function cancelPoolingBookingOptimistic(booking: PoolingBooking): {
 }
 
 export const getCustomerPoolingBookings = async (): Promise<PoolingBooking[]> => {
-  const { data } = await axios.get(`${API_URL}/pooling/customer-bookings`, {
+  const { data } = await withRetry(() => axios.get(`${API_URL}/pooling/customer-bookings`, {
     headers: getAuthHeaders(),
     timeout: 10000,
-  });
+  }));
   const serverBookings = Array.isArray(data?.bookings) ? (data.bookings as PoolingBooking[]) : [];
   const pending = Array.from(pendingOptimisticBookings.values());
   const bookings = [...pending, ...serverBookings];

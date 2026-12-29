@@ -43,6 +43,7 @@ import {
   resolveIndianCityFuelInstant,
 } from '../../utils/fuelPricing';
 import { ExploreResultsSkeleton, useDelayedLoading } from '../../components/common/Skeletons';
+import { keepIfSame } from '../../utils/retry';
 import PullToRefresh from '../../components/common/PullToRefresh';
 import poolCarImg from '../../assets/pool-car.jpg?inline';
 import poolBikeImg from '../../assets/pool-bike.jpg?inline';
@@ -619,7 +620,7 @@ export default function Explore() {
       recentDealers = results;
       recentRentalsKey = key;
       writeExploreCache('explore_cached_dealers', key, results);
-      setDealers(results);
+      setDealers(keepIfSame<Dealer[]>(results));
     } catch {
       if (!request.signal.aborted && seq === requestSeqRef.current && !background && recentDealers === undefined) {
         setSearchError(true);
@@ -648,7 +649,7 @@ export default function Explore() {
         recentPoolRides = cached;
         recentPoolKey = poolKey;
         setPoolRides(
-          cached.filter(r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time))
+          keepIfSame(cached.filter(r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)))
         );
       }
       void loadPoolingResults(poolFrom, poolTo, poolDate, poolFromCoords, poolToCoords, cached !== undefined, forceRefresh);
@@ -810,7 +811,7 @@ export default function Explore() {
         recentPoolRides = rides;
         recentPoolKey = key;
         writeExploreCache('explore_cached_pool_rides', key, rides);
-        setPoolRides(rides);
+        setPoolRides(keepIfSame(rides));
       }
     } catch {
       // Keep any previously visible/cached rides intact on transient errors
@@ -1398,7 +1399,7 @@ export default function Explore() {
             recentPoolRides = cached;
             recentPoolKey = poolKey;
             setPoolRides(
-              cached.filter(r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time))
+              keepIfSame(cached.filter(r => r.status === 'ACTIVE' && r.availableSeats > 0 && !isPoolingRideExpired(r.date, r.time)))
             );
           }
           void loadPoolingResults(from, to, date, fromCoords, toCoords, cached !== undefined, true);

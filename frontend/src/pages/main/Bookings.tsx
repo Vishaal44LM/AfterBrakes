@@ -25,6 +25,8 @@ import { fetchAuthenticatedCustomerEmail } from '../../utils/authEmail';
 import { computeAccurateBookingStatus } from '../../services/dealerService';
 import { formatDateDDMMYYYY, formatBookingId } from '../../utils/dateUtils';
 import PullToRefresh from '../../components/common/PullToRefresh';
+import { stopNotifications } from '../../services/appNotifications';
+import { keepIfSame } from '../../utils/retry';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -64,6 +66,7 @@ export default function Bookings() {
   const [payRentalBooking, setPayRentalBooking] = useState<Booking | null>(null);
   const [loadingBookings, setLoadingBookings] = useState(() => !knownCustomerBookings());
   const [syncError, setSyncError] = useState('');
+  const [signedOut, setSignedOut] = useState(false);
   const active = useRef(false);
   const [selectedRatingBooking, setSelectedRatingBooking] = useState<Booking | null>(null);
   const [ratingPoolBooking, setRatingPoolBooking] = useState<PoolingBooking | null>(null);
@@ -81,6 +84,7 @@ export default function Bookings() {
 
   const refreshBookings = async (force = false) => {
     setSyncError('');
+    setSignedOut(false);
     if (!knownCustomerBookings()) setLoadingBookings(true);
     try {
       const [, pBookings] = await Promise.all([
@@ -88,14 +92,28 @@ export default function Bookings() {
         getCustomerPoolingBookings().catch(() => readCachedCustomerPoolingBookings()),
       ]);
       if (active.current) {
-        setBookings(readCachedBookings());
-        setPoolingBookings(pBookings);
+        setBookings(keepIfSame(readCachedBookings()));
+        setPoolingBookings(keepIfSame(pBookings));
       }
-    } catch {
-      if (active.current) setSyncError('Could not load the latest bookings.');
+    } catch (error) {
+      if (!active.current) return;
+      const expired = axios.isAxiosError(error) && error.response?.status === 401;
+      setSignedOut(expired);
+      setSyncError(expired ? 'Please sign in again to see your latest bookings.' : 'Could not load the latest bookings.');
     } finally {
       if (active.current) setLoadingBookings(false);
     }
+  };
+
+  // The sign-in ran out: leave this account the same way the app does when it opens, which goes to the login page.
+  const signInAgain = () => {
+    stopNotifications();
+    try {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      sessionStorage.clear();
+    } catch {}
+    window.dispatchEvent(new CustomEvent('ab_auth_sync'));
   };
 
   const handleConfirmDeleteBooking = () => {
@@ -183,6 +201,7 @@ export default function Bookings() {
     const unsubscribe = subscribeToBookings(update);
     document.addEventListener('visibilitychange', refreshOnFocus);
     window.addEventListener('focus', refreshNow);
+    window.addEventListener('online', refreshNow);
     window.addEventListener('ab_pooling_updated', refreshNow);
     window.addEventListener('ab_dealer_rated', update);
     return () => {
@@ -190,6 +209,7 @@ export default function Bookings() {
       unsubscribe();
       document.removeEventListener('visibilitychange', refreshOnFocus);
       window.removeEventListener('focus', refreshNow);
+      window.removeEventListener('online', refreshNow);
       window.removeEventListener('ab_pooling_updated', refreshNow);
       window.removeEventListener('ab_dealer_rated', update);
     };
@@ -298,7 +318,7 @@ export default function Bookings() {
       {syncError && (
         <div role="alert" className="mb-4 flex items-center justify-between gap-2 text-xs text-gray-300">
           {syncError}
-          <button type="button" onClick={() => void refreshBookings(true)} className="font-semibold text-blue-400">Retry</button>
+          <button type="button" onClick={signedOut ? signInAgain : () => void refreshBookings(true)} className="shrink-0 p-2 -m-2 font-semibold text-blue-400">{signedOut ? 'Sign in' : 'Retry'}</button>
         </div>
       )}
       {loadingBookings && bookings.length === 0 && poolingBookings.length === 0 ? (

@@ -58,6 +58,22 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
   useEffect(() => {
     document.documentElement.classList.add('ab-login');
     setPageThemeColor(SKY);
+    // Opened from an iPhone's Home Screen, the page is first told it is one status bar shorter than the screen, until the first
+    // touch. The card would sit too high and then drop, so the page takes the real screen height there.
+    const fromHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const upright = window.matchMedia('(orientation: portrait)');
+    const fill = () => {
+      const missing = screen.height - window.innerHeight;
+      if (fromHomeScreen && upright.matches && window.innerWidth === screen.width && missing >= 0 && missing < 120) {
+        document.documentElement.style.setProperty('--ab-login-height', `${screen.height}px`);
+        document.documentElement.style.setProperty('--ab-login-missing', `${missing}px`); // for the terms card, which hangs from the bottom
+      } else if (!upright.matches) {
+        document.documentElement.style.removeProperty('--ab-login-height');
+        document.documentElement.style.removeProperty('--ab-login-missing');
+      }
+    };
+    fill();
+    window.addEventListener('resize', fill);
     // The login page fits the screen exactly, so a finger must never drag it. Two fingers can still zoom in, and move around then.
     const hold = (e: TouchEvent) => {
       if (e.touches.length === 1 && (window.visualViewport?.scale ?? 1) < 1.05 && e.cancelable) e.preventDefault();
@@ -73,6 +89,9 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
     return () => {
       document.documentElement.classList.remove('ab-login');
       setPageThemeColor(null);
+      window.removeEventListener('resize', fill);
+      document.documentElement.style.removeProperty('--ab-login-height');
+      document.documentElement.style.removeProperty('--ab-login-missing');
       document.removeEventListener('touchmove', hold);
       document.removeEventListener('focusout', settle);
     };

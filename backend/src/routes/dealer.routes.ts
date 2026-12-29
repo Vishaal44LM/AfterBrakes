@@ -1,3 +1,4 @@
+import { atMost } from '../utils/atMost';
 import { Router, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
@@ -246,7 +247,7 @@ export async function refreshMarketplace(force = false) {
     let records = await Promise.race([
       readMarketplaceRecords(),
       new Promise<MarketplaceRecord[]>((_, reject) =>
-        setTimeout(() => reject(new Error('Marketplace DB refresh timeout')), 2500)
+        setTimeout(() => reject(new Error('Marketplace DB refresh timeout')), lastRefresh === 0 ? 12000 : 2500)
       ),
     ]);
     if (lastRefresh === 0 && records.length === 0) {
@@ -307,12 +308,14 @@ export function saveStoreToDisk() {
 
 router.use(async (req: Request, _res: Response, next) => {
   if (req.path !== '/search') {
-    await refreshMarketplace();
+    const fresh = refreshMarketplace();
+    // Reading: this server already holds the data, so a slow database never keeps someone waiting. Changes still wait for it.
+    await (req.method === 'GET' && marketplaceAvailable() ? atMost(fresh, 200) : fresh);
   }
   next();
 });
 
-function marketplaceAvailable() {
+export function marketplaceAvailable() {
   return !usesMarketplaceDatabase || lastRefresh > 0;
 }
 

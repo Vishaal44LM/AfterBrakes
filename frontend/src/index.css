@@ -408,7 +408,7 @@ html.ab-login body {
 }
 .ab-login-page {
   height: 100vh;
-  height: 100dvh;
+  height: var(--ab-login-height, 100dvh);
   overflow: hidden;
   overflow: clip;
 }
@@ -491,6 +491,12 @@ html.ab-login body {
 .ab-code-error .ab-digit::after { background: #F87171; }
 @keyframes ab-digit {
   from { opacity: 0; transform: translateX(-14px); }
+}
+/* "Welcome to": the typing cursor breathes while it waits. */
+.ab-caret { animation: ab-caret 1s ease-in-out infinite; }
+@keyframes ab-caret {
+  0%, 45%, 100% { opacity: 1; }
+  70%, 80% { opacity: 0; }
 }
 /* Keep the box dark when the browser fills in a saved email. */
 .ab-login input:-webkit-autofill {

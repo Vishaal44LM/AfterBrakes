@@ -12,7 +12,12 @@ const pool = new Pool({
   ssl: isLocal ? false : { rejectUnauthorized: false },
   connectionTimeoutMillis: 10000,
   max: 10,
+  // Keep connections open for a while: opening a new one takes longer than the question it is for.
+  idleTimeoutMillis: 60000,
+  keepAlive: true,
 });
+// The database may close a resting connection. The pool simply opens another, so that must not stop the server.
+pool.on('error', err => console.warn('[Database] Idle connection closed:', err.message));
 const adapter = new PrismaPg(pool);
 
 export const prisma = new PrismaClient({ adapter });

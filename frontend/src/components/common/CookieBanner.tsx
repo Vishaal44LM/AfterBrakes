@@ -89,7 +89,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
   const bottomPosition = hasBottomBar
     ? 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)'
     : location.pathname === '/auth'
-      ? 'calc(max(2.75rem, env(safe-area-inset-bottom, 0px) + 1.75rem) + 90px + 0.75rem)' // just above the login card, so its boxes stay in view
+      ? 'calc(max(2.75rem, env(safe-area-inset-bottom, 0px) + 1.75rem) + 142px + 0.75rem - var(--ab-login-missing, 0px))' // just above the login card, so its boxes stay in view
       : 'calc(env(safe-area-inset-bottom, 0px) + clamp(0.375rem, (100vh - 560px) / 5, 1rem))';
 
   const onLogin = location.pathname === '/auth';
@@ -101,7 +101,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
         data-terms-backdrop
         aria-hidden="true"
         className={`fixed inset-0 z-[80] bg-black/60 touch-none transition-opacity duration-300 ${hiding ? 'opacity-0 pointer-events-none' : ''}`}
-        style={{ animation: hiding ? undefined : 'termsFadeIn 0.45s ease-out both' }}
+        style={{ bottom: 'calc(-1 * var(--ab-login-missing, 0px))', animation: hiding ? undefined : 'termsFadeIn 0.45s ease-out both' }}
       />
     )}
     <div

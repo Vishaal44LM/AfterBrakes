@@ -1,3 +1,4 @@
+import { keepIfSame } from '../../utils/retry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import ChatSafetyDialog from './ChatSafetyDialog';
@@ -204,8 +205,8 @@ export default function PoolingChatView({
         getPoolingChats(document.visibilityState === 'visible' ? openThreadIdRef.current : '').catch(() => readCachedChats()),
       ]);
       if (!mountedRef.current) return;
-      setBookings(loadedBookings);
-      setThreads(loadedThreads);
+      setBookings(keepIfSame(loadedBookings));
+      setThreads(keepIfSame(loadedThreads));
     } catch {
       // Preserve cached state silently
     } finally {

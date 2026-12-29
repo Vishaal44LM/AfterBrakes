@@ -13,8 +13,8 @@ import cors from 'cors';
 import { ensureJwtSecret } from './utils/jwtSecret';
 import authRoutes from './routes/auth.routes';
 import deliveryRoutes from './routes/delivery.routes';
-import dealerRoutes, { memoryDealers, refreshMarketplace } from './routes/dealer.routes';
-import poolingRoutes, { poolingRides, refreshPoolingStore } from './routes/pooling.routes';
+import dealerRoutes, { marketplaceAvailable, memoryDealers, refreshMarketplace } from './routes/dealer.routes';
+import poolingRoutes, { poolingLoaded, poolingRides, refreshPoolingStore } from './routes/pooling.routes';
 import adminRoutes from './routes/admin.routes';
 import documentRoutes from './routes/documents.routes';
 import passport from './utils/passport';
@@ -52,6 +52,7 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    maxAge: 86400, // phones remember this permission, instead of asking again before every request
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-dealer-id', 'x-branch-id', 'x-custom-origin'],
   })
 );
@@ -215,10 +216,18 @@ process.on('unhandledRejection', (reason, promise) => {
 
 console.log(`[BOOT] Attempting to bind server to ${HOST}:${PORT}...`);
 
+// Keeps trying while the database wakes up, so nobody has to open the app twice after a restart.
+async function loadStores() {
+  for (let attempt = 0; attempt < 20 && !(marketplaceAvailable() && poolingLoaded()); attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 1500));
+    await Promise.allSettled([refreshMarketplace(), refreshPoolingStore()]);
+  }
+}
+
 const server = app.listen(PORT, HOST, () => {
   console.log(`[Server] After Brakes API successfully bound to http://${HOST}:${PORT}`);
   // Pre-hydrate marketplace & pooling memory stores at boot so first user taps hit RAM cleanly
-  void Promise.allSettled([refreshMarketplace(), refreshPoolingStore()]);
+  void loadStores();
 });
 
 server.on('error', (err: any) => {

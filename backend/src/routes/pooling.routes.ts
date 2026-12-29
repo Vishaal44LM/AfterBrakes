@@ -1,3 +1,4 @@
+import { atMost } from '../utils/atMost';
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -418,6 +419,10 @@ async function syncPoolingRidesFromDb(force = false) {
   await ridesRefreshPromise;
 }
 
+export function poolingLoaded() {
+  return !usesMarketplaceDatabase || lastRefresh > 0;
+}
+
 export async function refreshPoolingStore(force = false) {
   if (!usesMarketplaceDatabase) return;
   if (!force && Date.now() - lastRefresh < 3000) return;
@@ -426,7 +431,7 @@ export async function refreshPoolingStore(force = false) {
     const rev = version;
     let records = await Promise.race([
       readPoolingRecords(),
-      new Promise<MarketplaceRecord[]>((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), 1800)),
+      new Promise<MarketplaceRecord[]>((_, reject) => setTimeout(() => reject(new Error('DB refresh timeout')), lastRefresh === 0 ? 12000 : 1800)),
     ]);
     if (lastRefresh === 0 && records.length === 0) {
       const localSeed = currentPoolingRecords();
@@ -517,7 +522,13 @@ function savePoolingStore() {
 
 router.use(async (req, res, next) => {
   if (req.path !== '/rides/search' && !(req.method === 'POST' && req.path.endsWith('/book'))) {
-    await refreshPoolingStore();
+    const fresh = refreshPoolingStore();
+    // Reading: this server already holds the data, so a slow database never keeps someone waiting. Changes still wait for it.
+    await (req.method === 'GET' && poolingLoaded() ? atMost(fresh, 200) : fresh);
+  }
+  // Nothing loaded yet: say so, instead of telling someone they have no bookings or chats.
+  if (req.method === 'GET' && !poolingLoaded() && ['/customer-bookings', '/bookings', '/chats'].includes(req.path)) {
+    return res.status(503).json({ success: false, message: 'Pooling is starting up. Please try again in a moment.' });
   }
   const { userEmail } = getUserContext(req);
   if (userEmail && isAccountTerminated(userEmail)) {
