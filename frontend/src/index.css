@@ -401,17 +401,12 @@ html.ab-login body,
 html.ab-login #root {
   background-color: #111218 !important;
 }
-/* Exactly one screen tall, nothing to scroll. */
-html.ab-login,
-html.ab-login body {
-  overflow: hidden;
-}
+/* Exactly one screen tall, so there is nothing to scroll. The page is not locked with `overflow: hidden`: in an iPhone's Home Screen
+   app, a box inside a fully locked page is suspected of opening the keyboard on the first tap without taking the cursor. */
 .ab-login-page {
   height: 100vh;
   height: var(--ab-login-height, 100dvh);
   touch-action: pinch-zoom; /* a finger can't drag the page, and taps stay taps */
-  overflow: hidden;
-  overflow: clip;
 }
 /* Sized so the hills are always in view, on short phones too. */
 .ab-login-road {

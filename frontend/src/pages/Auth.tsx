@@ -576,7 +576,7 @@ export default function Auth() {
         {/* One card and one box for both steps: the email box widens into the code box. */}
         <form
           onSubmit={step === 'EMAIL' ? handleContinue : handleVerify}
-          className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438] [transform:translateZ(0)]"
+          className="bg-[#2A2A2A] rounded-2xl p-4 border border-[#343438]"
         >
           <Slide id={note}>
             <div className="pb-3.5 text-[15px] leading-snug">

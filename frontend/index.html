@@ -269,7 +269,6 @@
           document.documentElement.style.setProperty('background-color', '#2B5CE0', 'important');
           document.body.style.setProperty('background-color', '#2B5CE0', 'important');
           root.style.setProperty('background-color', '#2B5CE0', 'important');
-          root.inert = true;
           template.replaceWith(splash);
           document.body.appendChild(topTint);
           document.body.appendChild(bottomTint);
@@ -309,7 +308,6 @@
             splash.style.height = height + 'px';
             removeEdgeTints();
             splash.style.pointerEvents = 'none';
-            root.inert = false; // the page can be seen from here on, so it must take taps from here on
             document.documentElement.classList.remove('startup-active', 'startup-ready');
             syncDarkThemeChrome();
           }
@@ -323,7 +321,6 @@
             document.documentElement.style.removeProperty('--startup-viewport-height');
             removeEdgeTints();
             splash.remove();
-            root.inert = false;
             document.documentElement.classList.remove('startup-active', 'startup-ready', 'startup-mounted');
             syncDarkThemeChrome();
             requestAnimationFrame(syncDarkThemeChrome);
