@@ -5,6 +5,9 @@ import { PUSH_OFF_KEY, stopNotifications } from '../../services/appNotifications
 // Covers the Terms and Privacy Policy as well as cookies, so people who accepted the older cookie-only banner see it once more.
 const COOKIE_KEY = 'ab_terms_consent';
 const OLD_COOKIE_KEY = 'ab_cookie_consent';
+/** After Accept the card and the shade melt away together, right where they are. */
+const FADE_MS = 220;
+const FADE = `opacity ${FADE_MS}ms ease-out, transform ${FADE_MS}ms ease-out`;
 
 function hasAccepted(): boolean {
   try { return Boolean(localStorage.getItem(COOKIE_KEY)); } catch { return false; }
@@ -75,7 +78,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
     setHiding(true);
     setAccepted(true);
     try { localStorage.setItem(COOKIE_KEY, 'true'); localStorage.removeItem(OLD_COOKIE_KEY); } catch {}
-    setTimeout(() => setVisible(false), 320);
+    setTimeout(() => setVisible(false), FADE_MS + 40);
   };
 
   // Hidden on the legal page so it never covers the text people are being asked to accept.
@@ -100,18 +103,19 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
       <div
         data-terms-backdrop
         aria-hidden="true"
-        className={`fixed inset-0 z-[80] bg-black/60 touch-none transition-opacity duration-300 ${hiding ? 'opacity-0 pointer-events-none' : ''}`}
-        style={{ bottom: 'calc(-1 * var(--ab-login-missing, 0px))', animation: hiding ? undefined : 'termsFadeIn 0.45s ease-out both' }}
-      />
+        className={`fixed inset-0 z-[80] touch-none ${hiding ? 'pointer-events-none' : ''}`}
+        style={{ bottom: 'calc(-1 * var(--ab-login-missing, 0px))', opacity: hiding ? 0 : 1, transition: FADE, willChange: 'opacity' }}
+      >
+        <div className="w-full h-full bg-black/60" style={{ animation: 'termsFadeIn 0.45s ease-out both' }} />
+      </div>
     )}
     <div
       data-cookie-banner
-      className={`fixed left-0 right-0 ${onLogin ? 'z-[81]' : 'z-40'} px-4 flex justify-center pointer-events-none transition-all duration-300`}
+      className={`fixed left-0 right-0 ${onLogin ? 'z-[81]' : 'z-40'} px-4 flex justify-center pointer-events-none`}
       style={{
         bottom: bottomPosition,
-        animation: hiding ? undefined : onLogin ? 'termsSlideUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both' : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both',
-        opacity: hiding ? 0 : 1,
-        transform: hiding ? (onLogin ? 'translateY(calc(100% + 3rem))' : 'translateY(16px)') : 'translateY(0)',
+        // Coming in belongs to this box and going out to the card inside, so a quick tap on Accept never makes it jump.
+        animation: onLogin ? 'termsSlideUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both' : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both',
       }}
     >
       <style>{`
@@ -132,7 +136,8 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
       <div
         ref={cardRef}
         {...(onLogin ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Accept the terms to continue', tabIndex: -1 } : {})}
-        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] outline-none bg-[#141414] border border-gray-800 rounded-2xl shadow-lg p-3 sm:p-3.5 flex items-center gap-3 sm:gap-4`}
+        className={`${hiding ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-[420px] outline-none bg-[#141414] border border-gray-800 rounded-2xl shadow-lg p-3 sm:p-3.5 flex items-center gap-3 sm:gap-4 motion-reduce:!transform-none`}
+        style={{ opacity: hiding ? 0 : 1, transform: hiding ? 'scale(0.97)' : 'scale(1)', transition: FADE, willChange: 'opacity, transform' }}
       >
         <p className="flex-1 text-[11px] sm:text-xs text-gray-300 leading-relaxed">
           By accepting, you agree to our{' '}
