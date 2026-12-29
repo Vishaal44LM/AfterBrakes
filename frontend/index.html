@@ -142,9 +142,7 @@
         will-change: opacity;
         -webkit-backface-visibility: hidden;
         backface-visibility: hidden;
-        animation:
-          startup-night 650ms ease-in-out 850ms both,
-          startup-screen-out 450ms cubic-bezier(0.22, 1, 0.36, 1) 1650ms both;
+        animation: startup-screen-out 450ms cubic-bezier(0.22, 1, 0.36, 1) 1650ms both;
       }
 
       /* Opaque, non-animated edge bars anchored flush at top:0 / bottom:0 for iOS Safari Liquid Glass sampling */
@@ -155,12 +153,6 @@
         right: 0;
         z-index: 100000;
         background-color: #2B5CE0;
-        animation: startup-night 650ms ease-in-out 850ms both;
-      }
-
-      /* While the logo screen fades, the strip behind the clock is already the page's own colour */
-      html.startup-mounted .status-bar-strip {
-        z-index: 100001 !important;
       }
 
       #startup-top-tint {
@@ -225,12 +217,6 @@
           opacity: 1;
           transform: translate3d(0, 0, 0) scale(1.06);
         }
-      }
-
-      /* Brand blue deepens into the night sky of the first page, so there is no jump in colour */
-      @keyframes startup-night {
-        from { background-color: #2B5CE0; }
-        to { background-color: #1A3DAA; }
       }
 
       @keyframes startup-screen-out {
@@ -331,7 +317,6 @@
           function finishStartup() {
             clearTimeout(fallback);
             clearTimeout(themeTimer);
-            clearTimeout(nightTimer);
             window.removeEventListener('resize', sizeStartupPage);
             viewport?.removeEventListener('resize', sizeStartupPage);
             document.documentElement.style.removeProperty('--startup-viewport-height');
@@ -347,12 +332,11 @@
 
           // Switch html/body/root and browser chrome to dark grey right as fade-out starts
           const themeTimer = setTimeout(beginFadeToApp, 1650);
-          const nightTimer = setTimeout(() => replaceThemeColor('#1A3DAA'), 1175); // halfway through the change of blue
 
           // Release the page even if an animation is disabled by the browser.
           const fallback = setTimeout(finishStartup, 2400);
           splash.addEventListener('animationend', (event) => {
-            if (event.target === splash && event.animationName === 'startup-screen-out') {
+            if (event.target === splash) {
               finishStartup();
             }
           });
