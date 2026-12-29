@@ -75,8 +75,13 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
     fill();
     window.addEventListener('resize', fill);
     // The login page fits the screen exactly, so a finger must never drag it. Two fingers can still zoom in, and move around then.
+    // `touch-action` in the styles does this; here is a second guard. A finger that only wobbles is a tap: stopping that would lose it.
+    let from: Touch | null = null;
+    const down = (e: TouchEvent) => { from = e.touches[0]; };
     const hold = (e: TouchEvent) => {
-      if (e.touches.length === 1 && (window.visualViewport?.scale ?? 1) < 1.05 && e.cancelable) e.preventDefault();
+      if (e.touches.length !== 1 || (window.visualViewport?.scale ?? 1) >= 1.05 || !e.cancelable) return;
+      const now = e.touches[0];
+      if (!from || Math.hypot(now.clientX - from.clientX, now.clientY - from.clientY) > 10) e.preventDefault();
     };
     // The phone slides the page up for its keyboard. Make sure it is back in place once that closes.
     const settle = () => {
@@ -84,6 +89,7 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
         if (!(document.activeElement instanceof HTMLInputElement)) window.scrollTo(0, 0);
       }, 120);
     };
+    document.addEventListener('touchstart', down, { passive: true });
     document.addEventListener('touchmove', hold, { passive: false });
     document.addEventListener('focusout', settle);
     return () => {
@@ -92,6 +98,7 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
       window.removeEventListener('resize', fill);
       document.documentElement.style.removeProperty('--ab-login-height');
       document.documentElement.style.removeProperty('--ab-login-missing');
+      document.removeEventListener('touchstart', down);
       document.removeEventListener('touchmove', hold);
       document.removeEventListener('focusout', settle);
     };

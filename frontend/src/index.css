@@ -409,6 +409,7 @@ html.ab-login body {
 .ab-login-page {
   height: 100vh;
   height: var(--ab-login-height, 100dvh);
+  touch-action: pinch-zoom; /* a finger can't drag the page, and taps stay taps */
   overflow: hidden;
   overflow: clip;
 }
@@ -492,12 +493,15 @@ html.ab-login body {
 @keyframes ab-digit {
   from { opacity: 0; transform: translateX(-14px); }
 }
-/* "Welcome to": the typing cursor breathes while it waits. */
-.ab-caret { animation: ab-caret 1s ease-in-out infinite; }
-@keyframes ab-caret {
-  0%, 45%, 100% { opacity: 1; }
-  70%, 80% { opacity: 0; }
+/* The name beside the logo, in two lines as in the brand artwork. */
+.ab-brand {
+  display: grid;
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 23px;
+  letter-spacing: 0;
 }
+.ab-brand > :first-child { padding-left: 2px; }
 /* Keep the box dark when the browser fills in a saved email. */
 .ab-login input:-webkit-autofill {
   -webkit-text-fill-color: #fff;

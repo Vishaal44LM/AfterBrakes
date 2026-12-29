@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import LoginRoad from '../components/auth/LoginRoad';
 import Slide from '../components/auth/Slide';
-import TypedName from '../components/auth/TypedName';
+import logo from '../assets/logo-small.webp?inline'; // the real logo, cut to exactly this size so it stays sharp
 import { checkAuthBackend, loadGoogleOAuth, waitForAuthBackend } from '../utils/googleSignIn';
 import type { GoogleOAuthClient } from '../utils/googleSignIn';
 
@@ -30,7 +30,6 @@ export default function Auth() {
   const googleAttempt = useRef<AbortController | null>(null);
   const submittingOtpRef = useRef(false);
   const lastAutoSubmittedOtpRef = useRef('');
-  const touchRef = useRef<{ x: number; y: number } | null>(null);
   const [googleLoading, setGoogleLoading] = useState(true);
   const [googleProgress, setGoogleProgress] = useState<'' | 'choosing' | 'connecting'>('');
 
@@ -545,23 +544,6 @@ export default function Auth() {
     }
   };
 
-  // A finger can start on the box while the phone is still settling the page. The later "click" then lands somewhere else and
-  // the first tap is lost, so the box is focused as soon as the finger lifts.
-  const boxTouchStart = (e: React.TouchEvent) => {
-    touchRef.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-  };
-  const boxTouchEnd = (e: React.TouchEvent) => {
-    const start = touchRef.current;
-    touchRef.current = null;
-    const target = e.target as HTMLElement;
-    const lifted = e.changedTouches[0];
-    if (!start || target.closest('button') || Math.hypot(lifted.clientX - start.x, lifted.clientY - start.y) > 12) return;
-    const field = target.closest('input') ?? document.querySelector<HTMLInputElement>(step === 'EMAIL' ? '#email' : `#otp-${Math.min(otp.length, 5)}`);
-    if (!field || field.disabled || field === document.activeElement) return;
-    e.preventDefault();
-    field.focus();
-  };
-
   // What the top of the card is showing, if anything.
   const note = error || successMessage || (step === 'OTP' ? `sent-${email}` : googleProgress === 'choosing' ? 'google' : 'welcome');
   const spinner = <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />;
@@ -599,7 +581,7 @@ export default function Auth() {
           <Slide id={note}>
             <div className="pb-3.5 text-[15px] leading-snug">
               {error ? (
-                <p role="alert" className="min-h-[38px] flex items-center font-medium text-red-300">{error}</p>
+                <p role="alert" className="min-h-[46px] flex items-center font-medium text-red-300">{error}</p>
               ) : successMessage ? (
                 <p role="status" className="font-medium text-emerald-300">{successMessage}</p>
               ) : step === 'OTP' ? (
@@ -608,11 +590,17 @@ export default function Auth() {
                   <span className="text-white font-semibold break-all">{email}</span>
                 </p>
               ) : note === 'google' ? (
-                <p role="status" className="min-h-[38px] flex items-center font-medium text-gray-200">Choose your Google account</p>
+                <p role="status" className="min-h-[46px] flex items-center font-medium text-gray-200">Choose your Google account</p>
               ) : (
-                <p className="h-[38px] flex [@media(max-height:430px)]:hidden items-center gap-2 text-lg font-bold tracking-[-0.02em] text-white">
+                <p className="h-[46px] flex [@media(max-height:430px)]:hidden items-center gap-2 text-lg font-bold tracking-[-0.02em] text-white">
                   Welcome to
-                  <TypedName />
+                  <span role="img" aria-label="After Brakes" className="flex items-center gap-1.5">
+                    <img src={logo} alt="" width={44} height={45} decoding="sync" />
+                    <span aria-hidden="true" className="ab-brand font-tillana">
+                      <span>After</span>
+                      <span>Brakes</span>
+                    </span>
+                  </span>
                 </p>
               )}
             </div>
@@ -620,9 +608,8 @@ export default function Auth() {
 
           <div className="flex">
             <div
-              // The whole box takes a tap, right up to its edges.
-              onTouchStart={boxTouchStart}
-              onTouchEnd={boxTouchEnd}
+              // The whole box takes a tap, right up to its edges. A tap on the input itself is left to the phone: iPhones often don't
+              // open the keyboard for a focus made by code right after the app is opened.
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest('button, input')) return;
                 document.getElementById(step === 'EMAIL' ? 'email' : `otp-${Math.min(otp.length, 5)}`)?.focus();
