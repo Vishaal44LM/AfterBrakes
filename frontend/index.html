@@ -1,7 +1,9 @@
 <!doctype html>
-<html lang="en" style="background-color: #2B5CE0;">
+<html lang="en" translate="no" style="background-color: #2B5CE0;">
   <head>
     <meta charset="UTF-8" />
+    <!-- Chrome offers to translate the page, right over the Android app's opening screen -->
+    <meta name="google" content="notranslate" />
     <meta name="theme-color" content="#2B5CE0" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#2B5CE0" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2B5CE0" />
@@ -20,6 +22,8 @@
           document.documentElement.style.backgroundColor = '#1E1E1E';
         } else {
           document.documentElement.classList.add('startup-active');
+          // The Android app has just shown this same logo on its own launch screen, so here it is already in place.
+          if (query.get('source') === 'android') document.documentElement.classList.add('startup-from-app');
           document.documentElement.style.backgroundColor = '#2B5CE0';
         }
       }
@@ -196,6 +200,10 @@
         #initial-splash img {
           animation: startup-logo-motion 1260ms linear both, startup-logo-out 340ms cubic-bezier(0.4, 0, 0.6, 1) 1260ms forwards;
         }
+      }
+
+      html.startup-from-app #initial-splash img {
+        animation-name: none, startup-logo-out;
       }
 
       @keyframes startup-logo-motion {

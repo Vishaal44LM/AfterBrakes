@@ -595,7 +595,7 @@ export default function Auth() {
                 <p className="h-[46px] flex [@media(max-height:430px)]:hidden items-center gap-2 text-lg font-bold tracking-[-0.02em] text-white">
                   Welcome to
                   <span role="img" aria-label="After Brakes" className="flex items-center gap-1.5">
-                    <img src={logo} alt="" width={44} height={45} decoding="sync" />
+                    <img src={logo} alt="" width={44} height={44} decoding="sync" />
                     <span aria-hidden="true" className="ab-brand font-tillana">
                       <span>After</span>
                       <span>Brakes</span>
