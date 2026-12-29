@@ -439,6 +439,8 @@ html.ab-lifted .status-bar-strip { opacity: 0; }
   from { opacity: 0.35; }
   to { opacity: 0.85; }
 }
+/* The scene holds still while typing, so the phone has nothing else to draw as its keyboard comes up. */
+.ab-login-page:has(input:focus) :is(.ab-login-cloud, .ab-login-stars) { animation-play-state: paused; }
 /* The card grows and shrinks instead of jumping. */
 .ab-slide {
   display: grid;

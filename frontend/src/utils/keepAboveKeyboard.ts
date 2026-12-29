@@ -1,10 +1,21 @@
 /** Room kept between the card and the keyboard: the same as the phone leaves, and enough for its bar of arrows above the keys. */
 const ROOM = 72;
+const HEIGHT_KEY = 'ab_keyboard_height';
+
+/** How much of the screen this phone's keyboard took last time, so the first slide after opening stops in exactly the right place. */
+function lastShare() {
+  try {
+    const share = Number(localStorage.getItem(HEIGHT_KEY));
+    return share > 0.25 && share < 0.6 ? share : 0.45;
+  } catch {
+    return 0.45;
+  }
+}
 
 /**
  * Phones slide the page up when the keyboard would cover the box being typed in. In an iPhone's Home Screen app that doesn't happen
- * the first time after opening, so the box is ready for typing but hidden behind the keyboard. This looks once the keyboard is
- * up, and slides the page only if the box really is covered. When the phone has done it, nothing happens here.
+ * the first time after opening, so the box is ready for typing but hidden behind the keyboard. For that first tap the page slides
+ * along with the keyboard, as the phone itself does later. After that this only looks, and slides if the box really is covered.
  */
 export function keepAboveKeyboard(card: () => HTMLElement | null) {
   const view = window.visualViewport;
@@ -12,6 +23,9 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
   const page = document.documentElement;
   const fromHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   let lifted = false;
+  let guessed = false; // lifted before the phone said where its keyboard is
+  let goal = 0;
+  let first = true; // the keyboard hasn't been open yet: the one time the phone leaves the slide to us
   let since = 0;
   let touchedAt = -1e9;
   let reports = false; // this phone has told us about its keyboard before, so there is no need to guess
@@ -29,8 +43,18 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     window.scrollTo({ top: 0, behavior: lifted ? 'smooth' : 'instant' });
     if (!lifted) return;
     lifted = false;
+    guessed = false;
     page.classList.remove('ab-lifted');
     later(() => { if (!lifted) page.style.removeProperty('--ab-keyboard-room'); }, 400);
+  };
+
+  const slideTo = (top: number) => {
+    if (lifted && Math.abs(top - goal) < 2) return; // already on its way there
+    lifted = true;
+    goal = top;
+    page.classList.add('ab-lifted');
+    page.style.setProperty('--ab-keyboard-room', `${Math.ceil(top)}px`); // gives the page something to slide into
+    window.scrollTo({ top, behavior: 'smooth' });
   };
 
   const look = () => {
@@ -49,18 +73,29 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
         if (lifted) goDown();
         return;
       }
-      if (age < 480) return;
-      edge = view.offsetTop + full * 0.55;
+      if (lifted || (!first && age < 480)) return; // later on the phone slides by itself, so give it time to
+      guessed = true;
+      edge = full * (1 - lastShare());
     } else {
       reports = true;
+      if (window.innerWidth < window.innerHeight * 1.2 && document.activeElement?.id === 'email') {
+        try { localStorage.setItem(HEIGHT_KEY, ((full - view.height) / full).toFixed(3)); } catch {}
+      }
+      if (guessed && lifted) {
+        // Now the real place is known: settle there if the guess was off.
+        guessed = false;
+        if (box.getBoundingClientRect().bottom + window.scrollY + 8 <= edge) return goDown(); // the phone slid by itself after all
+        const { top, bottom } = whole.getBoundingClientRect();
+        const left = window.scrollY - goal; // how much of the slide is still to come
+        const off = Math.min(bottom + left + ROOM - edge, top + left - view.offsetTop - 60);
+        if (Math.abs(off) > 12) slideTo(Math.max(0, goal + off));
+        return;
+      }
     }
     if (box.getBoundingClientRect().bottom + 8 <= edge) return;
     const up = Math.min(whole.getBoundingClientRect().bottom + ROOM - edge, whole.getBoundingClientRect().top - view.offsetTop - 60);
     if (up <= 0) return;
-    lifted = true;
-    page.classList.add('ab-lifted');
-    page.style.setProperty('--ab-keyboard-room', `${Math.ceil(window.scrollY + up)}px`); // gives the page something to slide into
-    window.scrollTo({ top: window.scrollY + up, behavior: 'smooth' });
+    slideTo(window.scrollY + up);
   };
 
   const onFocus = (e?: FocusEvent) => {
@@ -69,7 +104,7 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     // Going straight from the email box to the code box, the keyboard stays as it was.
     tapped = since - touchedAt < 1000 || (tapped && e?.relatedTarget instanceof HTMLInputElement);
     forget();
-    [300, 500, 900].forEach((ms) => later(look, ms));
+    [40, 300, 500, 900].forEach((ms) => later(look, ms));
   };
   // A box that already has the cursor gets no new focus when it is tapped, but the keyboard opens all the same.
   const onTouch = (e: TouchEvent) => {
@@ -86,6 +121,7 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
       if (typingIn()) return;
       forget();
       tapped = false;
+      first = false;
       goDown();
     }, 120);
   };
