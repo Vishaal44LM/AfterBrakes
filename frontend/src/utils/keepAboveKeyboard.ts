@@ -14,6 +14,7 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
   let lifted = false;
   let since = 0;
   let touchedAt = -1e9;
+  let reports = false; // this phone has told us about its keyboard before, so there is no need to guess
   let tapped = false; // the box was opened by a finger, and only then does an iPhone bring up its keyboard
   let timers: number[] = [];
 
@@ -40,13 +41,18 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     // Some versions shrink `innerHeight` with the keyboard too, so it is measured against the whole screen.
     const full = Math.max(window.innerHeight, page.clientHeight, fromHomeScreen && window.matchMedia('(orientation: portrait)').matches ? screen.height : 0);
     if (full - view.height < 120) {
-      // No sign of a keyboard. Right after opening, an iPhone may not report it: there it takes a little under half the screen.
-      if (!fromHomeScreen || !tapped) {
+      // No keyboard. Right after opening, an iPhone may not report the one it has just brought up: only in the moment after a tap,
+      // and only on a phone that has never reported one, it is taken to be there, covering a little under half the screen.
+      // At any other time it has closed, even if the box still has the cursor, as after filling in or sending the code.
+      const age = performance.now() - since;
+      if (!fromHomeScreen || !tapped || reports || age > 1500) {
         if (lifted) goDown();
         return;
       }
-      if (performance.now() - since < 480) return;
+      if (age < 480) return;
       edge = view.offsetTop + full * 0.55;
+    } else {
+      reports = true;
     }
     if (box.getBoundingClientRect().bottom + 8 <= edge) return;
     const up = Math.min(whole.getBoundingClientRect().bottom + ROOM - edge, whole.getBoundingClientRect().top - view.offsetTop - 60);
