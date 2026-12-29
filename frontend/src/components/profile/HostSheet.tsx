@@ -33,7 +33,7 @@ export default function HostSheet({ onClose, onPick }: { onClose: () => void; on
       ref={backdropRef}
       className="sheet-backdrop fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4 touch-manipulation"
       onClick={(e) => {
-        // The finger that finished the slide can still land here as a tap
+        // The second tap of a quick double tap on the Host button lands here
         if (e.target === e.currentTarget && Date.now() - openedAt.current > 350) close();
       }}
     >
