@@ -6,14 +6,20 @@ const OTHER = 0.52;
 const GAP = 56;
 /** The card never goes higher than this, clear of the clock. */
 const TOP = 64;
-/** An iPhone's keyboard comes up like a soft spring. The card moves on the same curve, so the two feel like one piece. */
+/** An iPhone's keyboard comes up like a soft spring. The first time, the card moves on the same curve. */
 const SPRING = 0.0224;
+/** After that the keyboard comes without its pause, so the card can leave right away and take longer: as gentle as it can be without
+    the keyboard catching up with it. */
+const SOFT_SPRING = 0.0162;
+const SOFT_UP_MS = 640;
 /** The keyboard sets off this long after the box gets its cursor. */
 const WAIT_MS = 30;
 const UP_MS = 420;
-const DOWN_MS = 380;
+/** Nothing is in a hurry on the way down: it eases off, and settles like the pop-ups in the app. */
+const DOWN_MS = 680;
+const DOWN_EASE = 'cubic-bezier(0.33, 0, 0.12, 1)';
 
-const spring = (ms: number) => 1 - (1 + SPRING * ms) * Math.exp(-SPRING * ms);
+const spring = (ms: number, w: number) => 1 - (1 + w * ms) * Math.exp(-w * ms);
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -31,6 +37,7 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
   const fromHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   const iPhone = 'standalone' in navigator;
   let lift = 0;
+  let first = true; // the keyboard hasn't been up yet since the page opened
   let glide: Animation | null = null;
   let frame = 0;
   let since = 0;
@@ -58,14 +65,19 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     glide = null;
     cancelAnimationFrame(frame);
     lift = next;
-    el.style.transform = next ? `translate3d(0, ${-next}px, 0)` : '';
-    page.classList.toggle('ab-lifted', next > 0);
-    if (calm()) return;
+    const place = (y: number) => { el.style.transform = y ? `translate3d(0, ${-y}px, 0)` : ''; };
+    const soft = !first;
+    if (next) first = false;
+    if (calm()) {
+      place(next);
+      page.classList.toggle('ab-lifted', next > 0);
+      return;
+    }
+    place(next || -from); // only on the way up does the phone look where the card will be
     // An iPhone draws the cursor itself, at the place the box is going to. It waits until the box is there.
     page.classList.add('ab-gliding');
-    const ms = next ? UP_MS : DOWN_MS;
-    const wait = next ? WAIT_MS : 0;
-    const place = (y: number) => { el.style.transform = y ? `translate3d(0, ${-y}px, 0)` : ''; };
+    const ms = !next ? DOWN_MS : soft ? SOFT_UP_MS : UP_MS;
+    const wait = next && !soft ? WAIT_MS : 0;
     let asked = 0;
     let last = 0;
     const go = (now: number) => {
@@ -82,14 +94,15 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
         return;
       }
       place(next);
-      const steps = 14;
-      const run = el.animate(
-        Array.from({ length: steps + 1 }, (_, i) => {
-          const part = i === steps ? 1 : spring((i / steps) * ms);
-          return { transform: `translate3d(0, ${from + (-next - from) * part}px, 0)` };
-        }),
-        { duration: ms },
-      );
+      page.classList.toggle('ab-lifted', next > 0); // the painted words leave together with the card
+      const at = (y: number) => ({ transform: `translate3d(0, ${y}px, 0)` });
+      const steps = 20;
+      const run = next
+        ? el.animate(
+            Array.from({ length: steps + 1 }, (_, i) => at(from + (-next - from) * (i === steps ? 1 : spring((i / steps) * ms, soft ? SOFT_SPRING : SPRING)))),
+            { duration: ms },
+          )
+        : el.animate([at(from), at(0)], { duration: ms, easing: DOWN_EASE });
       glide = run;
       run.onfinish = () => {
         if (glide !== run) return;
