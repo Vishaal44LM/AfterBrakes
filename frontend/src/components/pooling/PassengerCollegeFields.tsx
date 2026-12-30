@@ -183,11 +183,11 @@ export default function PassengerCollegeFields({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <label htmlFor={`${idPrefix}-uni-email`} className="text-xs font-bold text-white block">
-              College Email <span className="text-gray-400">*</span>
+              College Email
             </label>
             <span className="text-[10px] text-gray-400">One-time student verification</span>
           </div>
-          <input
+          <input aria-required="true"
             id={`${idPrefix}-uni-email`}
             type="email"
             inputMode="email"
@@ -212,9 +212,9 @@ export default function PassengerCollegeFields({
       {showCollegeName && (
         <div className="space-y-1.5 relative">
           <label htmlFor={`${idPrefix}-college-name`} className="text-xs font-bold text-white block">
-            College / University Name <span className="text-gray-400">*</span>
+            College / University Name
           </label>
-          <input
+          <input aria-required="true"
             id={`${idPrefix}-college-name`}
             type="text"
             value={collegeName}
@@ -262,7 +262,7 @@ export default function PassengerCollegeFields({
           <div className="flex items-center justify-between gap-2">
             <div>
               <span className="text-xs font-bold text-white block">
-                College ID Card <span className="text-gray-400">*</span>
+                College ID Card
               </span>
               <span className="text-[10px] text-gray-400">Original front &amp; back photos (no xerox)</span>
             </div>

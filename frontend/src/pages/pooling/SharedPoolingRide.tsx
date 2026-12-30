@@ -695,7 +695,7 @@ export default function SharedPoolingRide() {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-bold text-white block">
-                        Phone Number <span className="text-gray-400">*</span>
+                        Phone Number
                       </label>
                       <span className="text-[10px] text-gray-400">One-time setup for rider calls</span>
                     </div>

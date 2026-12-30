@@ -1368,8 +1368,8 @@ export default function DealerOnboarding() {
                   </div>
 
                   <div className={`p-3 transition-colors ${invalidFields.has('street') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Street address *</label>
-                    <input
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Street address</label>
+                    <input aria-required="true"
                       type="text"
                       value={addressData.street}
                       onChange={(e) => {
@@ -1404,8 +1404,8 @@ export default function DealerOnboarding() {
                   </div>
 
                   <div className={`p-3 transition-colors ${invalidFields.has('city') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">City / Town *</label>
-                    <input
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">City / Town</label>
+                    <input aria-required="true"
                       type="text"
                       value={addressData.city}
                       onChange={(e) => {
@@ -1418,8 +1418,8 @@ export default function DealerOnboarding() {
                   </div>
 
                   <div className={`p-3 transition-colors ${invalidFields.has('state') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">State / Union territory *</label>
-                    <input
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">State / Union territory</label>
+                    <input aria-required="true"
                       type="text"
                       value={addressData.state}
                       onChange={(e) => {
@@ -1432,8 +1432,8 @@ export default function DealerOnboarding() {
                   </div>
 
                   <div className={`p-3 transition-colors ${invalidFields.has('pincode') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">PIN code *</label>
-                    <input
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">PIN code</label>
+                    <input aria-required="true"
                       type="text"
                       value={addressData.pincode}
                       onChange={(e) => {
@@ -1491,8 +1491,8 @@ export default function DealerOnboarding() {
             {/* Legal Name & Phone */}
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 space-y-3">
               <div>
-                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Full Legal Name (as on DL/Aadhaar) *</label>
-                <input
+                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Full Legal Name (as on DL/Aadhaar)</label>
+                <input aria-required="true"
                   type="text"
                   value={identityData.legalName}
                   onChange={(e) => {
@@ -1506,7 +1506,7 @@ export default function DealerOnboarding() {
               </div>
 
               <div>
-                <label htmlFor="dealer-phone" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number *</label>
+                <label htmlFor="dealer-phone" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Mobile Phone Number</label>
                 <PhoneInput
                   id="dealer-phone"
                   value={identityData.phone}
@@ -1520,7 +1520,7 @@ export default function DealerOnboarding() {
               </div>
 
               <div>
-                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">UPI ID *</label>
+                <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">UPI ID</label>
                 <UpiIdInput
                   value={identityData.upiId}
                   onChange={(val) => {
@@ -1860,9 +1860,9 @@ export default function DealerOnboarding() {
                     <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Manufacturer *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Manufacturer</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentBike.manufacturer}
                               onChange={(e) => {
                                 const newManufacturer = e.target.value;
@@ -1891,9 +1891,9 @@ export default function DealerOnboarding() {
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Model *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Model</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentBike.model}
                               onChange={(e) => {
                                 updateCurrentBike({ model: e.target.value });
@@ -1923,9 +1923,9 @@ export default function DealerOnboarding() {
                       {/* Row 2: Year * & Fuel Type * */}
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Year *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Year</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentBike.year}
                               onChange={(e) => {
                                 const val = e.target.value ? parseInt(e.target.value) : '';
@@ -1949,9 +1949,9 @@ export default function DealerOnboarding() {
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Fuel Type *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Fuel Type</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentBike.fuelType}
                               onChange={(e) => {
                                 updateCurrentBike({ fuelType: e.target.value });
@@ -1976,9 +1976,9 @@ export default function DealerOnboarding() {
                       {/* Row 3: Transmission * & RC Plate Number * */}
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Transmission *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Transmission</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentBike.transmission}
                               onChange={(e) => {
                                 updateCurrentBike({ transmission: e.target.value });
@@ -2000,8 +2000,8 @@ export default function DealerOnboarding() {
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number *</label>
-                          <input
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number</label>
+                          <input aria-required="true"
                             type="text"
                             value={currentBike.rcNumber}
                             onChange={(e) => {
@@ -2071,8 +2071,8 @@ export default function DealerOnboarding() {
                         {currentBike.mileagePolicy === 'limited' && (
                           <div className="grid grid-cols-2 gap-2 mt-2">
                             <div>
-                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day *</span>
-                              <input
+                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day</span>
+                              <input aria-required="true"
                                 type="number"
                                 min="1"
                                 value={currentBike.includedKmPerDay !== undefined ? currentBike.includedKmPerDay : 300}
@@ -2088,8 +2088,8 @@ export default function DealerOnboarding() {
                               />
                             </div>
                             <div>
-                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹) *</span>
-                              <input
+                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹)</span>
+                              <input aria-required="true"
                                 type="number"
                                 min="1"
                                 value={currentBike.extraKmCharge ?? ''}
@@ -2110,10 +2110,10 @@ export default function DealerOnboarding() {
 
                       {/* Bike Daily Rental Price (₹/day) with self-pickup notice */}
                       <div className="pt-2 border-t border-gray-800">
-                        <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹) *</label>
+                        <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹)</label>
                         <div className="relative">
                           <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
-                          <input
+                          <input aria-required="true"
                             type="number"
                             min="0"
                             value={currentBike.pricePerDay || ''}
@@ -2273,9 +2273,9 @@ export default function DealerOnboarding() {
                     <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Manufacturer *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Manufacturer</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentCar.manufacturer}
                               onChange={(e) => {
                                 const newManufacturer = e.target.value;
@@ -2304,9 +2304,9 @@ export default function DealerOnboarding() {
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Model *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Model</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentCar.model}
                               onChange={(e) => {
                                 updateCurrentCar({ model: e.target.value });
@@ -2335,9 +2335,9 @@ export default function DealerOnboarding() {
 
                       <div className="grid grid-cols-3 gap-2">
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Variant *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Variant</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentCar.variant}
                               onChange={(e) => {
                                 updateCurrentCar({ variant: e.target.value });
@@ -2360,9 +2360,9 @@ export default function DealerOnboarding() {
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Year *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Year</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentCar.year}
                               onChange={(e) => {
                                 const val = e.target.value ? parseInt(e.target.value) : '';
@@ -2386,9 +2386,9 @@ export default function DealerOnboarding() {
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Seats</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentCar.seats}
                               onChange={(e) => {
                                 const val = e.target.value ? parseInt(e.target.value) : '';
@@ -2415,9 +2415,9 @@ export default function DealerOnboarding() {
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Fuel Type *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Fuel Type</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentCar.fuelType}
                               onChange={(e) => {
                                 updateCurrentCar({ fuelType: e.target.value });
@@ -2442,9 +2442,9 @@ export default function DealerOnboarding() {
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Transmission *</label>
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Transmission</label>
                           <div className="relative">
-                            <select
+                            <select aria-required="true"
                               value={currentCar.transmission}
                               onChange={(e) => {
                                 updateCurrentCar({ transmission: e.target.value });
@@ -2469,8 +2469,8 @@ export default function DealerOnboarding() {
                       {/* RC Number & Air Conditioning */}
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number *</label>
-                          <input
+                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number</label>
+                          <input aria-required="true"
                             type="text"
                             value={currentCar.rcNumber}
                             onChange={(e) => {
@@ -2556,8 +2556,8 @@ export default function DealerOnboarding() {
                     {currentCar.mileagePolicy === 'limited' && (
                       <div className="grid grid-cols-2 gap-2 mt-2">
                         <div>
-                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day *</span>
-                          <input
+                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day</span>
+                          <input aria-required="true"
                             type="number"
                             min="1"
                             value={currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300}
@@ -2573,8 +2573,8 @@ export default function DealerOnboarding() {
                           />
                         </div>
                         <div>
-                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹) *</span>
-                          <input
+                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹)</span>
+                          <input aria-required="true"
                             type="number"
                             min="1"
                             value={currentCar.extraKmCharge ?? ''}
@@ -2595,10 +2595,10 @@ export default function DealerOnboarding() {
 
                   {/* Daily Rental Price (₹/day) */}
                   <div className="pt-2 border-t border-gray-800">
-                    <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹) *</label>
+                    <label className="text-xs font-bold text-white block mb-1">Rental Price per Day (₹)</label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
-                      <input
+                      <input aria-required="true"
                         type="number"
                         min="0"
                         value={currentCar.pricePerDay || ''}

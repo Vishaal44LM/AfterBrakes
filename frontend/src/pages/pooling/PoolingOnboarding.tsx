@@ -890,9 +890,9 @@ export default function PoolingOnboarding() {
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 space-y-3">
               <div>
                 <label htmlFor="pooling-name" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
-                  Full Name *
+                  Full Name
                 </label>
-                <input
+                <input aria-required="true"
                   id="pooling-name"
                   type="text"
                   autoComplete="name"
@@ -912,7 +912,7 @@ export default function PoolingOnboarding() {
 
               <div>
                 <label htmlFor="pooling-phone" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
-                  Phone Number *
+                  Phone Number
                 </label>
                 <PhoneInput
                   id="pooling-phone"
@@ -928,9 +928,9 @@ export default function PoolingOnboarding() {
 
               <div>
                 <label htmlFor="pooling-university-email" className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
-                  University Email *
+                  University Email
                 </label>
-                <input
+                <input aria-required="true"
                   id="pooling-university-email"
                   type="email"
                   inputMode="email"
@@ -953,9 +953,9 @@ export default function PoolingOnboarding() {
 
               <div className="relative">
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
-                  College / University Name *
+                  College / University Name
                 </label>
-                <input
+                <input aria-required="true"
                   type="text"
                   value={collegeName}
                   onChange={(e) => {
@@ -1072,7 +1072,7 @@ export default function PoolingOnboarding() {
               }`}
             >
               <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">
-                UPI ID *
+                UPI ID
               </label>
               <UpiIdInput
                 value={upiId}
@@ -1112,10 +1112,10 @@ export default function PoolingOnboarding() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5">
-                    Vehicle Type *
+                    Vehicle Type
                   </label>
                   <div className="relative">
-                    <select
+                    <select aria-required="true"
                       value={vehicleType}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -1158,9 +1158,9 @@ export default function PoolingOnboarding() {
                     htmlFor="pool-mileage-kmpl"
                     className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5"
                   >
-                    Mileage (km/l) *
+                    Mileage (km/l)
                   </label>
-                  <input
+                  <input aria-required="true"
                     id="pool-mileage-kmpl"
                     type="number"
                     min={minMileageKmpl}
@@ -1200,10 +1200,10 @@ export default function PoolingOnboarding() {
                         htmlFor="pool-manufacturer"
                         className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5"
                       >
-                        Manufacturer *
+                        Manufacturer
                       </label>
                       <div className="relative">
-                        <select
+                        <select aria-required="true"
                           id="pool-manufacturer"
                           value={vehicleManufacturer}
                           onChange={(e) => {
@@ -1238,10 +1238,10 @@ export default function PoolingOnboarding() {
                         htmlFor="pool-model"
                         className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5"
                       >
-                        Model *
+                        Model
                       </label>
                       <div className="relative">
-                        <select
+                        <select aria-required="true"
                           id="pool-model"
                           disabled={!vehicleManufacturer}
                           value={vehicleModel}
@@ -1275,13 +1275,13 @@ export default function PoolingOnboarding() {
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[22px]">
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
-                    Number Plate *
+                    Number Plate
                   </label>
                   {rcNumber.trim().length > 0 && (
                     <RcPlateBadge plateNumber={rcNumber} size="sm" />
                   )}
                 </div>
-                <input
+                <input aria-required="true"
                   type="text"
                   value={rcNumber}
                   autoCapitalize="characters"
