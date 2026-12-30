@@ -3,9 +3,9 @@ import truck from '../../assets/explore-truck-night.webp?inline';
 import { setPageThemeColor } from '../../utils/themeColor';
 
 const SKY = '#1A3DAA';
-const LAMPS = [-1244, -844, -444, -44, 356, 756, 1156, 1556];
+const LAMPS = [-1244, -844, -444, 756, 1156, 1556]; // none beside the sign; these are only seen on wide screens
 
-/** The After Brakes truck on a night road, carrying the ₹0 sign. Runs edge to edge from the very top of the screen. */
+/** The After Brakes truck on a night road, carrying the ₹0 board under a road sign. Runs edge to edge from the very top of the screen. */
 export default function ExploreHero() {
   useEffect(() => {
     setPageThemeColor(SKY);
@@ -15,13 +15,14 @@ export default function ExploreHero() {
   return (
     <div
       className="relative w-full shrink-0 overflow-hidden bg-[#1A3DAA]"
-      style={{ height: 'calc(40svh + 3rem + env(safe-area-inset-top, 0px) / 2)' }}
+      // The second part keeps the whole road sign in view on short screens
+      style={{ height: 'max(calc(40svh + 3rem + env(safe-area-inset-top, 0px) / 2), min(81.5vw + 35px, 411px))' }}
     >
       <svg
         viewBox="0 0 390 318"
         preserveAspectRatio="xMidYMax meet"
         role="img"
-        aria-label="After Brakes truck with a sign that says ₹0 platform fee"
+        aria-label="After Brakes truck with a ₹0 platform fee board, under a road sign that says Go anywhere"
         className="startup-scene absolute inset-x-0 bottom-0 w-full h-full max-h-[376px] overflow-visible"
         style={{ transformOrigin: '50% 100%' }}
       >
@@ -54,11 +55,9 @@ export default function ExploreHero() {
         <path
           fill="#fff"
           opacity="0.75"
-          d="M118 4h2v2h-2zM156 30h2v2h-2zM196-10h2.500v2.500h-2.500zM254 34h2v2h-2zM302-2h2v2h-2zM344 44h2.500v2.500h-2.500zM112 52h2v2h-2zM372 8h2v2h-2zM112-24h2v2h-2zM-120 30h2v2h-2zM-300 10h2v2h-2zM520 26h2v2h-2zM690 4h2v2h-2z"
+          d="M118 4h2v2h-2zM156 30h2v2h-2zM196-10h2.500v2.500h-2.500zM254 34h2v2h-2zM302-2h2v2h-2zM344 44h2.500v2.500h-2.500zM372 8h2v2h-2zM-120 30h2v2h-2zM-300 10h2v2h-2zM520 26h2v2h-2zM690 4h2v2h-2z"
         />
         <g fill="#fff">
-          <path opacity="0.2" d="M18 40a6 6 0 0 1 6-6h16a10 10 0 0 1 18-3 8 8 0 0 1 12 3h24a6 6 0 0 1 0 12H24a6 6 0 0 1-6-6z" />
-          <path opacity="0.22" d="M286 60a7 7 0 0 1 7-7h20a12 12 0 0 1 22-3 9 9 0 0 1 14 3h30a7 7 0 0 1 0 14h-86a7 7 0 0 1-7-7z" />
           <path opacity="0.16" d="M-250 50a8 8 0 0 1 8-8h30a13 13 0 0 1 24-3 9 9 0 0 1 14 3h42a8 8 0 0 1 0 16h-110a8 8 0 0 1-8-8zM560 72a8 8 0 0 1 8-8h30a13 13 0 0 1 24-3 9 9 0 0 1 14 3h42a8 8 0 0 1 0 16h-110a8 8 0 0 1-8-8z" />
         </g>
 
@@ -99,6 +98,16 @@ export default function ExploreHero() {
           </g>
         ))}
 
+        {/* Road sign */}
+        <path fill="#0A1230" d="M22-6h6v222h-6zM362-6h6v222h-6zM22 2h346v5H22zM22 32h346v5H22z" />
+        <rect x="38" y="-13" width="314" height="64" rx="12" fill="#fff" />
+        <rect x="41" y="-10" width="308" height="58" rx="10" fill="#16307F" />
+        <text x="60" y="30" fill="#fff" fontFamily="Manrope, sans-serif" fontSize="31" fontWeight="800" letterSpacing="-0.8">
+          Go anywhere
+        </text>
+        <path d="M298 32l25-25M304 7h19v19" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+
+        {/* The truck, carrying the ₹0 board */}
         <g transform="translate(43 43) scale(0.8)">
           <ellipse cx="190" cy="246" rx="146" ry="7" fill="#040509" opacity="0.85" />
           <g fill="#59617C">

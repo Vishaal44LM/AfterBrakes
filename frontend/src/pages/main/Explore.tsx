@@ -1163,13 +1163,14 @@ export default function Explore() {
         {!activeHasSearched ? (
           <>
             <ExploreHero />
+            {/* Reaches exactly down to the bottom bar (66px tall, and less than the page's own bottom padding), so the title and
+                the pill sit in the middle between the road and the bar on every screen. */}
             <div
-              className="flex-1 flex flex-col items-center justify-center px-4 pt-9 text-center select-none"
-              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+              className="flex-1 flex flex-col items-center justify-center px-4 pt-5 pb-[25px] text-center select-none mb-[calc(var(--nav-bottom)+66px-6rem)] md:mb-[calc(var(--nav-bottom)+66px-7rem)]"
             >
 
             {/* Find your ride . Title */}
-            <h1 className="text-[32px] sm:text-4xl font-bold mb-7 text-white tracking-tight">
+            <h1 className="text-[32px] sm:text-4xl !leading-none font-bold mb-6 text-white tracking-tight">
               Find your ride <span className="inline-block">.</span>
             </h1>
 
