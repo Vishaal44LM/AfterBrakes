@@ -212,6 +212,15 @@ export default function DealerOnboarding() {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
 
+  /** Marks the missed fields red and brings the first one into view. */
+  const showMissing = (missing: Set<string>) => {
+    setInvalidFields(missing);
+    window.setTimeout(() => {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      stepContainerRef.current?.querySelector('[class~="border-red-500/80"]')?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    }, 60);
+  };
+
   const clearInvalidField = (field: string) => {
     setInvalidFields(prev => {
       if (!prev.has(field)) return prev;
@@ -778,7 +787,7 @@ export default function DealerOnboarding() {
     if (!/^[1-9]\d{5}$/.test(addressData.pincode.trim())) missing.add('pincode');
 
     if (missing.size > 0) {
-      setInvalidFields(missing);
+      showMissing(missing);
       setMapAdjustMode(false);
       setErrorMessage('Confirm the address fields and six-digit PIN code.');
       return;
@@ -836,7 +845,7 @@ export default function DealerOnboarding() {
     if (!identityData.consentGiven) missing.add('consentGiven');
 
     if (missing.size > 0) {
-      setInvalidFields(missing);
+      showMissing(missing);
       setErrorMessage(
         missing.has('phone') && identityData.phone.trim()
           ? 'Enter a valid 10-digit Indian phone number.'
@@ -867,7 +876,7 @@ export default function DealerOnboarding() {
   // Handle Step 4 Next (Shop Photo -> Proceed straight to Fleet / Vehicle onboarding)
   const handleStep4Next = async () => {
     if (!shopPhoto) {
-      setInvalidFields(new Set(['shopPhoto']));
+      showMissing(new Set(['shopPhoto']));
       setErrorMessage('Please enter all of the required fields.');
       return;
     }
@@ -915,7 +924,7 @@ export default function DealerOnboarding() {
     if (!shopPhoto) missing.add('shopPhoto');
 
     if (missing.size > 0) {
-      setInvalidFields(missing);
+      showMissing(missing);
       setErrorMessage('Please enter all of the required fields.');
       return;
     }
@@ -981,7 +990,7 @@ export default function DealerOnboarding() {
       }
 
       if (missing.size > 0) {
-        setInvalidFields(missing);
+        showMissing(missing);
         setErrorMessage('Please enter all of the required fields.');
         return;
       }
@@ -1061,7 +1070,7 @@ export default function DealerOnboarding() {
       }
 
       if (missing.size > 0) {
-        setInvalidFields(missing);
+        showMissing(missing);
         setErrorMessage('Please enter all of the required fields.');
         return;
       }
@@ -1367,7 +1376,7 @@ export default function DealerOnboarding() {
                     </div>
                   </div>
 
-                  <div className={`p-3 transition-colors ${invalidFields.has('street') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
+                  <div className={`p-3 transition-colors ${invalidFields.has('street') ? 'border border-red-500/80 ring-1 ring-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Street address</label>
                     <input aria-required="true"
                       type="text"
@@ -1393,7 +1402,7 @@ export default function DealerOnboarding() {
                   </div>
 
                   <div className="p-3">
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">District / Locality</label>
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">District / Locality (optional)</label>
                     <input
                       type="text"
                       value={addressData.locality}
@@ -1403,7 +1412,7 @@ export default function DealerOnboarding() {
                     />
                   </div>
 
-                  <div className={`p-3 transition-colors ${invalidFields.has('city') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
+                  <div className={`p-3 transition-colors ${invalidFields.has('city') ? 'border border-red-500/80 ring-1 ring-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">City / Town</label>
                     <input aria-required="true"
                       type="text"
@@ -1417,7 +1426,7 @@ export default function DealerOnboarding() {
                     />
                   </div>
 
-                  <div className={`p-3 transition-colors ${invalidFields.has('state') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
+                  <div className={`p-3 transition-colors ${invalidFields.has('state') ? 'border border-red-500/80 ring-1 ring-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">State / Union territory</label>
                     <input aria-required="true"
                       type="text"
@@ -1431,7 +1440,7 @@ export default function DealerOnboarding() {
                     />
                   </div>
 
-                  <div className={`p-3 transition-colors ${invalidFields.has('pincode') ? 'border border-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
+                  <div className={`p-3 transition-colors ${invalidFields.has('pincode') ? 'border border-red-500/80 ring-1 ring-red-500/80 rounded-xl m-1 bg-red-950/20' : ''}`}>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">PIN code</label>
                     <input aria-required="true"
                       type="text"
