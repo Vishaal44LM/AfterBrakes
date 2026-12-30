@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { useSlideDownToClose } from '../../utils/useSlideDownToClose';
 import { setPageDimmed } from '../../utils/themeColor';
 
@@ -25,8 +25,10 @@ export default function HostSheet({ onClose, onPick }: { onClose: () => void; on
     };
   }, []);
 
-  const tile = 'flex h-44 flex-col justify-between rounded-[1.4rem] p-[18px] text-left cursor-pointer transition-transform active:scale-[0.98] outline-none focus-visible:ring-2 focus-visible:ring-white/70';
-  const arrow = 'flex h-11 w-11 items-center justify-center self-end rounded-[14px] bg-white';
+  // The same board as the road sign on Explore
+  const sign = 'flex w-full items-center justify-between rounded-2xl border-[2.5px] border-white px-[18px] py-[15px] text-left text-white cursor-pointer transition-transform active:scale-[0.98] outline-none focus-visible:ring-2 focus-visible:ring-[#6E93FF]';
+  const name = 'block text-[25px] font-extrabold tracking-[-0.035em] leading-tight';
+  const who = 'mt-0.5 block text-[13.5px] font-semibold leading-snug text-white/85';
 
   return (
     <div
@@ -48,20 +50,24 @@ export default function HostSheet({ onClose, onPick }: { onClose: () => void; on
         <div className="sm:hidden pt-2.5" aria-hidden="true">
           <div className="mx-auto h-[5px] w-10 rounded-full bg-[#4A4A4F]" />
         </div>
-        <div className="grid grid-cols-2 gap-2.5 p-3 pt-3.5 sm:pt-3">
-          <button ref={firstRef} type="button" onClick={() => onPick('/pooling/onboard')} className={`${tile} bg-[#2B5CE0] hover:bg-[#2550C0] text-white`}>
+        <div className="p-3.5 pt-4">
+          <button ref={firstRef} type="button" onClick={() => onPick('/pooling/onboard')} className={`${sign} bg-[#16307F] hover:bg-[#1A3894]`}>
             <span>
-              <span className="block text-[25px] max-[359px]:text-[22px] font-extrabold tracking-[-0.04em] leading-tight">Pooling</span>
-              <span className="mt-1 block text-[13px] font-medium leading-snug text-balance text-white/85">Students and staffs only</span>
+              <span className={name}>Pooling</span>
+              <span className={who}>Students and staffs only</span>
             </span>
-            <span className={`${arrow} text-[#2B5CE0]`}><ArrowRight size={20} strokeWidth={2.6} /></span>
+            <ArrowUpRight size={36} strokeWidth={2.6} className="shrink-0" aria-hidden="true" />
           </button>
-          <button type="button" onClick={() => onPick('/dealer/onboard')} className={`${tile} bg-[#2A2A2A] hover:bg-[#303030] text-white`}>
+          <div className="flex justify-between px-11" aria-hidden="true">
+            <span className="h-3 w-1.5 bg-[#4A4A4F]" />
+            <span className="h-3 w-1.5 bg-[#4A4A4F]" />
+          </div>
+          <button type="button" onClick={() => onPick('/dealer/onboard')} className={`${sign} bg-[#2A2A2C] hover:bg-[#323235]`}>
             <span>
-              <span className="block text-[25px] max-[359px]:text-[22px] font-extrabold tracking-[-0.04em] leading-tight">Rentals</span>
-              <span className="mt-1 block text-[13px] font-medium leading-snug text-balance text-gray-400">Commercial only</span>
+              <span className={name}>Rentals</span>
+              <span className={who}>Commercial only</span>
             </span>
-            <span className={`${arrow} text-[#111111]`}><ArrowRight size={20} strokeWidth={2.6} /></span>
+            <ArrowUpRight size={36} strokeWidth={2.6} className="shrink-0" aria-hidden="true" />
           </button>
         </div>
         <button type="button" onClick={close} className="sr-only">Close</button>
