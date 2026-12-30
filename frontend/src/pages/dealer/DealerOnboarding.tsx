@@ -25,6 +25,7 @@ import { DocumentUploadError, uploadPrivateDocument, uploadMediaToSupabase } fro
 import PhoneInput from '../../components/common/PhoneInput';
 import UpiIdInput from '../../components/common/UpiIdInput';
 import SuggestionList from '../../components/common/SuggestionList';
+import SetupTitle from '../../components/common/SetupTitle';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { getPoolingProfile } from '../../services/poolingService';
 import { askForNotifications } from '../../services/appNotifications';
@@ -1180,16 +1181,8 @@ export default function DealerOnboarding() {
         {/* STEP 1: BUSINESS LOCATION SEARCH */}
         {currentStep === 1 && (
           <div className="flex flex-col gap-5 animate-in fade-in">
-            <div className="space-y-2">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
-                Set up your{' '}
-                <span
-                  className="dealer-setup-wordmark font-normal tracking-normal text-[1.14em] text-white inline-block align-baseline ml-2"
-                >
-                  After<span className="ml-[3.5px]">Brakes</span>
-                </span>
-                <span className="block">Rentals</span>
-              </h1>
+            <div className="pt-1 sm:pt-0">
+              <SetupTitle service="Rentals" />
             </div>
 
             {/* Address Search Input matching media_1791985648847.jpg */}

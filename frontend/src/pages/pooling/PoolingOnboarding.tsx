@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import DocumentCard from '../../components/common/DocumentCard';
-import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import PhoneInput from '../../components/common/PhoneInput';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import UpiIdInput from '../../components/common/UpiIdInput';
 import SuggestionList from '../../components/common/SuggestionList';
+import SetupTitle from '../../components/common/SetupTitle';
 import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
@@ -871,20 +871,11 @@ export default function PoolingOnboarding() {
 
         {step === 1 && (
           <div className="flex flex-col gap-4 animate-in fade-in">
-            <div className="space-y-1">
-              <h1 className="text-2xl font-bold text-white tracking-tight">
-                {isAccountDetailsMode ? (
-                  'Account Details'
-                ) : (
-                  <>Set up your <AfterBrakesWordmark className="ml-0.5" /> Pooling</>
-                )}
-              </h1>
-              {!isAccountDetailsMode && (
-                <p className="text-sm font-semibold text-gray-200 pt-0.5">
-                  Complete your Verification
-                </p>
-              )}
-            </div>
+            {isAccountDetailsMode ? (
+              <h1 className="text-2xl font-bold text-white tracking-tight">Account Details</h1>
+            ) : (
+              <SetupTitle service="Pooling" />
+            )}
 
             {/* 1) Name, Phone Number, University Email & College Name */}
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-3.5 space-y-3">
