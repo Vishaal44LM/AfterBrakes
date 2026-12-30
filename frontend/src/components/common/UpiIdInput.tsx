@@ -3,33 +3,36 @@ import SuggestionList from './SuggestionList';
 
 interface UpiHandleOption {
   handle: string;
+  /** The bank, shown beside the ending */
   label: string;
+  /** Not shown. Typing the app's name still finds its endings */
+  app?: string;
 }
 
 const INDIAN_UPI_HANDLES: UpiHandleOption[] = [
-  { handle: 'okaxis', label: 'Google Pay (Axis)' },
-  { handle: 'okhdfcbank', label: 'Google Pay (HDFC)' },
-  { handle: 'okicici', label: 'Google Pay (ICICI)' },
-  { handle: 'oksbi', label: 'Google Pay (SBI)' },
-  { handle: 'ybl', label: 'PhonePe (Yes Bank)' },
-  { handle: 'ibl', label: 'PhonePe (ICICI)' },
-  { handle: 'axl', label: 'PhonePe (Axis)' },
+  { handle: 'okaxis', label: 'Axis Bank', app: 'Google Pay' },
+  { handle: 'okhdfcbank', label: 'HDFC Bank', app: 'Google Pay' },
+  { handle: 'okicici', label: 'ICICI Bank', app: 'Google Pay' },
+  { handle: 'oksbi', label: 'SBI', app: 'Google Pay' },
+  { handle: 'ybl', label: 'Yes Bank', app: 'PhonePe' },
+  { handle: 'ibl', label: 'ICICI Bank', app: 'PhonePe' },
+  { handle: 'axl', label: 'Axis Bank', app: 'PhonePe' },
   { handle: 'paytm', label: 'Paytm' },
-  { handle: 'ptyes', label: 'Paytm (Yes Bank)' },
-  { handle: 'ptsbi', label: 'Paytm (SBI)' },
-  { handle: 'pthdfc', label: 'Paytm (HDFC)' },
-  { handle: 'ptaxis', label: 'Paytm (Axis)' },
+  { handle: 'ptyes', label: 'Yes Bank', app: 'Paytm' },
+  { handle: 'ptsbi', label: 'SBI', app: 'Paytm' },
+  { handle: 'pthdfc', label: 'HDFC Bank', app: 'Paytm' },
+  { handle: 'ptaxis', label: 'Axis Bank', app: 'Paytm' },
   { handle: 'upi', label: 'BHIM' },
-  { handle: 'apl', label: 'Amazon Pay (Axis)' },
-  { handle: 'yapl', label: 'Amazon Pay (Yes Bank)' },
-  { handle: 'rapl', label: 'Amazon Pay (RBL)' },
-  { handle: 'waaxis', label: 'WhatsApp (Axis)' },
-  { handle: 'wahdfcbank', label: 'WhatsApp (HDFC)' },
-  { handle: 'waicici', label: 'WhatsApp (ICICI)' },
-  { handle: 'wasbi', label: 'WhatsApp (SBI)' },
-  { handle: 'superyes', label: 'super.money' },
-  { handle: 'naviaxis', label: 'Navi' },
-  { handle: 'jupiteraxis', label: 'Jupiter' },
+  { handle: 'apl', label: 'Axis Bank', app: 'Amazon Pay' },
+  { handle: 'yapl', label: 'Yes Bank', app: 'Amazon Pay' },
+  { handle: 'rapl', label: 'RBL Bank', app: 'Amazon Pay' },
+  { handle: 'waaxis', label: 'Axis Bank', app: 'WhatsApp' },
+  { handle: 'wahdfcbank', label: 'HDFC Bank', app: 'WhatsApp' },
+  { handle: 'waicici', label: 'ICICI Bank', app: 'WhatsApp' },
+  { handle: 'wasbi', label: 'SBI', app: 'WhatsApp' },
+  { handle: 'superyes', label: 'Yes Bank', app: 'super.money' },
+  { handle: 'naviaxis', label: 'Axis Bank', app: 'Navi' },
+  { handle: 'jupiteraxis', label: 'Axis Bank', app: 'Jupiter' },
   { handle: 'fam', label: 'FamApp' },
   { handle: 'icici', label: 'ICICI Bank' },
   { handle: 'hdfc', label: 'HDFC Bank' },
@@ -106,7 +109,8 @@ export default function UpiIdInput({
         startsWith.push(option);
       } else if (
         option.handle.includes(query) ||
-        option.label.toLowerCase().includes(query)
+        option.label.toLowerCase().includes(query) ||
+        option.app?.toLowerCase().includes(query)
       ) {
         contains.push(option);
       }
