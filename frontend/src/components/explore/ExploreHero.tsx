@@ -120,7 +120,12 @@ export default function ExploreHero() {
         ))}
 
         {/* Road sign */}
-        <path fill="#0A1230" d="M22-6h6v222h-6zM362-6h6v222h-6zM22 2h346v5H22zM22 32h346v5H22z" />
+        {/* Silver posts and rails, lit from the left like the poles of the ₹0 board */}
+        <path fill="#8E9BC0" d="M22 2h346v5H22zM22 32h346v5H22z" />
+        <path fill="#E6ECFF" d="M22 2h346v1.5H22zM22 32h346v1.5H22z" />
+        <path fill="#8E9BC0" d="M22-6h6v222h-6zM362-6h6v222h-6z" />
+        <path fill="#E6ECFF" d="M23-6h2v222h-2zM363-6h2v222h-2z" />
+        <path fill="#59617C" d="M26.5-6h1.5v222h-1.5zM366.5-6h1.5v222h-1.5z" />
         <rect x="38" y="-13" width="314" height="64" rx="12" fill="#fff" />
         <rect x="41" y="-10" width="308" height="58" rx="10" fill="#16307F" />
         <text x="60" y="30" fill="#fff" fontFamily="Manrope, sans-serif" fontSize="31" fontWeight="800" letterSpacing="-0.8">
