@@ -482,8 +482,8 @@ export default function PoolingChatView({
                   type="text"
                   value={messageText}
                   onChange={(e) => setMessageText(e.target.value)}
-                  placeholder="Message..."
-                  className="flex-1 min-w-0 bg-[#111111] border border-gray-800 rounded-2xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                  aria-label="Message"
+                  className="flex-1 min-w-0 bg-[#111111] border border-gray-800 rounded-2xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#6E6E78]"
                 />
                 <button
                   type="submit"

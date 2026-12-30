@@ -2286,6 +2286,9 @@ export default function DealerDashboard() {
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate No</label>
                     <input
                       type="text"
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={editRcNumber}
                       onChange={(e) => setEditRcNumber(e.target.value.toUpperCase())}
                       className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase"
@@ -2297,6 +2300,9 @@ export default function DealerDashboard() {
                   <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate No</label>
                   <input
                     type="text"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={editRcNumber}
                     onChange={(e) => setEditRcNumber(e.target.value.toUpperCase())}
                     className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono uppercase"
@@ -2308,7 +2314,7 @@ export default function DealerDashboard() {
               <div>
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Daily Rental Price (₹)</label>
                 <input
-                  type="number"
+                  type="number" inputMode="numeric"
                   value={editPrice}
                   onChange={(e) => setEditPrice(Math.max(1, parseInt(e.target.value) || 0))}
                   className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-sm text-white font-mono font-bold"
@@ -2326,12 +2332,11 @@ export default function DealerDashboard() {
                   )}
                 </div>
                 <input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min="0"
-                  placeholder=""
                   value={editDiscountedPrice || ''}
                   onChange={(e) => setEditDiscountedPrice(Math.max(0, parseInt(e.target.value) || 0))}
-                  className="w-full bg-[#111111] border border-[#2B5CE0]/50 focus:border-[#60A5FA] rounded-xl px-3 py-2 text-sm text-[#60A5FA] font-mono font-bold placeholder:text-gray-600 placeholder:font-normal focus:outline-none"
+                  className="w-full bg-[#111111] border border-gray-700 focus:border-[#6E6E78] rounded-xl px-3 py-2 text-sm text-[#60A5FA] font-mono font-bold focus:outline-none"
                 />
                 <span className="text-[10px] text-gray-500 block mt-1">Set a price lower than daily rate to offer a discount. Leave 0 to remove discount.</span>
               </div>
@@ -2342,7 +2347,7 @@ export default function DealerDashboard() {
                   Security Deposit Amount (₹)
                 </label>
                 <input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min="0"
                   value={editDepositAmount}
                   onChange={(e) => setEditDepositAmount(Math.max(0, parseInt(e.target.value) || 0))}
@@ -2375,7 +2380,7 @@ export default function DealerDashboard() {
                           <div className="flex items-center justify-center gap-1">
                             <span className="text-xs text-gray-400 font-bold shrink-0">₹</span>
                             <input
-                              type="number"
+                              type="number" inputMode="numeric"
                               min="0"
                               value={editHourlyRates[hr] === 0 ? '' : (editHourlyRates[hr] ?? '')}
                               onFocus={(e) => e.target.select()}
@@ -2430,7 +2435,7 @@ export default function DealerDashboard() {
                   <div>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Included km/day</label>
                     <input
-                      type="number"
+                      type="number" inputMode="numeric"
                       value={editIncludedKm}
                       onChange={(e) => setEditIncludedKm(parseInt(e.target.value) || 0)}
                       className="w-full bg-[#111111] border border-gray-700 rounded-xl px-2.5 py-1.5 text-xs text-white"
@@ -2439,7 +2444,7 @@ export default function DealerDashboard() {
                   <div>
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Extra ₹/km</label>
                     <input
-                      type="number"
+                      type="number" inputMode="numeric"
                       value={editExtraKmCharge}
                       onChange={(e) => setEditExtraKmCharge(parseInt(e.target.value) || 0)}
                       className="w-full bg-[#111111] border border-gray-700 rounded-xl px-2.5 py-1.5 text-xs text-white"

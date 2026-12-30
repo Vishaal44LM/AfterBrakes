@@ -4,6 +4,7 @@ import { findColleges } from '../../services/areaSearch';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
 import { DocumentUploadError, uploadPrivateDocument } from '../../utils/storageService';
 import { isValidUniversityEmail } from '../../services/poolingService';
+import SuggestionList from '../common/SuggestionList';
 
 interface PassengerCollegeFieldsProps {
   showUniversityEmail: boolean;
@@ -200,7 +201,7 @@ export default function PassengerCollegeFields({
             className={`w-full bg-[#1A1A1A] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none ${
               invalidUniFormat
                 ? 'border border-red-500/80'
-                : 'border border-gray-700/80 focus:border-[#2B5CE0]'
+                : 'border border-gray-700/80 focus:border-[#6E6E78]'
             }`}
           />
           {invalidUniFormat && (
@@ -228,12 +229,12 @@ export default function PassengerCollegeFields({
               setTimeout(() => setShowCollegeSuggestions(false), 160);
             }}
             aria-label="College or university name"
-            className="w-full bg-[#1A1A1A] border border-gray-700/80 focus:border-[#2B5CE0] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none"
+            className="w-full bg-[#1A1A1A] border border-gray-700/80 focus:border-[#6E6E78] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none"
           />
           {showCollegeSuggestions && collegeName.trim().length >= 2 && (isSearchingCollege || collegeSuggestions.length > 0) && (
-            <div className="mt-1 bg-[#111111] border border-gray-800 rounded-xl max-h-40 overflow-y-auto divide-y divide-gray-800/70 shadow-2xl">
+            <SuggestionList>
               {isSearchingCollege ? (
-                <div className="px-3 py-2 text-xs text-gray-400">Searching colleges...</div>
+                <div className="suggest-note">Searching colleges...</div>
               ) : (
                 collegeSuggestions.map((collegeOption) => (
                   <button
@@ -246,13 +247,13 @@ export default function PassengerCollegeFields({
                       setShowCollegeSuggestions(false);
                       onClearError?.();
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-[#1E1E24] transition-colors"
+                    className="suggest-row"
                   >
-                    <div className="text-xs font-semibold text-white truncate">{collegeOption}</div>
+                    <div className="text-[13px] leading-snug font-semibold text-white">{collegeOption}</div>
                   </button>
                 ))
               )}
-            </div>
+            </SuggestionList>
           )}
         </div>
       )}
@@ -264,7 +265,7 @@ export default function PassengerCollegeFields({
               <span className="text-xs font-bold text-white block">
                 College ID Card
               </span>
-              <span className="text-[10px] text-gray-400">Original front &amp; back photos (no xerox)</span>
+              <span className="text-[10px] text-gray-400">Original only</span>
             </div>
           </div>
 

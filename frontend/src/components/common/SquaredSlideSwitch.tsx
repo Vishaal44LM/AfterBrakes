@@ -114,7 +114,7 @@ export default function SquaredSlideSwitch({
         dragRef.current = null;
         setDragRatio(null);
       }}
-      className="w-full h-12 bg-[#1A1A1A] border border-gray-700 rounded-xl p-1 relative grid grid-cols-3 items-center select-none touch-none cursor-grab active:cursor-grabbing overflow-hidden focus:outline-none focus:border-[#2B5CE0]"
+      className="w-full h-12 bg-[#1A1A1A] border border-gray-700 rounded-xl p-1 relative grid grid-cols-3 items-center select-none touch-none cursor-grab active:cursor-grabbing overflow-hidden focus:outline-none focus:border-[#6E6E78]"
     >
       {/* Squared Sliding Handle */}
       <div

@@ -334,6 +334,56 @@ a:focus-visible {
   box-shadow: none !important;
 }
 
+/* Every field answers a tap the same way: its edge brightens, softly. A missed field stays red until it is filled. */
+input:not([type='checkbox'], [type='radio'], [type='range']),
+select,
+textarea { transition: border-color 200ms ease, box-shadow 200ms ease; scroll-margin: 112px 0 24px; }
+
+:is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea):focus:not([class*='border-red']),
+:focus-within[class*='focus-within:border-[']:not([class*='border-red']) { border-color: #6E6E78 !important; }
+
+/* The choices under a field: real room between and around them, and part of the page so nothing covers them.
+   Three and a half rows tall, so it is plain that there are more. */
+.suggest-list {
+  margin-top: 10px;
+  padding: 6px;
+  max-height: 172px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #1E1E22;
+  border: 1px solid #36363B;
+  border-radius: 16px;
+  animation: suggestIn 220ms ease-out;
+}
+.suggest-row {
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  text-align: left;
+  transition: background-color 150ms ease;
+}
+.suggest-row:active:not(:disabled) { background-color: rgb(43 92 224 / 0.25); }
+@media (hover: hover) {
+  .suggest-row:hover:not(:disabled) { background-color: #2A2A2F; }
+}
+.suggest-note { padding: 10px 9px; font-size: 13px; color: #A1A1AA; }
+@keyframes suggestIn {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+
+/* The Back / Next bar steps aside while the keyboard is up, so the field and its choices get that room. */
+.form-bar { transition: transform 320ms cubic-bezier(0.33, 0, 0.12, 1), visibility 0s; }
+html.ab-typing .form-bar {
+  transform: translateY(calc(100% + 80px));
+  visibility: hidden;
+  transition: transform 220ms ease-in, visibility 0s 220ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .suggest-list { animation: none; }
+  .form-bar, html.ab-typing .form-bar { transition: none; }
+}
+
 /* Bottom sheets slide up on phones. The strip behind the clock lets the page show through while one slides away. */
 @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
   .sheet-up {

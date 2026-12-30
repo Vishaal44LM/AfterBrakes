@@ -112,6 +112,7 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
             <Search size={20} className="text-gray-400 shrink-0" />
             <input
               type="text"
+              aria-label="Search vehicles in this shop"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="bg-transparent border-none text-white focus:outline-none w-full placeholder:text-gray-500 text-sm sm:text-base"

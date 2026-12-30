@@ -620,7 +620,9 @@ export default function Profile() {
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   aria-label="Full name"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111] border border-gray-800 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                  autoComplete="name"
+                  autoCapitalize="words"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111] border border-gray-800 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#6E6E78]"
                 />
               </div>
               <div>

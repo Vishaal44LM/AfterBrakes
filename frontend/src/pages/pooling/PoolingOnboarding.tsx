@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import { Navigation } from 'lucide-react';
 import DocumentCard from '../../components/common/DocumentCard';
 import AfterBrakesWordmark from '../../components/common/AfterBrakesWordmark';
 import PhoneInput from '../../components/common/PhoneInput';
 import RcPlateBadge from '../../components/common/RcPlateBadge';
 import UpiIdInput from '../../components/common/UpiIdInput';
+import SuggestionList from '../../components/common/SuggestionList';
 import PoolingRouteMap from '../../components/pooling/PoolingRouteMap';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { verifyDocumentDetailed } from '../../utils/documentOcr';
@@ -905,7 +905,7 @@ export default function PoolingOnboarding() {
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
                     invalidFields.has('fullName')
                       ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                      : 'border border-gray-700/80 focus:border-[#2B5CE0]'
+                      : 'border border-gray-700/80 focus:border-[#6E6E78]'
                   }`}
                 />
               </div>
@@ -943,7 +943,7 @@ export default function PoolingOnboarding() {
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
                     invalidFields.has('universityEmail') || (universityEmail.includes('@') && /\.[a-z]{2,}$/i.test(universityEmail.trim()) && !isValidUniversityEmail(universityEmail))
                       ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                      : 'border border-gray-700/80 focus:border-[#2B5CE0]'
+                      : 'border border-gray-700/80 focus:border-[#6E6E78]'
                   }`}
                 />
                 {universityEmail.includes('@') && /\.[a-z]{2,}$/i.test(universityEmail.trim()) && !isValidUniversityEmail(universityEmail) && (
@@ -971,13 +971,13 @@ export default function PoolingOnboarding() {
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
                     invalidFields.has('collegeName')
                       ? 'border border-red-500/80 ring-1 ring-red-500/30'
-                      : 'border border-gray-700/80 focus:border-[#2B5CE0]'
+                      : 'border border-gray-700/80 focus:border-[#6E6E78]'
                   }`}
                 />
                 {showCollegeSuggestions && collegeName.trim().length >= 2 && (isSearchingCollege || collegeSuggestions.length > 0) && (
-                  <div className="mt-1 bg-[#111111] border border-gray-800 rounded-xl max-h-44 overflow-y-auto divide-y divide-gray-800/70 shadow-2xl">
+                  <SuggestionList>
                     {isSearchingCollege ? (
-                      <div className="px-3 py-2 text-xs text-gray-400">Searching colleges...</div>
+                      <div className="suggest-note">Searching colleges...</div>
                     ) : (
                       collegeSuggestions.map((collegeOption) => (
                         <button
@@ -990,13 +990,13 @@ export default function PoolingOnboarding() {
                             setShowCollegeSuggestions(false);
                             clearInvalid('collegeName');
                           }}
-                          className="w-full text-left px-3 py-2 hover:bg-[#1E1E24] transition-colors"
+                          className="suggest-row"
                         >
-                          <div className="text-xs font-semibold text-white truncate">{collegeOption}</div>
+                          <div className="text-[13px] leading-snug font-semibold text-white">{collegeOption}</div>
                         </button>
                       ))
                     )}
-                  </div>
+                  </SuggestionList>
                 )}
               </div>
             </div>
@@ -1012,7 +1012,7 @@ export default function PoolingOnboarding() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">College ID</h3>
-                  <p className="text-[11px] text-gray-400">Original front &amp; back photos (no xerox)</p>
+                  <p className="text-[11px] text-gray-400">Original only</p>
                 </div>
                 <span className="text-xs font-semibold text-gray-400 shrink-0">{Number(Boolean(collegeIdFrontUrl)) + Number(Boolean(collegeIdBackUrl))} of 2</span>
               </div>
@@ -1044,7 +1044,7 @@ export default function PoolingOnboarding() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Driving Licence</h3>
-                  <p className="text-[11px] text-gray-400">Front &amp; back original driving licence photos</p>
+                  <p className="text-[11px] text-gray-400">Original only</p>
                 </div>
                 <span className="text-xs font-semibold text-gray-400 shrink-0">{Number(Boolean(dlUrl)) + Number(Boolean(dlBackUrl))} of 2</span>
               </div>
@@ -1080,9 +1080,8 @@ export default function PoolingOnboarding() {
                   setUpiId(val);
                   clearInvalid('upiId');
                 }}
-                placeholder="e.g. yourname@okicici"
                 hasError={invalidFields.has('upiId')}
-                className="w-full bg-[#1A1A1A] border border-gray-700/80 focus:border-[#2B5CE0] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 font-mono focus:outline-none"
+                className="w-full bg-[#1A1A1A] border border-gray-700/80 focus:border-[#6E6E78] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 font-mono focus:outline-none"
               />
             </div>
           </div>
@@ -1132,7 +1131,7 @@ export default function PoolingOnboarding() {
                           setSeats(2);
                         }
                       }}
-                      className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3.5 pr-9 py-2 leading-normal font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer"
+                      className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3.5 pr-9 py-2 leading-normal font-semibold text-white focus:outline-none focus:border-[#6E6E78] [color-scheme:dark] cursor-pointer"
                     >
                       <option value="" disabled>Select type</option>
                       <option value="car">Car</option>
@@ -1179,7 +1178,7 @@ export default function PoolingOnboarding() {
                     className={`w-full h-11 bg-[#1A1A1A] rounded-xl px-3.5 py-2 leading-normal text-white font-semibold focus:outline-none transition-colors ${
                       mileageInput.trim() !== '' && (!Number.isFinite(parsedMileage) || parsedMileage < minMileageKmpl)
                         ? 'border border-red-500/80'
-                        : 'border border-gray-700 focus:border-[#2B5CE0]'
+                        : 'border border-gray-700 focus:border-[#6E6E78]'
                     }`}
                   />
                 </div>
@@ -1210,7 +1209,7 @@ export default function PoolingOnboarding() {
                             setVehicleManufacturer(e.target.value);
                             setVehicleModel('');
                           }}
-                          className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 leading-normal text-sm font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer truncate"
+                          className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 leading-normal text-sm font-semibold text-white focus:outline-none focus:border-[#6E6E78] [color-scheme:dark] cursor-pointer truncate"
                         >
                           <option value=""></option>
                           {manufacturerOptions.map((brand) => (
@@ -1246,7 +1245,7 @@ export default function PoolingOnboarding() {
                           disabled={!vehicleManufacturer}
                           value={vehicleModel}
                           onChange={(e) => setVehicleModel(e.target.value)}
-                          className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 leading-normal text-sm font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed truncate"
+                          className="w-full h-11 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-2 leading-normal text-sm font-semibold text-white focus:outline-none focus:border-[#6E6E78] [color-scheme:dark] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed truncate"
                         >
                           <option value=""></option>
                           {modelOptions.map((model) => (
@@ -1301,9 +1300,9 @@ export default function PoolingOnboarding() {
                       e.preventDefault();
                     }
                   }}
-                  placeholder="TN01AW8472"
+                  aria-label="Number plate"
                   maxLength={12}
-                  className="w-full h-11 bg-[#1A1A1A] border border-gray-700 rounded-xl px-3.5 py-2 leading-normal text-white font-mono uppercase placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                  className="w-full h-11 bg-[#1A1A1A] border border-gray-700 rounded-xl px-3.5 py-2 leading-normal text-white font-mono uppercase placeholder-gray-500 focus:outline-none focus:border-[#6E6E78]"
                 />
               </div>
             </div>
@@ -1312,8 +1311,8 @@ export default function PoolingOnboarding() {
             <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3 relative">
               <div className="relative pr-12 space-y-3">
                 {/* From */}
-                <div className="flex items-center gap-2.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 w-10 shrink-0">
+                <div className="group flex items-center gap-2.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 w-10 shrink-0 transition-colors group-focus-within:text-white">
                     From
                   </span>
                   <input
@@ -1338,12 +1337,12 @@ export default function PoolingOnboarding() {
                     disabled={isLocatingFrom}
                     aria-label="Use current nearby location"
                     title="Nearby location"
-                    className="w-8 h-8 rounded-lg bg-[#2B5CE0] hover:bg-[#234ec0] text-white flex items-center justify-center shrink-0 transition-colors disabled:opacity-60 shadow-sm"
+                    className="h-9 shrink-0 rounded-lg px-2 text-xs font-semibold text-gray-300 hover:text-white active:bg-[#2A2A2D] transition-colors disabled:opacity-60"
                   >
                     {isLocatingFrom ? (
                       <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                     ) : (
-                      <Navigation size={15} className="text-white" strokeWidth={2.2} />
+                      'Nearby'
                     )}
                   </button>
                 </div>
@@ -1351,8 +1350,8 @@ export default function PoolingOnboarding() {
                 <div className="h-px bg-gray-800" />
 
                 {/* To */}
-                <div className="flex items-center gap-2.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 w-10 shrink-0">
+                <div className="group flex items-center gap-2.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 w-10 shrink-0 transition-colors group-focus-within:text-white">
                     To
                   </span>
                   <input
@@ -1389,9 +1388,9 @@ export default function PoolingOnboarding() {
 
               {/* Area Dropdown Suggestions */}
               {activeField && (activeField === 'from' ? fromLocation : toLocation).trim().length >= 2 && (isSearchingArea || suggestions.length > 0) && (
-                <div className="bg-[#18181C] border border-gray-700 rounded-xl max-h-48 overflow-y-auto divide-y divide-gray-800">
+                <SuggestionList>
                   {isSearchingArea ? (
-                    <div className="px-3 py-2.5 text-xs text-gray-400">Searching locations…</div>
+                    <div className="suggest-note">Searching locations…</div>
                   ) : (
                     suggestions.map((area) => (
                       <button
@@ -1409,7 +1408,7 @@ export default function PoolingOnboarding() {
                           setActiveField(null);
                           setSuggestions([]);
                         }}
-                        className="w-full text-left px-3 py-2.5 hover:bg-[#222226]"
+                        className="suggest-row"
                       >
                         <span className="text-xs font-semibold text-white block truncate">{area.name}</span>
                         {area.address && area.address !== area.name && (
@@ -1418,7 +1417,7 @@ export default function PoolingOnboarding() {
                       </button>
                     ))
                   )}
-                </div>
+                </SuggestionList>
               )}
 
               <div className="h-px bg-gray-800" />
@@ -1471,7 +1470,7 @@ export default function PoolingOnboarding() {
                       setRideTime(e.target.value);
                       if (errorMessage) setErrorMessage('');
                     }}
-                    className="h-10 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-1.5 leading-normal font-semibold text-white focus:outline-none focus:border-[#2B5CE0] [color-scheme:dark] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="h-10 appearance-none bg-[#1A1A1A] border border-gray-700 rounded-xl pl-3 pr-8 py-1.5 leading-normal font-semibold text-white focus:outline-none focus:border-[#6E6E78] [color-scheme:dark] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {availableTimeOptions.length === 0 ? (
                       <option value="">No times left</option>
@@ -1615,7 +1614,7 @@ export default function PoolingOnboarding() {
       {/* Bottom Next/Save Action Bar for Step 1 */}
       {step === 1 && (
         <div
-          className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-gray-800 px-5 pt-3 shadow-lg"
+          className="form-bar fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-gray-800 px-5 pt-3 shadow-lg"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
         >
           <div className="max-w-md mx-auto flex flex-col gap-2.5">

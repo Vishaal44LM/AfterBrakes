@@ -775,11 +775,11 @@ export default function DeliveryMap({
 
             {/* Suggestions Dropdown — shows all Indian locations with Range exceeded condition */}
             {showSuggestions && searchQuery.trim().length >= 3 && (
-              <div className="absolute left-0 right-0 mt-1 bg-[#1E1E1E] border border-gray-700 rounded-2xl shadow-2xl max-h-56 overflow-y-auto z-30">
+              <div className="suggest-list absolute left-0 right-0 z-30 shadow-2xl">
                 {isSearching ? (
-                  <div role="status" className="px-4 py-2.5 text-xs text-gray-400">Searching addresses…</div>
+                  <div role="status" className="suggest-note">Searching addresses…</div>
                 ) : searchFailed ? (
-                  <div role="status" className="px-4 py-2.5 text-xs text-gray-400">Address search is unavailable. Set the pin on the map.</div>
+                  <div role="status" className="suggest-note">Address search is unavailable. Set the pin on the map.</div>
                 ) : suggestions.length > 0 ? (
                   suggestions.map(item => {
                     const distToDealer = effectiveDealerCoords
@@ -793,7 +793,7 @@ export default function DeliveryMap({
                         type="button"
                         disabled={isExceeded}
                         onClick={() => handleSelectSuggestion(item)}
-                        className="w-full text-left px-4 py-2.5 enabled:hover:bg-gray-800 disabled:cursor-not-allowed border-b border-gray-800 last:border-0 text-xs text-gray-200 flex items-center justify-between gap-2"
+                        className="suggest-row disabled:cursor-not-allowed text-xs text-gray-200 flex items-center justify-between gap-2"
                       >
                         <span className="truncate">{item.address || item.name}</span>
                         {distToDealer !== null && (
@@ -805,7 +805,7 @@ export default function DeliveryMap({
                     );
                   })
                 ) : (
-                  <div role="status" className="px-4 py-2.5 text-xs text-gray-400">No addresses found. Try another search or set the pin on the map.</div>
+                  <div role="status" className="suggest-note">No addresses found. Try another search or set the pin on the map.</div>
                 )}
               </div>
             )}

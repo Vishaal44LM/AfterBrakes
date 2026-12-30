@@ -837,12 +837,13 @@ export default function AdminPortal() {
           </div>
         ) : (
           <div className="w-full md:w-[340px]">
+            <label htmlFor="admin-user-search" className="mb-1.5 block text-xs font-semibold text-gray-300">Search by name, email or phone</label>
             <input
+              id="admin-user-search"
               type="text"
               value={usersSearch}
               onChange={(e) => setUsersSearch(e.target.value)}
-              placeholder="Search users by name, email or phone..."
-              className="w-full bg-[#111111] border border-gray-800/90 focus:border-[#2B5CE0] rounded-2xl px-4 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none transition-colors shadow-sm"
+              className="w-full bg-[#111111] border border-gray-800/90 focus:border-[#6E6E78] rounded-2xl px-4 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none transition-colors shadow-sm"
             />
           </div>
         )}
@@ -1730,8 +1731,8 @@ export default function AdminPortal() {
                 rows={3}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Enter reason for rejection..."
-                className="w-full bg-[#1C1C22] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+                aria-label="Rejection reason"
+                className="w-full bg-[#1C1C22] border border-gray-700 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#6E6E78]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">

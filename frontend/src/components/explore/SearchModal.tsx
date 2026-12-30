@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { findAreas, findInstantCuratedArea } from '../../services/areaSearch';
 import type { AreaSuggestion } from '../../services/areaSearch';
-import { Navigation, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
@@ -12,6 +12,7 @@ import SquaredSlideSwitch from '../common/SquaredSlideSwitch';
 import carArtwork from '../../../public/assets/car-select.webp?inline';
 import bikeArtwork from '../../../public/assets/bike-select.webp?inline';
 import scooterArtwork from '../../../public/assets/scooty-select.webp?inline';
+import SuggestionList from '../common/SuggestionList';
 
 export default function SearchModal({
   isOpen,
@@ -431,10 +432,11 @@ export default function SearchModal({
 
               {/* From Input + Compact Nearby Icon Button at right end */}
               <div className="relative">
-                <div className="w-full pl-4 pr-2 py-1.5 bg-[#1A1A1A] border border-gray-700 focus-within:border-[#2b5ce0] rounded-2xl flex items-center gap-2 transition-colors">
+                <div className="w-full pl-4 pr-2 py-1.5 bg-[#1A1A1A] border border-gray-700 focus-within:border-[#6E6E78] rounded-2xl flex items-center gap-2 transition-colors group">
+                  <label htmlFor="search-from" className="w-11 shrink-0 text-[11px] font-bold uppercase tracking-wider text-gray-400 transition-colors group-focus-within:text-white">From</label>
                   <input
+                    id="search-from"
                     type="text"
-                    placeholder="From"
                     value={fromLocation}
                     onChange={e => {
                       locationRevision.current++;
@@ -454,25 +456,25 @@ export default function SearchModal({
                     disabled={isLocatingFrom}
                     aria-label="Use nearby pickup location"
                     title="Nearby location"
-                    className="w-9 h-9 rounded-xl bg-[#2b5ce0] hover:bg-[#234ec0] text-white flex items-center justify-center shrink-0 transition-colors disabled:opacity-60 cursor-pointer"
+                    className="h-9 shrink-0 rounded-xl px-2.5 text-xs font-semibold text-gray-300 hover:text-white active:bg-[#2A2A2D] transition-colors disabled:opacity-60 cursor-pointer"
                   >
                     {isLocatingFrom ? (
                       <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                     ) : (
-                      <Navigation size={16} className="text-white" strokeWidth={2.2} />
+                      'Nearby'
                     )}
                   </button>
                 </div>
 
                 {activePoolField === 'from' && fromLocation.trim().length >= 2 && fromArea?.name !== fromLocation && (
-                  <div className="absolute z-30 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                  <SuggestionList>
                     {isSearchingPool ? (
-                      <div className="px-4 py-2.5 text-xs text-gray-400 flex items-center gap-2">
+                      <div className="suggest-note flex items-center gap-2">
                         <div className="w-3.5 h-3.5 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
                         Searching places...
                       </div>
                     ) : poolSuggestionError ? (
-                      <div className="px-4 py-2.5 text-xs text-gray-400">Suggestions unavailable.</div>
+                      <div className="suggest-note">Suggestions unavailable.</div>
                     ) : poolSuggestions.length > 0 ? (
                       poolSuggestions.map(city => (
                         <button
@@ -483,7 +485,7 @@ export default function SearchModal({
                             setFromArea(city);
                             setActivePoolField(null);
                           }}
-                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0"
+                          className="suggest-row"
                         >
                           <span className="text-xs font-semibold text-white block truncate">{city.name}</span>
                           {city.address && city.address !== city.name && (
@@ -492,38 +494,41 @@ export default function SearchModal({
                         </button>
                       ))
                     ) : (
-                      <div className="px-4 py-2.5 text-xs text-gray-400">No matching places found</div>
+                      <div className="suggest-note">No matching places found</div>
                     )}
-                  </div>
+                  </SuggestionList>
                 )}
               </div>
 
               {/* To Input */}
               <div className="relative">
-                <input
-                  type="text"
-                  placeholder="To"
-                  value={toLocation}
-                  onChange={e => {
-                    setToLocation(e.target.value);
-                    setToArea(null);
-                    setPoolSuggestions([]);
-                    setPoolSuggestionError(false);
-                    setActivePoolField('to');
-                  }}
-                  onFocus={() => setActivePoolField('to')}
-                  className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
-                />
+                <div className="group flex w-full items-center gap-2 rounded-2xl border border-gray-700 bg-[#1A1A1A] px-4 py-1.5 transition-colors focus-within:border-[#6E6E78]">
+                  <label htmlFor="search-to" className="w-11 shrink-0 text-[11px] font-bold uppercase tracking-wider text-gray-400 transition-colors group-focus-within:text-white">To</label>
+                  <input
+                    id="search-to"
+                    type="text"
+                    value={toLocation}
+                    onChange={e => {
+                      setToLocation(e.target.value);
+                      setToArea(null);
+                      setPoolSuggestions([]);
+                      setPoolSuggestionError(false);
+                      setActivePoolField('to');
+                    }}
+                    onFocus={() => setActivePoolField('to')}
+                    className="w-full py-1.5 bg-transparent text-white focus:outline-none font-medium"
+                  />
+                </div>
 
                 {activePoolField === 'to' && toLocation.trim().length >= 2 && toArea?.name !== toLocation && (
-                  <div className="absolute z-30 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                  <SuggestionList>
                     {isSearchingPool ? (
-                      <div className="px-4 py-2.5 text-xs text-gray-400 flex items-center gap-2">
+                      <div className="suggest-note flex items-center gap-2">
                         <div className="w-3.5 h-3.5 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
                         Searching places...
                       </div>
                     ) : poolSuggestionError ? (
-                      <div className="px-4 py-2.5 text-xs text-gray-400">Suggestions unavailable.</div>
+                      <div className="suggest-note">Suggestions unavailable.</div>
                     ) : poolSuggestions.length > 0 ? (
                       poolSuggestions.map(city => (
                         <button
@@ -534,7 +539,7 @@ export default function SearchModal({
                             setToArea(city);
                             setActivePoolField(null);
                           }}
-                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0"
+                          className="suggest-row"
                         >
                           <span className="text-xs font-semibold text-white block truncate">{city.name}</span>
                           {city.address && city.address !== city.name && (
@@ -543,9 +548,9 @@ export default function SearchModal({
                         </button>
                       ))
                     ) : (
-                      <div className="px-4 py-2.5 text-xs text-gray-400">No matching places found</div>
+                      <div className="suggest-note">No matching places found</div>
                     )}
-                  </div>
+                  </SuggestionList>
                 )}
               </div>
             </div>
@@ -556,10 +561,11 @@ export default function SearchModal({
             >
               <h2 className="text-lg font-bold text-white mb-2.5">Where?</h2>
               <div className="relative">
+                <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-[25px] -translate-y-1/2 text-gray-400" />
                 <input
                   type="text"
                   disabled={!isRentalsSelected}
-                  placeholder="Search"
+                  aria-label="Search a place"
                   value={location}
                   onChange={e => {
                     locationRevision.current++;
@@ -572,18 +578,18 @@ export default function SearchModal({
                     setShowSuggestions(true);
                   }}
                   onFocus={() => setShowSuggestions(true)}
-                  className="w-full px-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2b5ce0] font-medium transition-colors"
+                  className="w-full pl-11 pr-4 py-3 bg-[#1A1A1A] border border-gray-700 rounded-2xl text-white focus:outline-none focus:border-[#6E6E78] font-medium transition-colors"
                 />
 
                 {isRentalsSelected && showSuggestions && location.trim().length >= 2 && selectedArea?.name !== location && (
-                  <div className="absolute z-10 w-full mt-1 bg-[#1A1A1A] border border-gray-700 rounded-xl shadow-lg max-h-56 overflow-y-auto">
+                  <SuggestionList>
                     {isSearching ? (
-                      <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-2">
+                      <div className="suggest-note flex items-center gap-2">
                         <div className="w-4 h-4 border-2 border-gray-600 border-t-[#2B5CE0] rounded-full animate-spin" />
                         Searching places...
                       </div>
                     ) : suggestionError ? (
-                      <div className="px-4 py-3 text-sm text-gray-400">Suggestions are unavailable. You can still search.</div>
+                      <div className="suggest-note">Suggestions are unavailable. You can still search.</div>
                     ) : suggestions.length > 0 ? (
                       suggestions.map(city => (
                         <button
@@ -596,7 +602,7 @@ export default function SearchModal({
                             setSelectedArea(city);
                             setShowSuggestions(false);
                           }}
-                          className="w-full text-left px-4 py-2.5 hover:bg-gray-700 border-b border-gray-700 last:border-0"
+                          className="suggest-row"
                         >
                           <span className="text-sm font-medium text-gray-100 block truncate">{city.name}</span>
                           {city.address && city.address !== city.name && (
@@ -605,9 +611,9 @@ export default function SearchModal({
                         </button>
                       ))
                     ) : (
-                      <div className="px-4 py-3 text-sm text-gray-400">No matching places found</div>
+                      <div className="suggest-note">No matching places found</div>
                     )}
-                  </div>
+                  </SuggestionList>
                 )}
               </div>
 
@@ -618,13 +624,6 @@ export default function SearchModal({
                   onClick={handleNearby}
                   className="flex items-center gap-4 w-full p-2.5 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
                 >
-                  <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-black/40">
-                    {isLocating ? (
-                      <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <Navigation size={20} className="text-white" strokeWidth={2.2} />
-                    )}
-                  </div>
                   <div>
                     <h3 className="font-semibold text-white">Nearby location</h3>
                     <p className="text-sm text-gray-400">{isLocating ? 'Locating your device...' : "Find what's around you"}</p>

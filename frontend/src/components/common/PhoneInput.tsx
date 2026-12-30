@@ -51,7 +51,7 @@ export default function PhoneInput({
             onChange(formatFullPhoneNumber(INDIAN_DIAL_CODE, digits));
           }
         }}
-        className={`min-w-0 flex-1 rounded-xl bg-[#2A2A2A] px-3.5 py-2.5 font-mono text-sm font-medium tracking-wide text-white placeholder-gray-500 transition-colors focus:border-[#2B5CE0] focus:outline-none ${inputClassName} ${
+        className={`min-w-0 flex-1 rounded-xl bg-[#2A2A2A] px-3.5 py-2.5 font-mono text-sm font-medium tracking-wide text-white placeholder-gray-500 transition-colors focus:border-[#6E6E78] focus:outline-none ${inputClassName} ${
           hasError ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700'
         }`}
       />

@@ -24,6 +24,7 @@ import ImageCropperModal from '../../components/common/ImageCropperModal';
 import { DocumentUploadError, uploadPrivateDocument, uploadMediaToSupabase } from '../../utils/storageService';
 import PhoneInput from '../../components/common/PhoneInput';
 import UpiIdInput from '../../components/common/UpiIdInput';
+import SuggestionList from '../../components/common/SuggestionList';
 import { normalizeIndianPhoneNumber } from '../../utils/countryPhoneUtils';
 import { getPoolingProfile } from '../../services/poolingService';
 import { askForNotifications } from '../../services/appNotifications';
@@ -1193,7 +1194,7 @@ export default function DealerOnboarding() {
 
             {/* Address Search Input matching media_1791985648847.jpg */}
             <div className="relative mt-2">
-              <div className={`flex items-center gap-3 bg-[#111111] rounded-full px-5 py-4 transition-colors shadow-inner ${invalidFields.has('location') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700 focus-within:border-[#2B5CE0]'
+              <div className={`flex items-center gap-3 bg-[#111111] rounded-full px-5 py-4 transition-colors shadow-inner ${invalidFields.has('location') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700 focus-within:border-[#6E6E78]'
                 }`}>
                 <svg className="w-5 h-5 text-gray-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                   <circle cx="11" cy="11" r="8" />
@@ -1208,7 +1209,7 @@ export default function DealerOnboarding() {
                     clearInvalidField('location');
                     if (isAddressSelected) setIsAddressSelected(false);
                   }}
-                  placeholder="Search area, landmark or street..."
+                  aria-label="Search area, landmark or street"
                   className="bg-transparent text-white placeholder-gray-500 text-sm focus:outline-none w-full"
                 />
                 {searchQuery && (
@@ -1230,24 +1231,21 @@ export default function DealerOnboarding() {
 
               {/* Suggestions dropdown - only shown when actively typing and no address is selected */}
               {!isAddressSelected && isSearching && (
-                <div className="p-3 text-xs text-gray-400 text-center mt-2">Searching locations...</div>
+                <div className="suggest-list suggest-note">Searching locations...</div>
               )}
 
               {!isAddressSelected && searchResults.length > 0 && (
-                <div className="mt-2 bg-[#111111] border border-gray-800 rounded-2xl overflow-hidden shadow-2xl divide-y divide-gray-800">
+                <SuggestionList>
                   {searchResults.map((item, i) => (
                     <button
                       key={i}
                       onClick={() => handleSelectSearchLocation(item)}
-                      className="w-full text-left p-3.5 hover:bg-[#252525] transition-colors text-xs text-gray-200 flex items-start gap-2.5"
+                      className="suggest-row text-xs text-gray-200"
                     >
-                      <svg className="w-4 h-4 text-[#2B5CE0] mt-0.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-                      </svg>
                       <span className="line-clamp-2">{item.name}</span>
                     </button>
                   ))}
-                </div>
+                </SuggestionList>
               )}
             </div>
 
@@ -1259,18 +1257,6 @@ export default function DealerOnboarding() {
                 disabled={isSubmitting}
                 className="py-3 px-6 bg-[#2A2A2A] hover:bg-[#333333] border border-gray-700 rounded-2xl text-sm font-semibold text-gray-200 hover:text-white flex items-center justify-center gap-3 transition-all duration-200 active:scale-[0.98] disabled:opacity-60 shadow-md"
               >
-                <div className="w-6 h-6 rounded-[8px] bg-[#2B5CE0] flex items-center justify-center shrink-0 shadow-sm">
-                  {isSubmitting ? (
-                    <svg className="w-3.5 h-3.5 text-white animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-                    </svg>
-                  ) : (
-                    <svg className="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="3 11 22 2 13 21 11 13 3 11" />
-                    </svg>
-                  )}
-                </div>
                 <span>{isSubmitting ? 'Detecting location...' : 'Current location'}</span>
               </button>
             </div>
@@ -1324,7 +1310,7 @@ export default function DealerOnboarding() {
                   <div className="p-3">
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1.5">Shop Timings</label>
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-[#181818] p-2 px-3 rounded-xl border border-gray-800 focus-within:border-[#2b5ce0] transition-colors">
+                      <div className="bg-[#181818] p-2 px-3 rounded-xl border border-gray-800 focus-within:border-[#6E6E78] transition-colors">
                         <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">From</span>
                         <div className="relative flex items-center">
                           <select
@@ -1349,7 +1335,7 @@ export default function DealerOnboarding() {
                         </div>
                       </div>
 
-                      <div className="bg-[#181818] p-2 px-3 rounded-xl border border-gray-800 focus-within:border-[#2b5ce0] transition-colors">
+                      <div className="bg-[#181818] p-2 px-3 rounded-xl border border-gray-800 focus-within:border-[#6E6E78] transition-colors">
                         <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">To</span>
                         <div className="relative flex items-center">
                           <select
@@ -1444,6 +1430,7 @@ export default function DealerOnboarding() {
                     <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">PIN code</label>
                     <input aria-required="true"
                       type="text"
+                      inputMode="numeric"
                       value={addressData.pincode}
                       onChange={(e) => {
                         setAddressData({ ...addressData, pincode: e.target.value });
@@ -1503,6 +1490,8 @@ export default function DealerOnboarding() {
                 <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">Full Legal Name (as on DL/Aadhaar)</label>
                 <input aria-required="true"
                   type="text"
+                  autoComplete="name"
+                  autoCapitalize="words"
                   value={identityData.legalName}
                   onChange={(e) => {
                     setIdentityData({ ...identityData, legalName: e.target.value });
@@ -1536,9 +1525,8 @@ export default function DealerOnboarding() {
                     setIdentityData({ ...identityData, upiId: val.trim() });
                     clearInvalidField('upiId');
                   }}
-                  placeholder="yourname@okaxis"
                   hasError={invalidFields.has('upiId')}
-                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 font-mono focus:outline-none focus:border-[#2B5CE0] transition-colors ${invalidFields.has('upiId') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
+                  className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 font-mono focus:outline-none focus:border-[#6E6E78] transition-colors ${invalidFields.has('upiId') ? 'border border-red-500/80 ring-1 ring-red-500/30' : 'border border-gray-700/80'
                     }`}
                 />
               </div>
@@ -1550,7 +1538,7 @@ export default function DealerOnboarding() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Driving Licence</h3>
-                  <p className="text-[11px] text-gray-400">Front &amp; back original driving licence photos</p>
+                  <p className="text-[11px] text-gray-400">Original only</p>
                 </div>
                 <span className="text-xs font-semibold text-gray-400 shrink-0">{Number(Boolean(identityData.dlFrontUrl)) + Number(Boolean(identityData.dlBackUrl))} of 2</span>
               </div>
@@ -1577,7 +1565,7 @@ export default function DealerOnboarding() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white">Aadhaar Card</h3>
-                  <p className="text-[11px] text-gray-400">Original front photo (no xerox or screenshot)</p>
+                  <p className="text-[11px] text-gray-400">Original only</p>
                 </div>
               </div>
 
@@ -2012,6 +2000,9 @@ export default function DealerOnboarding() {
                           <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number</label>
                           <input aria-required="true"
                             type="text"
+                            autoCapitalize="characters"
+                            autoCorrect="off"
+                            spellCheck={false}
                             value={currentBike.rcNumber}
                             onChange={(e) => {
                               const val = e.target.value.toUpperCase();
@@ -2082,7 +2073,7 @@ export default function DealerOnboarding() {
                             <div>
                               <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day</span>
                               <input aria-required="true"
-                                type="number"
+                                type="number" inputMode="numeric"
                                 min="1"
                                 value={currentBike.includedKmPerDay !== undefined ? currentBike.includedKmPerDay : 300}
                                 onChange={(e) => {
@@ -2099,7 +2090,7 @@ export default function DealerOnboarding() {
                             <div>
                               <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹)</span>
                               <input aria-required="true"
-                                type="number"
+                                type="number" inputMode="numeric"
                                 min="1"
                                 value={currentBike.extraKmCharge ?? ''}
                                 onChange={(e) => {
@@ -2123,7 +2114,7 @@ export default function DealerOnboarding() {
                         <div className="relative">
                           <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
                           <input aria-required="true"
-                            type="number"
+                            type="number" inputMode="numeric"
                             min="0"
                             value={currentBike.pricePerDay || ''}
                             onChange={(e) => {
@@ -2155,15 +2146,15 @@ export default function DealerOnboarding() {
                         <div className="relative">
                           <span className="absolute left-3.5 top-2.5 text-[#60A5FA] font-bold text-sm">₹</span>
                           <input
-                            type="number"
+                            type="number" inputMode="numeric"
                             min="0"
-                            placeholder="Leave empty for no discount"
+                            aria-label="Discounted price in rupees, optional"
                             value={currentBike.discountedPrice ?? ''}
                             onChange={(e) => {
                               const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
                               updateCurrentBike({ discountedPrice: val });
                             }}
-                            className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/50 focus:border-[#60A5FA] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
+                            className="w-full bg-[#1A1A1A] border border-gray-700 focus:border-[#6E6E78] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
                         </div>
                         <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
@@ -2181,14 +2172,14 @@ export default function DealerOnboarding() {
                               ? currentBike.hourlyRates[hr]
                               : '';
                             return (
-                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2.5 text-center">
+                              <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 focus-within:border-[#6E6E78] transition-colors rounded-xl p-2.5 text-center">
                                 <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
                                 <div className="flex items-center justify-center gap-1">
                                   <span className="text-xs text-gray-400 font-bold shrink-0">₹</span>
                                   <input
-                                    type="number"
+                                    type="number" inputMode="numeric"
                                     min="0"
-                                    placeholder="0"
+                                    aria-label={`Price for ${hr} hours in rupees`}
                                     value={val}
                                     onFocus={(e) => e.target.select()}
                                     onChange={(e) => {
@@ -2201,7 +2192,7 @@ export default function DealerOnboarding() {
                                       }
                                       updateCurrentBike({ hourlyRates: currentRates });
                                     }}
-                                    className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal"
+                                    className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                   />
                                 </div>
                               </div>
@@ -2216,7 +2207,7 @@ export default function DealerOnboarding() {
                         <div className="relative">
                           <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
                           <input
-                            type="number"
+                            type="number" inputMode="numeric"
                             min="0"
                             value={currentBike.depositAmount ?? ''}
                             onChange={(e) => updateCurrentBike({ depositAmount: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
@@ -2481,6 +2472,9 @@ export default function DealerOnboarding() {
                           <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-1">RC Plate Number</label>
                           <input aria-required="true"
                             type="text"
+                            autoCapitalize="characters"
+                            autoCorrect="off"
+                            spellCheck={false}
                             value={currentCar.rcNumber}
                             onChange={(e) => {
                               const val = e.target.value.toUpperCase();
@@ -2567,7 +2561,7 @@ export default function DealerOnboarding() {
                         <div>
                           <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Included km/day</span>
                           <input aria-required="true"
-                            type="number"
+                            type="number" inputMode="numeric"
                             min="1"
                             value={currentCar.includedKmPerDay !== undefined ? currentCar.includedKmPerDay : 300}
                             onChange={(e) => {
@@ -2584,7 +2578,7 @@ export default function DealerOnboarding() {
                         <div>
                           <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Extra km charge (₹)</span>
                           <input aria-required="true"
-                            type="number"
+                            type="number" inputMode="numeric"
                             min="1"
                             value={currentCar.extraKmCharge ?? ''}
                             onChange={(e) => {
@@ -2608,7 +2602,7 @@ export default function DealerOnboarding() {
                     <div className="relative">
                       <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
                       <input aria-required="true"
-                        type="number"
+                        type="number" inputMode="numeric"
                         min="0"
                         value={currentCar.pricePerDay || ''}
                         onChange={(e) => {
@@ -2640,15 +2634,15 @@ export default function DealerOnboarding() {
                     <div className="relative">
                       <span className="absolute left-3.5 top-2.5 text-[#60A5FA] font-bold text-sm">₹</span>
                       <input
-                        type="number"
+                        type="number" inputMode="numeric"
                         min="0"
-                        placeholder="Leave empty for no discount"
+                            aria-label="Discounted price in rupees, optional"
                         value={currentCar.discountedPrice ?? ''}
                         onChange={(e) => {
                           const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
                           updateCurrentCar({ discountedPrice: val });
                         }}
-                        className="w-full bg-[#1A1A1A] border border-[#2B5CE0]/50 focus:border-[#60A5FA] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal placeholder:text-sm"
+                        className="w-full bg-[#1A1A1A] border border-gray-700 focus:border-[#6E6E78] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
                     <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
@@ -2666,14 +2660,14 @@ export default function DealerOnboarding() {
                           ? currentCar.hourlyRates[hr]
                           : '';
                         return (
-                          <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 rounded-xl p-2.5 text-center">
+                          <div key={hr} className="bg-[#1A1A1A] border border-gray-700/80 focus-within:border-[#6E6E78] transition-colors rounded-xl p-2.5 text-center">
                             <span className="block text-[10px] text-gray-400 font-bold mb-1">{hr} hr</span>
                             <div className="flex items-center justify-center gap-1">
                               <span className="text-xs text-gray-400 font-bold shrink-0">₹</span>
                               <input
-                                type="number"
+                                type="number" inputMode="numeric"
                                 min="0"
-                                placeholder="0"
+                                aria-label={`Price for ${hr} hours in rupees`}
                                 value={val}
                                 onFocus={(e) => e.target.select()}
                                 onChange={(e) => {
@@ -2686,7 +2680,7 @@ export default function DealerOnboarding() {
                                   }
                                   updateCurrentCar({ hourlyRates: currentRates });
                                 }}
-                                className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-gray-600 placeholder:font-normal"
+                                className="w-full min-w-0 bg-transparent text-center text-xs font-mono font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                               />
                             </div>
                           </div>
@@ -2701,7 +2695,7 @@ export default function DealerOnboarding() {
                     <div className="relative">
                       <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">₹</span>
                       <input
-                        type="number"
+                        type="number" inputMode="numeric"
                         min="0"
                         value={currentCar.depositAmount ?? ''}
                         onChange={(e) => updateCurrentCar({ depositAmount: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0) })}
@@ -2790,7 +2784,7 @@ export default function DealerOnboarding() {
   {
     currentStep < 6 && (
       <div
-        className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-gray-800 px-5 pt-3 shadow-lg"
+        className="form-bar fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-gray-800 px-5 pt-3 shadow-lg"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
       >
         <div className="max-w-md mx-auto flex flex-col gap-2.5">

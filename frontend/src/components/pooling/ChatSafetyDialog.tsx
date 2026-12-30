@@ -133,14 +133,16 @@ export default function ChatSafetyDialog({ thread, peerName, onThreadChange, onC
                 </button>
               ))}
             </div>
+            <label htmlFor="chat-report-details" className="block text-xs font-bold text-white">
+              Details <span className="font-normal text-gray-400">(optional)</span>
+            </label>
             <textarea
+              id="chat-report-details"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={500}
               rows={2}
-              aria-label="Add details"
-              placeholder="Add details (optional)"
-              className="w-full resize-none bg-[#111111] border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
+              className="w-full resize-none bg-[#111111] border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#6E6E78]"
             />
             <p className="text-[11px] text-gray-400 leading-relaxed">
               We&apos;ll see your recent messages in this chat. {peerName} won&apos;t be told.

@@ -610,7 +610,7 @@ export default function BookingModal({
             <BookedDates car={car} blocked={bookingConflict} />
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               {/* Pickup Time */}
-              <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2B5CE0] transition-all">
+              <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-xl border border-gray-700 hover:border-gray-600 focus-within:border-[#6E6E78] transition-all">
                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
                   Pickup Time
                 </span>
@@ -642,7 +642,7 @@ export default function BookingModal({
               </div>
 
               {/* Return Time */}
-              <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-xl border border-gray-700 hover:border-gray-600 focus-within:border-[#2B5CE0] transition-all">
+              <div className="bg-[#1A1A1A] p-2.5 px-3 rounded-xl border border-gray-700 hover:border-gray-600 focus-within:border-[#6E6E78] transition-all">
                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
                   Return Time
                 </span>
@@ -746,14 +746,17 @@ export default function BookingModal({
           <form id="booking-form" onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label className="block text-xs font-semibold text-gray-300 mb-1">Full Name</label>
-              <input 
+              <input
                 type="text"
+                aria-label="Full name"
+                autoComplete="name"
+                autoCapitalize="words"
                 value={name}
                 onChange={e => {
                   setName(e.target.value);
                   if (e.target.value.trim()) clearInvalidField('name');
                 }}
-                className={`w-full px-3.5 py-2.5 bg-[#2A2A2A] rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0] text-sm font-medium transition-colors ${
+                className={`w-full px-3.5 py-2.5 bg-[#2A2A2A] rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-[#6E6E78] text-sm font-medium transition-colors ${
                   invalidFields.has('name')
                     ? 'border border-red-500/80 ring-1 ring-red-500/30'
                     : 'border border-gray-700'
@@ -778,7 +781,7 @@ export default function BookingModal({
               <div className="flex items-center justify-between gap-3 mb-2.5">
                 <div>
                   <span className="block text-sm font-bold text-white">Driving licence</span>
-                  <span className="block text-[11px] text-gray-400">Original front &amp; back photos (no xerox)</span>
+                  <span className="block text-[11px] text-gray-400">Original only</span>
                 </div>
                 <span className="text-xs font-semibold text-gray-400 shrink-0">{Number(Boolean(dlFile)) + Number(Boolean(dlBackFile))} of 2</span>
               </div>
@@ -799,7 +802,7 @@ export default function BookingModal({
             <div className="pt-1">
               <div className="mb-2.5">
                 <span className="block text-sm font-bold text-white">Aadhaar card</span>
-                <span className="block text-[11px] text-gray-400">Original front photo (no xerox or screenshot)</span>
+                <span className="block text-[11px] text-gray-400">Original only</span>
               </div>
               <DocumentCard
                 wide label="Front" name="Aadhaar card" accept={DOC_ACCEPT}

@@ -584,7 +584,7 @@ export default function Auth() {
                 document.getElementById(step === 'EMAIL' ? 'email' : 'otp')?.focus();
               }}
               className={`relative z-10 flex-1 min-w-0 h-14 pr-1.5 flex items-center cursor-text bg-[#1A1A1A] border rounded-2xl transition-colors ${
-                hasEmailError || hasOtpError ? 'ab-code-error border-red-400' : 'border-gray-700 focus-within:border-[#2B5CE0] focus-within:ring-1 focus-within:ring-[#2B5CE0]'
+                hasEmailError || hasOtpError ? 'ab-code-error border-red-400' : 'border-gray-700 focus-within:border-[#6E6E78]'
               }`}>
               <input
                 type="email"

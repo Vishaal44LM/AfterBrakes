@@ -8,6 +8,7 @@ import CookieBanner from './components/common/CookieBanner';
 import { stopNotifications } from './services/appNotifications';
 import ModalScrollLock from './components/common/ModalScrollLock';
 import ScreenFill from './components/common/ScreenFill';
+import FieldComfort from './components/common/FieldComfort';
 import SheetMotion from './components/common/SheetMotion';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
@@ -288,6 +289,7 @@ export default function App() {
         <SessionSync />
         <ModalScrollLock />
         <ScreenFill />
+        <FieldComfort />
         <SheetMotion />
         <ScrollToTop />
         <CookieBanner />
