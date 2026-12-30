@@ -1055,7 +1055,7 @@ export default function Explore() {
     <div
       className={`bg-[#1E1E1E] text-white ${
         // The home screen fits between the top edge and the bottom menu, so it never scrolls
-        activeHasSearched ? 'min-h-screen' : 'flex flex-col min-h-[calc(100svh-6rem)] md:min-h-[calc(100svh-7rem)]'
+        activeHasSearched ? 'min-h-screen' : 'flex flex-col min-h-[calc(var(--ab-explore-height,100svh)-6rem)] md:min-h-[calc(var(--ab-explore-height,100svh)-7rem)]'
       }`}
     >
       {/* Sticky Header - only shown when searched */}

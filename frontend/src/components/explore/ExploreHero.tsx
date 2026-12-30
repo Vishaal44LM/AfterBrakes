@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import truck from '../../assets/explore-truck-night.webp?inline';
 import { setPageThemeColor } from '../../utils/themeColor';
 
@@ -7,16 +7,33 @@ const LAMPS = [-1244, -844, -444, 756, 1156, 1556]; // none beside the sign; the
 
 /** The After Brakes truck on a night road, carrying the ₹0 board under a road sign. Runs edge to edge from the very top of the screen. */
 export default function ExploreHero() {
-  useEffect(() => {
+  useLayoutEffect(() => {
     setPageThemeColor(SKY);
-    return () => setPageThemeColor(null);
+    // Opened from an iPhone's Home Screen, the page is told it is one status bar shorter than the screen, which would leave the
+    // title and search too high above the bottom bar. So it takes the real screen height there, like the login page.
+    const root = document.documentElement;
+    const fill = () => {
+      const missing = screen.height - window.innerHeight;
+      const whole = (navigator as Navigator & { standalone?: boolean }).standalone === true
+        && window.matchMedia('(orientation: portrait)').matches && window.innerWidth === screen.width && missing >= 0 && missing < 120;
+      if (whole) root.style.setProperty('--ab-explore-height', `${screen.height}px`);
+      else root.style.removeProperty('--ab-explore-height');
+    };
+    fill();
+    window.addEventListener('resize', fill);
+    return () => {
+      setPageThemeColor(null);
+      window.removeEventListener('resize', fill);
+      root.style.removeProperty('--ab-explore-height');
+    };
   }, []);
 
   return (
     <div
       className="relative w-full shrink-0 overflow-hidden bg-[#1A3DAA]"
-      // The second part keeps the whole road sign in view on short screens
-      style={{ height: 'max(calc(40svh + 3rem + env(safe-area-inset-top, 0px) / 2), min(81.5vw + 35px, 411px))' }}
+      // The second part keeps the whole road sign in view on short screens, and on an iPhone below the band behind the clock,
+      // which the phone blurs and darkens to about 40px past the safe area.
+      style={{ height: 'max(calc(40svh + 3rem + env(safe-area-inset-top, 0px) / 2), calc(min(81.5vw + 35px, 411px) + env(safe-area-inset-top, 0px) * 1.5))' }}
     >
       <svg
         viewBox="0 0 390 318"
