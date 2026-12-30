@@ -536,7 +536,7 @@ export default function Auth() {
       )}
 
       <div
-        className="relative z-10 w-full max-w-md pt-20"
+        className="ab-login-lift relative z-10 w-full max-w-md pt-20"
         style={{ paddingBottom: 'max(2.75rem, calc(env(safe-area-inset-bottom, 0px) + 1.75rem))' }}
       >
         {/* The words are painted on the road, so screen readers get them here. */}

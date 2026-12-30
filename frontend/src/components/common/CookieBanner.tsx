@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { setPageDimmed } from '../../utils/themeColor';
 import { PUSH_OFF_KEY, stopNotifications } from '../../services/appNotifications';
 
 // Covers the Terms and Privacy Policy as well as cookies, so people who accepted the older cookie-only banner see it once more.
@@ -74,6 +75,29 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
     };
   }, [location.pathname]);
 
+  // The login box waits its turn, then rises into place as this card leaves (see `ab-terms-first` in the styles)
+  useLayoutEffect(() => {
+    if (!blocking) return;
+    document.documentElement.classList.add('ab-terms-first');
+    return () => document.documentElement.classList.remove('ab-terms-first');
+  }, [blocking]);
+
+  // The bar behind the clock belongs to the browser there, out of reach of our shade. It has to be told to darken too, or it
+  // stands out as a bright blue band. In an app opened from an iPhone's Home Screen the shade covers that part itself.
+  const shaded = visible && !hiding && blocking;
+  useEffect(() => {
+    if (!shaded || (navigator as Navigator & { standalone?: boolean }).standalone === true) return;
+    const darken = window.setTimeout(() => {
+      setPageDimmed(true, 0.4);
+      document.documentElement.classList.add('ab-strip-dimmed');
+    }, 160); // halfway through the shade coming in
+    return () => {
+      window.clearTimeout(darken);
+      setPageDimmed(false);
+      document.documentElement.classList.remove('ab-strip-dimmed');
+    };
+  }, [shaded]);
+
   const handleAccept = () => {
     setHiding(true);
     setAccepted(true);
@@ -92,7 +116,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
   const bottomPosition = hasBottomBar
     ? 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)'
     : location.pathname === '/auth'
-      ? 'calc(max(2.75rem, env(safe-area-inset-bottom, 0px) + 1.75rem) + 150px + 0.75rem - var(--ab-login-missing, 0px))' // just above the login card, so its boxes stay in view
+      ? 'calc(max(0.75rem, env(safe-area-inset-bottom, 0px)) - var(--ab-login-missing, 0px))'
       : 'calc(env(safe-area-inset-bottom, 0px) + clamp(0.375rem, (100vh - 560px) / 5, 1rem))';
 
   const onLogin = location.pathname === '/auth';

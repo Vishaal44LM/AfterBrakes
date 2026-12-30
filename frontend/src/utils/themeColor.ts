@@ -1,14 +1,15 @@
 const DARK = '#1E1E1E';
 const listeners = new Set<() => void>();
 
-let dimmed = false;
+/** How much of the page's light is left: 1 when nothing lies over it. */
+let light = 1;
 
 /** The page's own colour, or nothing when it is the usual dark. Behind a pop-up it is darkened like the page is. */
 export function getPageThemeColor() {
   const color = document.documentElement.dataset.themeColor || '';
-  if (!dimmed) return color;
+  if (light === 1) return color;
   const channels = (color || DARK).slice(1).match(/../g)!;
-  return `#${channels.map((c) => Math.round(parseInt(c, 16) * 0.2).toString(16).padStart(2, '0')).join('')}`;
+  return `#${channels.map((c) => Math.round(parseInt(c, 16) * light).toString(16).padStart(2, '0')).join('')}`;
 }
 
 export function subscribeToThemeColor(listener: () => void) {
@@ -35,9 +36,9 @@ export function setPageThemeColor(color: string | null) {
   update();
 }
 
-/** Call with true while a pop-up darkens the page. */
-export function setPageDimmed(next: boolean) {
-  dimmed = next;
+/** Call with true while a pop-up darkens the page, and with how much light its shade lets through. */
+export function setPageDimmed(next: boolean, through = 0.2) {
+  light = next ? through : 1;
   update();
 }
 

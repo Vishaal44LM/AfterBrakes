@@ -54,6 +54,7 @@ const air = (d: number, near: number[], far: number[]) => {
 /** The night road behind the login card. It rolls back a little when the card grows for the code. */
 export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
   const scene = useRef<SVGSVGElement>(null);
+  const painted = useRef<SVGSVGElement>(null);
   const camera = useRef<number | null>(null);
 
   useEffect(() => {
@@ -101,9 +102,10 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
 
   useLayoutEffect(() => {
     const svg = scene.current;
-    if (!svg) return;
+    const paint = painted.current?.querySelector('path');
+    if (!svg || !paint) return;
     const part = (name: string) => svg.querySelector(`[data-part="${name}"]`)!;
-    const parts = { words: part('words'), line: part('line'), fields: part('fields') };
+    const parts = { words: paint, line: part('line'), fields: part('fields') };
     const pines = Array.from(svg.querySelectorAll<SVGGElement>('[data-pine]'));
     const lamps = Array.from(svg.querySelectorAll<SVGGElement>('[data-lamp]'));
 
@@ -235,7 +237,6 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
           fill="#fff"
         />
         <path data-part="line" fill="#fff" opacity="0.85" />
-        <path data-part="words" fill="#fff" />
 
         {/* Street lamps, with their light on the road */}
         {Array.from({ length: LAMPS * 2 }, (_, n) => (
@@ -247,6 +248,10 @@ export default function LoginRoad({ step }: { step: 'EMAIL' | 'OTP' }) {
             <path fill="#FFF3D6" d="M14.5-96h8.500q-.6 2.6-4.3 2.600t-4.2-2.600z" />
           </g>
         ))}
+      </svg>
+      {/* The words are their own layer, so they can fade without the whole scene being drawn again */}
+      <svg ref={painted} className="ab-login-road ab-login-words" viewBox="0 0 640 844">
+        <path data-part="words" fill="#fff" />
       </svg>
     </div>
   );

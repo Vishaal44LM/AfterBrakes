@@ -497,16 +497,25 @@ html.ab-login body,
 html.ab-login #root {
   background-color: #111218 !important;
 }
-/* Exactly one screen tall, so there is nothing to scroll, except while the card has to move out of the keyboard's way. */
+/* Exactly one screen tall, so there is nothing to scroll. For the keyboard only the card moves (see keepAboveKeyboard). */
 html.ab-login { touch-action: pinch-zoom; }
-/* The strip behind the clock would stay behind as a blue band while the page slides up. */
-html.ab-login .status-bar-strip { transition: opacity 0.25s; }
-html.ab-lifted .status-bar-strip { opacity: 0; }
+.ab-login-lift { will-change: transform; }
+/* While the terms card asks, it is the only thing to answer. The login box comes up once it has been. */
+.ab-login-lift > form { transition: opacity 0.4s ease 0.08s, transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s; }
+html.ab-terms-first .ab-login-lift > form { opacity: 0; transform: translateY(18px); transition: none; }
+/* Already darkened, so it lies above the shade instead of getting darker twice. */
+html.ab-strip-dimmed .status-bar-strip { z-index: 82; }
+@media (prefers-reduced-motion: reduce) {
+  .ab-login-lift > form, .ab-login-words { transition: none; }
+}
+html.ab-gliding .ab-login-page input { caret-color: transparent; }
+/* The card glides over the painted words, so they step back while it is up there. */
+.ab-login-words { will-change: opacity; transition: opacity 0.3s ease 0.12s; }
+html.ab-lifted .ab-login-words { opacity: 0; transition: opacity 0.16s ease; }
 .ab-login-page {
   height: 100vh;
   height: var(--ab-login-height, 100dvh);
   touch-action: pinch-zoom; /* a finger can't drag the page, and taps stay taps */
-  margin-bottom: var(--ab-keyboard-room, 0px);
 }
 /* Sized so the hills are always in view, on short phones too. */
 .ab-login-road {

@@ -1,31 +1,42 @@
-/** Room kept between the card and the keyboard: the same as the phone leaves, and enough for its bar of arrows above the keys. */
-const ROOM = 72;
-/** On the first tap: an iPhone's keyboard with its bar of arrows takes this much of the screen, and its own slide leaves this gap. */
-const KEYBOARD_SHARE = 0.45;
+/** How far down the screen an open keyboard starts, with the bar of arrows above its keys, before the phone has told us. */
+const IPHONE_APP = 0.55;
+const IPHONE_TAB = 0.43; // Safari also keeps its address above the keyboard, and its page starts below the clock
+const OTHER = 0.52;
+/** Room left between the card and that edge. */
 const GAP = 56;
-/** An iPhone's keyboard comes up like a soft spring, two frames after the box gets its cursor. The page moves in the same way. */
-const WAIT_MS = 30;
+/** The card never goes higher than this, clear of the clock. */
+const TOP = 64;
+/** An iPhone's keyboard comes up like a soft spring. The card moves on the same curve, so the two feel like one piece. */
 const SPRING = 0.0224;
-const SLIDE_MS = 400;
+/** The keyboard sets off this long after the box gets its cursor. */
+const WAIT_MS = 30;
+const UP_MS = 420;
+const DOWN_MS = 380;
+
+const spring = (ms: number) => 1 - (1 + SPRING * ms) * Math.exp(-SPRING * ms);
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Phones slide the page up when the keyboard would cover the box being typed in. In an iPhone's Home Screen app that doesn't happen
- * the first time after opening, so the box is ready for typing but hidden behind the keyboard. For that first tap the page slides
- * along with the keyboard, as the phone itself does later. After that this only looks, and slides if the box really is covered.
+ * Lifts the login card clear of the keyboard. The page itself never scrolls: only the card moves, on the graphics chip, while the
+ * scene behind it stands still.
+ *
+ * Phones scroll the page themselves when the keyboard would cover the box being typed in. They look where the box is right after it
+ * gets the cursor, so by then it already is where it will end up, and there is nothing left for them to do. The glide from the old
+ * place starts just before the next picture is drawn, so nobody sees that.
  */
 export function keepAboveKeyboard(card: () => HTMLElement | null) {
   const view = window.visualViewport;
   if (!view || !window.matchMedia('(pointer: coarse)').matches) return () => {};
   const page = document.documentElement;
   const fromHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  let lifted = false;
-  let guessed = false; // lifted by the first tap, before the phone said where its keyboard is
+  const iPhone = 'standalone' in navigator;
+  let lift = 0;
+  let glide: Animation | null = null;
   let frame = 0;
-  let first = true; // the keyboard hasn't been open yet: the one time the phone leaves the slide to us
   let since = 0;
   let touchedAt = -1e9;
-  let reports = false; // this phone has told us about its keyboard before, so there is no need to guess
-  let tapped = false; // the box was opened by a finger, and only then does an iPhone bring up its keyboard
+  let tapped = false; // opened by a finger, and only then does an iPhone bring up its keyboard
+  let seen = false; // this phone has told us about its keyboard
   let timers: number[] = [];
 
   const typingIn = () => (document.activeElement instanceof HTMLInputElement && card()?.contains(document.activeElement) ? document.activeElement : null);
@@ -34,87 +45,92 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     timers.forEach((id) => window.clearTimeout(id));
     timers = [];
   };
+  const upright = () => window.matchMedia('(orientation: portrait)').matches;
+  const fullHeight = () => Math.max(window.innerHeight, page.clientHeight, fromHomeScreen && upright() ? screen.height : 0);
+  /** How far the card is from its lifted place right now, also halfway through a glide. */
+  const offset = (el: HTMLElement) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
 
-  const goDown = () => {
+  const moveTo = (next: number) => {
+    const el = card()?.parentElement;
+    if (!el || next === lift) return;
+    const from = offset(el);
+    glide?.cancel();
+    glide = null;
     cancelAnimationFrame(frame);
-    window.scrollTo({ top: 0, behavior: lifted ? 'smooth' : 'instant' });
-    if (!lifted) return;
-    lifted = false;
-    guessed = false;
-    page.classList.remove('ab-lifted');
-    later(() => { if (!lifted) page.style.removeProperty('--ab-keyboard-room'); }, 400);
-  };
-
-  const slideTo = (top: number, wait = 0) => {
-    cancelAnimationFrame(frame);
-    lifted = true;
-    page.classList.add('ab-lifted');
-    page.style.setProperty('--ab-keyboard-room', `${Math.ceil(top) + 120}px`); // gives the page something to slide into
-    let from = window.scrollY;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      window.scrollTo({ top, behavior: 'instant' });
-      return;
-    }
-    // An iPhone stands still for a moment while it loads its keyboard. The slide waits with it, instead of leaping to catch up.
-    let last = performance.now();
-    let t = -wait;
-    const move = () => {
-      const now = performance.now();
-      if (wait && now - last > 60 && t < 40) {
-        from = window.scrollY; // the keyboard only sets off after that moment, so the slide does too
-        t = -wait;
-      } else {
-        t += Math.min(34, now - last);
+    lift = next;
+    el.style.transform = next ? `translate3d(0, ${-next}px, 0)` : '';
+    page.classList.toggle('ab-lifted', next > 0);
+    if (calm()) return;
+    // An iPhone draws the cursor itself, at the place the box is going to. It waits until the box is there.
+    page.classList.add('ab-gliding');
+    const ms = next ? UP_MS : DOWN_MS;
+    const wait = next ? WAIT_MS : 0;
+    const place = (y: number) => { el.style.transform = y ? `translate3d(0, ${-y}px, 0)` : ''; };
+    let asked = 0;
+    let last = 0;
+    const go = (now: number) => {
+      if (!asked) {
+        asked = last = now;
+        place(-from); // the phone has had its look, so the card stands where it was until it sets off
       }
+      const gap = now - last;
       last = now;
-      const x = SPRING * Math.max(0, t);
-      const part = t >= SLIDE_MS ? 1 : 1 - (1 + x) * Math.exp(-x);
-      window.scrollTo({ top: from + (top - from) * part, behavior: 'instant' });
-      if (t < SLIDE_MS) frame = requestAnimationFrame(move);
-    };
-    frame = requestAnimationFrame(move);
-  };
-
-  const look = () => {
-    const box = typingIn();
-    const whole = card();
-    if (!box || !whole || view.scale > 1.05) return;
-    const age = performance.now() - since;
-    // Some versions shrink `innerHeight` with the keyboard too, so it is measured against the whole screen.
-    const full = Math.max(window.innerHeight, page.clientHeight, fromHomeScreen && window.matchMedia('(orientation: portrait)').matches ? screen.height : 0);
-    const open = full - view.height >= 120;
-    if (guessed && lifted) {
-      // The first slide is final. After it an iPhone reports positions that don't match what is on screen (`offsetTop` was 94 px off
-      // in one recording and took our own slide for the phone's in another), and every correction based on them made the card jump
-      // about. So the only thing that still counts is the keyboard closing.
-      if (open) reports = true;
-      else if (reports && age > 850) goDown();
-      return;
-    }
-    if (!open) {
-      // No keyboard. Right after opening, an iPhone may not report the one it has just brought up: only in the moment after a tap,
-      // and only on a phone that has never reported one, it is taken to be there, covering a little under half the screen.
-      // At any other time it has closed, even if the box still has the cursor, as after filling in or sending the code.
-      if (!fromHomeScreen || !tapped || reports || age > 1500) {
-        if (lifted) goDown();
+      // The first time, an iPhone stands still for a moment to load its keyboard. The card sets off after that, with the keyboard,
+      // instead of leaping to catch up.
+      if (now - asked < wait || gap > 40) {
+        frame = requestAnimationFrame(go);
         return;
       }
-      if (lifted || (!first && age < 480)) return; // later on the phone slides by itself, so give it time to
-      const keys = full * (1 - KEYBOARD_SHARE);
-      if (box.getBoundingClientRect().bottom + 8 <= keys) return;
-      const { top, bottom } = whole.getBoundingClientRect();
-      const lift = Math.min(bottom + GAP - keys, top - 60);
-      if (lift <= 0) return;
-      guessed = true;
-      slideTo(window.scrollY + lift, WAIT_MS);
+      place(next);
+      const steps = 14;
+      const run = el.animate(
+        Array.from({ length: steps + 1 }, (_, i) => {
+          const part = i === steps ? 1 : spring((i / steps) * ms);
+          return { transform: `translate3d(0, ${from + (-next - from) * part}px, 0)` };
+        }),
+        { duration: ms },
+      );
+      glide = run;
+      run.onfinish = () => {
+        if (glide !== run) return;
+        glide = null;
+        page.classList.remove('ab-gliding');
+      };
+    };
+    frame = requestAnimationFrame(go);
+  };
+
+  /** The lift that puts the card just above a keyboard starting at `edge`. */
+  const liftFor = (edge: number) => {
+    const el = card();
+    if (!el) return 0;
+    const box = el.getBoundingClientRect();
+    const moved = offset(el.parentElement!);
+    const top = box.top - moved;
+    const bottom = box.bottom - moved;
+    return Math.max(0, Math.round(Math.min(bottom + GAP - edge, top - TOP)));
+  };
+
+  const guess = () => {
+    if (!iPhone) return fullHeight() * OTHER;
+    return Math.max(window.innerHeight, screen.height) * (fromHomeScreen ? IPHONE_APP : IPHONE_TAB);
+  };
+
+  /** After the first glide this only steps in when the keyboard has closed, or really covers the box. Small corrections look like a wobble. */
+  const look = () => {
+    const box = typingIn();
+    if (!box || view.scale > 1.05) return;
+    const open = fullHeight() - view.height >= 120;
+    if (!open) {
+      const age = performance.now() - since;
+      // An iPhone doesn't always report the keyboard of an app that was just opened, so there the card stays up until the box is left.
+      if (lift && age > 850 && (seen || !fromHomeScreen || !tapped)) moveTo(0);
       return;
     }
-    reports = true;
-    const edge = view.offsetTop + view.height;
-    if (box.getBoundingClientRect().bottom + 8 <= edge) return;
-    const up = Math.min(whole.getBoundingClientRect().bottom + ROOM - edge, whole.getBoundingClientRect().top - view.offsetTop - 60);
-    if (up <= 0) return;
-    slideTo(window.scrollY + up);
+    seen = true;
+    const el = card()!.parentElement!;
+    const bottom = box.getBoundingClientRect().bottom - offset(el) - lift;
+    if (!lift || bottom + 8 > view.height) moveTo(Math.max(lift, liftFor(view.height)));
   };
 
   const onFocus = (e?: FocusEvent) => {
@@ -123,14 +139,18 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
     // Going straight from the email box to the code box, the keyboard stays as it was.
     tapped = since - touchedAt < 1000 || (tapped && e?.relatedTarget instanceof HTMLInputElement);
     forget();
-    if (first && !lifted) look(); // at once, so the page leaves together with the keyboard
-    [300, 500, 900].forEach((ms) => later(look, ms));
+    if (!lift && tapped && view.scale <= 1.05) moveTo(liftFor(guess()));
+    [450, 900, 1400].forEach((ms) => later(look, ms));
   };
-  // A box that already has the cursor gets no new focus when it is tapped, but the keyboard opens all the same.
   const onTouch = (e: TouchEvent) => {
     if (!(e.target instanceof HTMLInputElement)) return;
     touchedAt = performance.now();
-    if (e.target === document.activeElement) onFocus();
+    // A box that already has the cursor gets no new focus when it is tapped, but the keyboard opens all the same. Not at once:
+    // the tap is still on its way, and would miss a card that has already moved.
+    if (e.target === document.activeElement) later(() => { if (!lift) onFocus(); }, 350);
+  };
+  const onClick = (e: MouseEvent) => {
+    if (e.target === document.activeElement && !lift && performance.now() - touchedAt < 1000) onFocus();
   };
   const onView = () => {
     if (typingIn()) later(look, 60);
@@ -141,23 +161,30 @@ export function keepAboveKeyboard(card: () => HTMLElement | null) {
       if (typingIn()) return;
       forget();
       tapped = false;
-      first = false;
-      goDown();
-    }, 120);
+      moveTo(0);
+    }, 60);
+  };
+  // There is nothing to scroll to here. Should a phone do it anyway, the page goes straight back.
+  const onScroll = () => {
+    if (window.scrollY && view.scale <= 1.05) window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   document.addEventListener('touchend', onTouch, { passive: true });
+  document.addEventListener('click', onClick);
   document.addEventListener('focusin', onFocus);
   document.addEventListener('focusout', onBlur);
+  window.addEventListener('scroll', onScroll, { passive: true });
   view.addEventListener('resize', onView);
   return () => {
     forget();
     cancelAnimationFrame(frame);
-    page.classList.remove('ab-lifted');
-    page.style.removeProperty('--ab-keyboard-room');
+    glide?.cancel();
+    page.classList.remove('ab-lifted', 'ab-gliding');
     document.removeEventListener('touchend', onTouch);
+    document.removeEventListener('click', onClick);
     document.removeEventListener('focusin', onFocus);
     document.removeEventListener('focusout', onBlur);
+    window.removeEventListener('scroll', onScroll);
     view.removeEventListener('resize', onView);
   };
 }
