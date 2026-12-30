@@ -167,7 +167,7 @@ export default function FloatingBottomNav<T extends string = string>({
       aria-label="Primary navigation"
       className="fixed left-0 right-0 z-50 px-4 pointer-events-none"
       style={{
-        bottom: 'var(--nav-bottom)',
+        bottom: 'calc(var(--nav-bottom) - var(--ab-screen-missing, 0px))',
         transform: 'translate3d(0, 0, 0)',
         WebkitTransform: 'translate3d(0, 0, 0)',
         willChange: 'transform',

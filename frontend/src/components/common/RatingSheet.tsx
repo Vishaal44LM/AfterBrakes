@@ -110,8 +110,8 @@ export default function RatingSheet({ title, subtitle, initialRating = 0, skipLa
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-md max-h-[100dvh] overflow-y-auto bg-[#1A1A1B] border border-gray-800 rounded-t-[26px] sm:rounded-[26px] px-5 pt-5 shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.75rem)' }}
+        className="float-card w-full max-w-md max-h-[100dvh] overflow-y-auto bg-[#1A1A1B] border border-gray-800 sm:rounded-[26px] px-5 pt-5 shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
+        style={{ paddingBottom: '0.75rem' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">

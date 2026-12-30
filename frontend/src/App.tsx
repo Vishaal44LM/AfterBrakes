@@ -7,6 +7,8 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import CookieBanner from './components/common/CookieBanner';
 import { stopNotifications } from './services/appNotifications';
 import ModalScrollLock from './components/common/ModalScrollLock';
+import ScreenFill from './components/common/ScreenFill';
+import SheetMotion from './components/common/SheetMotion';
 import ScrollToTop from './components/common/ScrollToTop';
 import NotFound from './pages/NotFound';
 import MainLayout from './layouts/MainLayout';
@@ -285,6 +287,8 @@ export default function App() {
         <StatusBarStrip />
         <SessionSync />
         <ModalScrollLock />
+        <ScreenFill />
+        <SheetMotion />
         <ScrollToTop />
         <CookieBanner />
         <Suspense fallback={<div data-app-loading role="status" className="flex min-h-[100dvh] items-center justify-center text-sm text-gray-300">Loading…</div>}>

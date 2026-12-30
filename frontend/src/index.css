@@ -117,6 +117,9 @@
   }
 }
 
+/* iPhone Home Screen app laid out shorter than the screen (see ScreenFill): pop-ups, sheets and bottom bars reach the real edge. */
+html.ab-screen-short :is(.fixed.inset-0, .fixed.bottom-0) { bottom: calc(-1 * var(--ab-screen-missing, 0px)); }
+
 /* In the installed app a stray second finger would leave the page zoomed and off-centre, so it only scrolls, like other apps.
    Maps and the photo viewer do their own zooming, and in a browser the page can still be pinched. */
 html.ab-installed,
@@ -334,23 +337,59 @@ a:focus-visible {
 /* Bottom sheets slide up on phones. The strip behind the clock lets the page show through while one slides away. */
 @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
   .sheet-up {
-    animation: sheetUp 420ms cubic-bezier(0.32, 0.72, 0, 1);
+    animation: sheetUp 640ms cubic-bezier(0.33, 0, 0.12, 1);
     will-change: transform;
   }
 
   .sheet-backdrop {
-    animation: sheetBackdrop 320ms ease-out;
+    animation: sheetBackdrop 520ms ease;
   }
 
   .sheet-fields {
-    animation: sheetFields 380ms ease-out;
+    animation: sheetFields 520ms ease;
+  }
+
+  /* The same for every other pop-up from the bottom. SheetMotion slides them down again. */
+  .fixed.inset-0.items-end:not(.sheet-backdrop, .sheet-leaving, [data-own-motion]) {
+    animation: sheetBackdrop 520ms ease;
+  }
+
+  .fixed.inset-0.items-end:not(.sheet-backdrop, .sheet-leaving, [data-own-motion]) > :first-child {
+    animation: sheetUp 640ms cubic-bezier(0.33, 0, 0.12, 1);
   }
 
   /* Until the page behind is fully dark, so the strip never shows as a darker band */
   [data-sheet-open] .status-bar-strip {
-    animation: stripWait 320ms step-end;
+    animation: stripWait 520ms step-end;
   }
 }
+
+/* On phones every pop-up from the bottom is a floating card, with room on all sides, like the bottom bar. */
+@media (max-width: 639px) {
+  .float-card {
+    width: calc(100% - 1.5rem);
+    margin-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    max-height: min(var(--float-max, 100dvh), calc(100dvh - env(safe-area-inset-top, 0px) - max(0.75rem, env(safe-area-inset-bottom, 0px)) - 1.5rem));
+    border-radius: 2rem;
+    border-color: #343438 !important;
+  }
+}
+
+@media (min-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .fixed.inset-0.items-end:not(.sheet-leaving, [data-own-motion]) {
+    animation: sheetFields 320ms ease;
+  }
+}
+
+/* Pop-ups in the middle of the screen come in softly too */
+@media (prefers-reduced-motion: no-preference) {
+  .fixed.inset-0.items-center[class*="bg-black/"]:not(.items-end, .sheet-leaving, [data-own-motion]) {
+    animation: sheetFields 320ms ease;
+  }
+}
+
+/* A pop-up on its way out must not start its opening again */
+.sheet-leaving, .sheet-leaving * { animation: none !important; transition: none !important; }
 
 @keyframes sheetBackdrop {
   from { background-color: transparent; }

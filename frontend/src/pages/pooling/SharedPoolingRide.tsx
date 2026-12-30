@@ -597,8 +597,8 @@ export default function SharedPoolingRide() {
           onClick={() => setShowBookModal(false)}
         >
             <div
-              className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl"
-              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+              className="float-card w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 sm:rounded-3xl p-5 space-y-4 shadow-2xl"
+              style={{ paddingBottom: '1.25rem' }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="space-y-1.5">

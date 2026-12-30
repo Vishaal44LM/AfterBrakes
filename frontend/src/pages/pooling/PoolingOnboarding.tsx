@@ -901,7 +901,7 @@ export default function PoolingOnboarding() {
                     setFullName(e.target.value);
                     clearInvalid('fullName');
                   }}
-                  placeholder="Enter your full name"
+                  aria-label="Full name"
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
                     invalidFields.has('fullName')
                       ? 'border border-red-500/80 ring-1 ring-red-500/30'
@@ -967,7 +967,7 @@ export default function PoolingOnboarding() {
                   onBlur={() => {
                     setTimeout(() => setShowCollegeSuggestions(false), 160);
                   }}
-                  placeholder="Enter your college or university name"
+                  aria-label="College or university name"
                   className={`w-full bg-[#1A1A1A] rounded-xl px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none transition-colors ${
                     invalidFields.has('collegeName')
                       ? 'border border-red-500/80 ring-1 ring-red-500/30'
@@ -1329,7 +1329,7 @@ export default function PoolingOnboarding() {
                       setActiveField('from');
                       setMapPinTarget('from');
                     }}
-                    placeholder="Pickup location"
+                    aria-label="From, pickup location"
                     className="w-full bg-transparent text-sm text-white placeholder-gray-500 font-medium focus:outline-none py-1"
                   />
                   <button
@@ -1368,7 +1368,7 @@ export default function PoolingOnboarding() {
                       setActiveField('to');
                       setMapPinTarget('to');
                     }}
-                    placeholder="Destination"
+                    aria-label="To, destination"
                     className="w-full bg-transparent text-sm text-white placeholder-gray-500 font-medium focus:outline-none py-1"
                   />
                 </div>

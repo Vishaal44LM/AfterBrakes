@@ -29,7 +29,7 @@ export default function SwitchPillButton({ label, onClick }: SwitchPillButtonPro
   return (
     <div 
       className="fixed left-0 right-0 z-[60] flex justify-center px-4 pointer-events-none"
-      style={{ bottom: 'calc(var(--nav-bottom) + 5.4rem)' }}
+      style={{ bottom: 'calc(var(--nav-bottom) + 5.4rem - var(--ab-screen-missing, 0px))' }}
     >
       <button
         onClick={onClick}

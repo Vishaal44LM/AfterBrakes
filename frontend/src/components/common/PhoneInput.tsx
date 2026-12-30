@@ -27,10 +27,10 @@ export default function PhoneInput({
   const dialCodeId = useId();
 
   return (
-    <div className={`flex items-center gap-2 ${className}`}>
+    <div className={`flex items-stretch gap-2 ${className}`}>
       <span
         id={dialCodeId}
-        className="shrink-0 rounded-xl border border-gray-700 bg-[#2A2A2A] px-3 py-2.5 font-mono text-sm font-semibold text-gray-200"
+        className="flex shrink-0 items-center rounded-xl border border-gray-700 bg-[#2A2A2A] px-3 py-2.5 font-mono text-sm font-semibold text-gray-200"
       >
         {INDIAN_DIAL_CODE}
       </span>

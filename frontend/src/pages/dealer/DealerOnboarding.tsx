@@ -1187,7 +1187,7 @@ export default function DealerOnboarding() {
                 >
                   After<span className="ml-[3.5px]">Brakes</span>
                 </span>
-                <span className="block">rental listing</span>
+                <span className="block">Rentals</span>
               </h1>
             </div>
 

@@ -1,5 +1,6 @@
 import { keepIfSame } from '../../utils/retry';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { MessageSquare } from 'lucide-react';
 import ChatSafetyDialog from './ChatSafetyDialog';
 import {
@@ -373,8 +374,8 @@ export default function PoolingChatView({
           <div
             onClick={(e) => e.stopPropagation()}
             onTouchMove={(e) => e.stopPropagation()}
-            className="w-full max-w-md h-[68dvh] max-h-[520px] min-h-[380px] bg-[#16161B] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-4 pt-3 flex flex-col shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
-            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
+            className="float-card w-full max-w-md h-[68dvh] max-h-[520px] min-h-[380px] bg-[#16161B] border border-gray-800 sm:rounded-3xl px-4 pt-3 flex flex-col shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
+            style={{ paddingBottom: '1rem', '--float-max': '520px' } as CSSProperties}
           >
             {/* Top Grab Handle */}
             <div className="w-10 h-1 rounded-full bg-gray-600 mx-auto mb-2.5 shrink-0" />

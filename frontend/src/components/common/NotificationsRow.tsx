@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CLOSE_MS } from '../../utils/sheetMotion';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight, Bookmark, Bell, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Lock, RotateCw, Search, Settings, Share, SquarePlus, X,
@@ -273,12 +274,13 @@ function HelpSheet({ kind, onClose }: { kind: 'install' | 'blocked'; onClose: ()
 
   const close = () => {
     setShown(false);
-    window.setTimeout(onClose, 260);
+    window.setTimeout(onClose, CLOSE_MS);
   };
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4 bg-black/80 transition-opacity duration-300 ${shown ? 'opacity-100' : 'opacity-0'}`}
+      data-own-motion
+      className={`fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4 bg-black/80 transition-opacity duration-500 ${shown ? 'opacity-100' : 'opacity-0'}`}
       onClick={close}
       onKeyDown={event => {
         if (event.key === 'Escape') close();
@@ -290,8 +292,8 @@ function HelpSheet({ kind, onClose }: { kind: 'install' | 'blocked'; onClose: ()
         aria-modal="true"
         aria-labelledby="notifications-help-title"
         onClick={event => event.stopPropagation()}
-        className={`w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-5 pt-3 shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${shown ? 'translate-y-0' : 'translate-y-full sm:translate-y-6'}`}
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.25rem)' }}
+        className={`float-card w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 sm:rounded-3xl px-5 pt-3 shadow-2xl transition-transform ${shown ? 'duration-[640ms] ease-[cubic-bezier(0.33,0,0.12,1)]' : 'duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]'} ${shown ? 'translate-y-0' : 'translate-y-[calc(100%+3rem)] sm:translate-y-6'}`}
+        style={{ paddingBottom: '1.25rem' }}
       >
         <span aria-hidden="true" className="block w-10 h-1 rounded-full bg-gray-700 mx-auto sm:hidden" />
 

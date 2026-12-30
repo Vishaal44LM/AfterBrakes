@@ -89,8 +89,8 @@ export default function DealerShareModal({ dealer, onClose }: DealerShareModalPr
       }}
     >
       <div
-        className="w-full max-w-md bg-[#1E1E1E] border border-gray-800 rounded-t-3xl sm:rounded-3xl px-5 pt-3 shadow-2xl space-y-4"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+        className="float-card w-full max-w-md bg-[#1E1E1E] border border-gray-800 sm:rounded-3xl px-5 pt-3 shadow-2xl space-y-4"
+        style={{ paddingBottom: '1.25rem' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 rounded-full bg-gray-600 mx-auto" />

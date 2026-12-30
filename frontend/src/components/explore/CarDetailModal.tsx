@@ -67,8 +67,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 animate-in fade-in">
       <div 
-        className="w-full sm:max-w-md h-[92dvh] sm:h-auto sm:max-h-[90dvh] bg-[#1E1E1E] sm:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-full sm:zoom-in-95 rounded-t-3xl border border-gray-800 font-sans"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        className="float-card w-full sm:max-w-md h-[92dvh] sm:h-auto sm:max-h-[90dvh] bg-[#1E1E1E] sm:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-full sm:zoom-in-95 border border-gray-800 font-sans"
       >
         
         {/* Image Header with Carousel */}

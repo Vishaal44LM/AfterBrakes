@@ -227,7 +227,7 @@ export default function PassengerCollegeFields({
             onBlur={() => {
               setTimeout(() => setShowCollegeSuggestions(false), 160);
             }}
-            placeholder="Enter your college or university name"
+            aria-label="College or university name"
             className="w-full bg-[#1A1A1A] border border-gray-700/80 focus:border-[#2B5CE0] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none"
           />
           {showCollegeSuggestions && collegeName.trim().length >= 2 && (isSearchingCollege || collegeSuggestions.length > 0) && (

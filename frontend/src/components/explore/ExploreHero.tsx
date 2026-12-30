@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import truck from '../../assets/explore-truck-night.webp?inline';
 import { setPageThemeColor } from '../../utils/themeColor';
 
@@ -7,8 +7,13 @@ const LAMPS = [-1244, -844, -444, 756, 1156, 1556]; // none beside the sign; the
 
 /** The After Brakes truck on a night road, carrying the ₹0 board under a road sign. Runs edge to edge from the very top of the screen. */
 export default function ExploreHero() {
-  useLayoutEffect(() => {
+  // Not in the layout effect below: the login page gives up its own colour only after that, and would clear this one
+  useEffect(() => {
     setPageThemeColor(SKY);
+    return () => setPageThemeColor(null);
+  }, []);
+
+  useLayoutEffect(() => {
     // Opened from an iPhone's Home Screen, the page is told it is one status bar shorter than the screen, which would leave the
     // title and search too high above the bottom bar. So it takes the real screen height there, like the login page.
     const root = document.documentElement;
@@ -22,7 +27,6 @@ export default function ExploreHero() {
     fill();
     window.addEventListener('resize', fill);
     return () => {
-      setPageThemeColor(null);
       window.removeEventListener('resize', fill);
       root.style.removeProperty('--ab-explore-height');
     };

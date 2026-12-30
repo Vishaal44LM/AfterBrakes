@@ -1,7 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type TouchEvent } from 'react';
-
-const SLIDE_MS = 340;
-const GLIDE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+import { CLOSE_EASE, CLOSE_MS, RELEASE_EASE, RELEASE_MS } from './sheetMotion';
 
 /**
  * Lets a bottom sheet be pulled down to close, and slides it away for every way of closing it. When `content` changes
@@ -25,7 +23,7 @@ export function useSlideDownToClose(isOpen: boolean, onClose: () => void, conten
     if (window.matchMedia('(min-width: 640px), (prefers-reduced-motion: reduce)').matches) return;
     sheet.animate(
       [{ transform: `translate3d(0, ${height - before}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
-      { duration: 420, easing: GLIDE }
+      { duration: CLOSE_MS, easing: CLOSE_EASE }
     );
   }, [isOpen, content]);
 
@@ -41,7 +39,7 @@ export function useSlideDownToClose(isOpen: boolean, onClose: () => void, conten
     };
   }, [isOpen]);
 
-  const close = () => {
+  const slideAway = (ms: number, ease: string) => {
     const sheet = sheetRef.current;
     const backdrop = backdropRef.current;
     if (timer.current) return;
@@ -50,12 +48,13 @@ export function useSlideDownToClose(isOpen: boolean, onClose: () => void, conten
       return;
     }
     document.documentElement.dataset.sheetClosing = 'true';
-    sheet.style.transition = `transform ${SLIDE_MS}ms ${GLIDE}`;
+    sheet.style.transition = `transform ${ms}ms ${ease}`;
     sheet.style.transform = 'translate3d(0, calc(100% + 3rem), 0)';
-    backdrop.style.transition = `background-color ${SLIDE_MS}ms ease`;
+    backdrop.style.transition = `background-color ${ms}ms ease`;
     backdrop.style.backgroundColor = 'transparent';
-    timer.current = window.setTimeout(onClose, SLIDE_MS);
+    timer.current = window.setTimeout(onClose, ms);
   };
+  const close = () => slideAway(CLOSE_MS, CLOSE_EASE);
 
   const onTouchStart = (e: TouchEvent) => {
     pull.current = null;
@@ -102,10 +101,10 @@ export function useSlideDownToClose(isOpen: boolean, onClose: () => void, conten
     // Speed in pixels per millisecond as the finger lets go; a pause before letting go is not a flick
     const flicked = p.moved > 24 && p.speed > 0.4 && e.timeStamp - p.at < 90;
     if (e.type === 'touchend' && (flicked || p.moved > Math.min(120, sheet.offsetHeight * 0.35))) {
-      close();
+      slideAway(RELEASE_MS, RELEASE_EASE);
       return;
     }
-    sheet.style.transition = `transform ${SLIDE_MS}ms ${GLIDE}`;
+    sheet.style.transition = `transform ${RELEASE_MS}ms ${RELEASE_EASE}`;
     sheet.style.transform = 'translate3d(0, 0, 0)';
   };
 

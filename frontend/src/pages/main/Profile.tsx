@@ -598,15 +598,16 @@ export default function Profile() {
           <form
             onSubmit={handleSaveAccountDetails}
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#18181C] border border-gray-800 rounded-t-3xl sm:rounded-2xl p-5 max-w-md w-full space-y-4 shadow-2xl"
-            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+            className="float-card w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[#1E1E1E] border border-gray-800 sm:rounded-3xl px-5 pt-3 space-y-4 shadow-2xl"
+            style={{ paddingBottom: '1.25rem' }}
           >
-            <div className="flex items-center justify-between">
-              <h3 id="customer-account-details-title" className="text-base font-bold text-white">Account Details</h3>
+            <div className="w-10 h-1 rounded-full bg-gray-600 mx-auto sm:hidden" />
+            <div className="flex items-center justify-between gap-2">
+              <h3 id="customer-account-details-title" className="text-xl font-bold text-white tracking-tight">Account Details</h3>
               <button
                 type="button"
                 onClick={() => setShowAccountModal(false)}
-                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 hover:text-white"
+                className="px-3 py-1 rounded-full bg-[#2A2A2A] text-xs font-semibold text-gray-300 hover:text-white shrink-0 cursor-pointer"
               >
                 Close
               </button>
@@ -618,7 +619,7 @@ export default function Profile() {
                   type="text"
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
-                  placeholder="Your full name"
+                  aria-label="Full name"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111] border border-gray-800 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2B5CE0]"
                 />
               </div>
