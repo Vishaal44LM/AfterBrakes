@@ -316,7 +316,42 @@
             splash.style.height = height;
           }
 
-          splash.firstElementChild.style.top = Math.round(window.innerHeight / 2) + 'px';
+          // The Android app's own launch screen has its logo in the middle of the whole display, and fades into this one, so both have to
+          // stand on the same spot. The page only gets the part between the clock and the phone's buttons.
+          const fromApp = document.documentElement.classList.contains('startup-from-app');
+          const upright = () => matchMedia('(orientation: portrait)').matches;
+
+          function logoPlace() {
+            if (!fromApp || !upright()) return window.innerHeight / 2;
+            let clockBar = 0;
+            try { clockBar = Number(localStorage.getItem('ab_clock_bar')) || 0; } catch { /* storage is off */ }
+            if (clockBar) return screen.height / 2 - clockBar;
+            // While the app opens, Chrome still counts its hidden address bar. No phone's own bars are this tall together.
+            const missing = screen.height - window.innerHeight;
+            const addressBar = missing > 100 && missing < 170 ? 56 : 0;
+            return (window.innerHeight + addressBar) / 2;
+          }
+
+          function placeLogo() {
+            splash.firstElementChild.style.top = Math.round(logoPlace()) + 'px';
+          }
+
+          placeLogo();
+          if (fromApp) {
+            window.addEventListener('resize', placeLogo);
+            // A touch tells how tall the clock's bar is on this phone, so from the next opening on the place is exact. Before Android 15
+            // launch screens stay between the bars, and there the middle of the page is right.
+            window.addEventListener('touchstart', async (event) => {
+              const touch = event.touches[0];
+              const height = Math.round(touch.screenY - touch.clientY);
+              if (!upright() || (viewport && viewport.scale !== 1) || height < 20 || height > 70) return;
+              try {
+                const { platformVersion } = await navigator.userAgentData.getHighEntropyValues(['platformVersion']);
+                if (parseInt(platformVersion, 10) >= 15) localStorage.setItem('ab_clock_bar', String(height));
+                else localStorage.removeItem('ab_clock_bar');
+              } catch { /* this browser doesn't say */ }
+            }, { passive: true, once: true });
+          }
           sizeStartupPage();
           window.addEventListener('resize', sizeStartupPage);
           viewport?.addEventListener('resize', sizeStartupPage);
@@ -370,6 +405,7 @@
             splash.style.pointerEvents = 'none';
             window.removeEventListener('resize', sizeStartupPage);
             viewport?.removeEventListener('resize', sizeStartupPage);
+            window.removeEventListener('resize', placeLogo);
             page.classList.add('startup-ready');
             page.classList.remove('startup-active');
             removeEdgeTints();
