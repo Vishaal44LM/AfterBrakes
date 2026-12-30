@@ -28,6 +28,8 @@ export default function HostSheet({ onClose, onPick }: { onClose: () => void; on
   // The same board as the road sign on Explore
   const sign = 'flex w-full items-center justify-between rounded-2xl border-[2.5px] border-white px-[18px] py-[15px] text-left text-white cursor-pointer transition-transform active:scale-[0.98] outline-none focus-visible:ring-2 focus-visible:ring-[#6E93FF]';
   const name = 'block text-[25px] font-extrabold tracking-[-0.035em] leading-tight';
+  // Silver, lit from the left, like the poles of that sign
+  const pole = 'h-5 w-[7px] bg-[linear-gradient(90deg,#8E9BC0_0_15%,#E6ECFF_15%_50%,#8E9BC0_50%_75%,#59617C_75%)]';
   const who = 'mt-0.5 block text-[13.5px] font-semibold leading-snug text-white/85';
 
   return (
@@ -59,8 +61,8 @@ export default function HostSheet({ onClose, onPick }: { onClose: () => void; on
             <ArrowUpRight size={36} strokeWidth={2.6} className="shrink-0" aria-hidden="true" />
           </button>
           <div className="flex justify-between px-11" aria-hidden="true">
-            <span className="h-3 w-1.5 bg-[#4A4A4F]" />
-            <span className="h-3 w-1.5 bg-[#4A4A4F]" />
+            <span className={pole} />
+            <span className={pole} />
           </div>
           <button type="button" onClick={() => onPick('/dealer/onboard')} className={`${sign} bg-[#2A2A2C] hover:bg-[#323235]`}>
             <span>
