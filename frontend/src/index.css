@@ -117,6 +117,13 @@
   }
 }
 
+/* In the installed app a stray second finger would leave the page zoomed and off-centre, so it only scrolls, like other apps.
+   Maps and the photo viewer do their own zooming, and in a browser the page can still be pinched. */
+html.ab-installed,
+html.ab-installed :is(body, button, a, input, select, textarea, label) { touch-action: pan-x pan-y; }
+html.ab-installed.ab-login,
+html.ab-installed .ab-login-page { touch-action: none; }
+
 /* Keep Leaflet internal panes (z-200..1000) isolated inside their map container so they never overlap modals or cards */
 .leaflet-container {
   isolation: isolate;

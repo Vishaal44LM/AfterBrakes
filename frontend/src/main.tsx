@@ -4,6 +4,11 @@ import './index.css'
 import App from './App.tsx'
 import { startAppNotifications } from './services/appNotifications'
 
+// Opened from the Home Screen or as the Android app, where a stray pinch must not zoom the page (see index.css).
+if ((navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
+  document.documentElement.classList.add('ab-installed')
+}
+
 startAppNotifications()
 
 createRoot(document.getElementById('root')!).render(
