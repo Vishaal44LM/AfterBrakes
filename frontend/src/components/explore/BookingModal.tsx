@@ -522,7 +522,7 @@ export default function BookingModal({
           )}
 
           {/* Delivery & Pickup Section: Available for both cars and bikes if dealer opted for delivery & pickup */}
-          {isBike && offersDelivery(car) && isSelfPickupOnly && <p className="text-xs text-gray-400">Bike delivery is available for rentals of at least 24 hours.</p>}
+          {isBike && offersDelivery(car) && isSelfPickupOnly && <p className="text-xs text-gray-400">Bike delivery needs a rental of 24 hours or more.</p>}
           {isSelfPickupOnly ? null : (
             <div className="bg-[#242424] p-4 rounded-2xl border border-gray-700/80 shadow-md">
               <DeliveryMap
@@ -849,7 +849,7 @@ export default function BookingModal({
                   <span className="font-bold text-white block mb-0.5">
                     Accept Terms
                   </span>
-                  I consent and agree to pay total amount and the refundable security deposit of <span className="font-bold text-white font-mono">₹{depositAmount.toLocaleString()}</span>.
+                  I agree to pay the total amount and a refundable security deposit of <span className="font-bold text-white font-mono">₹{depositAmount.toLocaleString()}</span>.
                 </div>
               </label>
             </div>

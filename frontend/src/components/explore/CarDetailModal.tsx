@@ -281,7 +281,7 @@ export function VehicleDetails({ car, onClose, actions }: VehicleDetailsProps) {
           )}
 
           {car.vehicleType === 'bike' && offersDelivery(car) && (!actions || !eligibleRental) && (
-            <p className="mb-4 text-xs text-gray-400">Optional delivery and return pickup within 2 km for ₹99 on rentals of at least 24 hours.</p>
+            <p className="mb-4 text-xs text-gray-400">Delivery and return pickup within 2 km for ₹99, on rentals of 24 hours or more.</p>
           )}
 
           {/* Car features list */}

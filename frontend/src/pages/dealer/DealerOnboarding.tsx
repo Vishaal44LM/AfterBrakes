@@ -1275,7 +1275,7 @@ export default function DealerOnboarding() {
               <>
                 <div className="space-y-1">
                   <h1 className="text-2xl font-bold text-white tracking-tight">Confirm Shop Details</h1>
-                  <p className="text-xs text-gray-400">Ensure your shop details match your registered business premises.</p>
+                  <p className="text-xs text-gray-400">Make sure these match your registered shop.</p>
                 </div>
 
                 {/* Country selector */}
@@ -1382,7 +1382,7 @@ export default function DealerOnboarding() {
                   </div>
 
                   <div className="p-3">
-                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Nearby landmark (if applicable)</label>
+                    <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-0.5">Nearby landmark (optional)</label>
                     <input
                       type="text"
                       value={addressData.landmark}
@@ -1472,7 +1472,7 @@ export default function DealerOnboarding() {
                 />
 
                 <div className="bg-[#111111] p-3 rounded-xl border border-gray-800 text-[11px] text-gray-400">
-                  <span className="font-semibold text-white">Tip:</span> Moving the pin updates the pick-up center for renters and sets the center of your delivery radius.
+                  <span className="font-semibold text-white">Tip:</span> Renters pick up here, and delivery distance is measured from this pin.
                 </div>
               </div>
             )}
@@ -1485,7 +1485,7 @@ export default function DealerOnboarding() {
             <div className="space-y-1">
               <h1 className="text-2xl font-bold text-white tracking-tight">Dealer identity verification</h1>
               <p className="text-xs text-gray-400">
-                To protect our car-sharing community, we verify partner government identity documents under Indian regulations.
+                We verify every car and bike dealer before their shop goes live.
               </p>
             </div>
 
@@ -1596,7 +1596,7 @@ export default function DealerOnboarding() {
                 className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-[#2B5CE0] focus:ring-[#2B5CE0] shrink-0 mt-0.5"
               />
               <label htmlFor="dealerConsent" className="text-[11px] text-gray-300 leading-snug cursor-pointer select-none">
-                I hereby declare that the documents submitted are authentic. I consent to After Brakes securely processing them solely for partner onboarding verification in accordance with privacy laws.
+                My documents are genuine, and I agree to After Brakes using them only to verify me as a dealer.
               </label>
             </div>
           </div>
@@ -1610,7 +1610,7 @@ export default function DealerOnboarding() {
                 Add shop photo
               </h1>
               <p className="text-sm text-gray-400">
-                You'll need a photo to get started. Renters will see this so they can recognise your rental garage or shop.
+                Renters will use this to recognise your shop.
               </p>
             </div>
 
@@ -1696,8 +1696,8 @@ export default function DealerOnboarding() {
               <div className="space-y-4">
                 <div className="space-y-1">
                   <span className="text-[11px] font-bold text-white uppercase tracking-wider">Fleet Setup</span>
-                  <h1 className="text-2xl font-bold text-white tracking-tight">What do you offer for rental?</h1>
-                  <p className="text-xs text-gray-400">Select the vehicle category you want to list on After Brakes.</p>
+                  <h1 className="text-2xl font-bold text-white tracking-tight">What do you rent out?</h1>
+                  <p className="text-xs text-gray-400">Choose what you want to list.</p>
                 </div>
 
                 <div className="space-y-3 pt-2">
@@ -1752,7 +1752,7 @@ export default function DealerOnboarding() {
                     <div className="flex items-center justify-between">
                       <div>
                         <h3 className="text-base font-bold text-white">Both</h3>
-                        <p className="text-xs text-gray-400 mt-0.5">Cars and Bikes (Full Fleet)</p>
+                        <p className="text-xs text-gray-400 mt-0.5">Cars and bikes</p>
                       </div>
                       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${fleetCategory === 'both' ? 'border-[#2B5CE0] bg-[#2B5CE0]' : 'border-gray-600 bg-transparent'
                         }`}>
@@ -1776,7 +1776,7 @@ export default function DealerOnboarding() {
                     }}
                     className="w-full py-2.5 text-xs font-semibold text-gray-400 hover:text-white underline transition-colors disabled:opacity-50"
                   >
-                    Skip for now — Go to Listings Dashboard
+                    Skip for now
                   </button>
                 )}
               </div>
@@ -1815,8 +1815,8 @@ export default function DealerOnboarding() {
                     {/* Number of bikes counter */}
                     <div className="bg-[#111111] p-4 rounded-2xl border border-gray-800 flex items-center justify-between">
                       <div>
-                        <h3 className="text-sm font-bold text-white">How many bikes do you have?</h3>
-                        <p className="text-[11px] text-gray-400">Bikes to register initially</p>
+                        <h3 className="text-sm font-bold text-white">How many bikes to list?</h3>
+                        <p className="text-[11px] text-gray-400">You can add more later</p>
                       </div>
                       <div className="flex items-center gap-3 bg-[#1A1A1A] px-3 py-1.5 rounded-full border border-gray-700">
                         <button
@@ -1881,7 +1881,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Manufacturer</option>
+                              <option value="">Select</option>
                               {INDIAN_BIKE_MANUFACTURERS.map((m) => (
                                 <option key={m} value={m}>{m}</option>
                               ))}
@@ -1907,7 +1907,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">{currentBike.manufacturer ? 'Select Model' : 'Pick manufacturer first'}</option>
+                              <option value="">Select</option>
                               {currentBike.manufacturer && (INDIAN_BIKE_MODELS[currentBike.manufacturer] || []).map((mod) => (
                                 <option key={mod} value={mod}>{mod}</option>
                               ))}
@@ -1939,7 +1939,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Year</option>
+                              <option value="">Select</option>
                               {MODEL_YEARS.map(y => (
                                 <option key={y} value={y}>{y}</option>
                               ))}
@@ -1964,7 +1964,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Fuel Type</option>
+                              <option value="">Select</option>
                               <option value="Petrol">Petrol</option>
                               <option value="Electric">Electric</option>
                             </select>
@@ -1991,7 +1991,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Transmission</option>
+                              <option value="">Select</option>
                               <option value="Manual">Manual</option>
                               <option value="Automatic">Automatic</option>
                             </select>
@@ -2026,7 +2026,7 @@ export default function DealerOnboarding() {
                     {/* Bike Sanitisation & Mileage Policies */}
                     <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
                       <div>
-                        <label className="text-xs font-bold text-white block mb-1">Vehicle Sanitisation Policy</label>
+                        <label className="text-xs font-bold text-white block mb-1">Vehicle Condition</label>
                         <div className="flex items-center gap-3 bg-[#1A1A1A] p-2.5 rounded-xl border border-gray-700">
                           <input
                             type="checkbox"
@@ -2134,7 +2134,7 @@ export default function DealerOnboarding() {
                           />
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">
-                          Bike rentals are self-pickup at your shop address. Doorstep delivery is not offered for bikes.
+                          Bikes start as self-pickup. You can turn on delivery later in Listings.
                         </p>
                       </div>
 
@@ -2162,14 +2162,14 @@ export default function DealerOnboarding() {
                             className="w-full bg-[#1A1A1A] border border-gray-700 focus:border-[#6E6E78] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
                         </div>
-                        <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
+                        <p className="text-[10px] text-gray-500 mt-1">Shows a discount badge. Leave empty for no discount.</p>
                       </div>
 
                       {/* Bike Hourly Pricing (1hr to 6hr) */}
                       <div className="pt-2 border-t border-gray-800 space-y-2">
                         <div>
                           <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
-                          <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 6hr rentals (optional)</span>
+                          <span className="text-[10px] text-gray-400">Optional rates for 1 to 6 hours</span>
                         </div>
                         <div className="grid grid-cols-3 gap-2">
                           {[1, 2, 3, 4, 5, 6].map(hr => {
@@ -2220,7 +2220,7 @@ export default function DealerOnboarding() {
                           />
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">
-                          Refundable security deposit collected directly from customer at delivery.
+                          Refundable. You collect it from the renter at handover.
                         </p>
                       </div>
                     </div>
@@ -2231,8 +2231,8 @@ export default function DealerOnboarding() {
                     {/* Number of cars prompt */}
                     <div className="bg-[#111111] p-4 rounded-2xl border border-gray-800 flex items-center justify-between">
                       <div>
-                        <h3 className="text-sm font-bold text-white">How many cars do you have?</h3>
-                        <p className="text-[11px] text-gray-400">Cars to register initially</p>
+                        <h3 className="text-sm font-bold text-white">How many cars to list?</h3>
+                        <p className="text-[11px] text-gray-400">You can add more later</p>
                       </div>
                       <div className="flex items-center gap-3 bg-[#1A1A1A] px-3 py-1.5 rounded-full border border-gray-700">
                         <button
@@ -2297,7 +2297,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Manufacturer</option>
+                              <option value="">Select</option>
                               {INDIAN_MANUFACTURERS.map((m) => (
                                 <option key={m} value={m}>{m}</option>
                               ))}
@@ -2323,7 +2323,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">{currentCar.manufacturer ? 'Select Model' : 'Pick manufacturer first'}</option>
+                              <option value="">Select</option>
                               {currentCar.manufacturer && (INDIAN_CAR_MODELS[currentCar.manufacturer] || []).map((mod) => (
                                 <option key={mod} value={mod}>{mod}</option>
                               ))}
@@ -2353,7 +2353,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Variant</option>
+                              <option value="">Select</option>
                               {VEHICLE_VARIANTS.map(v => (
                                 <option key={v} value={v}>{v}</option>
                               ))}
@@ -2379,7 +2379,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Year</option>
+                              <option value="">Select</option>
                               {MODEL_YEARS.map(y => (
                                 <option key={y} value={y}>{y}</option>
                               ))}
@@ -2405,7 +2405,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Seats</option>
+                              <option value="">Select</option>
                               <option value={4}>4 Seats</option>
                               <option value={5}>5 Seats</option>
                               <option value={7}>7 Seats</option>
@@ -2433,7 +2433,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Fuel Type</option>
+                              <option value="">Select</option>
                               <option value="Petrol">Petrol</option>
                               <option value="Diesel">Diesel</option>
                               <option value="Electric">Electric</option>
@@ -2460,7 +2460,7 @@ export default function DealerOnboarding() {
                                 : 'border border-gray-700'
                                 }`}
                             >
-                              <option value="">Select Transmission</option>
+                              <option value="">Select</option>
                               <option value="Manual">Manual</option>
                               <option value="Automatic">Automatic</option>
                             </select>
@@ -2514,7 +2514,7 @@ export default function DealerOnboarding() {
                 {/* Sanitisation & Mileage Policies */}
                 <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 space-y-3">
                   <div>
-                    <label className="text-xs font-bold text-white block mb-1">Vehicle Sanitisation Policy</label>
+                    <label className="text-xs font-bold text-white block mb-1">Vehicle Condition</label>
                     <div className="flex items-center gap-3 bg-[#1A1A1A] p-2.5 rounded-xl border border-gray-700">
                       <input
                         type="checkbox"
@@ -2622,7 +2622,7 @@ export default function DealerOnboarding() {
                       />
                     </div>
                     <p className="text-[10px] text-gray-500 mt-1">
-                      Customer delivery & pickup fee (₹350) is separate and never added to your vehicle price.
+                      The ₹350 delivery fee is charged separately.
                     </p>
                   </div>
 
@@ -2650,14 +2650,14 @@ export default function DealerOnboarding() {
                         className="w-full bg-[#1A1A1A] border border-gray-700 focus:border-[#6E6E78] rounded-xl pl-8 pr-3 py-2 text-base text-[#60A5FA] font-bold font-mono focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
-                    <p className="text-[10px] text-gray-500 mt-1">Set a lower price to show a discount badge. Leave empty for no discount.</p>
+                    <p className="text-[10px] text-gray-500 mt-1">Shows a discount badge. Leave empty for no discount.</p>
                   </div>
 
                   {/* Car Hourly Pricing (1hr to 8hr) */}
                   <div className="pt-2 border-t border-gray-800 space-y-2">
                     <div>
                       <label className="text-xs font-bold text-white block">Hourly Pricing (₹)</label>
-                      <span className="text-[10px] text-gray-400">Set customized rates for 1hr to 8hr rentals (optional)</span>
+                      <span className="text-[10px] text-gray-400">Optional rates for 1 to 8 hours</span>
                     </div>
                     <div className="grid grid-cols-4 gap-2">
                       {[1, 2, 3, 4, 5, 6, 7, 8].map(hr => {
@@ -2708,7 +2708,7 @@ export default function DealerOnboarding() {
                       />
                     </div>
                     <p className="text-[10px] text-gray-400 mt-1">
-                      Refundable security deposit collected directly from customer at delivery.
+                      Refundable. You collect it from the renter at handover.
                     </p>
                   </div>
                 </div>
@@ -2937,12 +2937,12 @@ export default function DealerOnboarding() {
         <div className="bg-[#1E1E1E] border border-gray-700 rounded-2xl p-5 max-w-[330px] w-full space-y-3.5 shadow-2xl">
           <div className="space-y-3 text-xs text-gray-300">
             <div>
-              <p className="font-bold text-white mb-0.5">What is After Brakes fee policy?</p>
-              <p className="text-gray-400 leading-relaxed">After Brakes charges a strict 0% platform fee on dealer bookings. You keep 100% of your listed daily vehicle price.</p>
+              <p className="font-bold text-white mb-0.5">What does After Brakes charge?</p>
+              <p className="text-gray-400 leading-relaxed">Nothing. There is a 0% platform fee, so you keep your full listed price.</p>
             </div>
             <div>
-              <p className="font-bold text-white mb-0.5">How does the delivery fee work?</p>
-              <p className="text-gray-400 leading-relaxed">Cars offer delivery within 5 km for ₹350. Bikes can offer it within 2 km for ₹99 on rentals of at least 24 hours.</p>
+              <p className="font-bold text-white mb-0.5">How does delivery work?</p>
+              <p className="text-gray-400 leading-relaxed">Cars: ₹350 within 5 km. Bikes: ₹99 within 2 km, for rentals of 24 hours or more.</p>
             </div>
           </div>
           <button

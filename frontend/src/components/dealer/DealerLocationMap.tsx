@@ -207,12 +207,9 @@ export default function DealerLocationMap({
       {/* Floating Address Pill matching reference */}
       <div className="absolute top-3 left-3 right-3 z-10 pointer-events-none">
         <div className="bg-[#111111]/95 backdrop-blur-md border border-gray-700/80 rounded-2xl px-4 py-2.5 shadow-xl flex items-center gap-2.5 pointer-events-auto">
-          <svg className="w-4 h-4 text-[#2B5CE0] shrink-0" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
-          </svg>
           <div className="flex-1 min-w-0">
             <span className="text-xs text-white font-semibold truncate block">
-              {isGeocoding ? 'Updating garage address...' : (currentAddress || 'Drag pin or click map to set garage location')}
+              {isGeocoding ? 'Updating address…' : (currentAddress || 'Set your shop location')}
             </span>
           </div>
         </div>
@@ -221,7 +218,7 @@ export default function DealerLocationMap({
       {/* Floating hint at bottom center */}
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
         <div className="bg-[#111111]/90 backdrop-blur-sm border border-gray-700/80 rounded-full px-3.5 py-1 text-[11px] font-semibold text-gray-200 shadow-lg whitespace-nowrap">
-          Drag pin or click map to reposition
+          Drag the pin or tap the map
         </div>
       </div>
 

@@ -129,15 +129,15 @@ export function DealerListings({ dealer, onBack, onCarClick, wishlist }: DealerL
         )}
 
         {preview && filteredCars.length === 0 ? (
-          <p className="rounded-2xl border border-gray-800 p-6 text-center text-sm text-gray-400">This dealership has no published listings.</p>
+          <p className="rounded-2xl border border-gray-800 p-6 text-center text-sm text-gray-400">This shop has no listings yet.</p>
         ) : filteredCars.length === 0 ? (
           <div className="text-center py-16 px-4">
             <div className="w-14 h-14 rounded-full bg-gray-800 flex items-center justify-center mx-auto mb-4 text-gray-400">
               <Search size={24} />
             </div>
-            <h3 className="text-lg font-bold text-white mb-1">No cars found</h3>
+            <h3 className="text-lg font-bold text-white mb-1">No vehicles found</h3>
             <p className="text-sm text-gray-400 max-w-xs mx-auto mb-4">
-              We couldn't find any cars matching "{searchQuery}" at {dealer.name}.
+              We couldn't find any vehicles matching "{searchQuery}" at {dealer.name}.
             </p>
             <button
               onClick={() => setSearchQuery('')}

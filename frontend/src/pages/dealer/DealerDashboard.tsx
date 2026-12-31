@@ -1200,7 +1200,7 @@ export default function DealerDashboard() {
                   Verification Rejected
                 </div>
                 <p className="text-xs text-gray-300 max-w-xs mx-auto leading-relaxed">
-                  {profile.rejectionReason || 'Your dealer application was not approved. Please contact support or update your business details.'}
+                  {profile.rejectionReason || 'Your application was not approved. Update your business details or contact support.'}
                 </p>
               </div>
             ) : (
@@ -1209,10 +1209,10 @@ export default function DealerDashboard() {
                   <div className="bg-[#111111] rounded-2xl px-4 py-3 border border-[#2B5CE0]/40 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[#60A5FA] block">
-                        Pending Admin Approval
+                        Pending Approval
                       </span>
                       <p className="text-xs text-gray-300 mt-0.5 leading-relaxed">
-                        Your vehicles are onboarded. Once accepted in the Admin Portal, your shop and vehicles go live to customers.
+                        Your shop and vehicles go live once we approve them.
                       </p>
                     </div>
                   </div>
@@ -1227,9 +1227,9 @@ export default function DealerDashboard() {
                 ) : vehicleLoadError && vehicles.length === 0 ? null : vehicles.length === 0 ? (
                   <div className="bg-[#111111] rounded-2xl p-8 border border-gray-800 text-center space-y-3 mt-6">
                     <FileText size={36} className="mx-auto text-gray-600" />
-                    <h3 className="text-base font-bold text-white">No vehicles registered yet</h3>
+                    <h3 className="text-base font-bold text-white">No vehicles yet</h3>
                     <p className="text-xs text-gray-400 max-w-xs mx-auto">
-                      Add your first vehicle listing now. It will go live to customers once approved by our admin team.
+                      Add your first vehicle. It goes live once we approve it.
                     </p>
                     {canRestoreListings && (
                       <button type="button" disabled={restoringVehicles} onClick={() => void handleRestoreListings()}
@@ -1242,7 +1242,7 @@ export default function DealerDashboard() {
                       onClick={() => navigate('/dealer/onboard?step=5&mode=addCar')}
                       className="px-5 py-2.5 bg-[#2B5CE0] text-white text-xs font-bold rounded-xl"
                     >
-                      Register Vehicles
+                      Add Vehicles
                     </button>
                   </div>
                 ) : (
@@ -1312,7 +1312,7 @@ export default function DealerDashboard() {
                 <CalendarCheck size={36} className="mx-auto text-gray-600" />
                 <h3 className="text-base font-bold text-white">No {bookingFilter !== 'all' ? bookingFilter : ''} bookings found</h3>
                 <p className="text-xs text-gray-400 max-w-xs mx-auto">
-                  When customers reserve your vehicles, their itinerary details will be presented here.
+                  Customer bookings will show up here.
                 </p>
               </div>
             ) : (
@@ -1695,8 +1695,8 @@ export default function DealerDashboard() {
 
                       <p className="text-xs text-gray-400 leading-relaxed">
                         {isCurrentlyClosed
-                          ? 'Your shop is marked as closed on this date. Customer searches overlapping this date will not show your shop or vehicles. Tap below to reopen.'
-                          : 'Marking your shop closed sets this date as a shop leave. Customers searching for rides on this date will not see your shop or vehicles.'}
+                          ? "Customers can't find your shop or vehicles for this date."
+                          : 'Mark a leave to hide your shop and vehicles from customers on this date.'}
                       </p>
 
                       {/* Action buttons */}
@@ -1754,7 +1754,7 @@ export default function DealerDashboard() {
                   <div className="flex items-center justify-between">
                     <div>
                       <h2 className="text-base font-semibold text-white">Add Branch</h2>
-                      <p className="text-xs text-gray-400 mt-0.5">Register an additional shop or fleet</p>
+                      <p className="text-xs text-gray-400 mt-0.5">Add another shop</p>
                     </div>
                     <button
                       type="button"
@@ -2140,7 +2140,7 @@ export default function DealerDashboard() {
                       }}
                       className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
                     >
-                      <option value="">Select Manufacturer</option>
+                      <option value="">Select</option>
                       {(editingVehicle && isBikeVehicle(editingVehicle) ? INDIAN_BIKE_MANUFACTURERS : INDIAN_MANUFACTURERS).map((m) => (
                         <option key={m} value={m}>{m}</option>
                       ))}
@@ -2160,7 +2160,7 @@ export default function DealerDashboard() {
                       disabled={!editManufacturer}
                       className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none disabled:opacity-50 cursor-pointer"
                     >
-                      <option value="">{editManufacturer ? 'Select Model' : 'Pick manufacturer first'}</option>
+                      <option value="">Select</option>
                       {editManufacturer && ((editingVehicle && isBikeVehicle(editingVehicle) ? INDIAN_BIKE_MODELS : INDIAN_CAR_MODELS)[editManufacturer] || []).map((mod) => (
                         <option key={mod} value={mod}>{mod}</option>
                       ))}
@@ -2183,7 +2183,7 @@ export default function DealerDashboard() {
                       onChange={(e) => setEditVariant(e.target.value)}
                       className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
                     >
-                      <option value="">Select Variant</option>
+                      <option value="">Select</option>
                       {VEHICLE_VARIANTS.map((v) => (
                         <option key={v} value={v}>{v}</option>
                       ))}
@@ -2202,7 +2202,7 @@ export default function DealerDashboard() {
                       onChange={(e) => setEditYear(parseInt(e.target.value) || 2024)}
                       className="w-full appearance-none bg-[#111111] border border-gray-700 rounded-xl px-3 pr-8 py-2 text-xs text-white focus:outline-none cursor-pointer"
                     >
-                      <option value="">Select Year</option>
+                      <option value="">Select</option>
                       {MODEL_YEARS.map((y) => (
                         <option key={y} value={y}>{y}</option>
                       ))}
@@ -2338,7 +2338,7 @@ export default function DealerDashboard() {
                   onChange={(e) => setEditDiscountedPrice(Math.max(0, parseInt(e.target.value) || 0))}
                   className="w-full bg-[#111111] border border-gray-700 focus:border-[#6E6E78] rounded-xl px-3 py-2 text-sm text-[#60A5FA] font-mono font-bold focus:outline-none"
                 />
-                <span className="text-[10px] text-gray-500 block mt-1">Set a price lower than daily rate to offer a discount. Leave 0 to remove discount.</span>
+                <span className="text-[10px] text-gray-500 block mt-1">Set it below the daily price. Leave empty for no discount.</span>
               </div>
 
               {/* Security Deposit Amount  */}
@@ -2354,7 +2354,7 @@ export default function DealerDashboard() {
                   className="w-full bg-[#111111] border border-gray-700 rounded-xl px-3 py-2 text-sm text-white font-mono font-bold"
                 />
                 <span className="text-[10px] text-gray-400 block mt-1">
-                  Refundable security deposit collected directly from customer at delivery.
+                  Refundable. You collect it from the renter at handover.
                 </span>
               </div>
 
@@ -2572,7 +2572,7 @@ export default function DealerDashboard() {
 
                 <div className="flex justify-between border-t border-gray-800 pt-2"><span className="text-gray-400 font-bold">{selectedBookingSummary.paymentStatus === 'PENDING' ? 'Rent (check if already paid by UPI)' : 'Total In-App Paid'}</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.estimatedTotal.toLocaleString()}</span></div>
                 {selectedBookingSummary.depositAmount ? (
-                  <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.depositAmount.toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Collect at delivery)</span></span></div>
+                  <div className="flex justify-between"><span className="text-gray-400 font-bold">Security Deposit</span><span className="text-white font-bold text-sm">₹{selectedBookingSummary.depositAmount.toLocaleString()} <span className="text-gray-400 font-normal text-xs">(Collect at handover)</span></span></div>
                 ) : null}
               </div>
             </div>
@@ -2741,7 +2741,7 @@ export default function DealerDashboard() {
             <div>
               <h3 className="text-base font-bold text-white">Delete Listing?</h3>
               <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
-                Are you sure you want to delete <span className="text-white font-semibold">{deletingVehicle.manufacturer} {deletingVehicle.model}</span>? This will permanently remove the car from your fleet.
+                Are you sure you want to delete <span className="text-white font-semibold">{deletingVehicle.manufacturer} {deletingVehicle.model}</span>? This can't be undone.
               </p>
             </div>
             <div className="flex gap-2 pt-1">
@@ -2771,7 +2771,7 @@ export default function DealerDashboard() {
             <div>
               <h3 className="text-base font-bold text-white">Delete Branch?</h3>
               <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
-                Are you sure you want to delete <span className="text-white font-semibold">{deletingBranch.businessName || 'this branch'}</span>? This will permanently remove all listings and data for this branch.
+                Are you sure you want to delete <span className="text-white font-semibold">{deletingBranch.businessName || 'this branch'}</span>? All its listings and data will be permanently removed.
               </p>
             </div>
             <div className="flex gap-2 pt-1">
@@ -2835,7 +2835,7 @@ export default function DealerDashboard() {
             <div>
               <h3 id="dealer-delete-title" className="text-base font-bold text-white">Delete dealer account?</h3>
               <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
-                Are you sure you want to permanently delete your dealership account? All your vehicle listings, bookings, and business records will be permanently removed. This action cannot be undone.
+                All your listings, bookings and business records will be permanently removed. This can't be undone.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">
