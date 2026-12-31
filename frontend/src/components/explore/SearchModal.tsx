@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { findAreas, findInstantCuratedArea } from '../../services/areaSearch';
 import type { AreaSuggestion } from '../../services/areaSearch';
-import { Search, X } from 'lucide-react';
+import { Navigation, Search, X } from 'lucide-react';
 import { fetchLiveUserLocation } from '../../services/deliveryService';
 import { calculatePricingDuration } from '../../utils/pricing';
 import { formatDateDDMMYYYY } from '../../utils/dateUtils';
@@ -456,12 +456,12 @@ export default function SearchModal({
                     disabled={isLocatingFrom}
                     aria-label="Use nearby pickup location"
                     title="Nearby location"
-                    className="h-9 shrink-0 rounded-xl px-2.5 text-xs font-semibold text-gray-300 hover:text-white active:bg-[#2A2A2D] transition-colors disabled:opacity-60 cursor-pointer"
+                    className="w-9 h-9 rounded-xl bg-[#2b5ce0] hover:bg-[#234ec0] text-white flex items-center justify-center shrink-0 transition-colors disabled:opacity-60 cursor-pointer"
                   >
                     {isLocatingFrom ? (
                       <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                     ) : (
-                      'Nearby'
+                      <Navigation size={16} className="text-white" strokeWidth={2.2} />
                     )}
                   </button>
                 </div>
@@ -624,6 +624,13 @@ export default function SearchModal({
                   onClick={handleNearby}
                   className="flex items-center gap-4 w-full p-2.5 hover:bg-gray-700/60 rounded-2xl transition-colors text-left group border border-transparent hover:border-gray-700 cursor-pointer"
                 >
+                  <div className="w-12 h-12 bg-[#2b5ce0] group-hover:bg-[#234ec0] text-white rounded-2xl flex items-center justify-center shrink-0 transition-colors shadow-md shadow-black/40">
+                    {isLocating ? (
+                      <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <Navigation size={20} className="text-white" strokeWidth={2.2} />
+                    )}
+                  </div>
                   <div>
                     <h3 className="font-semibold text-white">Nearby location</h3>
                     <p className="text-sm text-gray-400">{isLocating ? 'Locating your device...' : "Find what's around you"}</p>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigation } from 'lucide-react';
 import axios from 'axios';
 import DocumentCard from '../../components/common/DocumentCard';
 import PhoneInput from '../../components/common/PhoneInput';
@@ -1328,12 +1329,12 @@ export default function PoolingOnboarding() {
                     disabled={isLocatingFrom}
                     aria-label="Use current nearby location"
                     title="Nearby location"
-                    className="h-9 shrink-0 rounded-lg px-2 text-xs font-semibold text-gray-300 hover:text-white active:bg-[#2A2A2D] transition-colors disabled:opacity-60"
+                    className="w-8 h-8 rounded-lg bg-[#2B5CE0] hover:bg-[#234ec0] text-white flex items-center justify-center shrink-0 transition-colors disabled:opacity-60 shadow-sm"
                   >
                     {isLocatingFrom ? (
                       <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                     ) : (
-                      'Nearby'
+                      <Navigation size={15} className="text-white" strokeWidth={2.2} />
                     )}
                   </button>
                 </div>
