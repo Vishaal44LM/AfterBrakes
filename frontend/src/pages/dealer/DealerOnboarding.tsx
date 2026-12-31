@@ -1183,6 +1183,7 @@ export default function DealerOnboarding() {
           <div className="flex flex-col gap-5 animate-in fade-in">
             <div className="pt-1 sm:pt-0">
               <SetupTitle service="Rentals" />
+              <p className="mt-1 text-xs text-gray-400">Enter shop location</p>
             </div>
 
             {/* Address Search Input matching media_1791985648847.jpg */}

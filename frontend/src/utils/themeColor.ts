@@ -43,6 +43,10 @@ export function setPageDimmed(next: boolean, through = 0.2) {
 }
 
 function update() {
+  // The opening splash reads it from here, so it never brings back the bright colour behind a pop-up.
+  const shown = getPageThemeColor();
+  if (shown) document.documentElement.dataset.themeShown = shown;
+  else delete document.documentElement.dataset.themeShown;
   listeners.forEach((listener) => listener());
   // The opening splash sets the colour itself when it fades.
   if (!document.documentElement.classList.contains('startup-active')) applyThemeColor();

@@ -383,7 +383,7 @@
           }
 
           function syncDarkThemeChrome() {
-            replaceThemeColor(document.documentElement.dataset.themeColor || '#1E1E1E');
+            replaceThemeColor(document.documentElement.dataset.themeShown || '#1E1E1E');
             document.documentElement.style.setProperty('background-color', '#1E1E1E');
             if (document.body) document.body.style.setProperty('background-color', '#1E1E1E');
             root.style.setProperty('background-color', '#1E1E1E');
@@ -421,6 +421,7 @@
               if (page.classList.contains('startup-leaving') || !splash.isConnected) return;
               page.classList.add('startup-leaving');
               page.classList.remove('startup-ready');
+              window.dispatchEvent(new CustomEvent('ab_startup_leaving'));
               setTimeout(finishStartup, 1300); // in case the browser runs no animations
               setTimeout(() => page.classList.remove('startup-leaving', 'startup-from-app'), 1700);
             };

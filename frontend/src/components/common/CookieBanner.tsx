@@ -60,18 +60,18 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
     let show = 0;
     const start = () => {
       window.clearTimeout(show);
-      show = window.setTimeout(() => setVisible(true), 400);
+      show = window.setTimeout(() => setVisible(true), 120);
     };
-    // Wait for the opening logo screen, otherwise the card slides in behind it.
+    // The card comes up while the opening logo screen melts away, not after it.
     if (document.documentElement.classList.contains('startup-active')) {
-      window.addEventListener('ab_startup_finished', start);
+      window.addEventListener('ab_startup_leaving', start);
       show = window.setTimeout(() => setVisible(true), 5000); // in case that screen never reports back
     } else {
       start();
     }
     return () => {
       window.clearTimeout(show);
-      window.removeEventListener('ab_startup_finished', start);
+      window.removeEventListener('ab_startup_leaving', start);
     };
   }, [location.pathname]);
 
@@ -83,20 +83,17 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
   }, [blocking]);
 
   // The bar behind the clock belongs to the browser there, out of reach of our shade. It has to be told to darken too, or it
-  // stands out as a bright blue band. In an app opened from an iPhone's Home Screen the shade covers that part itself.
-  const shaded = visible && !hiding && blocking;
-  useEffect(() => {
-    if (!shaded || (navigator as Navigator & { standalone?: boolean }).standalone === true) return;
-    const darken = window.setTimeout(() => {
-      setPageDimmed(true, 0.4);
-      document.documentElement.classList.add('ab-strip-dimmed');
-    }, 160); // halfway through the shade coming in
+  // stands out as a bright blue band. Safari takes a moment to repaint it, so it is dark from the start, before the page is seen.
+  // In an app opened from an iPhone's Home Screen the shade covers that part itself.
+  useLayoutEffect(() => {
+    if (!blocking || (navigator as Navigator & { standalone?: boolean }).standalone === true) return;
+    setPageDimmed(true, 0.4);
+    document.documentElement.classList.add('ab-strip-dimmed');
     return () => {
-      window.clearTimeout(darken);
       setPageDimmed(false);
       document.documentElement.classList.remove('ab-strip-dimmed');
     };
-  }, [shaded]);
+  }, [blocking]);
 
   const handleAccept = () => {
     setHiding(true);
@@ -107,8 +104,8 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
 
   // Hidden on the legal page so it never covers the text people are being asked to accept.
   if (inline || location.pathname.endsWith('/legal')) return null;
-  // The page is covered from the first moment, before the card slides in.
-  if (!visible) return blocking ? <div aria-hidden="true" className="fixed inset-0 z-[80] touch-none" /> : null;
+  // The page is shaded from the first moment, before the card slides in. Behind the opening logo screen nobody sees that happen.
+  if (!visible && !blocking) return null;
 
   const hasBottomBar = ['/explore', '/bookings', '/chat', '/wishlists', '/profile', '/pooling/dashboard', '/dealer/dashboard', '/pooling/onboard', '/dealer/onboard'].some(
     (p) => location.pathname === p || location.pathname.startsWith(`${p}/`)
@@ -123,6 +120,20 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
 
   return (
     <>
+    <style>{`
+      @keyframes cookieSlideUp {
+        from { opacity: 0; transform: translateY(24px); }
+        to   { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes termsSlideUp {
+        from { transform: translateY(calc(100% + 3rem)); }
+        to   { transform: translateY(0); }
+      }
+      @keyframes termsFadeIn {
+        from { opacity: 0; }
+        to   { opacity: 1; }
+      }
+    `}</style>
     {onLogin && (
       <div
         data-terms-backdrop
@@ -130,33 +141,18 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
         className={`fixed inset-0 z-[80] touch-none ${hiding ? 'pointer-events-none' : ''}`}
         style={{ bottom: 'calc(-1 * var(--ab-login-missing, 0px))', opacity: hiding ? 0 : 1, transition: FADE, willChange: 'opacity' }}
       >
-        <div className="w-full h-full bg-black/60" style={{ animation: 'termsFadeIn 0.45s ease-out both' }} />
+        <div className="w-full h-full bg-black/60" style={{ animation: 'termsFadeIn 0.3s ease-out both' }} />
       </div>
     )}
-    <div
+    {visible && <div
       data-cookie-banner
       className={`fixed left-0 right-0 ${onLogin ? 'z-[81]' : 'z-40'} px-4 flex justify-center pointer-events-none`}
       style={{
         bottom: bottomPosition,
         // Coming in belongs to this box and going out to the card inside, so a quick tap on Accept never makes it jump.
-        animation: onLogin ? 'termsSlideUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both' : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both',
+        animation: onLogin ? 'termsSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both' : 'cookieSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both',
       }}
     >
-      <style>{`
-        @keyframes cookieSlideUp {
-          from { opacity: 0; transform: translateY(24px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes termsSlideUp {
-          from { transform: translateY(calc(100% + 3rem)); }
-          to   { transform: translateY(0); }
-        }
-        @keyframes termsFadeIn {
-          from { opacity: 0; }
-          to   { opacity: 1; }
-        }
-      `}</style>
-
       <div
         ref={cardRef}
         {...(onLogin ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Accept the terms to continue', tabIndex: -1 } : {})}
@@ -178,7 +174,7 @@ export default function CookieBanner({ inline = false }: { inline?: boolean }) {
           Accept
         </button>
       </div>
-    </div>
+    </div>}
     </>
   );
 }

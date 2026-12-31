@@ -118,7 +118,20 @@
 }
 
 /* iPhone Home Screen app laid out shorter than the screen (see ScreenFill): pop-ups, sheets and bottom bars reach the real edge. */
-html.ab-screen-short :is(.fixed.inset-0, .fixed.bottom-0) { bottom: calc(-1 * var(--ab-screen-missing, 0px)); }
+html.ab-screen-short :is(.fixed.inset-0, .fixed.bottom-0:not(.form-bar)) { bottom: calc(-1 * var(--ab-screen-missing, 0px)); }
+/* The iPhone paints nothing below the end of the page, so while a pop-up is open the page reaches the real edge too. */
+html.ab-screen-short.ab-modal-open { min-height: calc(100dvh + var(--ab-screen-missing, 0px)); }
+/* The Back / Next bar stays inside the part that is always painted, so its buttons are never cut off. Below it comes only its own
+   colour: from the bar itself on a long page, and from the page's background on a short one. */
+html.ab-screen-short .form-bar { padding-bottom: 0.85rem !important; }
+html.ab-screen-short .form-bar::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--ab-screen-missing, 0px);
+  background-color: inherit;
+}
+html.ab-screen-short:not(.ab-typing):has(.form-bar) { background-color: #111111 !important; }
 
 /* In the installed app a stray second finger would leave the page zoomed and off-centre, so it only scrolls, like other apps.
    Maps and the photo viewer do their own zooming, and in a browser the page can still be pinched. */
