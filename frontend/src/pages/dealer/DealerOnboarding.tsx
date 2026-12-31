@@ -1250,6 +1250,18 @@ export default function DealerOnboarding() {
                 disabled={isSubmitting}
                 className="py-3 px-6 bg-[#2A2A2A] hover:bg-[#333333] border border-gray-700 rounded-2xl text-sm font-semibold text-gray-200 hover:text-white flex items-center justify-center gap-3 transition-all duration-200 active:scale-[0.98] disabled:opacity-60 shadow-md"
               >
+                <span className="w-6 h-6 rounded-[8px] bg-[#2B5CE0] flex items-center justify-center shrink-0 shadow-sm" aria-hidden="true">
+                  {isSubmitting ? (
+                    <svg className="w-3.5 h-3.5 text-white animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                  ) : (
+                    <svg className="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="3 11 22 2 13 21 11 13 3 11" />
+                    </svg>
+                  )}
+                </span>
                 <span>{isSubmitting ? 'Detecting location...' : 'Current location'}</span>
               </button>
             </div>
