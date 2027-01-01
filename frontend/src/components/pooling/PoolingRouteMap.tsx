@@ -247,6 +247,9 @@ export default function PoolingRouteMap({
       try {
         const raw = await reverseGeocodeLocation(lat, lng);
         if (rev !== revRef.current) return;
+        // Another place was typed or chosen for this end meanwhile
+        const now = target === 'from' ? propsRef.current.fromPoint : propsRef.current.toPoint;
+        if (now?.lat !== lat || now?.lng !== lng) return;
         const clean = compactGeoLabel(raw, lat, lng);
         skipNextAutoFitRef.current = true;
         if (target === 'from') p.onChangeFromPoint?.({ lat, lng, address: clean });

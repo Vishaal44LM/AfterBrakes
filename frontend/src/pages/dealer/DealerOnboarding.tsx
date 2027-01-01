@@ -485,11 +485,12 @@ export default function DealerOnboarding() {
       return;
     }
 
+    let current = true;
     const timeout = setTimeout(async () => {
       setIsSearching(true);
       try {
         const results = await searchDeliveryLocations(searchQuery);
-        if (!isAddressSelected) {
+        if (current) {
           const validResults = results
             .filter((r: any) => (r.display_name || r.address) && (r.display_name || r.address).trim().length > 0)
             .map((r: any) => ({
@@ -500,17 +501,29 @@ export default function DealerOnboarding() {
           setSearchResults(validResults);
         }
       } catch {
-        setSearchResults([]);
+        if (current) setSearchResults([]);
       } finally {
-        setIsSearching(false);
+        if (current) setIsSearching(false);
       }
     }, 400);
 
-    return () => clearTimeout(timeout);
+    return () => {
+      current = false;
+      clearTimeout(timeout);
+    };
   }, [searchQuery, isAddressSelected]);
+
+  // Each choice of address replaces the one before it, so an answer that arrives late never overwrites a newer choice
+  const addressLookup = useRef(0);
+  const [isFillingAddress, setIsFillingAddress] = useState(false);
+  const startAddressChoice = () => {
+    setIsFillingAddress(false);
+    return ++addressLookup.current;
+  };
 
   // Handle "Use my current location"
   const handleUseCurrentLocation = async (): Promise<boolean> => {
+    const revision = startAddressChoice();
     setIsSubmitting(true);
     setErrorMessage('');
     try {
@@ -534,12 +547,14 @@ export default function DealerOnboarding() {
           );
         });
       }
+      if (revision !== addressLookup.current) return false;
       if (!coords) {
         throw new Error('Location unavailable');
       }
 
       if (coords) {
         const details = await reverseGeocodeDetails(coords.lat, coords.lng);
+        if (revision !== addressLookup.current) return false;
         const cityClean = details.city;
         const displayAddress = details.fullAddress || `${coords!.lat.toFixed(4)}, ${coords!.lng.toFixed(4)}`;
 
@@ -566,7 +581,7 @@ export default function DealerOnboarding() {
       setErrorMessage('Could not fetch current coordinates. Please enter manually.');
       return false;
     } finally {
-      setIsSubmitting(false);
+      if (revision === addressLookup.current) setIsSubmitting(false);
     }
   };
 
@@ -750,20 +765,31 @@ export default function DealerOnboarding() {
     }
   };
 
-  const addressLookup = useRef(0);
-
-  // Select suggestion from dropdown
+  // Select suggestion from dropdown: the box fills at the tap, and the street, city and PIN code follow in the background
   const handleSelectSearchLocation = async (item: { name: string; lat: number; lng: number }) => {
-    const revision = ++addressLookup.current;
-    const details = await reverseGeocodeDetails(item.lat, item.lng);
-    if (revision !== addressLookup.current) return;
-    setAddressData(prev => ({
-      ...prev, ...details, street: details.street || details.locality,
-      fullAddress: details.fullAddress || item.name, latitude: item.lat, longitude: item.lng,
-    }));
+    const revision = startAddressChoice();
+    setIsSubmitting(false);
     setSearchQuery(item.name);
     setSearchResults([]);
     setIsAddressSelected(true);
+    setAddressData(prev => ({
+      ...prev, street: '', locality: '', city: '', state: '', pincode: '',
+      fullAddress: item.name, latitude: item.lat, longitude: item.lng,
+    }));
+    setIsFillingAddress(true);
+    const details = await reverseGeocodeDetails(item.lat, item.lng);
+    if (revision !== addressLookup.current) return;
+    setIsFillingAddress(false);
+    // Anything already typed on the next page stays as typed
+    setAddressData(prev => ({
+      ...prev,
+      street: prev.street || details.street || details.locality,
+      locality: prev.locality || details.locality,
+      city: prev.city || details.city,
+      state: prev.state || details.state,
+      pincode: prev.pincode || details.pincode,
+      fullAddress: details.fullAddress || prev.fullAddress,
+    }));
   };
 
   // Handle Step 1 Next button
@@ -1198,7 +1224,8 @@ export default function DealerOnboarding() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => {
-                    addressLookup.current++;
+                    startAddressChoice();
+                    setIsSubmitting(false);
                     setSearchQuery(e.target.value);
                     clearInvalidField('location');
                     if (isAddressSelected) setIsAddressSelected(false);
@@ -1210,6 +1237,8 @@ export default function DealerOnboarding() {
                   <button
                     type="button"
                     onClick={() => {
+                      startAddressChoice();
+                      setIsSubmitting(false);
                       setSearchQuery('');
                       setSearchResults([]);
                       setIsAddressSelected(false);
@@ -1233,6 +1262,7 @@ export default function DealerOnboarding() {
                   {searchResults.map((item, i) => (
                     <button
                       key={i}
+                      type="button"
                       onClick={() => handleSelectSearchLocation(item)}
                       className="suggest-row text-xs text-gray-200"
                     >
@@ -1276,7 +1306,7 @@ export default function DealerOnboarding() {
               <>
                 <div className="space-y-1">
                   <h1 className="text-2xl font-bold text-white tracking-tight">Confirm Shop Details</h1>
-                  <p className="text-xs text-gray-400">Make sure these match your registered shop.</p>
+                  <p role="status" className="text-xs text-gray-400">{isFillingAddress ? 'Filling in your address…' : 'Make sure these match your registered shop.'}</p>
                 </div>
 
                 {/* Country selector */}
@@ -1461,6 +1491,7 @@ export default function DealerOnboarding() {
                   initialLng={addressData.longitude}
                   addressString={addressData.fullAddress}
                   onLocationChange={(lat, lng, addressInfo) => {
+                    startAddressChoice();
                     setAddressData(prev => ({
                       ...prev, latitude: lat, longitude: lng,
                       pincode: addressInfo?.pincode || prev.pincode || '',
@@ -2862,7 +2893,7 @@ export default function DealerOnboarding() {
             {currentStep === 2 && (
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || (isFillingAddress && !(addressData.street && addressData.city && addressData.state && addressData.pincode))}
                 onClick={handleStep2Next}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >

@@ -629,23 +629,27 @@ export default function PoolingOnboarding() {
     }
   };
 
+  // A place typed or chosen while the phone is still finding its location wins over it
+  const fromChoice = useRef(0);
   const handleNearbyFrom = async () => {
+    const choice = ++fromChoice.current;
     setIsLocatingFrom(true);
     try {
       const res = await fetchLiveUserLocation();
-      if (res?.locationName) {
+      if (choice === fromChoice.current && res?.locationName) {
         setFromLocation(res.locationName);
         setFromArea({ name: res.locationName, lat: res.lat, lng: res.lng });
         setActiveField(null);
       }
     } catch {
-      setErrorMessage('Could not detect current location.');
+      if (choice === fromChoice.current) setErrorMessage('Could not detect current location.');
     } finally {
       setIsLocatingFrom(false);
     }
   };
 
   const handleSwapFromTo = () => {
+    fromChoice.current++;
     const tempLoc = fromLocation;
     const tempArea = fromArea;
     setFromLocation(toLocation);
@@ -1315,6 +1319,7 @@ export default function PoolingOnboarding() {
                       setMapPinTarget('from');
                     }}
                     onChange={(e) => {
+                      fromChoice.current++;
                       setFromLocation(e.target.value);
                       setFromArea(null);
                       setActiveField('from');
@@ -1390,6 +1395,7 @@ export default function PoolingOnboarding() {
                         type="button"
                         onClick={() => {
                           if (activeField === 'from') {
+                            fromChoice.current++;
                             setFromLocation(area.name);
                             setFromArea(area);
                             if (!toArea) setMapPinTarget('to');
@@ -1495,6 +1501,7 @@ export default function PoolingOnboarding() {
               activeHostTarget={mapPinTarget}
               onSelectHostTarget={setMapPinTarget}
               onChangeFromPoint={(pt) => {
+                fromChoice.current++;
                 setFromArea({ name: pt.address || fromLocation || 'Pinned Pickup', lat: pt.lat, lng: pt.lng });
                 if (pt.address) setFromLocation(pt.address);
               }}
