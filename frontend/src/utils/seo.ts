@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-
-export const DEFAULT_SITE_ORIGIN = 'https://afterbrakes.in';
+import { SITE_DESCRIPTION, SITE_JSON_LD, SITE_ORIGIN, SITE_TITLE } from './siteInfo';
 
 export interface RouteSeoMeta {
   title: string;
@@ -12,77 +11,20 @@ export interface RouteSeoMeta {
   jsonLd?: Record<string, unknown>;
 }
 
-const DEFAULT_OG_IMAGE = `${DEFAULT_SITE_ORIGIN}/android-chrome-512x512.png`;
-const SOCIAL_SAME_AS = [
-  'https://www.linkedin.com/company/after-brakes/',
-  'https://www.instagram.com/afterbrakes/',
-];
-
-function organizationSchema(origin: string): Record<string, unknown> {
-  return {
-    '@type': 'Organization',
-    name: 'After Brakes',
-    url: `${origin}/`,
-    logo: `${origin}/android-chrome-512x512.png`,
-    email: 'afterbrakes@gmail.com',
-    sameAs: SOCIAL_SAME_AS,
-  };
-}
-
-function baseWebAppSchema(origin: string): Record<string, unknown> {
-  return {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebSite',
-        name: 'After Brakes',
-        alternateName: ['AfterBrakes', 'afterbrakes.in'],
-        url: `${origin}/`,
-      },
-      organizationSchema(origin),
-      {
-        '@type': 'WebApplication',
-        name: 'After Brakes',
-        url: `${origin}/`,
-        applicationCategory: 'TravelApplication',
-        operatingSystem: 'Web, iOS, Android',
-        description:
-          'Student commute fuel-split pooling and self-drive car & bike rentals with zero platform fee across India.',
-        offers: {
-          '@type': 'AggregateOffer',
-          priceCurrency: 'INR',
-          availability: 'https://schema.org/InStock',
-        },
-        publisher: organizationSchema(origin),
-      },
-    ],
-  };
-}
+const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/android-chrome-512x512.png`;
 
 export function getSeoMeta(pathname: string): RouteSeoMeta {
   const cleanPath = (pathname || '/').split('?')[0].replace(/\/+$/, '') || '/';
 
-  if (cleanPath === '/' || cleanPath === '/home') {
+  // The home page opens the login page, or Explore when signed in. All three are the site's front door, so they carry its name.
+  if (['/', '/home', '/auth', '/explore'].includes(cleanPath)) {
     return {
-      title: 'After Brakes | Student Pooling & Self-Drive Rentals',
-      description:
-        'Split commute fuel costs with student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
+      title: SITE_TITLE,
+      description: SITE_DESCRIPTION,
       canonicalPath: '/',
       ogType: 'website',
       robots: 'index, follow',
-      jsonLd: baseWebAppSchema(DEFAULT_SITE_ORIGIN),
-    };
-  }
-
-  if (cleanPath === '/explore') {
-    return {
-      title: 'Explore Student Pool & Rentals | After Brakes',
-      description:
-        'Search campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
-      canonicalPath: '/explore',
-      ogType: 'website',
-      robots: 'noindex, nofollow',
-      jsonLd: baseWebAppSchema(DEFAULT_SITE_ORIGIN),
+      jsonLd: SITE_JSON_LD,
     };
   }
 
@@ -94,24 +36,7 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
       canonicalPath: '/car-bike-rentals',
       ogType: 'website',
       robots: 'index, follow',
-      jsonLd: {
-        '@context': 'https://schema.org',
-        '@graph': [
-          {
-            '@type': 'WebSite',
-            name: 'After Brakes',
-            alternateName: ['AfterBrakes', 'afterbrakes.in'],
-            url: `${DEFAULT_SITE_ORIGIN}/`,
-          },
-          organizationSchema(DEFAULT_SITE_ORIGIN),
-          {
-            '@type': 'AutoRental',
-            name: 'After Brakes Rentals',
-            url: `${DEFAULT_SITE_ORIGIN}/car-bike-rentals`,
-            areaServed: 'India',
-          },
-        ],
-      },
+      jsonLd: SITE_JSON_LD,
     };
   }
 
@@ -123,19 +48,7 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
       canonicalPath: '/student-pooling',
       ogType: 'website',
       robots: 'index, follow',
-      jsonLd: baseWebAppSchema(DEFAULT_SITE_ORIGIN),
-    };
-  }
-
-  if (cleanPath === '/auth') {
-    return {
-      title: 'Sign In or Join | After Brakes',
-      description:
-        'Log in or create your After Brakes account to book self-drive rental cars and bikes or offer campus student pool rides.',
-      canonicalPath: '/auth',
-      ogType: 'website',
-      robots: 'index, follow',
-      jsonLd: baseWebAppSchema(DEFAULT_SITE_ORIGIN),
+      jsonLd: SITE_JSON_LD,
     };
   }
 
@@ -185,12 +98,13 @@ export function getSeoMeta(pathname: string): RouteSeoMeta {
 
   if (cleanPath.startsWith('/pooling/ride/')) {
     return {
-      title: 'Shared Student Pool Ride | After Brakes',
+      title: 'Shared Student Pooling Ride | After Brakes',
       description:
-        'View route stops, departure timing, and fuel-cost split details for this student pool ride on After Brakes.',
+        'View route stops, departure timing, and fuel-cost split details for this student pooling ride on After Brakes.',
       canonicalPath: cleanPath,
       ogType: 'website',
-      robots: 'index, follow',
+      // A ride is over in a day and shows a student's name and number plate, so it stays out of search results
+      robots: 'noindex, follow',
     };
   }
 
@@ -267,11 +181,7 @@ export function applySeoMeta(meta: Partial<RouteSeoMeta> & { pathname?: string }
   const title = (meta.title || defaults.title).slice(0, 60);
   const description = (meta.description || defaults.description).slice(0, 160);
   const canonicalPath = meta.canonicalPath || defaults.canonicalPath;
-  const origin =
-    window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
-      ? window.location.origin
-      : DEFAULT_SITE_ORIGIN;
-  const canonicalUrl = `${origin}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
+  const canonicalUrl = `${SITE_ORIGIN}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
   const robots = meta.robots || defaults.robots;
   const ogType = meta.ogType || defaults.ogType;
 

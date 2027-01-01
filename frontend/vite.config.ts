@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { SITE_DESCRIPTION, SITE_JSON_LD, SITE_ORIGIN, SITE_TITLE } from './src/utils/siteInfo.ts';
 
 interface StaticSeoRoute {
   outFile: string;
@@ -16,69 +17,23 @@ interface StaticSeoRoute {
   jsonLd?: Record<string, unknown>;
 }
 
-const ORIGIN = 'https://afterbrakes.in';
-const SOCIAL_SAME_AS = [
-  'https://www.linkedin.com/company/after-brakes/',
-  'https://www.instagram.com/afterbrakes/',
-];
-const ORG_NODE = {
-  '@type': 'Organization',
-  name: 'After Brakes',
-  url: `${ORIGIN}/`,
-  logo: `${ORIGIN}/android-chrome-512x512.png`,
-  email: 'afterbrakes@gmail.com',
-  sameAs: SOCIAL_SAME_AS,
+/** The front door: the home page and the two pages it opens, login and Explore. */
+const FRONT_DOOR = {
+  canonicalPath: '/',
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  ogType: 'website',
+  robots: 'index, follow',
+  h1: 'After Brakes',
+  h2: 'Student Pooling and Self-drive Rentals',
+  summary: SITE_DESCRIPTION,
+  jsonLd: SITE_JSON_LD,
 };
 
 const STATIC_ROUTES: StaticSeoRoute[] = [
-  {
-    outFile: 'index.html',
-    canonicalPath: '/',
-    title: 'After Brakes | Student Pool and Car & Bike Rentals',
-    description:
-      'Split commute fuel costs with student pooling or rent verified self-drive cars and bikes with doorstep delivery on After Brakes.',
-    ogType: 'website',
-    robots: 'index, follow',
-    h1: 'After Brakes — Student Pooling and Self-Drive Car & Bike Rentals',
-    h2: 'Campus fuel-split commuting and doorstep rentals across India',
-    summary:
-      'Match with student pooling commutes or discover KYC-verified partner dealerships offering doorstep self-drive car and two-wheeler rentals.',
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'WebSite',
-          name: 'After Brakes',
-          alternateName: ['AfterBrakes', 'afterbrakes.in'],
-          url: `${ORIGIN}/`,
-        },
-        ORG_NODE,
-        {
-          '@type': 'WebApplication',
-          name: 'After Brakes',
-          url: `${ORIGIN}/`,
-          applicationCategory: 'TravelApplication',
-          operatingSystem: 'Web, iOS, Android',
-          description:
-            'Student commute fuel-split pooling and self-drive car & bike rentals with zero platform fee across India.',
-          publisher: ORG_NODE,
-        },
-      ],
-    },
-  },
-  {
-    outFile: 'explore/index.html',
-    canonicalPath: '/explore',
-    title: 'Explore Student Pool & Rentals | After Brakes',
-    description:
-      'Search campus student pool rides or available self-drive cars and bikes near your pickup location on After Brakes.',
-    ogType: 'website',
-    robots: 'noindex, nofollow',
-    h1: 'Explore Student Pool Rides and Car & Bike Rentals',
-    h2: 'Match with student pool commutes or compare vehicles by city and dates',
-    summary:
-      'Match with student pool commutes or browse local car and bike rental dealerships with transparent daily and hourly rates.',
-  },
+  { ...FRONT_DOOR, outFile: 'index.html' },
+  { ...FRONT_DOOR, outFile: 'auth/index.html' },
+  { ...FRONT_DOOR, outFile: 'explore/index.html' },
   {
     outFile: 'car-bike-rentals/index.html',
     canonicalPath: '/car-bike-rentals',
@@ -91,24 +46,7 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
     h2: 'Direct dealer bookings with zero platform commission',
     summary:
       'Book inspected sedans, hatchbacks, SUVs, motorcycles, and scooters directly from verified neighbourhood rental hubs.',
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'WebSite',
-          name: 'After Brakes',
-          alternateName: ['AfterBrakes', 'afterbrakes.in'],
-          url: `${ORIGIN}/`,
-        },
-        ORG_NODE,
-        {
-          '@type': 'AutoRental',
-          name: 'After Brakes Rentals',
-          url: `${ORIGIN}/car-bike-rentals`,
-          areaServed: 'India',
-        },
-      ],
-    },
+    jsonLd: SITE_JSON_LD,
   },
   {
     outFile: 'student-pooling/index.html',
@@ -122,40 +60,7 @@ const STATIC_ROUTES: StaticSeoRoute[] = [
     h2: 'Non-profit fuel-cost splitting based on route distance and mileage',
     summary:
       'College commuters share empty seats on daily university routes with transparent fuel-cost sharing and direct UPI settlement.',
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'WebSite',
-          name: 'After Brakes',
-          alternateName: ['AfterBrakes', 'afterbrakes.in'],
-          url: `${ORIGIN}/`,
-        },
-        ORG_NODE,
-        {
-          '@type': 'WebApplication',
-          name: 'After Brakes',
-          url: `${ORIGIN}/student-pooling`,
-          applicationCategory: 'TravelApplication',
-          operatingSystem: 'Web, iOS, Android',
-          description:
-            'Campus student commute pooling across cars, bikes, and scooties with distance and mileage fuel splitting.',
-        },
-      ],
-    },
-  },
-  {
-    outFile: 'auth/index.html',
-    canonicalPath: '/auth',
-    title: 'Sign In or Join | After Brakes',
-    description:
-      'Log in or create your After Brakes account to book self-drive rental cars and bikes or offer campus student pool rides.',
-    ogType: 'website',
-    robots: 'index, follow',
-    h1: 'Log in or sign up to After Brakes',
-    h2: 'Access car rentals, bike rentals, and student pooling',
-    summary:
-      'Sign in quickly with Google or email OTP to book vehicles, manage dealership listings, or coordinate student commute pools.',
+    jsonLd: SITE_JSON_LD,
   },
   {
     outFile: 'legal/index.html',
@@ -218,7 +123,7 @@ function escapeHtml(value: string): string {
 }
 
 function renderRouteHtml(template: string, route: StaticSeoRoute): string {
-  const canonicalUrl = `${ORIGIN}${route.canonicalPath}`;
+  const canonicalUrl = `${SITE_ORIGIN}${route.canonicalPath}`;
   const titleEsc = escapeHtml(route.title);
   const descEsc = escapeHtml(route.description);
   const jsonLdScript = route.jsonLd
@@ -229,7 +134,7 @@ function renderRouteHtml(template: string, route: StaticSeoRoute): string {
     `<h1>${escapeHtml(route.h1)}</h1>` +
     `<h2>${escapeHtml(route.h2)}</h2>` +
     `<p>${escapeHtml(route.summary)}</p>` +
-    `<nav aria-label="Primary links"><a href="/student-pooling">Student Pooling</a> | <a href="/car-bike-rentals">Car &amp; Bike Rentals</a> | <a href="/auth">Sign In</a> | <a href="/legal">Privacy &amp; Terms</a></nav>` +
+    `<nav aria-label="Primary links"><a href="/">After Brakes</a> | <a href="/student-pooling">Student Pooling</a> | <a href="/car-bike-rentals">Self-drive Car and Bike Rentals</a> | <a href="/legal">Privacy and Terms</a></nav>` +
     `</main>`;
 
   return template
@@ -287,7 +192,10 @@ function seoPrerenderPlugin(): Plugin {
       }
 
       const today = new Date().toISOString().slice(0, 10);
-      const indexableRoutes = STATIC_ROUTES.filter(r => r.robots.startsWith('index'));
+      // Only each page's main address, so login and Explore are not listed next to the home page they belong to
+      const indexableRoutes = STATIC_ROUTES.filter(
+        r => r.robots.startsWith('index') && r.outFile === `${r.canonicalPath}/index.html`.replace(/^\/+/, '')
+      );
       const sitemapXml =
         `<?xml version="1.0" encoding="UTF-8"?>\n` +
         `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
@@ -295,7 +203,7 @@ function seoPrerenderPlugin(): Plugin {
           .map(
             r =>
               `  <url>\n` +
-              `    <loc>${ORIGIN}${r.canonicalPath}</loc>\n` +
+              `    <loc>${SITE_ORIGIN}${r.canonicalPath}</loc>\n` +
               `    <lastmod>${today}</lastmod>\n` +
               `    <changefreq>${r.canonicalPath === '/' || r.canonicalPath === '/student-pooling' || r.canonicalPath === '/car-bike-rentals' ? 'daily' : 'weekly'}</changefreq>\n` +
               `    <priority>${r.canonicalPath === '/' ? '1.0' : r.canonicalPath.includes('legal') ? '0.5' : '0.9'}</priority>\n` +
