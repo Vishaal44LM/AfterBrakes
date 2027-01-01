@@ -46,7 +46,16 @@ export default function FloatingBottomNav<T extends string = string>({
   const suppressClickUntilRef = useRef<number>(0);
 
   const count = Math.max(1, items.length);
-  const activeIdxRaw = items.findIndex((i) => i.key === activeKey);
+  // The pill leaves for the tapped tab at once, even while that page is still being drawn
+  const [tapped, setTapped] = useState<T | null>(null);
+  useEffect(() => {
+    if (tapped === null) return;
+    if (tapped === activeKey) { setTapped(null); return; }
+    const timer = window.setTimeout(() => setTapped(null), 1500); // it never opened
+    return () => window.clearTimeout(timer);
+  }, [tapped, activeKey]);
+  const shownKey = tapped ?? activeKey;
+  const activeIdxRaw = items.findIndex((i) => i.key === shownKey);
   const activeIdx = activeIdxRaw >= 0 ? activeIdxRaw : 0;
   const displayIdx = dragIndex !== null ? dragIndex : activeIdx;
   const highlightedIdx = Math.max(0, Math.min(count - 1, Math.round(displayIdx)));
@@ -222,6 +231,7 @@ export default function FloatingBottomNav<T extends string = string>({
                   onClick={() => {
                     if (Date.now() < suppressClickUntilRef.current) return;
                     tapFeedback();
+                    setTapped(item.key);
                     onSelect(item.key);
                   }}
                   onKeyDown={(e) => {

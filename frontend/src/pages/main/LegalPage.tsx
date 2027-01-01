@@ -358,6 +358,8 @@ export default function LegalPage({ side = 'customer' }: LegalPageProps) {
                 navigate('/dealer/dashboard?tab=profile');
               } else if (side === 'pooling' && window.history.length <= 1) {
                 navigate('/pooling/dashboard?tab=profile');
+              } else if (window.history.length <= 1) {
+                navigate('/'); // opened straight from a link, so there is nothing to go back to
               } else {
                 navigate(-1);
               }

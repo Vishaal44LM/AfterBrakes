@@ -209,7 +209,9 @@ export default function AdminPortal() {
   const loadInFlightRef = useRef<boolean>(false);
 
   // Document modal viewer state
+  // No address yet while a private document is being fetched
   const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string; isPdf: boolean } | null>(null);
+  const documentRequest = useRef(0);
 
   // Invoice modal viewer state
   const [selectedInvoice, setSelectedInvoice] = useState<AdminInvoice | null>(null);
@@ -489,9 +491,14 @@ export default function AdminPortal() {
 
   const openDocument = async (url?: string, title = 'Document') => {
     if (!url) return;
+    const request = ++documentRequest.current;
+    setPreviewDoc({ url: '', isPdf: false, title });
     try {
-      setPreviewDoc({ ...(await openDocumentUrl(url)), title });
+      const opened = await openDocumentUrl(url);
+      if (request === documentRequest.current) setPreviewDoc({ ...opened, title });
     } catch {
+      if (request !== documentRequest.current) return;
+      setPreviewDoc(null);
       window.alert('Could not open this document. Please try again.');
     }
   };
@@ -1591,18 +1598,20 @@ export default function AdminPortal() {
           <div className="bg-[#111111] border border-gray-800 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl space-y-3">
             <div className="px-4 pt-4 flex items-center justify-between border-b border-gray-800 pb-3">
               <span className="text-xs font-bold text-white truncate max-w-[220px]">{previewDoc.title}</span>
-              <a
+              {previewDoc.url && <a
                 href={previewDoc.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs px-2.5 py-1 bg-[#18181C] hover:bg-[#222226] text-white rounded-lg border border-gray-800 transition-colors font-medium"
               >
                 Open Original
-              </a>
+              </a>}
             </div>
 
             <div className="p-3 sm:p-4 flex items-center justify-center max-h-[72vh] overflow-y-auto">
-              {previewDoc.isPdf ? (
+              {!previewDoc.url ? (
+                <p role="status" className="py-24 text-xs text-gray-300">Opening…</p>
+              ) : previewDoc.isPdf ? (
                 <iframe
                   src={previewDoc.url}
                   title={previewDoc.title}
@@ -1622,7 +1631,7 @@ export default function AdminPortal() {
 
             <div className="px-4 pb-4">
               <button
-                onClick={() => setPreviewDoc(null)}
+                onClick={() => { documentRequest.current++; setPreviewDoc(null); }}
                 className="w-full py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors"
               >
                 Close Preview

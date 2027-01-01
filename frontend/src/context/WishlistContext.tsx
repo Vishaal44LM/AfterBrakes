@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { Car } from '../components/explore/CarCard';
 import type { Dealer } from '../services/exploreService';
 
@@ -64,6 +65,7 @@ function AccountWishlistProvider({ storageKey, children }: { storageKey: string;
   const current = useRef(initial.value);
   const pending = useRef(initial.pending);
   const activeRequest = useRef<AbortController | null>(null);
+  const navigate = useNavigate();
 
   function save(value: Wishlist) {
     current.current = value;
@@ -126,6 +128,12 @@ function AccountWishlistProvider({ storageKey, children }: { storageKey: string;
   }, [storageKey]);
 
   function toggle(change: Change) {
+    if (!localStorage.getItem('token')) {
+      // Signed out on a shared shop page: log in first, then come back, the same as booking from there
+      try { sessionStorage.setItem('ab_post_auth_redirect', window.location.pathname); } catch {}
+      navigate('/auth');
+      return;
+    }
     if (!storageKey) return;
     pending.current.push(change);
     save(applyChange(current.current, change));

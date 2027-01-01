@@ -334,7 +334,9 @@ export default function Profile() {
     void syncProfile(false);
   }, []);
 
+  const [loggingOut, setLoggingOut] = useState(false);
   const handleLogout = () => {
+    setLoggingOut(true);
     clearSessionStoragePreservingConsent();
     window.location.href = '/auth';
   };
@@ -553,7 +555,7 @@ export default function Profile() {
           }}
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
         >
-          <span className="text-sm font-semibold text-red-400">Log out</span>
+          <span className="text-sm font-semibold text-red-400">{loggingOut ? 'Logging out…' : 'Log out'}</span>
         </button>
 
         <div className="h-px bg-gray-800 mx-5" />

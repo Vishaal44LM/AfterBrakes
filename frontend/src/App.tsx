@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import StatusBarStrip from './components/common/StatusBarStrip';
 import { applyThemeColor } from './utils/themeColor';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
@@ -23,22 +23,27 @@ import {
   syncSavedUniversityEmail,
 } from './services/poolingService';
 import { warmLiveFuelPrices } from './utils/fuelPricing';
+import { page, warmPages } from './utils/pages';
 
-const MarketplaceLayout = lazy(() => import('./layouts/MarketplaceLayout'));
-const DealerOnboarding = lazy(() => import('./pages/dealer/DealerOnboarding'));
-const PoolingOnboarding = lazy(() => import('./pages/pooling/PoolingOnboarding'));
-const Bookings = lazy(() => import('./pages/main/Bookings'));
-const Wishlists = lazy(() => import('./pages/main/Wishlists'));
-const Chat = lazy(() => import('./pages/main/Chat'));
-const Profile = lazy(() => import('./pages/main/Profile'));
-const LegalPage = lazy(() => import('./pages/main/LegalPage'));
-const DealerDashboard = lazy(() => import('./pages/dealer/DealerDashboard'));
-const PoolingDashboard = lazy(() => import('./pages/pooling/PoolingDashboard'));
-const PaymentPlaceholder = lazy(() => import('./pages/main/PaymentPlaceholder'));
-const SharedPoolingRide = lazy(() => import('./pages/pooling/SharedPoolingRide'));
-const SharedDealerShop = lazy(() => import('./pages/explore/SharedDealerShop'));
-const InvoicePreview = lazy(() => import('./pages/InvoicePreview'));
-const AdminPortal = lazy(() => import('./pages/admin/AdminPortal'));
+const MarketplaceLayout = page('MarketplaceLayout', () => import('./layouts/MarketplaceLayout'));
+const DealerOnboarding = page('DealerOnboarding', () => import('./pages/dealer/DealerOnboarding'));
+const PoolingOnboarding = page('PoolingOnboarding', () => import('./pages/pooling/PoolingOnboarding'));
+const Bookings = page('Bookings', () => import('./pages/main/Bookings'), false);
+const Wishlists = page('Wishlists', () => import('./pages/main/Wishlists'), false);
+const Chat = page('Chat', () => import('./pages/main/Chat'), false);
+const Profile = page('Profile', () => import('./pages/main/Profile'), false);
+const LegalPage = page('LegalPage', () => import('./pages/main/LegalPage'));
+const DealerDashboard = page('DealerDashboard', () => import('./pages/dealer/DealerDashboard'));
+const PoolingDashboard = page('PoolingDashboard', () => import('./pages/pooling/PoolingDashboard'));
+const PaymentPlaceholder = page('PaymentPlaceholder', () => import('./pages/main/PaymentPlaceholder'));
+const SharedPoolingRide = page('SharedPoolingRide', () => import('./pages/pooling/SharedPoolingRide'));
+const SharedDealerShop = page('SharedDealerShop', () => import('./pages/explore/SharedDealerShop'));
+const InvoicePreview = page('InvoicePreview', () => import('./pages/InvoicePreview'));
+const AdminPortal = page('AdminPortal', () => import('./pages/admin/AdminPortal'));
+
+// In the order they are most likely to be opened
+const CUSTOMER_PAGES = ['MarketplaceLayout', 'Bookings', 'Profile', 'Chat', 'Wishlists', 'PoolingDashboard', 'PoolingOnboarding', 'SharedPoolingRide', 'PaymentPlaceholder', 'LegalPage', 'DealerOnboarding'];
+const DEALER_PAGES = ['DealerDashboard', 'DealerOnboarding', 'LegalPage'];
 
 const dealerListings = '/dealer/dashboard?tab=listings';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
@@ -281,6 +286,9 @@ function SessionSync() {
 }
 
 export default function App() {
+  const onboardedDealer = useSyncExternalStore(subscribeToAccountChanges, hasOnboardedDealership);
+  useEffect(() => warmPages(onboardedDealer ? DEALER_PAGES : CUSTOMER_PAGES), [onboardedDealer]);
+
   return (
     <ErrorBoundary>
       <BrowserRouter>
@@ -293,45 +301,43 @@ export default function App() {
         <SheetMotion />
         <ScrollToTop />
         <CookieBanner />
-        <Suspense fallback={<div data-app-loading role="status" className="flex min-h-[100dvh] items-center justify-center text-sm text-gray-300">Loading…</div>}>
-          <DealerLaunchRoute>
-            <Routes>
-              <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
-              <Route path="/dealer/onboard" element={<NonAdminRoute><ProtectedRoute><DealerOnboarding /></ProtectedRoute></NonAdminRoute>} />
-              <Route path="/dealer/dashboard" element={<NonAdminRoute><ProtectedRoute><DealerDashboard /></ProtectedRoute></NonAdminRoute>} />
-              <Route path="/pooling/onboard" element={<NonAdminRoute><ProtectedRoute><PoolingOnboarding /></ProtectedRoute></NonAdminRoute>} />
-              <Route path="/pooling/dashboard" element={<NonAdminRoute><ProtectedRoute><PoolingDashboard /></ProtectedRoute></NonAdminRoute>} />
-              <Route path="/pooling/ride/:rideId" element={<NonAdminRoute><SharedPoolingRide /></NonAdminRoute>} />
-              <Route element={<NonAdminRoute><MarketplaceLayout /></NonAdminRoute>}>
-                <Route path="/shop/:dealerId" element={<SharedDealerShop />} />
-              </Route>
-              <Route path="/car-bike-rentals" element={<Navigate to="/explore" replace />} />
-              <Route path="/student-pooling" element={<Navigate to="/explore" replace />} />
-              <Route path="/privacy-policy" element={<Navigate to="/legal" replace />} />
-              <Route path="/terms-and-conditions" element={<Navigate to="/legal" replace />} />
-              <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
-              <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
-              <Route path="/legal" element={<LegalPage side="customer" />} />
-              <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
-              <Route path="/pooling/legal" element={<LegalPage side="pooling" />} />
-              <Route element={<NonAdminRoute><CustomerMarketplaceRoute /></NonAdminRoute>}>
-                <Route element={<MarketplaceLayout />}>
-                  <Route path="/payment" element={<PaymentPlaceholder />} />
-                  <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-                    <Route path="/explore" element={<Explore />} />
-                    <Route path="/bookings" element={<Bookings />} />
-                    <Route path="/wishlists" element={<Wishlists />} />
-                    <Route path="/chat" element={<Chat />} />
-                    <Route path="/profile" element={<Profile />} />
-                  </Route>
+        <DealerLaunchRoute>
+          <Routes>
+            <Route path="/auth" element={<PublicAuthRoute><Auth /></PublicAuthRoute>} />
+            <Route path="/dealer/onboard" element={<NonAdminRoute><ProtectedRoute><DealerOnboarding /></ProtectedRoute></NonAdminRoute>} />
+            <Route path="/dealer/dashboard" element={<NonAdminRoute><ProtectedRoute><DealerDashboard /></ProtectedRoute></NonAdminRoute>} />
+            <Route path="/pooling/onboard" element={<NonAdminRoute><ProtectedRoute><PoolingOnboarding /></ProtectedRoute></NonAdminRoute>} />
+            <Route path="/pooling/dashboard" element={<NonAdminRoute><ProtectedRoute><PoolingDashboard /></ProtectedRoute></NonAdminRoute>} />
+            <Route path="/pooling/ride/:rideId" element={<NonAdminRoute><SharedPoolingRide /></NonAdminRoute>} />
+            <Route element={<NonAdminRoute><MarketplaceLayout /></NonAdminRoute>}>
+              <Route path="/shop/:dealerId" element={<SharedDealerShop />} />
+            </Route>
+            <Route path="/car-bike-rentals" element={<Navigate to="/explore" replace />} />
+            <Route path="/student-pooling" element={<Navigate to="/explore" replace />} />
+            <Route path="/privacy-policy" element={<Navigate to="/legal" replace />} />
+            <Route path="/terms-and-conditions" element={<Navigate to="/legal" replace />} />
+            <Route path="/invoice-preview" element={<NonAdminRoute><InvoicePreview /></NonAdminRoute>} />
+            <Route path="/admin" element={<ProtectedRoute adminOnly><AdminPortal /></ProtectedRoute>} />
+            <Route path="/legal" element={<LegalPage side="customer" />} />
+            <Route path="/dealer/legal" element={<LegalPage side="dealer" />} />
+            <Route path="/pooling/legal" element={<LegalPage side="pooling" />} />
+            <Route element={<NonAdminRoute><CustomerMarketplaceRoute /></NonAdminRoute>}>
+              <Route element={<MarketplaceLayout />}>
+                <Route path="/payment" element={<PaymentPlaceholder />} />
+                <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
+                  <Route path="/explore" element={<Explore />} />
+                  <Route path="/bookings" element={<Bookings />} />
+                  <Route path="/wishlists" element={<Wishlists />} />
+                  <Route path="/chat" element={<Chat />} />
+                  <Route path="/profile" element={<Profile />} />
                 </Route>
               </Route>
-              <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : accountHome()} replace />} />
-              <Route path="/404" element={<NotFound />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </DealerLaunchRoute>
-        </Suspense>
+            </Route>
+            <Route path="/" element={<Navigate to={!localStorage.getItem('token') ? '/auth' : accountHome()} replace />} />
+            <Route path="/404" element={<NotFound />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </DealerLaunchRoute>
       </BrowserRouter>
     </ErrorBoundary>
   );

@@ -1,4 +1,4 @@
-import { Suspense, useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Search, CalendarCheck, Heart, User } from 'lucide-react';
 import FloatingBottomNav from '../components/common/FloatingBottomNav';
@@ -141,9 +141,7 @@ export default function MainLayout() {
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[#1E1E1E] text-white font-sans flex flex-col">
       <main ref={mainRef} className="flex-1 pb-24 md:pb-28">
-        <Suspense fallback={<div role="status" className="mx-auto max-w-md px-5 py-6 text-sm text-gray-400">Loading…</div>}>
-          <Outlet context={setAccountDeleteOpen} />
-        </Suspense>
+        <Outlet context={setAccountDeleteOpen} />
       </main>
 
       {/* Floating Bottom Navigation */}

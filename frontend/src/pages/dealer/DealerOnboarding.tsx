@@ -828,6 +828,7 @@ export default function DealerOnboarding() {
       // Transition to precise pin adjustment on map
       // If address was entered manually, geocode to ensure map centers on exact garage area
       if (!isAddressSelected || !addressData.fullAddress.trim()) {
+        setIsSubmitting(true);
         try {
           const query = `${addressData.street}, ${addressData.locality || ''}, ${addressData.city}, ${addressData.pincode}`;
           const searchResults = await searchDeliveryLocations(query);
@@ -841,6 +842,8 @@ export default function DealerOnboarding() {
           }
         } catch (e) {
           console.warn('Geocoding check before map adjust failed:', e);
+        } finally {
+          setIsSubmitting(false);
         }
       }
       setMapAdjustMode(true);
@@ -2897,7 +2900,7 @@ export default function DealerOnboarding() {
                 onClick={handleStep2Next}
                 className="px-6 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white font-bold text-sm rounded-xl transition-colors disabled:opacity-50"
               >
-                {isSubmitting ? 'Saving...' : mapAdjustMode ? 'Confirm & Continue' : 'Next'}
+                {isSubmitting ? (mapAdjustMode ? 'Saving...' : 'Finding…') : mapAdjustMode ? 'Confirm & Continue' : 'Next'}
               </button>
             )}
 

@@ -670,6 +670,10 @@ export default function DealerDashboard() {
   const [editingVehicle, setEditingVehicle] = useState<VehicleListing | null>(null);
   const [deletingVehicle, setDeletingVehicle] = useState<VehicleListing | null>(null);
   const [deletingBranch, setDeletingBranch] = useState<DealerProfile | null>(null);
+  /** What a pop-up is busy with, so its button answers the tap while the server works. */
+  const [popupBusy, setPopupBusy] = useState<'save' | 'delete' | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [selectedBookingSummary, setSelectedBookingSummary] = useState<DealerBooking | null>(null);
   const [viewingProofsBooking, setViewingProofsBooking] = useState<DealerBooking | null>(null);
   const [viewingDocDetail, setViewingDocDetail] = useState<{
@@ -820,7 +824,12 @@ export default function DealerDashboard() {
   const handleBranchSelect = selectBranch;
 
   const handleDeleteBranch = async (branch: DealerProfile) => {
+    if (popupBusy) return;
+    setPopupBusy('delete');
+    setDeleteFailed(false);
     const success = await deleteDealerBranch(branch.id);
+    setPopupBusy(null);
+    if (!success) setDeleteFailed(true);
     if (success) {
       const remaining = branches.filter(b => b.id !== branch.id);
       setBranches(remaining);
@@ -856,6 +865,9 @@ export default function DealerDashboard() {
   };
 
   const handleDeleteVehicle = async (veh: VehicleListing) => {
+    if (popupBusy) return;
+    setPopupBusy('delete');
+    setDeleteFailed(false);
     try {
       const removed = await deleteDealerVehicle(veh.id);
       if (!removed) throw new Error('Could not remove listing');
@@ -872,6 +884,9 @@ export default function DealerDashboard() {
       setDeletingVehicle(null);
     } catch (err) {
       console.error('Delete error', err);
+      setDeleteFailed(true);
+    } finally {
+      setPopupBusy(null);
     }
   };
 
@@ -907,7 +922,8 @@ export default function DealerDashboard() {
   };
 
   const handleSaveVehicleEdit = async () => {
-    if (!editingVehicle) return;
+    if (!editingVehicle || popupBusy) return;
+    setPopupBusy('save');
     try {
       const payload: Partial<VehicleListing> & {
         discountedPrice?: number | null;
@@ -946,6 +962,8 @@ export default function DealerDashboard() {
     } catch (e) {
       console.error('Save vehicle edit error', e);
       alert((axios.isAxiosError(e) && e.response?.data?.message) || 'Could not save the listing. Please try again.');
+    } finally {
+      setPopupBusy(null);
     }
   };
 
@@ -981,6 +999,7 @@ export default function DealerDashboard() {
   }
 
   const handleLogout = () => {
+    setLoggingOut(true);
     clearSessionStoragePreservingConsent();
     window.location.href = '/auth';
   };
@@ -1954,7 +1973,7 @@ export default function DealerDashboard() {
                     onClick={handleLogout}
                     className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#181818] active:bg-[#161616] transition-colors text-left"
                   >
-                    <span className="text-sm font-semibold text-red-400">Log out</span>
+                    <span className="text-sm font-semibold text-red-400">{loggingOut ? 'Logging out…' : 'Log out'}</span>
                   </button>
 
                   <div className="h-px bg-gray-800 mx-5" />
@@ -2456,17 +2475,18 @@ export default function DealerDashboard() {
 
             <div className="flex shrink-0 gap-2 border-t border-gray-800 px-3 py-2.5 sm:px-5">
               <button
+                disabled={popupBusy === 'save'}
                 onClick={() => setEditingVehicle(null)}
-                className="flex-1 py-2.5 bg-[#2A2A2A] text-gray-300 text-xs font-semibold rounded-xl hover:bg-[#333333] transition-colors"
+                className="flex-1 py-2.5 bg-[#2A2A2A] text-gray-300 text-xs font-semibold rounded-xl hover:bg-[#333333] transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
-                disabled={isRestrictedStatus(editAvailability) && !validRange(editRange)}
+                disabled={popupBusy === 'save' || (isRestrictedStatus(editAvailability) && !validRange(editRange))}
                 onClick={handleSaveVehicleEdit}
                 className="flex-1 py-2.5 bg-[#2B5CE0] hover:bg-[#2550C0] text-white text-xs font-bold rounded-xl transition-colors disabled:opacity-50"
               >
-                Save Changes
+                {popupBusy === 'save' ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </div>
@@ -2744,20 +2764,23 @@ export default function DealerDashboard() {
                 Are you sure you want to delete <span className="text-white font-semibold">{deletingVehicle.manufacturer} {deletingVehicle.model}</span>? This can't be undone.
               </p>
             </div>
+            {deleteFailed && <p role="alert" className="text-xs text-red-300">Could not delete it. Please try again.</p>}
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setDeletingVehicle(null)}
-                className="flex-1 py-2.5 rounded-xl bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-gray-300 transition-colors"
+                disabled={popupBusy === 'delete'}
+                onClick={() => { setDeletingVehicle(null); setDeleteFailed(false); }}
+                className="flex-1 py-2.5 rounded-xl bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-gray-300 transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={popupBusy === 'delete'}
                 onClick={() => handleDeleteVehicle(deletingVehicle)}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition-colors"
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition-colors disabled:opacity-60"
               >
-                Delete
+                {popupBusy === 'delete' ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>
@@ -2774,20 +2797,23 @@ export default function DealerDashboard() {
                 Are you sure you want to delete <span className="text-white font-semibold">{deletingBranch.businessName || 'this branch'}</span>? All its listings and data will be permanently removed.
               </p>
             </div>
+            {deleteFailed && <p role="alert" className="text-xs text-red-300">Could not delete it. Please try again.</p>}
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setDeletingBranch(null)}
-                className="flex-1 py-2.5 rounded-xl bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-gray-300 transition-colors"
+                disabled={popupBusy === 'delete'}
+                onClick={() => { setDeletingBranch(null); setDeleteFailed(false); }}
+                className="flex-1 py-2.5 rounded-xl bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-gray-300 transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={popupBusy === 'delete'}
                 onClick={() => handleDeleteBranch(deletingBranch)}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition-colors"
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition-colors disabled:opacity-60"
               >
-                Delete
+                {popupBusy === 'delete' ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>

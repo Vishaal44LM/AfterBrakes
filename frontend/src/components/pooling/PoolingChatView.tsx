@@ -193,11 +193,14 @@ export default function PoolingChatView({
   }, [activeThread?.id]);
 
   const syncInFlightRef = useRef(false);
+  /** Goes up as a message starts and finishes sending, so an update asked for before then can't take it off the screen. */
+  const sendStepRef = useRef(0);
   const mountedRef = useRef(true);
 
   const syncData = async () => {
     if (syncInFlightRef.current) return;
     syncInFlightRef.current = true;
+    const sendStep = sendStepRef.current;
     try {
       const [loadedBookings, loadedThreads] = await Promise.all([
         (mode === 'host' ? getHostPoolingBookings() : getCustomerPoolingBookings()).catch(() =>
@@ -207,7 +210,7 @@ export default function PoolingChatView({
       ]);
       if (!mountedRef.current) return;
       setBookings(keepIfSame(loadedBookings));
-      setThreads(keepIfSame(loadedThreads));
+      if (sendStep === sendStepRef.current && sendStep % 2 === 0) setThreads(keepIfSame(loadedThreads));
     } catch {
       // Preserve cached state silently
     } finally {
@@ -265,6 +268,7 @@ export default function PoolingChatView({
     setSelectedKey(threadStableKey(activeThread));
 
     setSending(true);
+    sendStepRef.current++;
     try {
       const updated = await sendPoolingChatMessage(activeThread.rideId, text, {
         threadId: activeThread.id,
@@ -275,6 +279,7 @@ export default function PoolingChatView({
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to send message.');
     } finally {
+      sendStepRef.current++;
       setSending(false);
     }
   };
