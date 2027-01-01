@@ -2,7 +2,7 @@
 export const SITE_ORIGIN = 'https://afterbrakes.in';
 export const SITE_TITLE = 'After Brakes | Student Pooling and Self-drive Rentals';
 export const SITE_DESCRIPTION =
-  'After Brakes is for student pooling and self-drive rentals. Share the fuel on college rides, or rent a car or bike from verified local dealers.';
+  'After Brakes is for student pooling and self-drive rentals. Share the fuel cost on college rides, or rent a car or bike from verified local dealers.';
 
 const organization = {
   '@type': 'Organization',
