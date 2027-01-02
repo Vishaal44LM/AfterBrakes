@@ -15,4 +15,5 @@
 -->
 <resources>
     <color name="shortcut_background">#F5F5F5</color>
+    <color name="launcherIconBackground">#2B5CE0</color>
 </resources>
