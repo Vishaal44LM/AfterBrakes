@@ -3,3 +3,7 @@ node_modules
 .env
 
 /generated/prisma
+
+# Local copies of app data: real names, emails and phone numbers never go into the code
+/data/
+/pooling_store.json
